@@ -11,7 +11,7 @@
 #include "client/audio_extras.h"
 #include "client/console.h"
 #include "client/coop_client.h"
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/effects.h"
 #include "client/font.h"
 #include "client/hud.h"
@@ -1750,7 +1750,7 @@ int fuehreAus(int argc, char** argv) {
     }
     // Absturzbericht (M5d, Schritt 17.3): landet in output\.
     richteAbsturzberichtEin("output");
-    absturzKopfzeile(TextFormat("Programm: %s, Netz v%u", istFensterProgramm() ? "Milly.exe" : "milly.exe",
+    absturzKopfzeile(TextFormat("Program: %s, Network v%u", istFensterProgramm() ? "Milly.exe" : "milly.exe",
                                 static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)));
     setzeDiagnoseVersion(paketVersionText(), istFensterProgramm() ? "Milly.exe" : "milly.exe",
                          static_cast<unsigned>(NETZ_PROTOKOLL_VERSION));

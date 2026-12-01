@@ -3,7 +3,7 @@
 
 #include "client/account_client.h"
 #include "client/coop_client.h"
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/effects.h"
 #include "client/options.h"
 #include "client/settings.h"

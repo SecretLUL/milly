@@ -43,7 +43,7 @@
   --danger: #eb5f55;
   --warn: #ffd75a;
 
-  /* Standard-Akzent: Bernstein (aus client/style.cpp) */
+  /* Default accent: Amber (from client/style.cpp) */
   --accent: #f2a93b;
   --accent-light: #ffd27a;
   --accent-dark: #8a5a12;
@@ -246,7 +246,7 @@ button {
   flex-shrink: 0;
 }
 
-/* Sprach-Schieber EN/DE: der helle Schieber liegt unter der aktiven Sprache. */
+/* Language toggle EN/DE: the bright slider sits under the active language. */
 .lang-switch {
   position: relative;
   display: inline-grid;
@@ -395,7 +395,7 @@ button {
   color: var(--accent-light);
 }
 
-/* --- Typografie & Abschnitts-Köpfe --- */
+/* --- Typography & Section Headers --- */
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -618,7 +618,7 @@ button {
   color: var(--accent-light);
 }
 
-/* Kennzahlen-Leiste */
+/* Metrics Bar */
 .stats-bar {
   margin-top: 2.35rem;
   display: grid;
@@ -719,7 +719,7 @@ button {
   color: #c1cad4;
 }
 
-/* --- Galerie --- */
+/* --- Gallery --- */
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -925,7 +925,7 @@ button {
   color: var(--accent-light);
 }
 
-/* --- Starten / Download --- */
+/* --- Getting Started / Download --- */
 .steps-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

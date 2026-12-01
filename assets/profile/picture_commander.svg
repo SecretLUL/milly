@@ -1,24 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!-- Profilbild „Kommandant a. D.“ (selbst gezeichnet, CC0): durchgestrichener Mech-Helm mit rotem Visier. -->
+  <!-- Profile picture "Retired Commander" (hand-drawn, CC0): crossed-out mech helmet with red visor. -->
   <rect width="256" height="256" fill="#1A1216"/>
   <polygon points="0,0 256,0 256,70 0,150" fill="#241A20"/>
-  <!-- Helm -->
+  <!-- Helmet -->
   <polygon points="64,206 52,112 76,56 128,36 180,56 204,112 192,206 156,226 100,226" fill="#343A45"/>
   <polygon points="76,56 128,36 180,56 166,80 90,80" fill="#4A515E"/>
   <polygon points="64,206 52,112 76,56 90,80 82,196" fill="#262B33"/>
   <polygon points="192,206 204,112 180,56 166,80 174,196" fill="#2C323C"/>
-  <!-- Kamm -->
+  <!-- Crest -->
   <polygon points="118,24 138,24 142,84 114,84" fill="#C8962A"/>
-  <!-- Visier -->
+  <!-- Visor -->
   <polygon points="72,112 184,112 172,146 128,158 84,146" fill="#0C0D0F"/>
   <polygon points="80,118 176,118 167,140 128,150 89,140" fill="#E0241C"/>
   <polygon points="80,118 176,118 174,124 82,124" fill="#FF6B4A"/>
-  <!-- Atemgitter -->
+  <!-- Respirator grille -->
   <rect x="104" y="172" width="8" height="34" fill="#15171B"/>
   <rect x="118" y="172" width="8" height="38" fill="#15171B"/>
   <rect x="132" y="172" width="8" height="38" fill="#15171B"/>
   <rect x="146" y="172" width="8" height="34" fill="#15171B"/>
-  <!-- Besiegt: goldener Schrägstrich -->
+  <!-- Defeated: golden slash -->
   <polygon points="28,214 42,228 228,42 214,28" fill="#E8B93A"/>
   <polygon points="28,214 34,220 220,34 214,28" fill="#FFE08A"/>
 </svg>

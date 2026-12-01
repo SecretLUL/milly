@@ -1,8 +1,8 @@
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 
 #include "client/account_client.h"
 #include "client/message.h"
-#include "core/diagnose_memory.h"
+#include "core/diagnostics_memory.h"
 #include "core/account_api.h"
 #include "core/text_helpers.h"
 
@@ -48,11 +48,11 @@ char g_berichtOrdner[MAX_PATH] = "output";
 char g_ausgangOrdner[MAX_PATH] = "output\\diagnose_ausgang";
 char g_gesendetOrdner[MAX_PATH] = "";
 char g_apiUrl[256] = "";
-char g_versionStr[128] = "Entwicklung";
+char g_versionStr[128] = "dev";
 char g_programmStr[64] = "milly.exe";
 char g_sitzungId[16] = "00000000";
-char g_gpuStr[192] = "unbekannt";
-char g_openglStr[128] = "unbekannt";
+char g_gpuStr[192] = "unknown";
+char g_openglStr[128] = "unknown";
 char g_grafikStr[192] = "";
 char g_osStr[128] = "Windows";
 char g_peInfoStr[96] = "";
@@ -63,9 +63,9 @@ std::atomic<int> g_freezeSchwelleMs{8000};
 std::atomic<bool> g_ladeModus{false};
 std::atomic<int> g_pauseTiefe{0};
 
-// Lock-free Herzschlag & Phasen-Zustand (vom Hauptthread aktualisiert, vom Watchdog / Crash-Handler gelesen).
+// Lock-free heartbeat & phase state (updated by main thread, read by watchdog / crash handler).
 std::atomic<const char*> g_phase{"start"};
-std::atomic<const char*> g_szene{"unbekannt"};
+std::atomic<const char*> g_szene{"unknown"};
 std::atomic<const char*> g_modus{"offline"};
 std::atomic<int> g_welle{0};
 std::atomic<std::uint64_t> g_takt{0};
@@ -215,7 +215,7 @@ void formatiereAdresseOhneLock(DWORD64 adresse, char* ziel, std::size_t groesse,
 void loescheSitzungsMarkerIntern() {
     if (g_berichtOrdner[0] == '\0') return;
     char pfad[MAX_PATH + 32];
-    std::snprintf(pfad, sizeof pfad, "%s\\sitzung_aktiv.txt", g_berichtOrdner);
+    std::snprintf(pfad, sizeof pfad, "%s\\session_active.txt", g_berichtOrdner);
     DeleteFileA(pfad);
 }
 
@@ -281,7 +281,7 @@ bool erfasseFremdThreadStack(HANDLE thread, DWORD64* frames, int maxFrames, int*
 }
 
 std::string erstelleVersionText() {
-    std::string v = g_versionStr[0] ? std::string(g_versionStr) : std::string("Entwicklung");
+    std::string v = g_versionStr[0] ? std::string(g_versionStr) : std::string("dev");
     v += " | ";
     v += g_programmStr;
     v += " | v";
@@ -297,10 +297,10 @@ void schreibeFreezeBericht(ULONGLONG freezeDauerMs, double cpuDeltaMs,
                            const DWORD64* frames1, int n1,
                            const DWORD64* frames2, int n2) {
     const char* art = cpuDeltaMs >= 250.0
-                          ? "CPU-Aktiv (Endlosschleife / hohe CPU-Last)"
+                          ? "CPU-active (infinite loop / high CPU load)"
                           : (cpuDeltaMs <= 30.0
-                                 ? "Blockiert (Deadlock / Warten auf GPU, Treiber, Audio oder Netz)"
-                                 : "Stark stockend / teilweise aktiv");
+                                 ? "Blocked (deadlock / waiting on GPU, driver, audio, or network)"
+                                 : "Severely stalled / partially active");
 
     char kontext[1400] = {};
     fuegeDiagnoseKontextAn(kontext, sizeof kontext);
@@ -312,22 +312,22 @@ void schreibeFreezeBericht(ULONGLONG freezeDauerMs, double cpuDeltaMs,
     SYSTEMTIME zeit{};
     GetLocalTime(&zeit);
 
-    aus << "Milly - Freeze-Bericht\r\n"
-        << "Zeit: ";
+    aus << "Milly - Freeze Report\r\n"
+        << "Time: ";
     {
         char tb[48];
-        std::snprintf(tb, sizeof tb, "%02u.%02u.%04u %02u:%02u:%02u",
-                      zeit.wDay, zeit.wMonth, zeit.wYear, zeit.wHour, zeit.wMinute, zeit.wSecond);
+        std::snprintf(tb, sizeof tb, "%04u-%02u-%02u %02u:%02u:%02u",
+                      zeit.wYear, zeit.wMonth, zeit.wDay, zeit.wHour, zeit.wMinute, zeit.wSecond);
         aus << tb << "\r\n";
     }
     aus << kontext << "\r\n"
-        << "Freeze-Dauer bis Erkennung: " << static_cast<unsigned long long>(freezeDauerMs) << " ms\r\n"
-        << "Freeze-Art: " << art << " (CPU-Zeit in 500 ms: " << static_cast<int>(cpuDeltaMs + 0.5) << " ms)\r\n\r\n";
+        << "Freeze duration until detection: " << static_cast<unsigned long long>(freezeDauerMs) << " ms\r\n"
+        << "Freeze type: " << art << " (CPU time in 500 ms: " << static_cast<int>(cpuDeltaMs + 0.5) << " ms)\r\n\r\n";
 
     auto schreibeProbe = [&](const char* titel, const DWORD64* frames, int anzahl) {
-        aus << titel << " (" << anzahl << " Frames, innen zuerst):\r\n";
+        aus << titel << " (" << anzahl << " frames, innermost first):\r\n";
         if (anzahl <= 0) {
-            aus << "  (kein Stacktrace verfuegbar)\r\n";
+            aus << "  (no stack trace available)\r\n";
             return;
         }
         for (int i = 0; i < anzahl; ++i) {
@@ -339,10 +339,10 @@ void schreibeFreezeBericht(ULONGLONG freezeDauerMs, double cpuDeltaMs,
         }
     };
 
-    schreibeProbe("Probe 1", frames1, n1);
+    schreibeProbe("Sample 1", frames1, n1);
     aus << "\r\n";
-    schreibeProbe("Probe 2 (+500 ms)", frames2, n2);
-    aus << "\r\nLetzte Zeilen des Protokolls:\r\n";
+    schreibeProbe("Sample 2 (+500 ms)", frames2, n2);
+    aus << "\r\nRecent log lines:\r\n";
     if (notizLen > 0) aus.write(notizPuffer, static_cast<std::streamsize>(notizLen));
     aus << "\r\n";
 
@@ -466,7 +466,7 @@ std::string kuerzeFuerUpload(const std::string& text) {
     const std::size_t kopfBytes = std::min<std::size_t>(20 * 1024, MAX_UPLOAD_BERICHT_BYTES / 2);
     const std::size_t schwanzBytes = MAX_UPLOAD_BERICHT_BYTES - kopfBytes - 64;
     std::string gekuerzt = text.substr(0, kopfBytes);
-    gekuerzt += "\n... [aeltere Zeilen gekuerzt] ...\n";
+    gekuerzt += "\n... [older lines truncated] ...\n";
     gekuerzt += text.substr(text.size() - schwanzBytes);
     return gekuerzt;
 }
@@ -529,14 +529,14 @@ void setzeDiagnoseUploadErlaubt(bool erlaubt) {
 
 void setzeDiagnoseVersion(const std::string& version, const std::string& programmName, unsigned protokoll) {
     ermittleSystemBasisEinmalig();
-    sicherKopiere(g_versionStr, sizeof g_versionStr, version.empty() ? "Entwicklung" : version.c_str());
+    sicherKopiere(g_versionStr, sizeof g_versionStr, version.empty() ? "dev" : version.c_str());
     sicherKopiere(g_programmStr, sizeof g_programmStr, programmName.empty() ? "milly.exe" : programmName.c_str());
     g_protokollVersion = protokoll;
 }
 
 void aktualisiereDiagnoseSystem(const std::string& gpu, const std::string& opengl, const std::string& grafikKurz) {
-    sicherKopiere(g_gpuStr, sizeof g_gpuStr, gpu.empty() ? "unbekannt" : gpu.c_str());
-    sicherKopiere(g_openglStr, sizeof g_openglStr, opengl.empty() ? "unbekannt" : opengl.c_str());
+    sicherKopiere(g_gpuStr, sizeof g_gpuStr, gpu.empty() ? "unknown" : gpu.c_str());
+    sicherKopiere(g_openglStr, sizeof g_openglStr, opengl.empty() ? "unknown" : opengl.c_str());
     sicherKopiere(g_grafikStr, sizeof g_grafikStr, grafikKurz.c_str());
 }
 
@@ -632,13 +632,13 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
     ermittleSystemBasisEinmalig();
     namespace fs = std::filesystem;
     erzeugeOrdnerRekursivA(g_berichtOrdner);
-    const fs::path markerPfad = fs::path(g_berichtOrdner) / "sitzung_aktiv.txt";
+    const fs::path markerPfad = fs::path(g_berichtOrdner) / "session_active.txt";
 
     std::error_code ec;
     if (fs::exists(markerPfad, ec)) {
         std::ifstream ein(markerPfad, std::ios::binary);
         DWORD altPid = 0;
-        std::string altStart, altSitzung = "00000000", altVersion = "unbekannt";
+        std::string altStart, altSitzung = "00000000", altVersion = "unknown";
         std::string zeile;
         while (std::getline(ein, zeile)) {
             const std::size_t eq = zeile.find('=');
@@ -660,8 +660,8 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
                     if (ec) break;
                     if (!eintrag.is_regular_file(ec)) continue;
                     const std::string name = eintrag.path().filename().string();
-                    const bool istBericht = name.rfind("absturz_", 0) == 0 || name.rfind("freeze_", 0) == 0 ||
-                                            name.rfind("ausnahme_", 0) == 0;
+                    const bool istBericht = name.rfind("crash_", 0) == 0 || name.rfind("freeze_", 0) == 0 ||
+                                            name.rfind("exception_", 0) == 0;
                     if (!istBericht || eintrag.path().extension() != ".txt") continue;
                     const auto bZeit = fs::last_write_time(eintrag.path(), ec);
                     if (!ec && bZeit + std::chrono::seconds(2) >= markerZeit) {
@@ -689,11 +689,11 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
                         << "version=" << altVersion << "\n"
                         << "sitzung=" << altSitzung << "\n"
                         << "---\n"
-                        << "Milly - Unerwartetes Sitzungsende (ohne Absturzbericht)\r\n"
-                        << "Vorherige Sitzung-ID: " << altSitzung << "\r\n"
-                        << "Startzeit der Vor-Sitzung (UTC): " << (altStart.empty() ? "unbekannt" : altStart) << "\r\n"
-                        << "Moegliche Ursachen: GPU-Treiber-Reset (TDR), __fastfail, Stack-Korruption oder Task-Manager.\r\n\r\n"
-                        << "Aktuelles System:\r\n"
+                        << "Milly - Unexpected Session Exit (without crash report)\r\n"
+                        << "Previous session ID: " << altSitzung << "\r\n"
+                        << "Previous session start (UTC): " << (altStart.empty() ? "unknown" : altStart) << "\r\n"
+                        << "Possible causes: GPU driver reset (TDR), __fastfail, stack corruption, or Task Manager.\r\n\r\n"
+                        << "Current system:\r\n"
                         << kontext << "\r\n";
                 }
             }
@@ -774,7 +774,7 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
         ein.close();
 
         std::string typ = "absturz";
-        std::string version = "unbekannt";
+        std::string version = "unknown";
         std::string sitzung = "00000000";
         std::string bericht = inhalt;
 
@@ -844,14 +844,14 @@ void meldeAusnahmeBericht(const char* quelle, const char* meldung) {
     GetLocalTime(&st);
 
     std::ostringstream aus;
-    aus << "Milly - Ausnahmebericht\r\n";
+    aus << "Milly - Exception Report\r\n";
     char tb[48];
-    std::snprintf(tb, sizeof tb, "Zeit: %02u.%02u.%04u %02u:%02u:%02u\r\n",
-                  st.wDay, st.wMonth, st.wYear, st.wHour, st.wMinute, st.wSecond);
+    std::snprintf(tb, sizeof tb, "Time: %04u-%02u-%02u %02u:%02u:%02u\r\n",
+                  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     aus << tb << kontext << "\r\n"
-        << "Quelle: " << (quelle ? quelle : "unbekannt") << "\r\n"
-        << "Meldung: " << (meldung ? meldung : "(keine)") << "\r\n\r\n"
-        << "Letzte Zeilen des Protokolls:\r\n";
+        << "Source: " << (quelle ? quelle : "unknown") << "\r\n"
+        << "Message: " << (meldung ? meldung : "(none)") << "\r\n\r\n"
+        << "Recent log lines:\r\n";
     if (notizLen > 0) aus.write(notizPuffer, static_cast<std::streamsize>(notizLen));
     aus << "\r\n";
 
@@ -863,7 +863,7 @@ void meldeAusnahmeBericht(const char* quelle, const char* meldung) {
     erzeugeOrdnerRekursivA(g_berichtOrdner);
     {
         char lokalPfad[MAX_PATH + 64];
-        std::snprintf(lokalPfad, sizeof lokalPfad, "%s\\ausnahme_%s.txt", g_berichtOrdner, stem);
+        std::snprintf(lokalPfad, sizeof lokalPfad, "%s\\exception_%s.txt", g_berichtOrdner, stem);
         std::ofstream f(lokalPfad, std::ios::binary | std::ios::trunc);
         if (f) f << "\xEF\xBB\xBF" << sauber;
     }
@@ -918,19 +918,19 @@ void fuegeDiagnoseKontextAn(char* ziel, std::size_t groesse) {
     const bool minimiert = g_minimiert.load(std::memory_order_relaxed);
 
     std::snprintf(ziel, groesse,
-                  "Sitzung: %s | Version: %s | PE: %s\r\n"
-                  "System: %s | CPU-Kerne: %lu | RAM: %llu MB frei / %llu MB gesamt | Prozess-RAM: %llu MB\r\n"
+                  "Session: %s | Version: %s | PE: %s\r\n"
+                  "System: %s | CPU cores: %lu | RAM: %llu MB free / %llu MB total | Process RAM: %llu MB\r\n"
                   "GPU: %s | OpenGL: %s%s%s\r\n"
-                  "Kontext: Phase=%s | Szene=%s | Modus=%s | Welle=%d | Takt=%llu | Gegner=%d | Frame=%.2f ms | Fokus=%s%s\r\n",
+                  "Context: Phase=%s | Scene=%s | Mode=%s | Wave=%d | Tick=%llu | Enemies=%d | Frame=%.2f ms | Focused=%s%s\r\n",
                   g_sitzungId, g_versionStr, g_peInfoStr[0] ? g_peInfoStr : "?",
                   g_osStr, static_cast<unsigned long>(si.dwNumberOfProcessors),
                   ramFreiMb, ramGesamtMb, procMb,
                   g_gpuStr, g_openglStr,
-                  g_grafikStr[0] ? " | Grafik: " : "", g_grafikStr[0] ? g_grafikStr : "",
+                  g_grafikStr[0] ? " | Graphics: " : "", g_grafikStr[0] ? g_grafikStr : "",
                   phase ? phase : "?", szene ? szene : "?", modus ? modus : "?",
                   welle, static_cast<unsigned long long>(takt), gegner,
                   static_cast<double>(frameMsX100) / 100.0,
-                  fokus ? "ja" : "nein", minimiert ? " (minimiert)" : "");
+                  fokus ? "yes" : "no", minimiert ? " (minimized)" : "");
 }
 
 bool diagnoseUploadErlaubt() {

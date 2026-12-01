@@ -3,10 +3,10 @@
 # (Zugangsdaten aus tools\nas_local.psd1.)
 #
 # Aufruf:
-#   powershell -ExecutionPolicy Bypass -File tools\diagnose_fetch.ps1
-#   powershell -ExecutionPolicy Bypass -File tools\diagnose_fetch.ps1 -Anzahl 30 -ZeigeNeuesten
-#   powershell -ExecutionPolicy Bypass -File tools\diagnose_fetch.ps1 -NurListe
-#   powershell -ExecutionPolicy Bypass -File tools\diagnose_fetch.ps1 -LoescheAufNas
+#   powershell -ExecutionPolicy Bypass -File tools\diagnostics_fetch.ps1
+#   powershell -ExecutionPolicy Bypass -File tools\diagnostics_fetch.ps1 -Anzahl 30 -ZeigeNeuesten
+#   powershell -ExecutionPolicy Bypass -File tools\diagnostics_fetch.ps1 -NurListe
+#   powershell -ExecutionPolicy Bypass -File tools\diagnostics_fetch.ps1 -LoescheAufNas
 param(
     [string]$Nas = '',
     [string]$Konto = '',

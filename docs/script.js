@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  // Eine Datei fuer beide Sprachfassungen: /de/ ist Deutsch, alles andere Englisch.
+  // Single script for both language versions: /de/ is German, everything else is English.
   const DE = document.documentElement.lang === "de";
 
   const CONFIG = {
@@ -12,7 +12,7 @@
     storageAccentKey: "milly-landing-accent",
   };
 
-  // --- 1. Akzentfarben-Umschalter (Bernstein / Eisblau / Signalrot) ---
+  // --- 1. Accent color switcher (Amber / Ice Blue / Signal Red) ---
   const VALID_ACCENTS = new Set(["bernstein", "eisblau", "signalrot"]);
   const accentButtons = Array.from(document.querySelectorAll("[data-accent-choice]"));
 
@@ -26,7 +26,7 @@
       try {
         window.localStorage.setItem(CONFIG.storageAccentKey, accent);
       } catch {
-        // Ignorieren, falls localStorage deaktiviert ist
+        // Ignore if localStorage is disabled
       }
     }
   }
@@ -37,7 +37,7 @@
       applyAccent(savedAccent, false);
     }
   } catch {
-    // Standard bleibt Bernstein
+    // Default remains Amber
   }
 
   for (const btn of accentButtons) {
@@ -74,7 +74,7 @@
     tab.addEventListener("click", () => selectShowcaseTab(tab));
   }
 
-  // --- 3. Lightbox für Galerie & Hero-Bild ---
+  // --- 3. Lightbox for gallery & hero image ---
   const galleryTriggers = Array.from(document.querySelectorAll("[data-gallery-item]"));
   const galleryItems = galleryTriggers.map((btn) => {
     const img = btn.querySelector("img");
@@ -168,7 +168,7 @@
     }
   });
 
-  // --- 4. GitHub Releases Auto-Abfrage (lautloser Fallback wenn Repo noch privat) ---
+  // --- 4. GitHub Releases auto-fetch (silent fallback if offline or unavailable) ---
   function pickWindowsInstallerAsset(assets) {
     if (!Array.isArray(assets)) return null;
     const valid = assets.filter((a) => a && typeof a.name === "string" && a.browser_download_url);
@@ -254,7 +254,7 @@
         bannerInfo.textContent = (DE ? `Aktuellen Windows-Installer (${release.tag_name}) direkt über GitHub Releases laden.` : `Download the latest Windows installer (${release.tag_name}) directly from GitHub Releases.`);
       }
     } catch {
-      // Lautloser Fallback auf Standard-Release-Link
+      // Silent fallback to default release link
     }
   }
 
@@ -374,14 +374,14 @@
         list.prepend(newCards[i]);
       }
     } catch {
-      // Lautloser Fallback auf statischen v1.0-Changelog
+      // Silent fallback to static v1.0 changelog
     }
   }
 
   hydrateLatestRelease();
   hydrateChangelog();
 
-  // --- 6. KI-Setup-Prompt kopieren ---
+  // --- 6. Copy AI setup prompt ---
   const copyButtons = Array.from(document.querySelectorAll("[data-copy-prompt]"));
   for (const btn of copyButtons) {
     btn.addEventListener("click", async () => {

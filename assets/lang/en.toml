@@ -1,4 +1,4 @@
-# English texts for all menus and messages. Same keys as de.toml (the German original).
+# English UI texts for all menus and messages. Same keys as de.toml.
 # Placeholders like {0}, {1} may be reordered freely.
 
 [allgemein]
@@ -303,9 +303,9 @@ aktion_werkbank = "Workbench"
 aktion_scoreboard = "Scoreboard"
 aktion_einstellungen = "Settings"
 aktion_screenshot = "Screenshot"
-# --- koop-wellen-dev ---
+# --- co-op waves ---
 aktion_wellen_risiko = "Accept Wave Risk"
-# --- content-update ---
+# --- content update ---
 aktion_feld_ausruestung = "Field Upgrade"
 aktion_ping = "Tactical Ping"
 aktion_killstreak_1 = "Killstreak Slot 1"
@@ -392,15 +392,15 @@ skin_kat_alle_lang = "All Camos"
 skin_kat_tip_frei = "{0}\n{1} of {2} unlocked"
 skin_kat_tip_anzahl = "{0}\n{1} camos"
 skin_kat_leer = "No camos in this category."
-# --- waffen-dev ---
+# --- weapons ---
 wirkung_sprengbolzen = "Explosive tip: sticks and detonates after {0} s"
 wirkung_blendbolzen = "Flash tip: blinds enemies nearby"
 wirkung_rauchbolzen = "Smoke tip: releases a smoke cloud"
 wirkung_explosionsradius_fest = "Blast radius {0} m"
-# --- werkbank-ansicht ---
+# --- workbench view ---
 ui_ausblenden_tip = "Hide all UI elements to view the weapon freely (H key).\nDrag: rotate · Mouse wheel: zoom · H or Esc: show UI again"
-# --- werkbank-redesign ---
-# Ansicht 1: Loadout-Hauptmenü
+# --- workbench redesign ---
+# View 1: Loadout Dashboard
 loadout_titel = "WORKBENCH · LOADOUT"
 loadout_tab = "LOADOUT {0}"
 loadout_hinzufuegen_tip = "Add new loadout ({0}/{1})"
@@ -426,13 +426,13 @@ killstreak_uav_titel = "UAV · Recon Drone"
 killstreak_uav_kurz_info = "Marks enemies on radar for 25 s"
 killstreak_moerser_kurz_info = "Green target laser · 5 rapid salvos"
 killstreak_overdrive_kurz_info = "15 s +25 % damage, fire rate & speed"
-# Grundgerüst 29.11.2026: neue Kill-Serien (1-Zeilen-Beschreibung in der Werkbank)
+# New killstreaks (1-line descriptions in the workbench)
 killstreak_stoerimpuls_kurz_info = "EMP flyover: brief stun, then 15 s of less accurate & slower enemies"
 killstreak_sentry_kurz_info = "Deployable turret: 45 s or 120 shots"
 killstreak_drohnen_kurz_info = "3 kamikaze drones hunt dangerous enemies – indoors too"
 killstreak_napalm_kurz_info = "Laser-marked fire carpet (12 s)"
 killstreak_juggernaut_kurz_info = "Own minigun (300 shots) + thick bonus armor, no sprinting"
-# Ansicht 2: Waffen-Wechsler
+# View 2: Weapon Switcher
 wechsler_zurueck_lang = "BACK TO LOADOUT"
 wechsler_titel_primaer = "CHOOSE PRIMARY WEAPON"
 wechsler_titel_sekundaer = "CHOOSE SECONDARY WEAPON"
@@ -454,7 +454,7 @@ kat_kurz_sniper = "SNIPER"
 kat_kurz_lmg = "LMG"
 kat_kurz_pistole = "PISTOL"
 kat_kurz_spezial = "SPECIAL"
-# Ansicht 3: Waffen-Umbau (Taktische Blaupause)
+# View 3: Weapon Modification (Tactical Blueprint)
 reiter_umbau = "MODIFY"
 reiter_skins_anhaenger = "SKINS & CHARMS"
 slot_standard = "Default"
@@ -483,7 +483,7 @@ praxis_tabelle_titel = "RANGE"
 ausgeruestet = "EQUIPPED"
 popover_abwaehlen = "Click to remove"
 ui_ausblenden_kurz = "[H] Hide UI"
-# Ansicht 4: Skins & Anhänger Katalog-Dock
+# View 4: Skins & Charms Catalog Dock
 dock_tarnmuster = "Camos"
 dock_anhaenger = "Charms"
 skin_pill_alle = "ALL"
@@ -653,7 +653,7 @@ zurueck_lobby = "Back to Lobby"
 nochmal = "Again"
 werkbank = "Workbench"
 hauptmenue = "Main Menu"
-# --- koop-wellen-dev ---
+# --- co-op waves ---
 auszeichnungen = "AWARDS"
 spalte_vorlagen = "Assists"
 aw_sanitaeter = "Medic"
@@ -841,7 +841,7 @@ update_offline_kurz = "Server unreachable"
 atem_anhalten = "{0}: Hold Breath"
 messer_gross = "KNIFE"
 
-# --- werkbank-ui ---
+# --- workbench UI ---
 [werkbank_praxis]
 zufalls_bau = "Random Build"
 zufalls_bau_tip = "Randomly picks unlocked parts for this weapon."
@@ -871,7 +871,7 @@ lautlos = "Silent"
 nackt_hinweis = "\nBare weapon: {0}"
 vorschau_hinweis = "\nWith the part under the cursor: {0}"
 
-# Zeilen „Außerdem“ der Waffenwerte-Karte: was ein Teil ändert und in keinem Balken steckt (core/build.cpp: weitereAenderungen)
+# "Also" lines on the weapon stats card: extra modifier effects not shown in stat bars (core/build.cpp)
 [werkbank_aenderung]
 magazin = "Magazine"
 lautstaerke = "Volume"
@@ -903,11 +903,11 @@ helm_durchschlag = "Penetrates Helmets"
 ohne_pumpe = "Fires without Pumping"
 trommel_nachladen = "Loads everything at once"
 
-# --- schildtraeger-dev ---
+# --- shieldbearer ---
 [schildtraeger]
 name = "Shieldbearer"
 
-# --- koop-wellen-dev ---
+# --- co-op waves ---
 [wellen_risiko]
 banner_titel = "WAVE RISK  ·  {0}"
 banner_aktiviert = "WAVE RISK ACCEPTED  ·  {0}"
@@ -943,7 +943,7 @@ xp_killstreak = "Killstreak"
 xp_beute = "Loot Bonus"
 xp_hardcore = "Hardcore Bonus"
 
-# --- content-update: Track A (Ausrüstung & RPG-7) ---
+# --- content update: Track A (Equipment & RPG-7) ---
 [ausruestung]
 gesperrt_level = "{0}: from Player Level {1}"
 splitter_kurz = "Frag"
@@ -973,7 +973,7 @@ munition_info = "Deploys a box that restocks ammo and grenades for the team."
 platten_kurz = "Plate Box"
 platten_lang = "Plate Box"
 platten_info = "Deploys a box that supplies spare armor plates for the team."
-# Grundgerüst 29.11.2026: neue Feld-Ausrüstungen
+# New field upgrades
 sanitaeter_kurz = "Medic"
 sanitaeter_lang = "Medic Station"
 sanitaeter_info = "Case with a green heal ring (~4.5 m, ~19 s): heals inside the ring and speeds up co-op revives."
@@ -983,7 +983,7 @@ spezialmagazin_info = "Instantly loads armor-piercing rounds: +37 % damage, full
 adrenalin_kurz = "Adrenaline"
 adrenalin_lang = "Emergency Adrenaline"
 adrenalin_info = "At full charge, you get back up once on your own when downed – solo too (~150 s cooldown)."
-# Welle 2, Gruppe „feld“: HUD-Texte der drei neuen Feld-Ausrüstungen
+# HUD texts for the three new field upgrades
 feldneu_ring_heilt = "HEAL RING · +{0} HP/s"
 feldneu_ring_aufheben = "HEAL RING · Faster revive"
 feldneu_spezial_hud = "ARMOR-PIERCING {0}"
@@ -1001,7 +1001,7 @@ hud_claymore_aktiv = "{0} Claymore armed"
 feld_cooldown_info = "Cooldown: {0} s  (Kill -{1} s · Revive -{2} s)"
 wirkung_rakete = "Armor-piercing rocket with a large shockwave"
 
-# --- content-update: Track B (Spezial-Wellen, Mini-Aufträge, Beute, Killstreaks) ---
+# --- content update: Track B (Special Waves, Mini-Contracts, Loot, Killstreaks) ---
 [events]
 spezial_ankuendigung = "SPECIAL WAVE  ·  {0}"
 spezial_aktiv = "ACTIVE: {0}"
@@ -1037,14 +1037,14 @@ streak_moerser_name = "Mortar Strike"
 streak_moerser_kurz = "Mortar"
 streak_overdrive_name = "Combat Overdrive"
 streak_overdrive_kurz = "Overdrive"
-# Grundgerüst 29.11.2026: neue Kill-Serien (Name & Kurzname für Werkbank und HUD)
+# New killstreaks (name & short name for workbench and HUD)
 streak_stoerimpuls_name = "Jammer Pulse"
 streak_stoerimpuls_kurz = "Jammer"
 streak_sentry_name = "Sentry Gun"
 streak_sentry_kurz = "Sentry"
 streak_drohnen_name = "Hunter Drone Swarm"
 streak_drohnen_kurz = "Drones"
-# Welle 2 (Gruppe „geschuetz“): HUD von Geschütz und Jäger-Drohnen
+# HUD texts for Sentry Turret and Hunter-Killer Drones
 ks_geschuetz_aufbau = "SENTRY DEPLOYING …"
 ks_geschuetz_panel = "SENTRY  ·  {0} s  ·  {1} shots"
 ks_geschuetz_drohnen_panel = "HUNTER DRONES  ·  {0} airborne  ·  {1} locked on"
@@ -1055,7 +1055,7 @@ ks_geschuetz_vorschau_blockiert = "No room for the sentry here"
 ks_geschuetz_bedien = "[{0}] Deploy  ·  [{1}] Cancel"
 streak_napalm_name = "Napalm Strike"
 streak_napalm_kurz = "Napalm"
-# Welle 2 luftschlag: HUD-Texte für Stör-Impuls und Napalm-Schlag
+# HUD texts for Jammer Pulse and Napalm Strike
 streak_stoerimpuls_anflug = "JAMMER DRONE INBOUND  ·  {0} s"
 streak_stoerimpuls_aktiv = "JAMMER PULSE  ·  {0} s  ·  {1} enemies jammed"
 streak_stoerimpuls_team = "TEAM JAMMER PULSE ({0})  ·  {1} s  ·  {2} enemies jammed"
@@ -1064,7 +1064,7 @@ streak_napalm_aktiv = "NAPALM BURNING  ·  {0} s"
 streak_napalm_ziel_titel = "NAPALM TARGET LASER  ·  Carpet {0} × {1} m"
 streak_juggernaut_name = "Juggernaut Suit"
 streak_juggernaut_kurz = "Juggernaut"
-# Welle 2 juggernaut: Anzeige im Juggernaut-Anzug (client/scene_ks_juggernaut.cpp)
+# HUD display inside the Juggernaut Suit (client/scene_ks_juggernaut.cpp)
 jugg_titel = "JUGGERNAUT"
 jugg_panzerung = "SUIT"
 jugg_anlauf = "SPIN-UP"
@@ -1084,7 +1084,7 @@ moerser_hinweis = "[{0}] Call in  ·  [{1}] Cancel"
 moerser_kein_himmel = "NO CLEAR SKY – roof in the way"
 moerser_ziel_waehlen = "Mark a ground target point"
 
-# --- content-update: Track C (Ping-System) ---
+# --- content update: Track C (Ping System) ---
 [ping]
 ort = "Position"
 gegner = "Enemy"
@@ -1093,7 +1093,7 @@ kiste = "Crate"
 beute = "Loot"
 distanz = "{0} m"
 
-# --- content-update: Track D (Trophäen & Hardcore) ---
+# --- content update: Track D (Trophies & Hardcore) ---
 [trophaeen]
 titel = "TROPHY CHARM"
 stand = "{0} of {1} trophies unlocked"
@@ -1131,7 +1131,7 @@ ff_opfer_boden = "Downed by {0} through Friendly Fire!"
 [schiessstand]
 esc_zurueck = "Back"
 
-# --- Boss-Offensive Phase 1 (Pyromane, Phantom, Techniker) ---
+# --- Bosses Phase 1 (Pyro, Phantom, Technician) ---
 [bosse]
 pyromane_name = "Pyro"
 phantom_name = "Phantom"
@@ -1156,7 +1156,7 @@ drohne_aus = "Drone destroyed"
 vex_name = "Commander VEX"
 xp_boss_kill = "Boss Kill"
 
-# --- Boss-Offensive Phase 2 (BIG BOSS: Kommandant VEX) ---
+# --- Bosses Phase 2 (BIG BOSS: Commander VEX) ---
 [vex]
 name = "Commander VEX"
 ankuendigung_titel = "COMMANDER VEX"

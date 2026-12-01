@@ -1,107 +1,107 @@
-# Fester 4-Schritte-Waffen-Workflow (Milly)
+# Mandatory 4-Step Weapon Workflow (Milly)
 
-Dieser Leitfaden ist verbindlich für **alle KI-Agenten**, die eine neue 3D-Waffe bauen oder eine bestehende Waffe optisch überarbeiten.
-Er baut direkt auf der **Waffen-Bau-Pipeline** auf (`client\weapons\`, `client\waffen_pruefer.*`, `tools\weapon_check.py`, `tools\icons_from_model.py`).
+This guide is mandatory for **all contributors and AI agents** creating a new 3D weapon or visually reworking an existing weapon.
+It builds directly on the **weapon build pipeline** (`client/weapons/`, `client/weapons_checker.*`, `tools/weapon_check.py`, `tools/icons_from_model.py`).
 
-> **Grundregeln:**
-> - **Kein neues 3D-Waffenmodell ohne Referenzbild:** Vor Beginn einer neuen Waffe immer zuerst beim Entwickler ein Referenzbild einholen.
-> - **Keine externen 3D-Formate / kein TOML-Live-Reload für Geometrie:** Waffen bleiben kompaktes, deterministisches C++20 unter `client\weapons\<kennung>.cpp` (1 Datei pro Waffe).
-> - **Alle automatischen Spiel-Starts lautlos & im Sandkasten:** Immer `--versteckt --stumm --sandkasten`, niemals echte Benutzerdateien (`save.toml`, `builds.toml`, `settings.toml`) anfassen.
+> **Core rules:**
+> - **No new 3D weapon model without a reference image:** Always obtain a reference image from the developer before starting a new weapon.
+> - **No external 3D file formats / no TOML live-reload for geometry:** Weapons remain compact, deterministic C++20 under `client/weapons/<name>.cpp` (one file per weapon).
+> - **All automated launches must be silent & sandboxed:** Always pass `--versteckt --stumm --sandkasten`; never modify real player data files (`save.toml`, `builds.toml`, `settings.toml`).
 
 ---
 
-## Die 4 Pflicht-Schritte
+## The 4 Mandatory Steps
 
-### Schritt (a): Referenzbild aufs 1-cm-Raster legen & Maßtabelle ablesen
-Bevor die erste Zeile C++ geschrieben wird:
+### Step (a): Place Reference Image on 1 cm Grid & Record Measurement Table
+Before writing the first line of C++:
 
-1. Referenzbild (am besten klare Seitenansicht) auf das kalibrierte 1-cm-Koordinatenraster legen:
+1. Overlay the reference image (ideally a clean side profile) onto the calibrated 1 cm coordinate grid:
    ```powershell
-   python tools\weapon_check.py --raster-vorlage pfad\zum\referenzbild.png --laenge-cm 82 --ausgabe output\vorlage_waffe.png
-   # Falls die Mündung im Referenzbild nach links zeigt: zusätzlich --ref-spiegeln
+   python tools\weapon_check.py --raster-vorlage path\to\reference.png --laenge-cm 82 --ausgabe output\template_weapon.png
+   # If the muzzle points left in the reference image, also pass: --ref-spiegeln
    ```
-2. Das erzeugte PNG selbst ansehen (`read_file`) und eine kurze **Maßtabelle** in Milly-Waffenkoordinaten aufstellen:
-   - **`+Z`**: nach vorn zur Mündung (in Metern; im Raster in cm beschriftet)
-   - **`+Y`**: nach oben (Kimme/Korn, Schiene)
-   - **`+X`**: seitlich (Waffenmitte liegt auf `x = 0`)
-   - Ablesen für: Schaft/Kolben, Gehäuse (Lower/Upper), Griffwinkel & Länge, Abzugsbügel, Magazin, Handschutz, Lauf, Mündung, Visierung sowie die Ankerpunkte für Attachments (`slotAnker`).
+2. Inspect the generated PNG yourself and create a brief **measurement table** in Milly weapon coordinates:
+   - **`+Z`**: forward toward the muzzle (in meters; labeled in cm on the grid)
+   - **`+Y`**: upward (iron sights, top rail)
+   - **`+X`**: sideways (weapon centerline is `x = 0`)
+   - Measure: stock/buttstock, receiver (lower/upper), grip angle & length, trigger guard, magazine, handguard, barrel, muzzle, sights, and attachment anchor points (`slotAnker`).
 
 ---
 
-### Schritt (b): Blockout (grobe Silhouette) bauen & per Referenz-Overlay abgleichen
-1. Datei `client\weapons\<name>.cpp` (englischer Dateiname, z. B. `assault_rifle.cpp` für die Kennung `sturmgewehr`) anlegen (oder öffnen) und zuerst **nur die Haupt-Baugruppen** (Gehäuse, Schaft, Lauf, Handschutz, Griff, Magazin) als saubere Grundkörper bauen.
-2. **LEGO-Andocken statt „Blind-Zahlen“ verwenden** (siehe `client\weapons\builder.h`):
-   - Jede `Bauer`-Methode gibt eine `TeilBox` zurück (`min`/`max`, `links()`, `rechts()`, `unten()`, `oben()`, `hinten()`, `vorn()`, `breite()`, `hoehe()`, `laenge()`, `mitte()`, `groesse()`).
-   - Folge-Teile direkt relativ andocken (`ANDOCK_UEBERLAPP = 1 mm` verhindert unbeabsichtigte Luftspalte):
-     - `b.darueber(basis, ...)` / `b.aufOberkante(basis, ...)`
-     - `b.darunter(basis, ...)` / `b.unterUnterkante(basis, ...)`
-     - `b.davor(basis, ...)` / `b.dahinter(basis, ...)`
-     - `b.linksAn(basis, ...)` / `b.rechtsAn(basis, ...)`
-     - `b.rohrDavor(basis, ...)`
-3. Bauen (`tools\build.bat release --ohne-linux --ohne-nas`) und sofort den **Referenz-Vergleich** starten:
+### Step (b): Build Blockout (Rough Silhouette) & Compare Against Reference Overlay
+1. Create (or open) `client/weapons/<name>.cpp` (English filename, e.g. `assault_rifle.cpp` for weapon ID `sturmgewehr`) and build **only the main assemblies** first (receiver, stock, barrel, handguard, grip, magazine) using clean primitives.
+2. **Use LEGO docking instead of blind coordinates** (see `client/weapons/builder.h`):
+   - Every `Bauer` method returns a `TeilBox` (`min`/`max`, `links()`, `rechts()`, `unten()`, `oben()`, `hinten()`, `vorn()`, `breite()`, `hoehe()`, `laenge()`, `mitte()`, `groesse()`).
+   - Dock subsequent parts directly relative to prior parts (`ANDOCK_UEBERLAPP = 1 mm` prevents unintended air gaps):
+     - `b.darueber(base, ...)` / `b.aufOberkante(base, ...)`
+     - `b.darunter(base, ...)` / `b.unterUnterkante(base, ...)`
+     - `b.davor(base, ...)` / `b.dahinter(base, ...)`
+     - `b.linksAn(base, ...)` / `b.rechtsAn(base, ...)`
+     - `b.rohrDavor(base, ...)`
+3. Build (`tools\build.bat release --ohne-linux --ohne-nas` or `./tools/build_linux.sh release`) and immediately run the **reference comparison**:
    ```powershell
-   python tools\weapon_check.py <kennung> --referenz pfad\zum\referenzbild.png --ausgabe output\blockout_<kennung>
-   # Optional: --ref-spiegeln, --ref-schwelle <WERT>, --ohne-ingame (im Blockout besonders schnell)
+   python tools\weapon_check.py <weapon_id> --referenz path\to\reference.png --ausgabe output\blockout_<weapon_id>
+   # Optional: --ref-spiegeln, --ref-schwelle <VALUE>, --ohne-ingame (fastest during blockout)
    ```
-4. `pruefblatt_<kennung>.png`, `referenz_overlay.png` und `referenz_diff.png` öffnen und prüfen:
-   - **Grün** = Treffer, **Rot** = 3D-Modell steht über, **Blau** = Bereich aus Referenz fehlt.
-   - Proportionen und Gesamtlänge angleichen, bis die Silhouette sauber passt (Richtwert: hohe IoU-Deckung, keine verschobenen Baugruppen).
+4. Inspect `pruefblatt_<weapon_id>.png`, `referenz_overlay.png`, and `referenz_diff.png`:
+   - **Green** = match, **Red** = 3D model protrudes beyond reference, **Blue** = reference area missing from 3D model.
+   - Refine proportions and overall length until the silhouette fits cleanly (high IoU overlap, no misaligned assemblies).
 
 ---
 
-### Schritt (c): Details, Grundformen, bewegliche Teile, Attachments & Skins andocken
-Sobald das Blockout sitzt, Details sauber aufbauen:
+### Step (c): Dock Details, Primitives, Moving Parts, Attachments & Skins
+Once the blockout fits, add details cleanly:
 
-1. **Verfügbare Grundformen & Helfer in `client\weapons\builder.h`:**
+1. **Available primitives & helpers in `client/weapons/builder.h`:**
    - `teil` / `stahl` / `polymer` / `blank` (`Form::Quader`, `Form::Fase`)
    - `zylinderZ` / `zylinderY` / `zylinderX` (`Form::Zylinder`)
    - `keil` (`Form::Keil`)
-   - `kegelZ` / `kegelY` / `kegelX` (`Form::Kegel`) – z. B. Gefechtskopf-Spitzen, Konen, Kornsockel
-   - `kegelstumpfZ` / `kegelstumpfY` / `kegelstumpfX` (`Form::Kegelstumpf`) – z. B. Venturi-Düsen, Mündungs-Übergänge, Optik-Trichter, Gasblöcke
-   - `bogen(start, kontrolle, ende, breite, dicke, segmente, ...)` – quadratische Bézier-Kurve mit einheitlicher Kurvenebene, automatischer Gelenk-Überlappung und Anti-Z-Fight-Breitenversatz für Abzugsbügel, gebogene Magazine, Tragebügel und Armbrust-Wurfarme
-2. **Kein Z-Fighting erzeugen:**
-   - Zwei Bauteile mit **unterschiedlicher Farbe oder Materialart** dürfen keine koplanaren Außenflächen (`< 0,12 mm`) überlappen lassen.
-   - Aufgesetzte Details (Gravuren, Platten, Schienen, Abzeichen, Leuchtpunkte) immer mindestens **0,3–1,0 mm** klar vor die Trägerfläche setzen oder sauber einrücken.
-3. **Bewusst schwebende Ausnahmen explizit markieren:**
-   - Nur echte Ausnahmen (z. B. frei schwebendes Holovisier-Absehen) in einen Scope `{ auto s = b.schwebend(); ... }` setzen. Alles andere muss physisch verbunden sein!
-4. **Alle 41 Skins sauber unterstützen:**
-   - Für getarnte Grundflächen immer `b.tarne(hell, dunkel, t.muster())` setzen und bei dunkleren/helleren Skin-Akzenten immer `b.ton(farbe, faktor)` (statt rohem `dunkler(...)`) verwenden, damit bei `Serien-Energie`, `Dunkle Materie`, `Leopard` usw. keine vergessenen flachen Akzentteile entstehen.
-5. **Bewegliche Teile & Attachments anbinden:**
-   - Prüfen, dass Verschluss (`verschluss`), Spannhebel (`spannhebel`), Pump-Vorderschaft (`pumpAnteil`), Klappschaft (`schaftSichtbar`), Zweibein (`zweibeinAnteil`) und herausgenommenes Magazin (`magazinWeg`) auch in Endstellung keine fremden Teile abreißen oder schweben lassen.
-   - Alle kompatiblen Attachments aus `config\attachments.toml` über `slotAnker(...)` sauber an die Waffe andocken.
+   - `kegelZ` / `kegelY` / `kegelX` (`Form::Kegel`) – e.g. warhead tips, cones, front sight posts
+   - `kegelstumpfZ` / `kegelstumpfY` / `kegelstumpfX` (`Form::Kegelstumpf`) – e.g. venturi nozzles, muzzle tapers, optic bells, gas blocks
+   - `bogen(start, control, end, width, thickness, segments, ...)` – quadratic Bézier curve with unified plane, automatic joint overlap, and anti-Z-fighting width offset for trigger guards, curved magazines, carry handles, and crossbow limbs
+2. **Avoid Z-fighting:**
+   - Two parts with **different colors or material types** must never have overlapping coplanar exterior faces (`< 0.12 mm`).
+   - Surface details (engravings, plates, rails, badges, glowing dots) must always sit at least **0.3–1.0 mm** proud of the backing surface or cleanly recessed.
+3. **Explicitly mark intentionally floating exceptions:**
+   - Only genuine exceptions (such as a floating holographic reticle) belong in a `{ auto s = b.schwebend(); ... }` scope. Everything else must be physically connected.
+4. **Support all 41 skins cleanly:**
+   - For camouflaged base surfaces, always call `b.tarne(light, dark, t.muster())`, and for darker/lighter skin accents always use `b.ton(color, factor)` (instead of raw `dunkler(...)`) so animated/patterned skins (`Streak Energy`, `Dark Matter`, `Leopard`, etc.) have no untextured flat accent blocks.
+5. **Wire up moving parts & attachments:**
+   - Verify that bolt (`verschluss`), charging handle (`spannhebel`), pump forend (`pumpAnteil`), folding stock (`schaftSichtbar`), bipod (`zweibeinAnteil`), and detached magazine (`magazinWeg`) do not detach or leave floating pieces even at their extreme positions.
+   - Dock all compatible attachments from `config/attachments.toml` cleanly via `slotAnker(...)`.
 
 ---
 
-### Schritt (d): Pflicht-Abnahme (alle 4 Prüfungen)
-Eine neue oder überarbeitete Waffe gilt erst dann als fertig, wenn **alle vier** Punkte sauber bestanden und visuell geprüft wurden:
+### Step (d): Mandatory Sign-Off (All 4 Checks)
+A new or reworked weapon is only complete when **all four** checks pass and have been visually verified:
 
-1. **Automatischer 3D-Geometrie- & Skin-Prüfer (0 Fehler):**
+1. **Automated 3D geometry & skin checker (0 errors):**
    ```powershell
-   .\build\release\bin\milly.exe --pruefe-waffen <kennung>
+   .\build\release\bin\milly.exe --pruefe-waffen <weapon_id>
    .\build\release\bin\milly_tests.exe -sf="*test_weapons_geometry*"
    ```
-   Pflicht-Ergebnis: **0 schwebende Inseln**, **0 kritische Z-Fights**, **0 Attachment-Fehler**, **0 Haltungs-Fehler**, **0 vergessene Skin-Akzentteile**.
+   Required result: **0 floating islands**, **0 critical Z-fights**, **0 attachment errors**, **0 pose errors**, **0 missed skin accent parts**.
 
-2. **6-Ansichten-Kontaktbogen + In-Game Handhaltung + ADS-Blick (Prüfbank):**
+2. **6-view studio sheet + in-game hand pose + ADS sight picture:**
    ```powershell
-   python tools\weapon_check.py <kennung> --referenz pfad\zum\referenzbild.png
-   # Zusätzlich mindestens einen Skin-/Attachment-Check (z. B. Serien-Energie + Optik):
-   python tools\weapon_check.py <kennung> --bau "optik=holo,kosmetik=tarn_serien_energie" --ausgabe output\waffe_pruefen\<kennung>_skin
+   python tools\weapon_check.py <weapon_id> --referenz path\to\reference.png
+   # Plus at least one skin/attachment check (e.g. Streak Energy + optic):
+   python tools\weapon_check.py <weapon_id> --bau "optik=holo,kosmetik=tarn_serien_energie" --ausgabe output\weapon_check\<weapon_id>_skin
    ```
-   Das erzeugte `pruefblatt_<kennung>.png` (alle 6 Studio-Ansichten, 1-cm-Raster, Handhaltung, ADS-Blick & ggf. Referenz-Diff) **selbst ansehen** (`read_file`) und kontrollieren:
-   - Keine schwebenden Teile, keine Luftspalte, keine abgeschnittenen Kanten
-   - Kimme/Korn im ADS sauber ausgerichtet (kein verdecktes Sichtfeld)
-   - Handhaltung greift Griff & Vorderschaft stimmig
-   - Skin-Muster läuft durchgehend ohne vergessene farbige Blöcke
+   Inspect the generated `pruefblatt_<weapon_id>.png` (all 6 studio views, 1 cm grid, hand pose, ADS view, and reference diff) yourself and verify:
+   - No floating parts, air gaps, or clipped edges
+   - Iron sights cleanly aligned in ADS (unobstructed sight picture)
+   - Hands grip the pistol grip and forend naturally
+   - Skin pattern flows continuously with no untextured solid-color blocks
 
-3. **Waffen-Symbol aktualisieren & prüfen:**
+3. **Update & verify the weapon SVG icon:**
    ```powershell
-   python tools\icons_from_model.py <kennung>
+   python tools\icons_from_model.py <weapon_id>
    ```
-   Erzeugtes `assets\icons\waffe_<kennung>.svg` und Deckungs-% im Protokoll kontrollieren.
+   Check the generated `assets/icons/weapon_<name>.svg` and coverage percentage in the log.
 
-4. **Gesamttest laufen lassen:**
+4. **Run the full core test suite:**
    ```powershell
    .\build\release\bin\milly_tests.exe
    ```
-   Im Bericht klar nennen: Maße (B×H×L cm), Teilezahl, Geometrie-Prüfergebnis, ggf. Referenz-IoU-%, geprüfte Skins/Attachments und was nicht gelaufen ist.
+   Include in your summary report: dimensions (W×H×L cm), part count, geometry check result, reference IoU %, tested skins/attachments, and anything that was not run.

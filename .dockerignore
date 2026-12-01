@@ -9,6 +9,7 @@ docs
 assets
 *.exe
 *.exe.alt
+*.exe.old
 *.zip
 *.pdb
 save.toml
@@ -24,9 +25,3 @@ tools/nas_local.psd1
 .env
 .env.*
 __pycache__
-spielstand.toml
-spielstand.*.toml
-einstellungen.toml
-bauten.toml
-sitzung.toml
-ergebnisse

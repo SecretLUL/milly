@@ -1,4 +1,4 @@
-#include "core/diagnose_memory.h"
+#include "core/diagnostics_memory.h"
 
 #include "core/file.h"
 #include "core/account.h"

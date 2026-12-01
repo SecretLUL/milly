@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!-- Profilbild „Kampfbär“ (selbst gezeichnet, CC0): Bärenkopf mit rotem Stirnband und Narbe. -->
+  <!-- Profile picture "Combat Bear" (hand-drawn, CC0): bear head with red headband and scar. -->
   <rect width="256" height="256" fill="#2C3A1E"/>
   <polygon points="0,256 256,120 256,256" fill="#223016"/>
   <circle cx="66" cy="74" r="34" fill="#6B4426"/>
@@ -8,21 +8,21 @@
   <circle cx="190" cy="76" r="18" fill="#C99A6B"/>
   <ellipse cx="128" cy="140" rx="92" ry="86" fill="#8A5A36"/>
   <ellipse cx="128" cy="150" rx="78" ry="70" fill="#9A683F"/>
-  <!-- Stirnband -->
+  <!-- Headband -->
   <polygon points="38,104 218,104 222,126 34,126" fill="#C0261E"/>
   <polygon points="38,104 218,104 219,110 37,110" fill="#E0463C"/>
   <polygon points="214,112 250,96 246,118 222,124" fill="#C0261E"/>
   <polygon points="216,120 248,132 238,146 220,128" fill="#9C1C16"/>
-  <!-- Augen -->
+  <!-- Eyes -->
   <ellipse cx="92" cy="148" rx="12" ry="13" fill="#15110D"/>
   <ellipse cx="164" cy="148" rx="12" ry="13" fill="#15110D"/>
   <circle cx="96" cy="143" r="4" fill="#F2F4F7"/>
   <circle cx="168" cy="143" r="4" fill="#F2F4F7"/>
   <polygon points="70,128 112,134 110,140 70,136" fill="#4A2E18"/>
   <polygon points="186,128 144,134 146,140 186,136" fill="#4A2E18"/>
-  <!-- Narbe über dem rechten Auge -->
+  <!-- Scar above the right eye -->
   <polygon points="176,128 182,128 172,170 166,170" fill="#D9B48C"/>
-  <!-- Schnauze -->
+  <!-- Snout -->
   <ellipse cx="128" cy="186" rx="40" ry="30" fill="#D9B48C"/>
   <ellipse cx="128" cy="172" rx="15" ry="10" fill="#15110D"/>
   <rect x="126" y="180" width="4" height="14" fill="#15110D"/>

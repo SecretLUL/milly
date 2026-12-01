@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "platte". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "plate". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" fill-rule="evenodd" d="M8 3h8l4 4v12l-2 2H6l-2-2V7z M8.800 5L6 7.800v10.400l.800.800h10.400l.800-.800V7.800L15.200 5z"/>
 <path fill="#20252c" d="M9.600 7.500h4.800L16 9.100V17H8V9.100z"/>

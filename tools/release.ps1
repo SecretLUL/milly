@@ -1,4 +1,4 @@
-﻿# Baut Milly, prueft schnelle Release-Smoke-Tests (volle Windows- & Linux-Tests nur mit
+# Baut Milly, prueft schnelle Release-Smoke-Tests (volle Windows- & Linux-Tests nur mit
 # --volle-tests bzw. in tools\checks.ps1), committet sauber vor dem Live-Deploy,
 # veroeffentlicht das unterschriebene Update-Paket samt Server auf dem konfigurierten NAS/Server
 # (Zugangsdaten aus tools\nas_local.psd1), prueft die Online-API hart (Abbruch vor Push bei Fehler)
@@ -425,7 +425,7 @@ try {
         Write-Host 'Oeffentliches Paket geprueft: keine privaten Server-Angaben enthalten.' -ForegroundColor Green
 
         & (Join-Path $PSScriptRoot 'installer_build.ps1') `
-            -QuellOrdner $oeffentlichOrdner `
+            -SourceDir $oeffentlichOrdner `
             -Version $versionTag.Substring(1)
         if (-not (Test-Path $setupExe)) { throw "Installer fehlt: $setupExe. Release abgebrochen!" }
     }

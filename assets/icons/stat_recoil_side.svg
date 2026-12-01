@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "wert_rueckstoss_seite". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "stat_recoil_side". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 21V11M3.500 6h17M7.500 2L3.500 6l4 4M16.500 2l4 4-4 4"/>
 </svg>

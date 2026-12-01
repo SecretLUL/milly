@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "granate_splitter". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "grenade_frag". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <ellipse fill="#20252c" cx="11" cy="15" rx="6.200" ry="6.800"/><path fill="#20252c" d="M8 4.500h6v4H8z"/><path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M14 5.500h3.500l1.800 5.500"/><circle fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" cx="6" cy="4.500" r="2"/>
 </svg>

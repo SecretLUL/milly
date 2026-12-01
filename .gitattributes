@@ -1,4 +1,4 @@
-# Zeilenenden einheitlich halten, damit der Code unter Windows und Linux gleich aussieht.
+# Keep line endings consistent across Windows and Linux.
 * text=auto eol=lf
 *.bat text eol=crlf
 *.ps1 text eol=crlf

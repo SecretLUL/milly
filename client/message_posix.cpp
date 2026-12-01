@@ -1,4 +1,4 @@
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/message.h"
 #include "client/text.h"
 #include "client/update_start.h"
@@ -35,12 +35,12 @@ std::atomic<int> g_berichtLaeuft{0};
 
 const char* signalName(int sig) {
     switch (sig) {
-    case SIGSEGV: return "Zugriff auf ungueltigen Speicher (SIGSEGV)";
-    case SIGBUS: return "Bus-Fehler (SIGBUS)";
-    case SIGFPE: return "Rechenfehler / Division durch null (SIGFPE)";
-    case SIGILL: return "Ungueltiger Befehl (SIGILL)";
-    case SIGABRT: return "Programmabbruch (SIGABRT)";
-    default: return "Unbekanntes Signal";
+    case SIGSEGV: return "Invalid memory access (SIGSEGV)";
+    case SIGBUS: return "Bus error (SIGBUS)";
+    case SIGFPE: return "Arithmetic error / division by zero (SIGFPE)";
+    case SIGILL: return "Illegal instruction (SIGILL)";
+    case SIGABRT: return "Process aborted (SIGABRT)";
+    default: return "Unknown signal";
     }
 }
 
@@ -66,16 +66,16 @@ void absturzSignalHandler(int sig) {
 
     if (g_ordner[0]) mkdir(g_ordner, 0755);
     char textDatei[PATH_MAX + 96] = {};
-    std::snprintf(textDatei, sizeof textDatei, "%s/absturz_%04d-%02d-%02d_%02d%02d%02d.txt",
+    std::snprintf(textDatei, sizeof textDatei, "%s/crash_%04d-%02d-%02d_%02d%02d%02d.txt",
                   g_ordner[0] ? g_ordner : ".", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                   tm.tm_hour, tm.tm_min, tm.tm_sec);
 
     const int fd = open(textDatei, O_CREAT | O_WRONLY | O_TRUNC, 0644);
     if (fd >= 0) {
-        schreibeFd(fd, "Milly - Absturzbericht (Linux)\n");
+        schreibeFd(fd, "Milly - Crash Report (Linux)\n");
         char zeile[512] = {};
-        std::snprintf(zeile, sizeof zeile, "Zeit: %02d.%02d.%04d %02d:%02d:%02d\n",
-                      tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec);
+        std::snprintf(zeile, sizeof zeile, "Time: %04d-%02d-%02d %02d:%02d:%02d\n",
+                      tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
         schreibeFd(fd, zeile);
         if (g_kopf[0]) {
             schreibeFd(fd, g_kopf);
@@ -85,7 +85,7 @@ void absturzSignalHandler(int sig) {
         fuegeDiagnoseKontextAn(kontextBuf, sizeof kontextBuf);
         if (kontextBuf[0]) schreibeFd(fd, kontextBuf);
 
-        std::snprintf(zeile, sizeof zeile, "Grund: %s (Signal %d)\n\nAufrufkette:\n", signalName(sig), sig);
+        std::snprintf(zeile, sizeof zeile, "Reason: %s (Signal %d)\n\nCall stack:\n", signalName(sig), sig);
         schreibeFd(fd, zeile);
 
         void* frames[48] = {};
@@ -93,7 +93,7 @@ void absturzSignalHandler(int sig) {
         if (nFrames > 0) backtrace_symbols_fd(frames, nFrames, fd);
 
         if (g_notizLaenge > 0) {
-            schreibeFd(fd, "\nLetzte Protokollzeilen:\n");
+            schreibeFd(fd, "\nRecent log lines:\n");
             const std::size_t laenge = g_notizLaenge < NOTIZ_PLATZ ? g_notizLaenge : NOTIZ_PLATZ;
             std::size_t geschrieben = 0;
             while (geschrieben < laenge) {
@@ -106,18 +106,18 @@ void absturzSignalHandler(int sig) {
     }
 
     char meldung[PATH_MAX + 160] = {};
-    std::snprintf(meldung, sizeof meldung, "\n[Milly] Absturz (%s). Bericht gespeichert: %s\n",
+    std::snprintf(meldung, sizeof meldung, "\n[Milly] Crash (%s). Report saved: %s\n",
                   signalName(sig), textDatei);
     schreibeFd(STDERR_FILENO, meldung);
 
-    // Standard-Signalverhalten wiederherstellen und erneut auslösen.
+    // Restore default signal handler and re-raise.
     std::signal(sig, SIG_DFL);
     raise(sig);
     _exit(128 + sig);
 }
 
 void terminateBehandler() {
-    absturzNotiz("FEHLER: std::terminate wurde aufgerufen.");
+    absturzNotiz("ERROR: std::terminate was called.");
     std::abort();
 }
 
@@ -140,15 +140,15 @@ void entferneImmerImVordergrund(void* fenster) {
 }
 
 void meldeFehler(const std::string& text) {
-    std::fprintf(stderr, "FEHLER: %s\n", text.c_str());
+    std::fprintf(stderr, "ERROR: %s\n", text.c_str());
     std::fflush(stderr);
-    absturzNotiz(("FEHLER: " + text).c_str());
+    absturzNotiz(("ERROR: " + text).c_str());
 }
 
 void meldeHinweisFenster(const std::string& titel, const std::string& text) {
-    std::fprintf(stderr, "HINWEIS (%s): %s\n", titel.c_str(), text.c_str());
+    std::fprintf(stderr, "NOTICE (%s): %s\n", titel.c_str(), text.c_str());
     std::fflush(stderr);
-    absturzNotiz(("HINWEIS: " + text).c_str());
+    absturzNotiz(("NOTICE: " + text).c_str());
 }
 
 void meldeFehlerF(const char* format, ...) {

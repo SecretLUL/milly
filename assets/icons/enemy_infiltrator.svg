@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "gegner_infiltrator". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "enemy_infiltrator". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" fill-rule="evenodd" d="M11 1.500c3.300 0 5.500 3 5.500 7v3.500a5.500 5.500 0 0 1-11 0V8.500c0-4 2.200-7 5.500-7z M7 9.500V11h8V9.500z"/>
 <path fill="#20252c" d="M3.500 22c0-2.500 2-4 4.500-4.500l3 2 3-2c2.500.500 4.500 2 4.500 4.500z"/>

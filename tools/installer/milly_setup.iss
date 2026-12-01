@@ -1,20 +1,20 @@
-; Milly Windows-Installer im Milly-Design (Inno Setup 6)
-; Aufruf normalerweise ueber tools\installer_build.ps1
+; Milly Windows Installer in Milly Dark Design (Inno Setup 6)
+; Typically invoked via tools\installer_build.ps1
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
 
-#ifndef QuellOrdner
-  #define QuellOrdner "..\..\output\Milly_Koop"
+#ifndef SourceDir
+  #define SourceDir "..\..\output\Milly_Koop"
 #endif
 
-#ifndef AusgabeOrdner
-  #define AusgabeOrdner "..\..\output"
+#ifndef OutputDir
+  #define OutputDir "..\..\output"
 #endif
 
-#ifndef AusgabeName
-  #define AusgabeName "Milly_Setup"
+#ifndef OutputName
+  #define OutputName "Milly_Setup"
 #endif
 
 [Setup]
@@ -33,15 +33,15 @@ DisableWelcomePage=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputDir={#AusgabeOrdner}
-OutputBaseFilename={#AusgabeName}
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputName}
 SetupIconFile=milly.ico
 UninstallDisplayIcon={app}\Milly.exe
 UninstallDisplayName=Milly
 Compression=lzma2/ultra64
 SolidCompression=yes
 
-; Milly Dark-Look
+; Milly dark theme
 WizardStyle=modern dark includetitlebar
 WizardBackColor=#0C1014
 WizardImageFile=wizard_side.bmp,wizard_side_200.bmp
@@ -49,21 +49,33 @@ WizardSmallImageFile=wizard_header.bmp,wizard_header_200.bmp
 WizardImageStretch=yes
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [Messages]
+english.BeveledLabel=Milly · Open Source (GPL-3.0) · Auto-Update
 german.BeveledLabel=Milly · Open Source (GPL-3.0) · Auto-Update
 
+[CustomMessages]
+english.AdditionalShortcuts=Additional shortcuts:
+english.CreateDesktopShortcut=Create a desktop shortcut
+english.CreateStartMenuShortcut=Create a Start Menu shortcut
+english.LaunchMillyNow=Launch Milly now
+german.AdditionalShortcuts=Zusätzliche Verknüpfungen:
+german.CreateDesktopShortcut=Desktop-Verknüpfung erstellen
+german.CreateStartMenuShortcut=Startmenü-Verknüpfung erstellen
+german.LaunchMillyNow=Milly jetzt starten
+
 [Tasks]
-Name: "desktopicon"; Description: "Desktop-Verknüpfung erstellen"; GroupDescription: "Zusätzliche Verknüpfungen:"
-Name: "startmenuicon"; Description: "Startmenü-Verknüpfung erstellen"; GroupDescription: "Zusätzliche Verknüpfungen:"
+Name: "desktopicon"; Description: "{cm:CreateDesktopShortcut}"; GroupDescription: "{cm:AdditionalShortcuts}"
+Name: "startmenuicon"; Description: "{cm:CreateStartMenuShortcut}"; GroupDescription: "{cm:AdditionalShortcuts}"
 
 [Files]
-Source: "{#QuellOrdner}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Milly"; Filename: "{app}\Milly.exe"; IconFilename: "{app}\Milly.exe"; Tasks: startmenuicon
 Name: "{autodesktop}\Milly"; Filename: "{app}\Milly.exe"; IconFilename: "{app}\Milly.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Milly.exe"; Description: "Milly jetzt starten"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Milly.exe"; Description: "{cm:LaunchMillyNow}"; Flags: nowait postinstall skipifsilent

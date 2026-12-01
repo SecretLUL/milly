@@ -1,6 +1,6 @@
 // Tests für Diagnose-Anonymisierung, DiagnoseSpeicher (Rate-Limit, Rotation, Validierung)
 // und den anonymen HTTP-Endpunkt POST /api/diagnose ohne Bearer-Token.
-#include "core/diagnose_memory.h"
+#include "core/diagnostics_memory.h"
 #include "core/account.h"
 #include "core/account_api.h"
 #include "core/net.h"

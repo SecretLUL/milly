@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "slot_muendung". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "slot_muzzle". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" d="M1.500 10.500H7v3H1.500z"/>
 <path fill="#20252c" fill-rule="evenodd" d="M8 7.500h13a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500H8z M11 10v4h1.200v-4z M14.400 10v4h1.200v-4z M17.800 10v4H19v-4z"/>

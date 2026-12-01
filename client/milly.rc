@@ -1,3 +1,3 @@
-// Symbol von Milly.exe im Explorer und in der Taskleiste (aus assets\milly.svg, siehe tools\window_icon_build.py).
-// Der Name GLFW_ICON sorgt dafür, dass auch das Fenster dieses Symbol von Anfang an trägt.
+// Application icon for Milly.exe in Explorer and taskbar (generated from assets/milly.svg via tools/window_icon_build.py).
+// The resource name GLFW_ICON ensures the window also uses this icon at startup.
 GLFW_ICON ICON "milly.ico"

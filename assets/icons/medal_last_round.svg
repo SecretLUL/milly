@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "medaille_letzte_patrone". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "medal_last_round". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <rect x="9" y="3" width="6" height="18" rx="1" fill="none" stroke="#20252c" stroke-width="2"/><path fill="#20252c" d="M11 8h2v8h-2zM12 5l1.5 2h-3z"/>
 </svg>

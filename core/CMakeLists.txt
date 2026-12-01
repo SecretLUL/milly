@@ -58,7 +58,7 @@ add_library(milly_kern STATIC
   image_compare.cpp
   bot.cpp
   file.cpp
-  diagnose_memory.cpp
+  diagnostics_memory.cpp
   input.cpp
   figures.cpp
   progress.cpp
