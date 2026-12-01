@@ -224,11 +224,6 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
 DiagnoseSpeicher::DiagnoseSpeicher(std::string basisOrdner, bool rateLimitAktiv)
     : basisOrdner_(std::move(basisOrdner)), rateLimitAktiv_(rateLimitAktiv) {}
 
-void DiagnoseSpeicher::setzeBasisOrdner(std::string basisOrdner) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    basisOrdner_ = std::move(basisOrdner);
-}
-
 void DiagnoseSpeicher::setzeRateLimit(bool aktiv) {
     std::lock_guard<std::mutex> lock(sperre_);
     rateLimitAktiv_ = aktiv;

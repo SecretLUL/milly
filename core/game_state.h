@@ -385,7 +385,7 @@ struct Granate {
     float gliederFaktor = 1.0f;
     bool helmDurchschlag = false;
     int klebtAnSoldat = -1;
-    Vec3 klebtVersatz;
+    Vec3 klebtVersatz{};
 };
 
 // Rauchwolke einer Rauchgranate (M3).

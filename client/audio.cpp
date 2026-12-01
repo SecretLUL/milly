@@ -1375,11 +1375,11 @@ struct Ton::Innen {
     float gruppen[static_cast<int>(KlangGruppe::ANZAHL)] = {1.0f, 1.0f, 1.0f, 1.0f};
 
     // --- M5c, Schritt 11: vollständiger Klang-Graph (nach starte() komplett fest verdrahtet) ---
-    // weltKlar  --bus0(1.0)--> gesundheitVerteiler --bus0/bus1(tiefpass)--> gruppenMesser[Effekte] --\
-    //           --bus1(hall)--> hallKnoten --> hallMesser --> gesundheitVerteiler                     \
+    // weltKlar  --bus0(1.0)--> gesundheitVerteiler --bus0/bus1(tiefpass)--> gruppenMesser[Effekte] --┐
+    //           --bus1(hall)--> hallKnoten --> hallMesser --> gesundheitVerteiler                     │
     // weltDumpf --> dumpfVerteiler --bus0(1.0)--> gesundheitVerteiler                                  +--> begrenzer --> Ausgang
-    //                              --bus1(max(hall,0.28))--> hallKnoten                               /
-    // Treffer / Musik / Menue ------------------------------------------> gruppenMesser[...] --------/
+    //                              --bus1(max(hall,0.28))--> hallKnoten                               │
+    // Treffer / Musik / Menue ------------------------------------------> gruppenMesser[...] --------┘
     BegrenzerNode begrenzer{};
     MesserNode gruppenMesser[static_cast<int>(KlangGruppe::ANZAHL)]{};
     MesserNode hallMesser{};

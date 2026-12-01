@@ -2716,11 +2716,6 @@ std::optional<ProfilArt> profilArtAusKennung(const std::string& kennung) {
     return std::nullopt;
 }
 
-const char* profilSlotKennung(ProfilSlot slot) {
-    const int i = static_cast<int>(slot);
-    return i >= 0 && i < PROFIL_SLOTS ? PROFIL_SLOT_NAMEN[i] : "kopf";
-}
-
 std::optional<ProfilSlot> profilSlotAusKennung(const std::string& kennung) {
     for (int i = 0; i < PROFIL_SLOTS; ++i) {
         if (kennung == PROFIL_SLOT_NAMEN[i]) return static_cast<ProfilSlot>(i);

@@ -4,10 +4,20 @@
 // einen Schritt.
 //
 // Aufgeteilt auf mehrere Dateien:
-//   game.cpp             Spieler, Waffe, Treffer, Soldaten der Testmap (M1)
-//   game_equipment.cpp Panzerung, Messer, Granaten, Fässer, Beute (M3)
-//   game_enemies.cpp      Gegner-KI im Wellen-Modus: sehen, hören, Deckung (M3)
-//   game_waves.cpp      Ablauf der Wellen, Erscheinen, Pause, Rundenende (M3)
+//   game.cpp               Kern-Takt, Spieler, Waffen, Treffer, Testmap-Soldaten
+//   game_equipment.cpp     Panzerung, Messer, Granaten, Fässer, Beute
+//   game_field.cpp         Basis-Feld-Ausrüstungen & Killserien (Kisten, UAV, Mörser)
+//   game_field_new.cpp     Neue Feld-Ausrüstungen (Sanitäter-Station, Spezial-Magazin, Adrenalin)
+//   game_ks_airstrike.cpp  Killserie Luftschlag / Napalm
+//   game_ks_turret.cpp     Killserien Geschütz & Jäger-Drohnen
+//   game_ks_juggernaut.cpp Killserie Juggernaut-Anzug & Minigun
+//   game_enemies.cpp       Gegner-KI im Wellen-Modus: Sehen, Hören, Deckung, Spezialisten
+//   game_bosses.cpp        Phase-1-Bosse (Pyromane, Phantom, Techniker, Sentries)
+//   game_vex.cpp           Endboss Kommandant VEX
+//   game_waves.cpp         Ablauf der Wellen, Erscheinen, Pause, Rundenende
+//   game_events.cpp        Spezialwellen & Zufalls-Events (Stromausfall, HVT, Nachschub, Auftrag)
+//   game_ping.cpp          3D-Ping-System
+//   game_coop.cpp          Koop-Mehrspieler-Schicht, Spieler-Kontext, Lag-Compensation
 #pragma once
 
 #include "core/build.h"
@@ -1023,7 +1033,6 @@ private:
     FeldNeuWeltIntern feldNeuWelt_;
     KsLuftschlagWeltIntern ksLuftschlagWelt_;
     KsGeschuetzWeltIntern ksGeschuetzWelt_;
-    KsJuggernautWeltIntern ksJuggernautWelt_;
     // --- Boss-Offensive Phase 1: Sentry-Interna & stabile ID-Vergabe ---
     std::vector<SentryIntern> sentryIntern_;
     std::uint16_t naechsteSentryId_ = 1;

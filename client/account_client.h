@@ -84,7 +84,6 @@ public:
     bool nameAendert() const;
     std::string nameFehler() const;
     std::string nameErfolg() const;
-    void loescheNameStatus();
 
     // Einmalige Signale für main.cpp (werden beim Abholen zurückgesetzt):
     bool nehmeProfilAktualisiert(Fortschritt* fortschritt, BauSpeicher* bauten, std::string* name);

@@ -79,7 +79,6 @@ public:
     void entferneLeiche(int nummer);
     // Aktuelle Lage aller Teile (wie FigurTeil::welt). false, wenn es die Nummer nicht gibt.
     bool leseLeiche(int nummer, LeichenTeile& teile) const;
-    int anzahlLeichen() const;
 
     // Rechnet die Physik der umfallenden Körper einen Takt weiter.
     void schritt(float dt);

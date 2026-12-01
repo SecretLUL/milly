@@ -474,9 +474,6 @@ public:
     int werkbankReiter() const {
         return (werkbankSeite_ == WerkbankSeite::Umbau || werkbankSeite_ == WerkbankSeite::Skins) ? 0 : 1;
     }
-    // Werte-Ansicht rechts in der Werkbank: false = Balken, true = Praxis-Zahlen.
-    bool werkbankPraxis() const { return werkbankPraxis_; }
-    void setzeWerkbankPraxis(bool an) { werkbankPraxis_ = an; }
     // Nur-Waffe-Ansicht in der Werkbank (Taste H): blendet alle UI-Elemente aus.
     bool werkbankUiAusgeblendet() const { return werkbankUiAusgeblendet_; }
     void setzeWerkbankUiAusgeblendet(bool aus) { werkbankUiAusgeblendet_ = aus; }
@@ -531,7 +528,6 @@ private:
     int skinKategorieFilter_ = -1;   // View 4: -1 = Alle, 0..4 = SkinKategorie
     bool werkbankAnhaengerModus_ = false; // View 4: false = Tarnmuster, true = Anhänger
     std::string werkbankSkinAuswahlId_;
-    bool werkbankPraxis_ = false;    // View 3: false = Werte-Balken, true = Praxis-Zahlen
     bool werkbankUiAusgeblendet_ = false; // Werkbank (Taste H): alle UI-Elemente ausblenden
     std::uint64_t zufallsBauZaehler_ = 1;
     // Gespeicherte Loadouts löschen: Der erste Klick auf den Mülleimer macht ihn scharf, der zweite löscht.

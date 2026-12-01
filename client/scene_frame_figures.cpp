@@ -339,28 +339,6 @@ unsigned int farbeGegner(GegnerTyp typ, TeilArt art) {
     return farbeSoeldner(art);
 }
 
-// Spezialeinheit (Koop-Mitspieler): klares dunkles Taktik-Blaugrau mit hellem Visier — sofort von Söldnern unterscheidbar.
-unsigned int farbeMitspieler(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x1E3D5C;
-    case TeilArt::Brust: return 0x284B6E;
-    case TeilArt::Huefte: return 0x222B36;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x314254;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x3A4E62;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x25303C;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x1E2630;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x14171A;
-    case TeilArt::Waffe: return 0x141618;
-    }
-    return 0x3A86FF;
-}
-
 } // namespace szene_intern
 
 namespace {

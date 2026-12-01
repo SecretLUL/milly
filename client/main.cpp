@@ -777,10 +777,7 @@ int spiele(const Optionen& o) {
         } else if (o.testWerkbankPraxis || !o.testWerkbankVorschau.empty() || o.testWerkbankUiAus) {
             menue.setzeWerkbankSeite(WerkbankSeite::Umbau);
         }
-        if (o.testWerkbankPraxis) {
-            menue.setzeWerkbankPraxis(true);
-            menue.setzeWerkbankAlleWerte(true);
-        }
+        if (o.testWerkbankPraxis) menue.setzeWerkbankAlleWerte(true);
         if (o.testWerkbankUiAus) menue.setzeWerkbankUiAusgeblendet(true);
         if (o.testKillserienAuswahl >= 0) menue.setzeWerkbankKillserienAuswahl(o.testKillserienAuswahl);
         if (o.testWerkbankZufall) {

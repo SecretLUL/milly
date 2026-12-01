@@ -61,7 +61,6 @@ struct FigurBewegung {
 };
 
 unsigned int farbeGegner(GegnerTyp typ, TeilArt art);
-unsigned int farbeMitspieler(TeilArt art);
 void reagiereAufTreffer(FigurPose& pose, const SoldatZustand& s);
 // Der Standardwert b = {} steht an der Definition; ohne b ruft nur scene_frame_figures.cpp auf (Lobby-Figur).
 void verfeinereGegnerPose(FigurPose& pose, const SoldatZustand& s, const FigurBewegung& b);

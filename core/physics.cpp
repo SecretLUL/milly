@@ -896,10 +896,6 @@ bool Physik::leseLeiche(int nummer, LeichenTeile& teile) const {
     return true;
 }
 
-int Physik::anzahlLeichen() const {
-    return static_cast<int>(innen_->leichen.size());
-}
-
 void Physik::schritt(float dt) {
     Innen& i = *innen_;
     if (i.leichen.empty()) return; // ohne bewegliche Körper gibt es nichts zu rechnen

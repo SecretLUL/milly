@@ -721,12 +721,6 @@ std::string KontoClient::nameErfolg() const {
     return kern_->nameErfolg;
 }
 
-void KontoClient::loescheNameStatus() {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    kern_->nameFehler.clear();
-    kern_->nameErfolg.clear();
-}
-
 bool KontoClient::nehmeNameGeaendert(std::string* neuerName) {
     std::lock_guard<std::mutex> lock(kern_->sperre);
     if (!kern_->nameNeu) return false;

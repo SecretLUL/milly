@@ -80,9 +80,8 @@ struct MenueSzeneDaten {
     bool profilNah = false;     // Kamera näher an der Figur (Reiter Skin und Accessoires)
 };
 
-// Wo die Figur eines Lobby-Platzes steht (Punkt zwischen den Füßen) und wie hoch ihr Kopf ist: für die Namensschilder.
+// Wo die Figur eines Lobby-Platzes steht (Punkt zwischen den Füßen): für die Namensschilder.
 Vec3 lobbyFigurOrt(int platz);
-inline constexpr float LOBBY_FIGUR_HOEHE = 1.86f;
 
 // Fürs Protokoll der Testbilder: aus wie vielen Teilen das Loadout auf dem Tisch im letzten Bild bestand.
 struct MenueSzeneZahlen {

@@ -34,6 +34,7 @@ std::string hex(const Sha256Wert& w) {
     return alsHex(w.data(), w.size());
 }
 
+#ifdef _WIN32
 void schreibe(const fs::path& pfad, const std::string& inhalt) {
     fs::create_directories(pfad.parent_path());
     std::ofstream aus(pfad, std::ios::binary | std::ios::trunc);
@@ -73,7 +74,6 @@ void schreibeSpielerDateien(const fs::path& o) {
     schreibe(o / "output" / "spiel" / "protokoll.txt", "alt\n");
 }
 
-#ifdef _WIN32
 // Macht aus einem Spielordner ein Paket: Liste schreiben und unterschreiben.
 void macheZumPaket(const fs::path& o, std::uint64_t stand, const GeheimerSchluessel& geheim, std::uint16_t port) {
     UpdateManifest m;

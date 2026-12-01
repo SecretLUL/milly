@@ -27,8 +27,6 @@ inline constexpr ImU32 GRUEN = IM_COL32(110, 215, 120, 255);
 inline constexpr ImU32 ROT_TON = IM_COL32(235, 95, 85, 255);
 inline constexpr ImU32 HELL = IM_COL32(238, 240, 244, 255);
 inline constexpr ImU32 BLASS = IM_COL32(168, 174, 184, 255);
-inline constexpr ImU32 DUNKEL_BG = IM_COL32(14, 18, 24, 224);
-inline constexpr ImU32 KARTE_BG = IM_COL32(20, 26, 34, 226);
 inline constexpr ImU32 KARTE_RAND = IM_COL32(58, 68, 82, 210);
 inline constexpr ImU32 SCHRIFT_DUNKEL = IM_COL32(18, 15, 10, 255);
 
@@ -73,7 +71,6 @@ struct WerkbankKontext {
     int& aktiverSlot;            // 0..SLOT_ANZAHL-1
     bool& popoverOffen;          // View 3: schwebendes Auswahl-Popover offen
     bool& alleWerteOffen;        // View 3: Details-Spalte rechts offen (Taste 1 / Knopf „Details“)
-    bool& praxisAnsicht;         // (nicht mehr benutzt; bleibt für den gespeicherten Menü-Zustand)
     bool& uiAusgeblendet;        // View 3 & 4: [H] UI ausblenden
     std::uint64_t& zufallsBauZaehler;
     int& skinKategorieFilter;    // View 4: -1 = Alle, 0..SKIN_KATEGORIE_ANZAHL-1
@@ -101,7 +98,6 @@ ImFont* schriftNormal();
 std::string slotSymbol(Slot s);
 const char* kategorieKurzText(WaffenKategorie kat);
 std::vector<Wirkung> wirkungenVon(const AttachmentWerte& a);
-const char* kennzahlSymbol(const char* name);
 std::string kurzerSperrStand(const Werte& werte, const Fortschritt* f, WaffenKlasse klasse, const std::string& id);
 bool hatNeueTeileFuerWaffe(const WerkbankKontext& ctx, WaffenKlasse klasse);
 bool hatNeueTeileFuerSlot(const WerkbankKontext& ctx, WaffenKlasse klasse, Slot slot);

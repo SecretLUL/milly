@@ -86,8 +86,6 @@ bool hatKsGeschuetzWelt(const KsGeschuetzWelt& w);
 void schreibeKsGeschuetzWelt(netzbytes::Schreiber& w, const KsGeschuetzWelt& welt);
 bool leseKsGeschuetzWelt(netzbytes::Leser& r, KsGeschuetzWelt& welt);
 
-// Flughöhe der Jäger-Drohnen über der Lauffläche, wenn sie einem Weg folgen (Türen sind 2,3 m hoch).
-inline constexpr float JAEGER_FLUGHOEHE = 1.3f;
 inline constexpr float JAEGER_RADIUS = 0.22f; // Abstand, den eine Drohne zu Wänden hält
 
 // --- Nur Spielkern (nicht im Netz) ---

@@ -965,7 +965,6 @@ void zeichneHudBosse(const HudKontext& ctx) {
     const float my = 0.5f * h;
     const float rand = 26.0f * m;
     const float t = static_cast<float>(ctx.spielzeit);
-    const float puls = 0.5f + 0.5f * std::sin(t * 7.5f);
     const float seitenverh = w / std::max(h, 1.0f);
     const Color WEISS{245, 248, 252, 255};
 

@@ -174,27 +174,6 @@ std::vector<Wirkung> wirkungenVon(const AttachmentWerte& a) {
     return liste;
 }
 
-const char* kennzahlSymbol(const char* name) {
-    struct Paar {
-        const char* name;
-        const char* symbol;
-    };
-    static const Paar PAARE[] = {
-        {"Schaden", "wert_schaden"},          {"Feuerrate", "wert_feuerrate"},      {"Reichweite", "wert_reichweite"},
-        {"Rückstoß hoch", "wert_rueckstoss"}, {"Rückstoß seitlich", "wert_rueckstoss_seite"},
-        {"Hüftstreuung", "wert_streuung"},    {"Zielzeit", "wert_zielzeit"},        {"Sprint zu Schuss", "wert_sprint"},
-        {"Lauftempo", "wert_tempo"},          {"Tempo im Visier", "wert_tempo"},    {"Rutsch-Tempo", "wert_sprint"},
-        {"Nachladezeit", "wert_nachladen"},   {"Magazin", "magazin"},
-        {"Lautstärke", "wert_lautstaerke"},   {"Durchschlag", "wert_durchschlag"},  {"Gegen Ungepanzerte", "gegner_soldat"},
-        {"Gegen Panzerung", "platte"},        {"Zoom", "wert_zoom"},                {"Ziehen", "wert_ziehen"},
-        {"Gewicht", "wert_gewicht"},          {"Explosionsradius", "explosion"},    {"Flugtempo", "wert_reichweite"},
-    };
-    for (const Paar& p : PAARE) {
-        if (std::string(p.name) == name) return p.symbol;
-    }
-    return "ziel";
-}
-
 std::string kurzerSperrStand(const Werte& werte, const Fortschritt* f, WaffenKlasse klasse, const std::string& id) {
     const int abWaffe = teilAbWaffenlevel(werte, klasse, id);
     if (abWaffe > 1) return Tf("allgemein.level_kurz", "Lv {0}", {std::to_string(abWaffe)});
@@ -948,7 +927,6 @@ WerkbankErgebnis Menue::zeichneWerkbank(WerkbankDaten& d) {
         int tmpSlot = slot_;
         bool tmpPopover = werkbankPopoverOffen_;
         bool tmpAlleWerte = werkbankAlleWerteOffen_;
-        bool tmpPraxis = werkbankPraxis_;
         bool tmpUiAus = werkbankUiAusgeblendet_;
         std::uint64_t tmpZufall = zufallsBauZaehler_;
         int tmpSkinFilter = skinKategorieFilter_;
@@ -960,7 +938,7 @@ WerkbankErgebnis Menue::zeichneWerkbank(WerkbankDaten& d) {
             groesse, s.mass, std::max(1.0f, groesse.y / 1080.0f), ImGui::GetTextLineHeight(),
             tmpSeite, tmpWechslerPlatz, tmpWechslerKat, tmpWechslerWaffe, tmpLoadoutTab,
             tmpPerk, tmpKillstreak, tmpLoeschen, tmpLoeschenSeit,
-            tmpSlot, tmpPopover, tmpAlleWerte, tmpPraxis, tmpUiAus, tmpZufall,
+            tmpSlot, tmpPopover, tmpAlleWerte, tmpUiAus, tmpZufall,
             tmpSkinFilter, tmpAnhaenger, tmpSkinId,
         };
         if (!(uiAusMoeglich && tmpUiAus)) {
@@ -1003,7 +981,6 @@ WerkbankErgebnis Menue::zeichneWerkbank(WerkbankDaten& d) {
         slot_,
         werkbankPopoverOffen_,
         werkbankAlleWerteOffen_,
-        werkbankPraxis_,
         werkbankUiAusgeblendet_,
         zufallsBauZaehler_,
         skinKategorieFilter_,

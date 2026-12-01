@@ -261,13 +261,6 @@ std::string KontoSpeicher::kontoOrdner(const std::string& kontoId) const {
     return (std::filesystem::path(datenOrdner_) / "konten" / kontoId).string();
 }
 
-bool KontoSpeicher::kontoExistiert(const std::string& nameOderId) const {
-    const std::string id = normalisiereBenutzername(nameOderId);
-    if (id.empty()) return false;
-    std::lock_guard<std::mutex> lock(sperre_);
-    return std::filesystem::exists(std::filesystem::path(kontoOrdner(id)) / "konto.toml");
-}
-
 bool KontoSpeicher::leseKontoDatei(const std::string& kontoId, KontoDatei* out) const {
     std::string inhalt;
     if (!leseDateiGanz((std::filesystem::path(kontoOrdner(kontoId)) / "konto.toml").string(), &inhalt)) return false;

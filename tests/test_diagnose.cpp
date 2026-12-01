@@ -194,7 +194,7 @@ TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert
 TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnose speichert anonym ohne Bearer-Token") {
     TempOrdnerDiag tmp("http");
     std::string fehler;
-    auto w = ladeWerte(std::string(MILLY_QUELLORDNER) + "/config", &fehler);
+    auto w = ladeWerte(std::string(MILLY_QUELLORDNER "/config"), &fehler);
     REQUIRE_MESSAGE(w.has_value(), fehler);
     auto werte = std::make_shared<const Werte>(*w);
 
