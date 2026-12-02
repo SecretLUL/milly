@@ -1349,3 +1349,13 @@ cause_self_napalm = "Own Napalm"
 cause_friendly_fire = "Friendly Fire"
 cause_friendly_fire_by = "{0} (FF)"
 cause_bled_out = "Bled Out"
+
+# --- In-game Unlock & Progression Toasts ---
+[unlock]
+skin_unlocked = "WEAPON SKIN UNLOCKED"
+trophy_unlocked = "TROPHY CHARM UNLOCKED"
+charm_unlocked = "CHARM UNLOCKED"
+profile_unlocked = "PROFILE UNLOCKED"
+weapon_level = "WEAPON LEVEL UP"
+player_level = "PLAYER LEVEL UP"
+challenge_done = "CHALLENGE COMPLETED"

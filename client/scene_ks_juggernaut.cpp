@@ -312,11 +312,20 @@ void drawHudKsJuggernaut(const HudContext& ctx) {
         }
     }
 
+    // --- Left-Edge Active Status Rail: Juggernaut Suit duration & armor bar ---
+    if (j.remaining > 0.0f) {
+        const float maxDur = values ? std::max(values->killstreaks.juggernaut.duration, 1.0f) : 60.0f;
+        const std::string rem = std::to_string(std::max(1, static_cast<int>(std::ceil(j.remaining)))) + " s";
+        ctx.hud.drawLeftStatusBar("streak_juggernaut", T("events.juggernaut_suit", "Juggernaut Suit"), rem,
+                                  j.remaining / maxDur, critical ? REDWARN : AMBER, m, ctx.smallFont);
+    }
+
     // --- Bottom-right panel: replaces loadout weapon ammo while the suit is active ---
     Icons& ico = icons();
     const float margin = 24.0f * m;
     const float pw = 330.0f * m, ph = ctx.largeFont + 92.0f * m;
     const float px = W - margin - pw + 6.0f * m, py = H - margin - ph + 6.0f * m;
+    ctx.hud.occupyBottomRightUntil(py - 12.0f * m);
     ctx.hud.drawRoundedRectAA(Rectangle{px, py, pw, ph}, 0.10f, 1.6f * m, Color{9, 11, 14, 255}, line);
     const float inner = px + 14.0f * m;
     const float right = px + pw - 14.0f * m;
@@ -383,9 +392,12 @@ void drawHudKsJuggernaut(const HudContext& ctx) {
     if (!hint.empty()) {
         const float g = 0.86f * ctx.smallFont;
         const float tw = ctx.hud.textWidth(hint, g);
-        const float hx = 0.5f * (W - tw), hy = H - margin - 150.0f * m;
-        DrawRectangleRec(Rectangle{hx - 12.0f * m, hy - 5.0f * m, tw + 24.0f * m, g + 10.0f * m}, Color{8, 10, 12, 190});
-        ctx.hud.text(hint, hx, hy, g, hc);
+        const float boxH = g + 10.0f * m;
+        const float hx = 0.5f * (W - tw);
+        const float boxY = std::min(H - margin - 155.0f * m, ctx.hud.bottomCenterUntil() - boxH);
+        DrawRectangleRec(Rectangle{hx - 12.0f * m, boxY, tw + 24.0f * m, boxH}, Color{8, 10, 12, 190});
+        ctx.hud.text(hint, hx, boxY + 5.0f * m, g, hc);
+        ctx.hud.occupyBottomCenterUntil(boxY - 8.0f * m);
     }
 }
 

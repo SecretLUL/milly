@@ -1354,3 +1354,13 @@ cause_self_napalm = "Eigenes Napalm"
 cause_friendly_fire = "Friendly Fire"
 cause_friendly_fire_by = "{0} (FF)"
 cause_bled_out = "Verblutet"
+
+# --- In-Game Freischalt- & Fortschritts-Einblendungen ---
+[unlock]
+skin_unlocked = "WAFFEN-SKIN FREIGESCHALTET"
+trophy_unlocked = "TROPHÄEN-ANHÄNGER FREIGESCHALTET"
+charm_unlocked = "ANHÄNGER FREIGESCHALTET"
+profile_unlocked = "PROFIL FREIGESCHALTET"
+weapon_level = "WAFFEN-LEVEL AUFGESTIEGEN"
+player_level = "SPIELER-LEVEL AUFGESTIEGEN"
+challenge_done = "HERAUSFORDERUNG ABGESCHLOSSEN"

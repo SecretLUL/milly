@@ -89,6 +89,7 @@ struct Options {
     bool testBlackout = false;         // wave mode: blackout special wave active immediately
     bool testMortarTarget = false;     // wave mode: mortar targeter (green laser) active immediately
     bool testToast = false;            // show sample toasts (level up, etc.) right at start
+    bool testHudBusy = false;          // populate busy in-game HUD widgets for overlap verification screenshots
     // For test screenshots without recording: these keys are held every tick (bitmask as in core/input.h,
     // e.g. 256 = aim), and view direction is fixed (in degrees).
     std::uint32_t testKeys = 0;

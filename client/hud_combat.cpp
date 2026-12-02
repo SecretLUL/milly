@@ -270,7 +270,9 @@ void drawGrenadeWarning(const HudFrame& f) {
     }
     if (warning) {
         const std::string t = Tw("Grenade!");
-        f.hud.text(t, f.cx - 0.5f * f.hud.textWidth(t, f.mediumFont), f.cy - 120.0f * f.m, f.mediumFont, RED_COL);
+        const float gy = f.cy - 120.0f * f.m;
+        f.hud.text(t, f.cx - 0.5f * f.hud.textWidth(t, f.mediumFont), gy, f.mediumFont, RED_COL);
+        f.hud.occupyAboveCrosshairUntil(gy - 8.0f * f.m);
     }
 }
 

@@ -165,10 +165,11 @@ Build generateRandomBuild(const Values& values, WeaponClass weaponClass, const P
 struct ProgressNotice {
     enum class Kind : std::uint8_t { PlayerLevel, WeaponLevel, Challenge, Camo, Trophy, Profile };
     Kind kind = Kind::PlayerLevel;
-    std::string text; // ready for display, e.g. "MP5 Level 4 - new: Holo Sight"
-    int weapon = -1;  // WeaponClass as int (WeaponLevel, Camo)
+    std::string text;   // ready for display, e.g. "MP5 Level 4 - new: Holo Sight"
+    std::string itemId; // unlocked cosmetic/item id when applicable (camo, charm/trophy, profile item)
+    int weapon = -1;    // WeaponClass as int (WeaponLevel, Camo)
     int level = 0;
-    int xp = 0;       // XP of a completed challenge
+    int xp = 0;         // XP of a completed challenge
 };
 
 // Records an in-game progression event: XP, levels, camos, challenges, stats.

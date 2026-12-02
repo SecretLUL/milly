@@ -8,6 +8,7 @@
 #include "client/message.h"
 #include "client/options.h"
 #include "client/renderer.h"
+#include "client/text.h"
 #include "core/bot.h"
 #include "core/image_compare.h"
 #include "core/values.h"
@@ -63,6 +64,95 @@ Color colorFor(ProgressNotice::Kind kind) {
     case ProgressNotice::Kind::Profile: return Color{120, 225, 235, 255};
     }
     return RAYWHITE;
+}
+
+Toast makeToast(const ProgressNotice& notice, double start) {
+    Toast t;
+    t.text = Tw(notice.text);
+    t.color = colorFor(notice.kind);
+    t.start = start;
+    t.kind = notice.kind;
+    t.itemId = notice.itemId;
+    t.weapon = notice.weapon;
+    return t;
+}
+
+namespace {
+
+// Extracts the first double-quoted name ("Woodland", "Red Barrel", ...) from a progress message.
+std::string extractQuotedName(const std::string& text) {
+    const std::size_t q1 = text.find('"');
+    if (q1 == std::string::npos) return {};
+    const std::size_t q2 = text.find('"', q1 + 1);
+    if (q2 == std::string::npos || q2 <= q1 + 1) return {};
+    return text.substr(q1 + 1, q2 - q1 - 1);
+}
+
+} // namespace
+
+Toast makeToastFromCoopText(const Values* values, const std::string& rawText, double start) {
+    const bool isTrophy = rawText.find("Trophy") != std::string::npos || rawText.find("Trophäe") != std::string::npos;
+    const bool isLevel = rawText.find("Level ") != std::string::npos;
+    const bool isCamo = rawText.find("Camo") != std::string::npos || rawText.find("Tarnmuster") != std::string::npos;
+    const bool isProfile = rawText.rfind("Skin ", 0) == 0 || rawText.rfind("Accessory ", 0) == 0 ||
+                           rawText.rfind("Profile Picture ", 0) == 0 || rawText.rfind("Profile picture ", 0) == 0 ||
+                           rawText.rfind("Banner ", 0) == 0;
+    const bool isPlayerLevel = rawText.rfind("Player Level ", 0) == 0;
+    const ProgressNotice::Kind kind =
+        isProfile ? ProgressNotice::Kind::Profile
+        : isTrophy ? ProgressNotice::Kind::Trophy
+                   : (isLevel ? (isPlayerLevel ? ProgressNotice::Kind::PlayerLevel : ProgressNotice::Kind::WeaponLevel)
+                              : (isCamo ? ProgressNotice::Kind::Camo : ProgressNotice::Kind::Challenge));
+
+    Toast t;
+    t.text = Tw(rawText);
+    t.color = colorFor(kind);
+    t.start = start;
+    t.kind = kind;
+
+    if (!values) return t;
+
+    // Resolve weapon index if the message starts with a weapon name.
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const std::string& wn = values->baseWeapon(static_cast<WeaponClass>(k)).name;
+        if (!wn.empty() && rawText.rfind(wn, 0) == 0) {
+            t.weapon = k;
+            break;
+        }
+    }
+
+    const std::string quoted = extractQuotedName(rawText);
+    if (kind == ProgressNotice::Kind::Profile && !quoted.empty()) {
+        for (const ProfileItemValues& p : values->progress.profileItems) {
+            if (p.name == quoted || Tw(p.name) == quoted) {
+                t.itemId = p.id;
+                break;
+            }
+        }
+    } else if ((kind == ProgressNotice::Kind::Camo || kind == ProgressNotice::Kind::Trophy) && !quoted.empty()) {
+        const Slot targetSlot = kind == ProgressNotice::Kind::Trophy ? Slot::Charm : Slot::Cosmetic;
+        for (const AttachmentValues& att : values->attachments) {
+            if (att.slot != targetSlot) continue;
+            if (att.name == quoted || Tw(att.name) == quoted) {
+                t.itemId = att.id;
+                break;
+            }
+        }
+    } else if (kind == ProgressNotice::Kind::PlayerLevel || kind == ProgressNotice::Kind::WeaponLevel) {
+        // Check whether any camo or charm name appears in "- new: ...".
+        const std::size_t newPos = rawText.find("new:");
+        if (newPos != std::string::npos) {
+            const std::string tail = rawText.substr(newPos);
+            for (const AttachmentValues& att : values->attachments) {
+                if (att.slot != Slot::Cosmetic && att.slot != Slot::Charm) continue;
+                if (!att.name.empty() && tail.find(att.name) != std::string::npos) {
+                    t.itemId = att.id;
+                    break;
+                }
+            }
+        }
+    }
+    return t;
 }
 
 bool saveScreenshot(const Renderer& renderer, const std::string& file) {

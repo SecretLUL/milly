@@ -395,7 +395,7 @@ void drawPhantomStun(const HudContext& ctx) {
     const float boxW = std::max(tw1, tw2) + 42.0f * m;
     const float boxH = g1 + g2 + 26.0f * m;
     const float bx = cx - 0.5f * boxW;
-    const float by = cy - 155.0f * m - 0.5f * boxH;
+    const float by = std::min(cy - 155.0f * m - 0.5f * boxH, ctx.hud.aboveCrosshairUntil() - boxH);
     const Color accent{96, 245, 200, 255};
     ctx.hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.22f, std::max(1.5f, 1.8f * m),
                               withAlpha(Color{8, 20, 24, 224}, 0.85f + 0.15f * ratio),
@@ -403,10 +403,11 @@ void drawPhantomStun(const HudContext& ctx) {
     ctx.hud.textOutline(title, cx - 0.5f * tw1, by + 8.0f * m, g1, accent);
     ctx.hud.text(sub, cx - 0.5f * tw2, by + 11.0f * m + g1, g2, BOSS_WHITE);
     DrawRectangleRec(Rectangle{bx + 12.0f * m, by + boxH - 6.0f * m, (boxW - 24.0f * m) * ratio, 3.5f * m}, accent);
+    ctx.hud.occupyAboveCrosshairUntil(by - 6.0f * m);
 }
 
 void drawWeakPointBanner(const HudContext& ctx, float since, const std::string& title, const std::string& info,
-                         Color color, float yOffset) {
+                         Color color) {
     if (since < 0.0f || since >= 3.0f) return;
     const float fadeIn = std::clamp(since / 0.14f, 0.0f, 1.0f);
     const float fadeOut = 1.0f - std::clamp((since - 2.35f) / 0.65f, 0.0f, 1.0f);
@@ -426,7 +427,8 @@ void drawWeakPointBanner(const HudContext& ctx, float since, const std::string& 
     const float boxW = padX * 2.0f + 5.0f * m + icoW + textW;
     const float boxH = std::round(50.0f * m);
     const float bx = cx - 0.5f * boxW;
-    const float by = cy - 196.0f * m + yOffset - (1.0f - fadeIn) * 14.0f * m;
+    const float by = std::min(cy - 196.0f * m, ctx.hud.aboveCrosshairUntil() - boxH) - (1.0f - fadeIn) * 14.0f * m;
+    if (by < ctx.hud.topOccupiedUntil() + 4.0f * m) return;
 
     DrawRectangleRec(Rectangle{bx, by, boxW, boxH}, withAlpha(Color{14, 14, 20, 224}, alpha));
     DrawRectangleRec(Rectangle{bx, by, std::max(3.5f, 4.0f * m), boxH}, withAlpha(color, alpha));
@@ -435,22 +437,20 @@ void drawWeakPointBanner(const HudContext& ctx, float since, const std::string& 
     ico.drawWithShadow("explosion", ix, by + 0.5f * (boxH - icoH), icoH, withAlpha(color, alpha));
     ctx.hud.textOutline(title, ix + icoW, by + 6.0f * m, g1, withAlpha(color, alpha));
     ctx.hud.text(info, ix + icoW, by + 9.0f * m + g1, g2, withAlpha(BOSS_WHITE, 0.92f * alpha));
+    ctx.hud.occupyAboveCrosshairUntil(by - 6.0f * m);
 }
 
 // 5. Weak-point callouts: "TANK DESTROYED!" (Pyro) & "DRONE DESTROYED!" (Technician)
 void drawWeakPointCallouts(const HudContext& ctx) {
-    float calloutY = 0.0f;
     if (ctx.extras.tankDestroyedSince >= 0.0f && ctx.extras.tankDestroyedSince < 3.0f) {
         drawWeakPointBanner(ctx, ctx.extras.tankDestroyedSince, T("bosses.tank_destroyed", "TANK DESTROYED!"),
                             T("bosses.pyro_staggered_flamethrower_down", "Pyro staggered · Flamethrower down"),
-                            Color{255, 148, 52, 255}, calloutY);
-        calloutY -= 58.0f * ctx.m;
+                            Color{255, 148, 52, 255});
     }
     if (ctx.extras.droneDestroyedSince >= 0.0f && ctx.extras.droneDestroyedSince < 3.0f) {
         drawWeakPointBanner(ctx, ctx.extras.droneDestroyedSince, T("bosses.drone_destroyed", "DRONE DESTROYED!"),
                             T("bosses.technician_vulnerable_sentry", "Technician vulnerable · Sentry aggro triggered!"),
-                            ctx.extras.droneSelfDestroyed ? Color{255, 84, 68, 255} : Color{88, 212, 255, 255},
-                            calloutY);
+                            ctx.extras.droneSelfDestroyed ? Color{255, 84, 68, 255} : Color{88, 212, 255, 255});
     }
 }
 
@@ -771,6 +771,7 @@ void drawVexBannerList(const HudContext& ctx, float pulse) {
             ctx.hud.text(sub, ix, by + topPad + g1 + 4.0f * m, g2, withAlpha(VEX_WHITE, 0.94f * alpha));
         }
         bannerY += boxH + 8.0f * m;
+        ctx.hud.occupyTopUntil(bannerY);
     };
 
     // 3a. Boss announcement (at least 6.0 s after VexAnnounced incl. 4.5 s lead-in before descent, plus while landingActive)
@@ -843,56 +844,22 @@ void drawVexBannerList(const HudContext& ctx, float pulse) {
     }
 }
 
-// 4. 2-wave victory buff HUD card (stacked bottom-left above bottomLeftUntil())
+// 4. 2-wave victory buff HUD bar (unified Left-Edge Active Status Rail)
 void drawVexVictoryBuffCard(const HudContext& ctx, float pulse) {
+    (void)pulse;
     const PlayerState& ps = ctx.s.player;
     if (ps.dead || ps.bledOut || ctx.extras.scoreboardOpen || ps.vexBuffKind == VexBuffKind::None || ps.vexBuffWaves <= 0) {
         return;
     }
 
-    Icons& ico = icons();
-    const float m = ctx.m;
     const Color gold{255, 206, 68, 255};
-    const Color goldLight{255, 234, 150, 255};
-    const std::string header = T("vex.vex_victory_buff", "VEX VICTORY BUFF");
     const std::string valueTxt = vexBuffText(ps.vexBuffKind);
     const std::string wavesTxt =
         (ps.vexBuffWaves == 1)
             ? T("vex.k_1_wave_left", "1 wave left")
             : Tf("vex.waves_left", "{0} waves left", {std::to_string(static_cast<int>(ps.vexBuffWaves))});
-
-    const float gHead = std::max(11.0f, std::round(0.68f * ctx.smallFont));
-    const float gVal = std::max(13.0f, std::round(0.90f * ctx.smallFont));
-    const float gWave = std::max(10.5f, std::round(0.66f * ctx.smallFont));
-    const float icoH = std::round(24.0f * m);
-    const float icoW = ico.width("enemy_vex", icoH) + 10.0f * m;
-    const float line1W = ctx.hud.textWidth(header, gHead) + 14.0f * m + ctx.hud.textWidth(wavesTxt, gWave) + 12.0f * m;
-    const float line2W = ctx.hud.textWidth(valueTxt, gVal);
-    const float boxW = std::max(276.0f * m, 24.0f * m + icoW + std::max(line1W, line2W));
-    const float boxH = std::round(50.0f * m);
-    const float bx = 36.0f * m;
-    const float by = ctx.hud.bottomLeftUntil() - boxH;
-
-    ctx.hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.16f, std::max(1.3f, 1.4f * m),
-                              Color{16, 15, 10, 224}, withAlpha(gold, 0.72f + 0.22f * pulse));
-    DrawRectangleRec(Rectangle{bx + 1.0f, by + 4.0f * m, std::max(3.5f, 4.0f * m), boxH - 8.0f * m}, gold);
-
-    const float ix = bx + 12.0f * m;
-    ico.drawWithShadow("enemy_vex", ix, by + 0.5f * (boxH - icoH), icoH, gold);
-    const float tx = ix + icoW;
-    ctx.hud.text(header, tx, by + 7.0f * m, gHead, goldLight);
-
-    // Wave badge top-right inside card
-    const float pillW = ctx.hud.textWidth(wavesTxt, gWave) + 10.0f * m;
-    const float pillH = gWave + 5.0f * m;
-    const float pillX = bx + boxW - 10.0f * m - pillW;
-    const float pillY = by + 5.0f * m;
-    DrawRectangleRec(Rectangle{pillX, pillY, pillW, pillH}, withAlpha(gold, 0.20f));
-    DrawRectangleLinesEx(Rectangle{pillX, pillY, pillW, pillH}, 1.0f, withAlpha(gold, 0.65f));
-    ctx.hud.text(wavesTxt, pillX + 5.0f * m, pillY + 2.5f * m, gWave, goldLight);
-
-    ctx.hud.textOutline(valueTxt, tx, by + 23.0f * m, gVal, VEX_WHITE);
-    ctx.hud.occupyBottomLeftUntil(by - 8.0f * m);
+    const float ratio = std::clamp(static_cast<float>(ps.vexBuffWaves) / 2.0f, 0.0f, 1.0f);
+    ctx.hud.drawLeftStatusBar("enemy_vex", valueTxt, wavesTxt, ratio, gold, ctx.m, ctx.smallFont);
 }
 
 // 5. VEX subtitles in campaign style: clean "VEX: ..." bottom-center
@@ -964,13 +931,16 @@ void drawVexSubtitles(const HudContext& ctx) {
     const float boxW = std::round(blockW + 2.0f * padX);
     const float boxH = std::round(2.0f * padY + g + static_cast<float>(lines.size() - 1) * lineH);
 
-    // First (or only) line centered at the lower-quarter mark (75% height);
-    // additional lines grow upward. Above reload/ammo hints (up to ~68% height) is clear.
-    float bottomY = 0.75f * h + 0.5f * (2.0f * padY + g);
+    // Coordinate with both lower-center prompts (belowCrosshairUntil) and bottom-center control bars (bottomCenterUntil).
+    float bottomY = std::min(0.79f * h + 0.5f * (2.0f * padY + g), ctx.hud.bottomCenterUntil() - 8.0f * m);
     if (ps.bledOut) {
         bottomY = std::min(bottomY, h - 150.0f * m);
-    } else if (ps.mortarAiming) {
-        bottomY = std::min(bottomY, h - (ps.hasC4Active ? 198.0f : 122.0f) * m);
+    } else if (ps.mortarAiming || ps.ksAirstrike.napalmAiming || ps.ksTurret.sentryPreview) {
+        bottomY = std::min(bottomY, ctx.hud.bottomCenterUntil() - 48.0f * m);
+    }
+    const float minTopY = ctx.hud.belowCrosshairUntil() + 6.0f * m;
+    if (bottomY - boxH < minTopY && minTopY + boxH <= ctx.hud.bottomCenterUntil() - 4.0f * m) {
+        bottomY = minTopY + boxH;
     }
     const float bx = std::round(cx - 0.5f * boxW);
     const float by = std::round(bottomY - boxH);
@@ -987,6 +957,7 @@ void drawVexSubtitles(const HudContext& ctx) {
         ctx.hud.textRegular(lines[i], tx, ty, g, withAlpha(VEX_WHITE, alpha));
         ty += lineH;
     }
+    ctx.hud.occupyBottomCenterUntil(by - 8.0f * m);
 }
 
 } // namespace

@@ -271,19 +271,21 @@ void drawHudFieldNew(const HudContext& ctx) {
         const std::string title = T("equipment.emergency_adrenaline_2", "EMERGENCY ADRENALINE");
         const float ts = std::round(1.35f * ctx.mediumFont);
         const float tw = disp.textWidth(title, ts);
-        const float ty = my - 150.0f * m;
+        const float ug = std::round(1.0f * smallFont);
+        const float blockH = ts + (f.adrenalineShieldRem > 0.01f ? (6.0f * m + ug) : 0.0f);
+        const float ty = std::min(my - 150.0f * m, disp.aboveCrosshairUntil() - blockH);
         disp.text(title, mx - 0.5f * tw + 2.0f * m, ty + 2.0f * m, ts, Color{0, 0, 0, 160});
         disp.text(title, mx - 0.5f * tw, ty, ts, withAlpha(ADR_PINK, 0.75f + 0.25f * beat));
         if (f.adrenalineShieldRem > 0.01f) {
             const std::string sub =
                 Tf("equipment.invulnerable_s", "Invulnerable {0} s", {formatSeconds(f.adrenalineShieldRem)});
-            const float ug = std::round(1.0f * smallFont);
             const float uw = disp.textWidth(sub, ug);
             disp.text(sub, mx - 0.5f * uw, ty + ts + 6.0f * m, ug, cWhite);
         }
+        disp.occupyAboveCrosshairUntil(ty - 8.0f * m);
     }
 
-    // --- 2. Inside Heal Ring: green screen edge + bottom-left indicator ---
+    // --- 2. Inside Heal Ring: green screen edge + unified Left-Edge Active Status Rail ---
     if (alive && f.inHealRing) {
         const float pulse = 0.75f + 0.25f * std::sin(time * 3.2f);
         edgeGlow(ctx.width, ctx.height, 34.0f * m, withAlpha(cGreen, 0.20f * pulse));
@@ -291,18 +293,7 @@ void drawHudFieldNew(const HudContext& ctx) {
         const std::string txt = p.downed
                                     ? T("equipment.heal_ring_faster_revive", "HEAL RING · Faster revive")
                                     : Tf("equipment.heal_ring_hp_s", "HEAL RING · +{0} HP/s", {std::to_string(heal)});
-        const float ih = std::round(22.0f * m);
-        const float ts = std::round(0.88f * smallFont);
-        const float boxW = ic.width("field_medic", ih) + disp.textWidth(txt, ts) + 28.0f * m;
-        const float boxH = 34.0f * m;
-        const float bx = 36.0f * m;
-        const float by = disp.bottomLeftUntil() - boxH;
-        disp.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, Color{10, 20, 14, 190},
-                             withAlpha(cGreen, 0.85f));
-        ic.drawWithShadow("field_medic", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, cGreen);
-        disp.text(txt, bx + 16.0f * m + ic.width("field_medic", ih), by + 0.5f * (boxH - ts), ts,
-                  Color{214, 255, 226, 255});
-        disp.occupyBottomLeftUntil(by - 8.0f * m);
+        disp.drawLeftStatusBar("field_medic", txt, {}, -1.0f, cGreen, m, smallFont);
     }
 
     // --- 3. Stations in the world: green icon + remaining time (up to 45 m) ---

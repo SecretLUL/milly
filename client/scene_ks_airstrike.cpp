@@ -689,7 +689,7 @@ void drawHudKsAirstrike(const HudContext& ctx) {
         }
     }
 
-    // --- Jammer Pulse: inbound banner / remaining-time chip ---
+    // --- Jammer Pulse: inbound / active duration bar (Left-Edge Active Status Rail) ---
     if ((w.jammerIncoming > 0.0f || w.jammerRemaining > 0.05f) && !ctx.extras.scoreboardOpen) {
         const bool remote = ctx.extras.coopActive && w.jammerOwner >= 0 && w.jammerOwner != ctx.extras.ownSlot;
         std::string caller;
@@ -699,62 +699,48 @@ void drawHudKsAirstrike(const HudContext& ctx) {
             }
             if (caller.empty()) caller = "Team";
         }
-        std::string text;
+        std::string label;
+        std::string rightTxt;
         float ratio = 1.0f;
         if (w.jammerIncoming > 0.0f) {
-            const std::string sec = std::to_string(static_cast<int>(std::ceil(w.jammerIncoming)));
-            text = Tf("events.jammer_drone_inbound_s", "JAMMER DRONE INBOUND  ·  {0} s", {sec});
+            const std::string sec = std::to_string(static_cast<int>(std::ceil(w.jammerIncoming))) + " s";
+            label = T("events.jammer_pulse", "Jammer Pulse");
+            rightTxt = sec;
         } else {
             const float debuff = values ? std::max(values->killstreaks.jammerPulse.debuffDuration, 1.0f) : 15.0f;
             ratio = std::clamp(w.jammerRemaining / debuff, 0.0f, 1.0f);
-            const std::string sec = std::to_string(std::max(1, static_cast<int>(std::ceil(w.jammerRemaining))));
-            const std::string count = std::to_string(affectedEnemies(s));
-            text = remote ? Tf("events.team_jammer_pulse_s_enemies", "TEAM JAMMER PULSE ({0})  ·  {1} s  ·  {2} enemies jammed",
-                               {caller, sec, count})
-                          : Tf("events.jammer_pulse_s_enemies_jammed", "JAMMER PULSE  ·  {0} s  ·  {1} enemies jammed", {sec, count});
+            const std::string sec = std::to_string(std::max(1, static_cast<int>(std::ceil(w.jammerRemaining)))) + " s";
+            const int jammed = affectedEnemies(s);
+            label = remote ? (std::string(T("events.jammer", "Jammer")) + " (" + caller + ")")
+                           : std::string(T("events.jammer_pulse", "Jammer Pulse"));
+            rightTxt = jammed > 0 ? (sec + " · " + std::to_string(jammed)) : sec;
         }
-        const float g = 0.80f * ctx.smallFont;
-        const float ih = std::round(18.0f * m);
-        const float pb = 22.0f * m + ic.width("streak_jammer_pulse", ih) + 8.0f * m + ctx.hud.textWidth(text, g);
-        const float ph = 28.0f * m;
-        const float px = mx - 0.5f * pb;
-        const float py = ctx.hud.topOccupiedUntil() + 3.0f * m;
         const float pulse = w.jammerIncoming > 0.0f ? 0.65f + 0.35f * std::sin(t * 12.0f) : 1.0f;
-        DrawRectangleRec(Rectangle{px, py, pb, ph}, Color{8, 18, 30, 210});
-        DrawRectangleRec(Rectangle{px, py + ph - 3.0f * m, pb * ratio, 3.0f * m}, withAlpha(empColor, 0.85f));
-        DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, 1.0f, withAlpha(empColor, 0.75f * pulse));
-        float ix = px + 10.0f * m;
-        ix += ic.drawWithShadow("streak_jammer_pulse", ix, py + 0.5f * (ph - ih), ih, withAlpha(empColor, pulse)) + 8.0f * m;
-        ctx.hud.text(text, ix, py + 0.5f * (ph - g) - 1.0f * m, g, white);
-        ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
+        ctx.hud.drawLeftStatusBar("streak_jammer_pulse", label, rightTxt, ratio, withAlpha(empColor, pulse), m,
+                                  ctx.smallFont);
     }
 
-    // --- Own Napalm carpet: remaining-time chip ---
+    // --- Own Napalm carpet: remaining-time bar (Left-Edge Active Status Rail) ---
     if (!ctx.extras.scoreboardOpen) {
         float ownRem = -1.0f;
+        float ownDur = 10.0f;
         bool inbound = false;
         for (const NapalmZone& f : w.napalm) {
             if (ctx.extras.coopActive && f.owner != ctx.extras.ownSlot) continue;
             if (f.warning > 0.0f) inbound = true;
-            ownRem = std::max(ownRem, f.warning > 0.0f ? f.duration : f.duration - f.age);
+            const float rem = f.warning > 0.0f ? f.duration : f.duration - f.age;
+            if (rem > ownRem) {
+                ownRem = rem;
+                ownDur = std::max(f.duration, 1.0f);
+            }
         }
         if (ownRem > 0.0f) {
-            const std::string text =
-                inbound ? T("events.napalm_jet_inbound", "NAPALM JET INBOUND")
-                        : Tf("events.napalm_burning_s", "NAPALM BURNING  ·  {0} s",
-                             {std::to_string(std::max(1, static_cast<int>(std::ceil(ownRem))))});
-            const float g = 0.80f * ctx.smallFont;
-            const float ih = std::round(18.0f * m);
-            const float pb = 22.0f * m + ic.width("streak_napalm", ih) + 8.0f * m + ctx.hud.textWidth(text, g);
-            const float ph = 28.0f * m;
-            const float px = mx - 0.5f * pb;
-            const float py = ctx.hud.topOccupiedUntil() + 3.0f * m;
-            DrawRectangleRec(Rectangle{px, py, pb, ph}, Color{30, 14, 6, 210});
-            DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, 1.0f, withAlpha(orange, 0.8f));
-            float ix = px + 10.0f * m;
-            ix += ic.drawWithShadow("streak_napalm", ix, py + 0.5f * (ph - ih), ih, orange) + 8.0f * m;
-            ctx.hud.text(text, ix, py + 0.5f * (ph - g) - 1.0f * m, g, white);
-            ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
+            const std::string label = inbound ? T("events.napalm_jet_inbound", "NAPALM JET INBOUND")
+                                              : T("events.napalm_strike", "Napalm Strike");
+            const std::string rightTxt =
+                inbound ? std::string() : (std::to_string(std::max(1, static_cast<int>(std::ceil(ownRem)))) + " s");
+            ctx.hud.drawLeftStatusBar("streak_napalm", label, rightTxt, inbound ? 1.0f : (ownRem / ownDur), orange, m,
+                                      ctx.smallFont);
         }
     }
 
@@ -830,13 +816,15 @@ void drawHudKsAirstrike(const HudContext& ctx) {
     const float bh = 34.0f * m;
     const float margin = 26.0f * m;
     const float bx = mx - 0.5f * bw;
-    const float by = static_cast<float>(ctx.height) - margin - (p.hasC4Active ? 162.0f : 86.0f) * m;
+    const float by = std::min(static_cast<float>(ctx.height) - margin - 86.0f * m,
+                              ctx.hud.bottomCenterUntil() - bh);
     const Color border = roof ? warnRed : orange;
     ctx.hud.drawRoundedRectAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{22, 12, 6, 210},
                                 withAlpha(border, 0.85f));
     float ix = bx + 11.0f * m;
     ix += ic.drawWithShadow("streak_napalm", ix, by + 0.5f * (bh - ih), ih, border) + 10.0f * m;
     ctx.hud.text(prompt, ix, by + 0.5f * (bh - gb), gb, white);
+    ctx.hud.occupyBottomCenterUntil(by - 8.0f * m);
 }
 
 bool ksAirstrikeHudActive(KillstreakKind kind, const HudContext& ctx) {

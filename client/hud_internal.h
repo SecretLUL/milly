@@ -104,10 +104,11 @@ float keycapWidth(const HudFrame& f, const std::string& t, float sz);
 float drawKeycap(const HudFrame& f, const std::string& t, float x, float y, float sz, float alpha);
 
 // --- Split layers of Hud::drawGame (Z-order unchanged) ---
-void drawHudCombat(const HudFrame& f);     // client/hud_combat.cpp
-void drawHudStatus(const HudFrame& f);     // client/hud_status.cpp
-void drawHudCoop(const HudFrame& f);       // client/hud_coop.cpp
-void drawHudScoreboard(const HudFrame& f); // client/hud_coop.cpp
-void drawHudHints(const HudFrame& f);      // client/hud_status.cpp
+void drawHudCombat(const HudFrame& f);        // client/hud_combat.cpp
+void drawHudStatus(const HudFrame& f);        // client/hud_status.cpp
+void drawHudCoop(const HudFrame& f);          // client/hud_coop.cpp
+void drawHudCenterBanners(const HudFrame& f); // client/hud_status.cpp
+void drawHudScoreboard(const HudFrame& f);    // client/hud_coop.cpp
+void drawHudHints(const HudFrame& f);         // client/hud_status.cpp
 
 } // namespace milly::hud_internal

@@ -80,7 +80,7 @@ void drawTeammateMarkers(const HudFrame& f) {
 }
 
 void drawTeamCardsFull(const HudFrame& f, const std::vector<const TeammateState*>& activeList) {
-    float ty = f.margin;
+    float ty = f.hud.topLeftUntil();
     const float boxW = 256.0f * f.m, boxH = 54.0f * f.m;
     for (const TeammateState* tmPtr : activeList) {
         const TeammateState& tm = *tmPtr;
@@ -167,12 +167,13 @@ void drawTeamCardsCompact(const HudFrame& f, const std::vector<const TeammateSta
     const float boxH = 34.0f * f.m;
     const float colGap = 6.0f * f.m;
     const float rowGap = 4.0f * f.m;
+    const float startY = f.hud.topLeftUntil();
     for (int idx = 0; idx < numTeammates; ++idx) {
         const TeammateState& tm = *activeList[static_cast<std::size_t>(idx)];
         const int col = idx / rowsPerCol;
         const int row = idx % rowsPerCol;
         const float bx = f.margin + static_cast<float>(col) * (boxW + colGap);
-        const float by = f.margin + static_cast<float>(row) * (boxH + rowGap);
+        const float by = startY + static_cast<float>(row) * (boxH + rowGap);
         const bool spec = tm.bledOut || tm.dead;
         const bool watched = f.spectatorTarget && tm.slot == f.spectatorTarget->slot;
         const Color bg = tm.downed ? Color{95, 22, 18, 192} : Color{12, 18, 26, 174};
@@ -251,7 +252,7 @@ void drawTeamCardsCompact(const HudFrame& f, const std::vector<const TeammateSta
             DrawRectangleRec(Rectangle{tx, hy, bw * ratio, bh}, Color{255, 115, 65, 240});
         }
     }
-    const float totalBottom = f.margin + static_cast<float>(rowsPerCol) * (boxH + rowGap) + 6.0f * f.m;
+    const float totalBottom = startY + static_cast<float>(rowsPerCol) * (boxH + rowGap) + 6.0f * f.m;
     f.hud.occupyTopLeftUntil(totalBottom);
 }
 
@@ -277,18 +278,23 @@ void drawCoopPrompts(const HudFrame& f) {
     const WaveState& ws = f.s.waves;
 
     if (f.hs.revivingRatio > 0.01f && !f.hs.dead) {
-        const float bw = 260.0f * f.m, bh = 12.0f * f.m, bx = f.cx - 0.5f * bw, by = f.cy + 105.0f * f.m;
+        const float bw = 260.0f * f.m, bh = 12.0f * f.m, bx = f.cx - 0.5f * bw;
+        const float by = std::max(f.cy + 105.0f * f.m, f.hud.belowCrosshairUntil());
         DrawRectangleRec(Rectangle{bx - 2.0f, by - 2.0f, bw + 4.0f, bh + 4.0f}, SHADOW_COL);
         DrawRectangleRec(Rectangle{bx, by, bw * f.hs.revivingRatio, bh}, Color{90, 220, 255, 255});
         const std::string t = Tw("Reviving teammate ...");
         f.hud.text(t, f.cx - 0.5f * f.hud.textWidth(t, f.smallFont), by + 18.0f * f.m, f.smallFont,
                    Color{150, 235, 255, 255});
+        f.hud.occupyBelowCrosshairUntil(by + 18.0f * f.m + f.smallFont + 6.0f * f.m);
     } else if (!f.spectatorHud && ps.canRevive && !ps.downed && !ps.bledOut && !ps.dead) {
         const std::string t = Tw("Hold [E] to revive teammate");
         const float tw = f.hud.textWidth(t, f.mediumFont * 0.82f);
-        DrawRectangleRec(Rectangle{f.cx - 0.5f * tw - 12.0f * f.m, f.cy + 95.0f * f.m, tw + 24.0f * f.m, f.mediumFont + 8.0f * f.m},
+        const float boxH = f.mediumFont + 8.0f * f.m;
+        const float by = std::max(f.cy + 95.0f * f.m, f.hud.belowCrosshairUntil());
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * tw - 12.0f * f.m, by, tw + 24.0f * f.m, boxH},
                          Color{10, 25, 40, 180});
-        f.hud.text(t, f.cx - 0.5f * tw, f.cy + 100.0f * f.m, f.mediumFont * 0.82f, f.yellow);
+        f.hud.text(t, f.cx - 0.5f * tw, by + 5.0f * f.m, f.mediumFont * 0.82f, f.yellow);
+        f.hud.occupyBelowCrosshairUntil(by + boxH + 6.0f * f.m);
     }
 
     if (ps.downed && ws.phase != WavePhase::End) {
@@ -318,12 +324,12 @@ void drawCoopPrompts(const HudFrame& f) {
         const float twTop = f.hud.textWidth(top, f.mediumFont);
         const float twBottom = f.hud.textWidth(bottom, f.smallFont);
         const float boxW = std::max(twTop, twBottom) + 32.0f * f.m;
-        DrawRectangleRec(
-            Rectangle{f.cx - 0.5f * boxW, static_cast<float>(f.height) - f.margin - 102.0f * f.m, boxW, 82.0f * f.m},
-            Color{10, 15, 22, 175});
-        f.hud.text(top, f.cx - 0.5f * twTop, static_cast<float>(f.height) - f.margin - 94.0f * f.m, f.mediumFont,
-                   Color{255, 200, 105, 255});
-        f.hud.text(bottom, f.cx - 0.5f * twBottom, static_cast<float>(f.height) - f.margin - 52.0f * f.m, f.smallFont, WHITE_COL);
+        const float boxH = 82.0f * f.m;
+        const float boxY = f.hud.bottomCenterUntil() - boxH - 12.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * boxW, boxY, boxW, boxH}, Color{10, 15, 22, 175});
+        f.hud.text(top, f.cx - 0.5f * twTop, boxY + 8.0f * f.m, f.mediumFont, Color{255, 200, 105, 255});
+        f.hud.text(bottom, f.cx - 0.5f * twBottom, boxY + 50.0f * f.m, f.smallFont, WHITE_COL);
+        f.hud.occupyBottomCenterUntil(boxY - 8.0f * f.m);
     }
 }
 
@@ -580,7 +586,9 @@ void drawPvpHud(const HudFrame& f) {
         const float capY = subTop + otg + 12.0f * f.m;
         DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, capY, bw, bh}, Color{0, 0, 0, 175});
         DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, capY, bw * std::clamp(pvp.captureProgress, 0.0f, 1.0f), bh}, otCol);
+        subTop += boxH + 6.0f * f.m;
     }
+    f.hud.occupyTopUntil(subTop);
 
     // --- 3. Freeze-time Pre-round Countdown Banner ---
     if (pvp.phase == PvpPhase::Freeze) {

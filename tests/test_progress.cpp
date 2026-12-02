@@ -1456,3 +1456,96 @@ rpg = -1
         CHECK(error.find("rpg") != std::string::npos);
     }
 }
+
+TEST_CASE("ProgressNotice carries itemId for weapon skins, trophy charms, level charms, and profile items") {
+    const Values& v = *baseValues();
+
+    // 1. Camo challenge unlock carries camo itemId + weapon class.
+    {
+        Progress p;
+        int woodlandTarget = 100;
+        for (const CamoChallenge& c : v.progress.camoChallenges) {
+            if (c.partId == "camo_woodland") woodlandTarget = c.target;
+        }
+        p.weapon(ASSAULT).camoProgress.push_back({"camo_woodland", woodlandTarget - 1});
+        const std::vector<ProgressNotice> notices =
+            recordProgressEvent(p, v, kill(static_cast<int>(ASSAULT), false, EnemyType::Soldier, KillSource::Weapon, 10));
+        bool found = false;
+        for (const ProgressNotice& n : notices) {
+            if (n.kind == ProgressNotice::Kind::Camo && n.itemId == "camo_woodland") {
+                found = true;
+                CHECK(n.weapon == static_cast<int>(ASSAULT));
+            }
+        }
+        CHECK(found);
+    }
+
+    // 2. Trophy charm unlock carries trophy itemId.
+    {
+        Progress p;
+        int juggTarget = 10;
+        for (const TrophyChallenge& tc : v.progress.trophyChallenges) {
+            if (tc.partId == "trophy_juggernaut_helmet") juggTarget = tc.target;
+        }
+        p.trophyProgress.push_back({"trophy_juggernaut_helmet", juggTarget - 1});
+        const std::vector<ProgressNotice> notices =
+            recordProgressEvent(p, v, kill(static_cast<int>(ASSAULT), false, EnemyType::Juggernaut, KillSource::Weapon, 10));
+        bool found = false;
+        for (const ProgressNotice& n : notices) {
+            if (n.kind == ProgressNotice::Kind::Trophy && n.itemId == "trophy_juggernaut_helmet") found = true;
+        }
+        CHECK(found);
+    }
+
+    // 3. Weapon-level camo unlock (level 6 = camo_olive) carries camo itemId.
+    {
+        Progress p;
+        p.weapon(ASSAULT).xp = xpForWeaponLevel(v, 6) - 1;
+        const std::vector<ProgressNotice> notices =
+            recordProgressEvent(p, v, kill(static_cast<int>(ASSAULT), false, EnemyType::Soldier, KillSource::Weapon, 1));
+        bool found = false;
+        for (const ProgressNotice& n : notices) {
+            if (n.kind == ProgressNotice::Kind::WeaponLevel && n.level == 6 && n.itemId == "camo_olive") found = true;
+        }
+        CHECK(found);
+    }
+
+    // 4. Player-level skin (level 2 = camo_arctic) and player-level charm (level 10 = charm_crosshair) carry itemId.
+    {
+        Progress p;
+        p.playerXp = xpForPlayerLevel(v, 2) - 1;
+        const std::vector<ProgressNotice> nSkin =
+            recordProgressEvent(p, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, 1));
+        bool foundSkin = false;
+        for (const ProgressNotice& n : nSkin) {
+            if (n.kind == ProgressNotice::Kind::PlayerLevel && n.level == 2 && n.itemId == "camo_arctic") foundSkin = true;
+        }
+        CHECK(foundSkin);
+
+        p.playerXp = xpForPlayerLevel(v, 10) - 1;
+        const std::vector<ProgressNotice> nCharm =
+            recordProgressEvent(p, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, 1));
+        bool foundCharm = false;
+        for (const ProgressNotice& n : nCharm) {
+            if (n.kind == ProgressNotice::Kind::PlayerLevel && n.level == 10 && n.itemId == "charm_crosshair") {
+                foundCharm = true;
+            }
+        }
+        CHECK(foundCharm);
+    }
+
+    // 5. Profile unlock notice carries profile itemId.
+    {
+        Progress p;
+        const std::vector<std::uint8_t> before = unlockedProfileItems(v, p);
+        p.playerXp = xpForPlayerLevel(v, 40);
+        std::vector<ProgressNotice> notices;
+        markNewProfileUnlocks(p, v, before, &notices);
+        REQUIRE_FALSE(notices.empty());
+        for (const ProgressNotice& n : notices) {
+            CHECK(n.kind == ProgressNotice::Kind::Profile);
+            CHECK_FALSE(n.itemId.empty());
+            CHECK(findProfileItem(v, n.itemId) != nullptr);
+        }
+    }
+}

@@ -305,11 +305,8 @@ void drawMiniContract(const HudContext& ctx, float pulse) {
     const int sec = std::max(0, static_cast<int>(std::ceil(ws.contractRemaining)));
     const std::string timeStr = Tf("events.s_left", "{0} s left", {std::to_string(sec)});
 
-    // In co-op, stack cleanly below team cards; in sandbox, below the sandbox badge.
-    float oy = std::max(margin + 4.0f * m, ctx.hud.topLeftUntil());
-    if (ctx.extras.sandbox && !ctx.extras.coopActive) {
-        oy = std::max(oy, 92.0f * m);
-    }
+    // Stack cleanly below co-op team cards or sandbox hint (topLeftUntil already accounts for both).
+    const float oy = std::max(margin + 4.0f * m, ctx.hud.topLeftUntil());
     const float boxW = (isHvt ? 266.0f : 300.0f) * m;
     const float boxH = (isHvt ? 68.0f : 80.0f) * m;
     const float bx = 36.0f * m;
@@ -343,6 +340,7 @@ void drawMiniContract(const HudContext& ctx, float pulse) {
     DrawRectangleRec(Rectangle{bx + 11.0f * m, barY, barW, barH}, Color{0, 0, 0, 145});
     DrawRectangleRec(Rectangle{bx + 11.0f * m, barY, barW * ratio, barH},
                      sec <= 10 ? Color{255, 86, 72, 255} : withAlpha(color, isHvt ? 0.85f : 1.0f));
+    ctx.hud.occupyTopLeftUntil(oy + boxH + 8.0f * m);
 
     // 3D world marker + off-screen edge arrow (intentionally subtle and head-free for HVT)
     float hvtHeight = 2.68f;
@@ -354,16 +352,17 @@ void drawMiniContract(const HudContext& ctx, float pulse) {
     const Vec3 targetPos = ws.contractPos + Vec3{0.0f, isHvt ? hvtHeight : 1.55f, 0.0f};
     drawWorldMarker(ctx, targetPos, icoName, isHvt ? "HVT" : name, color, pulse, isHvt);
 
-    // Supply crate capture progress at screen center
+    // Supply crate capture progress at screen center (coordinated below crosshair / XP chain)
     if (!isHvt && ws.contractProgress > 0.01f) {
         const float bw = 270.0f * m;
         const float bh = 12.0f * m;
         const float px = cx - 0.5f * bw;
-        const float py = 0.5f * static_cast<float>(ctx.height) + 124.0f * m;
+        const float py = std::max(0.5f * static_cast<float>(ctx.height) + 124.0f * m, ctx.hud.belowCrosshairUntil());
         DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, bw + 4.0f, bh + 4.0f}, Color{0, 0, 0, 185});
         DrawRectangleRec(Rectangle{px, py, bw * std::clamp(ws.contractProgress, 0.0f, 1.0f), bh}, color);
         const float lw = ctx.hud.textWidth(name, ctx.smallFont);
         ctx.hud.text(name, cx - 0.5f * lw, py + 17.0f * m, ctx.smallFont, color);
+        ctx.hud.occupyBelowCrosshairUntil(py + 17.0f * m + ctx.smallFont + 6.0f * m);
     }
 }
 
@@ -377,7 +376,7 @@ void drawInteractionPrompt(const HudContext& ctx) {
     const float m = ctx.m;
     const float cx = 0.5f * static_cast<float>(ctx.width);
     const std::string keyE = keyFor(ctx.extras, KeyAction::Plate);
-    const float promptY = 0.5f * static_cast<float>(ctx.height) + 86.0f * m;
+    const float promptY = std::max(0.5f * static_cast<float>(ctx.height) + 86.0f * m, ctx.hud.belowCrosshairUntil());
 
     if (ps.canInteract && ps.interactKind == 3 && ws.contractActive && ws.contractKind == MiniContractKind::Supply) {
         const std::string hint = Tf("events.secure_supply_crate", "[{0}] Secure supply crate", {keyE});
@@ -393,6 +392,7 @@ void drawInteractionPrompt(const HudContext& ctx) {
         ix += ico.drawWithShadow("mission_supply", ix, promptY + 0.5f * (bh - icoH), icoH,
                                  Color{74, 232, 255, 255}) + 10.0f * m;
         ctx.hud.text(hint, ix, promptY + 0.5f * (bh - g), g, EVENT_WHITE);
+        ctx.hud.occupyBelowCrosshairUntil(promptY + bh + 6.0f * m);
     } else if (ps.canInteract && ps.interactKind == 4) {
         // Find nearest rare loot / loan weapon in range (2.4 m exact as in core; loan weapon takes priority).
         const LootDrop* nearLoot = nullptr;
@@ -441,66 +441,40 @@ void drawInteractionPrompt(const HudContext& ctx) {
             float ix = bx + 12.0f * m;
             ix += ico.drawWithShadow("loot_crate", ix, promptY + 0.5f * (bh - icoH), icoH, rf) + 10.0f * m;
             ctx.hud.text(hint, ix, promptY + 0.5f * (bh - g), g, rf);
+            ctx.hud.occupyBelowCrosshairUntil(promptY + bh + 6.0f * m);
         }
     }
 }
 
-// 4. Active buff timers & loan weapon badge (bottom-left above HP/Armor/Stim)
+// 4. Active buff timers & loan weapon badge (unified vertical Left-Edge Active Status Rail)
 void drawBuffChips(const HudContext& ctx) {
     const PlayerState& ps = ctx.s.player;
     if (ps.bledOut || ps.dead) return;
 
-    Icons& ico = icons();
     const float m = ctx.m;
-    float bx = 36.0f * m;
-    const float chipH = 30.0f * m;
-    const float by = ctx.hud.bottomLeftUntil() - chipH;
-    const float g = 0.78f * ctx.smallFont;
-    const float icoH = std::round(17.0f * m);
     const float buffMax = ctx.extras.values ? std::max(ctx.extras.values->loot.buffDuration, 1.0f) : 45.0f;
-    bool chipDrawn = false;
-
-    auto drawBuffChip = [&](const char* icoName, const std::string& textStr, float ratio, Color color) {
-        chipDrawn = true;
-        const float bw = 18.0f * m + ico.width(icoName, icoH) + 7.0f * m + ctx.hud.textWidth(textStr, g);
-        DrawRectangleRec(Rectangle{bx, by, bw, chipH}, Color{10, 14, 20, 208});
-        DrawRectangleRec(Rectangle{bx, by, std::max(2.5f, 3.0f * m), chipH}, color);
-        DrawRectangleLinesEx(Rectangle{bx, by, bw, chipH}, 1.0f, withAlpha(color, 0.65f));
-        float ix = bx + 9.0f * m;
-        ix += ico.drawWithShadow(icoName, ix, by + 0.5f * (chipH - icoH) - 2.0f * m, icoH, color) + 7.0f * m;
-        ctx.hud.text(textStr, ix, by + 0.5f * (chipH - g) - 2.0f * m, g, color);
-        if (ratio >= 0.0f) {
-            DrawRectangleRec(Rectangle{bx + 3.0f * m, by + chipH - 4.0f * m,
-                                       (bw - 6.0f * m) * std::clamp(ratio, 0.0f, 1.0f), 3.0f * m},
-                             color);
-        }
-        bx += bw + 8.0f * m;
-    };
 
     if (ps.overdriveRemaining > 0.05f || (ps.buffMask & (1u << 2)) != 0) {
         const float rem = ps.overdriveRemaining > 0.05f ? ps.overdriveRemaining : std::min(ps.buffDamageRemaining, ps.buffSpeedRemaining);
         const float maxOd = ctx.extras.values ? std::max(ctx.extras.values->killstreaks.overdriveDuration, 1.0f) : 15.0f;
-        const std::string txt = Tf("events.active_s", "{0} ACTIVE  ·  {1} s",
-                                   {T("events.overdrive", "Overdrive"),
-                                    std::to_string(std::max(1, static_cast<int>(std::ceil(rem))))});
-        drawBuffChip("streak_overdrive", txt, rem / maxOd, Color{255, 208, 54, 255});
+        const std::string rightTxt = std::to_string(std::max(1, static_cast<int>(std::ceil(rem)))) + " s";
+        ctx.hud.drawLeftStatusBar("streak_overdrive", T("events.overdrive", "Overdrive"), rightTxt, rem / maxOd,
+                                  Color{255, 208, 54, 255}, m, ctx.smallFont);
     }
     if (ps.buffDamageRemaining > 0.05f) {
-        const std::string txt = Tf("events.s", "{0}  {1} s",
-                                   {T("events.overcharge", "Overcharge"),
-                                    std::to_string(static_cast<int>(std::ceil(ps.buffDamageRemaining)))});
-        drawBuffChip("loot_crate", txt, ps.buffDamageRemaining / buffMax, Color{230, 96, 255, 255});
+        const std::string rightTxt = std::to_string(static_cast<int>(std::ceil(ps.buffDamageRemaining))) + " s";
+        ctx.hud.drawLeftStatusBar("loot_crate", T("events.overcharge", "Overcharge"), rightTxt,
+                                  ps.buffDamageRemaining / buffMax, Color{230, 96, 255, 255}, m, ctx.smallFont);
     }
     if (ps.buffSpeedRemaining > 0.05f) {
-        const std::string txt = Tf("events.s", "{0}  {1} s",
-                                   {T("events.adrenaline", "Adrenaline"),
-                                    std::to_string(static_cast<int>(std::ceil(ps.buffSpeedRemaining)))});
-        drawBuffChip("loot_crate", txt, ps.buffSpeedRemaining / buffMax, Color{180, 120, 255, 255});
+        const std::string rightTxt = std::to_string(static_cast<int>(std::ceil(ps.buffSpeedRemaining))) + " s";
+        ctx.hud.drawLeftStatusBar("loot_crate", T("events.adrenaline", "Adrenaline"), rightTxt,
+                                  ps.buffSpeedRemaining / buffMax, Color{180, 120, 255, 255}, m, ctx.smallFont);
     }
     if (ps.hasRentalWeapon) {
-        drawBuffChip("loot_crate", T("events.loan_weapon", "Loan Weapon"), -1.0f, Color{255, 204, 52, 255});
+        ctx.hud.drawLeftStatusBar("loot_crate", T("events.loan_weapon", "Loan Weapon"), {}, -1.0f,
+                                  Color{255, 204, 52, 255}, m, ctx.smallFont);
     }
-    if (chipDrawn) ctx.hud.occupyBottomLeftUntil(by - 8.0f * m);
 }
 
 // 5. Killstreak stack (right edge, middle)
@@ -579,7 +553,13 @@ void drawKillstreakStack(const HudContext& ctx, float pulse) {
     const float slotH = 40.0f * m;
     const float gap = 6.0f * m;
     const float sx = static_cast<float>(ctx.width) - 36.0f * m - slotW;
-    float sy = 0.46f * static_cast<float>(ctx.height) - 1.5f * (slotH + gap);
+    const float stackH = static_cast<float>(KILLSTREAK_SLOTS) * slotH + static_cast<float>(KILLSTREAK_SLOTS - 1) * gap;
+    const float headerH = ctx.hardcore ? 0.0f : 24.0f * m;
+    const float idealSy = 0.46f * static_cast<float>(ctx.height) - 0.5f * stackH;
+    const float minSy = ctx.hud.topRightUntil() + headerH + 10.0f * m;
+    // Leave clean breathing room above bottom-right field ring + optional status pill (~44*m).
+    const float maxSy = ctx.hud.bottomRightUntil() - stackH - 48.0f * m;
+    float sy = std::max(minSy, std::min(idealSy, maxSy));
 
     // Compact streak counter above the 3 killstreak cards (hidden in hardcore, only ready icons shown).
     if (!ctx.hardcore) {
@@ -662,25 +642,26 @@ void drawKillstreakStack(const HudContext& ctx, float pulse) {
     }
 }
 
-// 6. UAV active: timer bar (with trigger attribution in co-op) + enemy wallhack + compass
+// 6. UAV active: left-edge status bar (with trigger attribution in co-op) + enemy wallhack + compass
 void drawUavHud(const HudContext& ctx) {
     const GameState& gs = ctx.s;
     const WaveState& ws = gs.waves;
     const PlayerState& ps = gs.player;
     if (ws.uavRemaining <= 0.05f) return;
 
-    Icons& ico = icons();
     const float m = ctx.m;
     const float cx = 0.5f * static_cast<float>(ctx.width);
     const float t = static_cast<float>(ctx.gameTime);
     const bool empRadarOff = ps.empRemaining > 0.01f;
     const float uavMax = ctx.extras.values ? std::max(ctx.extras.values->killstreaks.uavDuration, 1.0f) : 25.0f;
     const float ratio = std::clamp(ws.uavRemaining / uavMax, 0.0f, 1.0f);
-    const std::string secStr = std::to_string(std::max(1, static_cast<int>(std::ceil(ws.uavRemaining))));
+    const std::string secStr = std::to_string(std::max(1, static_cast<int>(std::ceil(ws.uavRemaining)))) + " s";
     const bool otherUav = ctx.extras.coopActive && ws.uavOwner >= 0 && ws.uavOwner != ctx.extras.ownSlot;
-    std::string uavText;
+    std::string uavLabel;
+    std::string uavRight = secStr;
     if (empRadarOff) {
-        uavText = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
+        uavLabel = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
+        uavRight.clear();
     } else if (otherUav) {
         std::string ownerName;
         for (const TeammateState& tm : gs.teammates) {
@@ -690,24 +671,12 @@ void drawUavHud(const HudContext& ctx) {
             }
         }
         if (ownerName.empty()) ownerName = Tw("Team");
-        uavText = Tf("events.team_uav_s", "TEAM UAV ({0})  ·  {1} s", {ownerName, secStr});
+        uavLabel = std::string(T("events.uav", "UAV")) + " (" + ownerName + ")";
     } else {
-        uavText = Tf("events.active_s", "{0} ACTIVE  ·  {1} s", {T("events.uav", "UAV"), secStr});
+        uavLabel = T("events.uav", "UAV");
     }
-    const float g = 0.80f * ctx.smallFont;
-    const float icoH = std::round(18.0f * m);
-    const float pw = 22.0f * m + ico.width("streak_uav", icoH) + 8.0f * m + ctx.hud.textWidth(uavText, g);
-    const float ph = 28.0f * m;
-    const float px = cx - 0.5f * pw;
-    const float py = ctx.hud.topOccupiedUntil() + 3.0f * m;
     const Color cyan = empRadarOff ? Color{110, 178, 225, 200} : Color{68, 232, 255, 255};
-    DrawRectangleRec(Rectangle{px, py, pw, ph}, Color{8, 18, 26, 206});
-    DrawRectangleLinesEx(Rectangle{px, py, pw, ph}, 1.0f, withAlpha(cyan, 0.70f));
-    float ix = px + 10.0f * m;
-    ix += ico.drawWithShadow("streak_uav", ix, py + 0.5f * (ph - icoH) - 1.5f * m, icoH, cyan) + 8.0f * m;
-    ctx.hud.text(uavText, ix, py + 0.5f * (ph - g) - 1.5f * m, g, cyan);
-    DrawRectangleRec(Rectangle{px + 2.0f * m, py + ph - 4.0f * m, (pw - 4.0f * m) * ratio, 3.0f * m}, cyan);
-    ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
+    ctx.hud.drawLeftStatusBar("streak_uav", uavLabel, uavRight, empRadarOff ? -1.0f : ratio, cyan, m, ctx.smallFont);
 
     // Enemy wallhack diamonds in view + compass ticks (completely blocked under EMP!)
     if (empRadarOff) return;
@@ -741,15 +710,15 @@ void drawUavHud(const HudContext& ctx) {
             }
         }
 
-        // Compass tick top-center (except Hardcore)
-        if (!ctx.hardcore) {
+        // Compass tick aligned directly on the top-center compass bar (except Hardcore)
+        if (!ctx.hardcore && (!ctx.extras.settings || ctx.extras.settings->compassEnabled)) {
             const float targetYaw = yawTo(ctx.camera.eye, enemy.figure.pos);
             const float diff = angleDiff(ctx.camera.yaw, targetYaw);
-            const float halfCompass = degToRad(72.0f);
+            const float halfCompass = degToRad(70.0f);
             if (std::fabs(diff) <= halfCompass) {
-                const float cWidth = 340.0f * m;
+                const float cWidth = ctx.hud.compassWidth() > 1.0f ? ctx.hud.compassWidth() : (440.0f * m);
                 const float kx = cx + (diff / halfCompass) * (0.5f * cWidth);
-                const float ky = 22.0f * m;
+                const float ky = ctx.hud.compassCenterY() > 1.0f ? ctx.hud.compassCenterY() : (48.0f * m);
                 ctx.hud.drawCircleAA({kx, ky}, 3.6f * m, diamondColor);
             }
         }
@@ -874,11 +843,13 @@ void drawMortarDanger(const HudContext& ctx) {
             const float bw = tw + 30.0f * m;
             const float bh = 34.0f * m;
             const float bx = cx - 0.5f * bw;
-            const float by = 0.5f * static_cast<float>(ctx.height) - 110.0f * m;
+            const float by = std::min(0.5f * static_cast<float>(ctx.height) - 110.0f * m,
+                                      ctx.hud.aboveCrosshairUntil() - bh);
             const float pWarn = 0.55f + 0.45f * std::sin(t * 16.0f);
             DrawRectangleRec(Rectangle{bx, by, bw, bh}, withAlpha(Color{150, 18, 14, 225}, pWarn));
             DrawRectangleLinesEx(Rectangle{bx, by, bw, bh}, std::max(1.5f, 1.8f * m), Color{255, 195, 72, 255});
             ctx.hud.text(warn, cx - 0.5f * tw, by + 0.5f * (bh - g), g, Color{255, 232, 140, 255});
+            ctx.hud.occupyAboveCrosshairUntil(by - 6.0f * m);
             break;
         }
     }
@@ -967,13 +938,15 @@ void drawMortarTargeter(const HudContext& ctx) {
     const float bw = 26.0f * m + ico.width("streak_mortar", icoH) + 10.0f * m + tw;
     const float bh = 34.0f * m;
     const float bx = cx - 0.5f * bw;
-    const float by = static_cast<float>(ctx.height) - margin - (ps.hasC4Active ? 162.0f : 86.0f) * m;
+    const float by = std::min(static_cast<float>(ctx.height) - margin - 86.0f * m,
+                              ctx.hud.bottomCenterUntil() - bh);
     const Color frame = roofBlocked ? warnOrange : targetGreen;
     ctx.hud.drawRoundedRectAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{10, 18, 14, 210},
                               withAlpha(frame, 0.85f));
     float ix = bx + 11.0f * m;
     ix += ico.drawWithShadow("streak_mortar", ix, by + 0.5f * (bh - icoH), icoH, frame) + 10.0f * m;
     ctx.hud.text(ctrlTxt, ix, by + 0.5f * (bh - gb), gb, EVENT_WHITE);
+    ctx.hud.occupyBottomCenterUntil(by - 8.0f * m);
 }
 
 } // namespace

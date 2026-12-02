@@ -218,6 +218,7 @@ void markNewProfileUnlocks(Progress& prog, const Values& values, const std::vect
             else if (p.kind == ProfileKind::Banner) kindStr = "Banner";
             ProgressNotice m;
             m.kind = ProgressNotice::Kind::Profile;
+            m.itemId = p.id;
             m.text = std::string(kindStr) + " \"" + p.name + "\" unlocked";
             notices->push_back(std::move(m));
         }

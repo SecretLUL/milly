@@ -452,7 +452,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             for (const ProgressEvent& pe : a.world->game()->progressEvents()) {
                 for (const ProgressNotice& m : recordProgressEvent(a.progress, *a.values, pe)) {
                     a.roundMessages.push_back(m.text);
-                    a.ui.toasts.push_back({Tw(m.text), colorFor(m.kind), f.runtime});
+                    a.ui.toasts.push_back(makeToast(m, f.runtime));
                     a.log.line("Progress (Tick %llu): %s", static_cast<unsigned long long>(a.world->state().tick),
                                m.text.c_str());
                     if (a.audioOn) {
