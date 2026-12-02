@@ -192,6 +192,10 @@ PlayerVisuals playerVisualsFrom(const Values& values, const Appearance& appearan
 ArmColors armColorsFrom(const Values& values, const Appearance& appearance);
 void addPlayerPart(std::vector<Instance>& world, std::vector<Instance>& emissive, const Mat4& transform, BodyPartKind kind,
                    const PlayerVisuals& visuals, bool downed, float time);
+// Builds the standalone 3D instances of a profile accessory in local meters (single source of truth for
+// GPU 3D accessory preview thumbnails). Returns false if accessoryId is not a known catalog accessory.
+bool buildAccessoryModel(const Values& values, const std::string& accessoryId, std::vector<Instance>& outInstances,
+                         Vec3* outCenter = nullptr);
 
 // Projects a world point into normalized screen coordinates: x and y from 0 to 1, (0, 0) top-left.
 // Returns false if the point is behind the camera.

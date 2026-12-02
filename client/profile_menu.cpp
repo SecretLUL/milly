@@ -258,8 +258,9 @@ void drawProfileCard(ImDrawList* d, ImVec2 a, ImVec2 b, const ProfileCard& card,
 // Profile page
 // ---------------------------------------------------------------------------
 
-void Menu::openProfile(int tab) {
+void Menu::openProfile(int tab, int slot) {
     profileTab_ = std::clamp(tab, 0, TAB_COUNT - 1);
+    profileSlot_ = std::clamp(slot, 0, PROFILE_SLOT_COUNT - 1);
     profilePreviewOn_ = false;
     profilePreviewId_.clear();
 }
@@ -454,18 +455,22 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
                 drawSkinFigure(kd, ImVec2(va.x, va.y + 4.0f * m), ImVec2(vb.x, vb.y - 4.0f * m), palette, p ? p->stripe : 0x52C8FFu, brightness);
             }
         } else {
-            // Accessory: own icon profile_<id>.svg, otherwise a colored disc.
-            kd->AddRectFilled(va, vb, IM_COL32(12, 15, 20, static_cast<int>(200.0f * fadeIn)));
-            const ImVec2 center(0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y));
-            const unsigned int color = p ? p->color : 0x5A6470u;
-            const std::string icon = "profile_" + id;
-            if (p && icons().has(icon)) {
-                menuIconCentered(kd, icon.c_str(), center.x, center.y, 0.72f * previewH, rgbToImU32(color, brightness * fadeIn));
-            } else if (p) {
-                kd->AddCircleFilled(center, 0.34f * previewH, rgbToImU32(color, 0.85f * brightness * fadeIn));
-                kd->AddCircle(center, 0.34f * previewH, IM_COL32(255, 255, 255, static_cast<int>(60.0f * fadeIn)), 0, std::max(1.0f, m));
+            // Accessory: real 3D GPU preview of the actual 3D model (fallback to icon/disc if unavailable).
+            if (p && drawAccessoryPreview(kd, values, id, data.textures, va.x, va.y, vb.x, vb.y, brightness)) {
+                kd->AddRect(va, vb, styleColor(s.line, 0.55f));
             } else {
-                menuIconCentered(kd, "cross", center.x, center.y, 0.36f * previewH, styleColor(s.muted, 0.8f));
+                kd->AddRectFilled(va, vb, IM_COL32(12, 15, 20, static_cast<int>(200.0f * fadeIn)));
+                const ImVec2 center(0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y));
+                const unsigned int color = p ? p->color : 0x5A6470u;
+                const std::string icon = "profile_" + id;
+                if (p && icons().has(icon)) {
+                    menuIconCentered(kd, icon.c_str(), center.x, center.y, 0.72f * previewH, rgbToImU32(color, brightness * fadeIn));
+                } else if (p) {
+                    kd->AddCircleFilled(center, 0.34f * previewH, rgbToImU32(color, 0.85f * brightness * fadeIn));
+                    kd->AddCircle(center, 0.34f * previewH, IM_COL32(255, 255, 255, static_cast<int>(60.0f * fadeIn)), 0, std::max(1.0f, m));
+                } else {
+                    menuIconCentered(kd, "cross", center.x, center.y, 0.36f * previewH, styleColor(s.muted, 0.8f));
+                }
             }
         }
         if (!unlocked) menuIconCentered(kd, "lock", 0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y), std::round(30.0f * m), styleColor(s.text, 0.92f));

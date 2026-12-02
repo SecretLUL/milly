@@ -41,6 +41,16 @@ struct SkinPreviewRequest {
     bool banner = false;
 };
 
+// Request for a real GPU-rendered 3D accessory preview thumbnail (actual 3D geometry + scene.fs + ACES tone mapping).
+struct AccessoryPreviewRequest {
+    std::string key;                 // key in skinPreviewTextures() (e.g. "acc:face_shades")
+    unsigned int color = 0xFFFFFFu;  // item color (invalidates cache if changed)
+    std::vector<Instance> instances; // actual 3D parts in local meters
+    Vec3 center{};                   // model bounding center
+    float yawDeg = 26.0f;            // camera orbit yaw (0 = +Z front, 180 = -Z back)
+    float pitchDeg = 14.0f;          // camera elevation pitch in degrees
+};
+
 class Renderer {
 public:
     bool start(const RendererSettings& settings, std::string* error);
@@ -52,6 +62,9 @@ public:
     // Static skins are cached; animated/reactive skins update live while requested.
     void updateSkinPreviews(const std::vector<SkinPreviewRequest>& requests, float skinTime,
                             float skinHeat, float skinTier);
+    // Real 3D GPU preview thumbnails for profile accessories (256x192 sRGB, 4x MSAA + depth, cached once).
+    bool needsAccessoryPreviews(std::uint64_t valuesChecksum) const;
+    void updateAccessoryPreviews(const std::vector<AccessoryPreviewRequest>& requests, std::uint64_t valuesChecksum);
     const std::unordered_map<std::string, unsigned int>& skinPreviewTextures() const { return skinPreviewIds_; }
 
     // Draws the 3D scene including shadows, SSAO, soft particles, weapon, and post-processing.
@@ -197,6 +210,10 @@ private:
     };
     ColorTarget skinPreviewHdr_;
     ColorTarget skinBannerHdr_; // HDR intermediate target for profile banners (512x128)
+    MsaaTarget accessoryPreviewMsaa_; // MSAA + depth HDR target for 3D accessory thumbnails (256x192)
+    ColorTarget accessoryPreviewHdr_; // Resolved HDR intermediate target for 3D accessory thumbnails
+    std::uint64_t accessoryPreviewChecksum_ = 0;
+    float accessoryPreviewBrightness_ = -1.0f;
     std::unordered_map<std::string, SkinPreviewTarget> skinPreviews_;
     std::unordered_map<std::string, unsigned int> skinPreviewIds_;
 };

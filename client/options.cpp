@@ -228,7 +228,8 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
                 "pvp_lobby", "pvp_lobby_wait", "pvp_workbench", "pvp_workbench_switcher", "pvp_workbench_modify",
                 "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
                 "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
-                "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories"};
+                "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories",
+                "profile_accessories_face", "profile_accessories_back"};
             bool bekannt = false;
             for (const char* e : ERLAUBT) bekannt = bekannt || o.testImage == e;
             if (!bekannt) {

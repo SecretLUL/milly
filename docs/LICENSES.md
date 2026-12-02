@@ -85,7 +85,7 @@ All icons in `assets/icons/` (SVG files, including enemy/boss icons, perks, fiel
 
 ## Profile Pictures & Accessories
 
-The colored profile pictures in `assets/profile/` (`picture_milly.svg`, `picture_combat_bear.svg`, `picture_commander.svg`, `picture_blood_moon.svg`) and all 12 accessory icons (`assets/icons/profile_*.svg`) are hand-drawn for Milly (Original / CC0). All remaining profile pictures and banners are procedurally generated from icons and camouflage patterns.
+The colored profile pictures in `assets/profile/` (`picture_milly.svg`, `picture_combat_bear.svg`, `picture_commander.svg`, `picture_blood_moon.svg`) and all 13 accessory icons (`assets/icons/profile_*.svg`) are hand-drawn for Milly (Original / CC0). All remaining profile pictures and banners are procedurally generated from icons and camouflage patterns.
 
 ## Libraries
 

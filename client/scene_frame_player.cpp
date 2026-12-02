@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace milly {
 
@@ -67,6 +68,12 @@ struct AttachmentBuilder {
     }
     void glass(Vec3 pos, Vec3 size, unsigned int color) {
         world.push_back(makeInstance(frame * translation(pos) * scaling(size), color, InstanceKind::Glass, Shape::Bevel));
+    }
+    void tinted(Vec3 pos, Vec3 size, unsigned int color, Shape shape = Shape::Bevel) {
+        world.push_back(makeInstance(frame * translation(pos) * scaling(size), color, InstanceKind::WeaponSteel, shape));
+    }
+    void metal(Vec3 pos, Vec3 size, unsigned int color, Shape shape = Shape::Box) {
+        world.push_back(makeInstance(frame * translation(pos) * scaling(size), color, InstanceKind::WeaponBare, shape));
     }
     void light(Vec3 pos, const Mat4& rot, Vec3 size, unsigned int color, Shape shape = Shape::Box) {
         emissive.push_back(makeInstance(frame * translation(pos) * rot * scaling(size), color, InstanceKind::Emissive, shape));
@@ -127,14 +134,39 @@ void buildHeadAccessory(AttachmentBuilder& a, const std::string& id, unsigned in
     }
 }
 
-// --- Face: front of head (front face is at z = +10.5 cm).
+// --- Face: front of head (front face is at z = +10.5 cm; helmet rim is at y = +3.0 cm).
 void buildFaceAccessory(AttachmentBuilder& a, const std::string& id, unsigned int color) {
     if (id == "face_sunglasses") {
+        // Eyeglasses ("Glasses" / "Brille"; catalog ID kept as face_sunglasses for save/network compatibility).
+        // Positioned at lowered eye height (top edge +2.15 cm, cleanly below the +3.0 cm helmet rim).
+        constexpr unsigned int FRAME = 0x1C2026;
         for (const float side : {-1.0f, 1.0f}) {
-            a.glass({0.050f * side, 0.022f, 0.110f}, {0.082f, 0.048f, 0.014f}, color);
-            a.part({0.103f * side, 0.030f, 0.050f}, {0.010f, 0.012f, 0.124f}, 0x15171B, Shape::Box);
+            a.glass({0.049f * side, -0.002f, 0.111f}, {0.070f, 0.036f, 0.010f}, color);
+            a.part({0.049f * side, 0.0185f, 0.112f}, {0.080f, 0.006f, 0.013f}, FRAME, Shape::Box);
+            a.part({0.049f * side, -0.0225f, 0.112f}, {0.080f, 0.006f, 0.013f}, FRAME, Shape::Box);
+            a.part({0.0865f * side, -0.002f, 0.112f}, {0.006f, 0.046f, 0.013f}, FRAME, Shape::Box);
+            a.part({0.0115f * side, -0.002f, 0.112f}, {0.006f, 0.046f, 0.013f}, FRAME, Shape::Box);
+            a.part({0.095f * side, 0.008f, 0.112f}, {0.014f, 0.007f, 0.012f}, FRAME, Shape::Box);
+            a.part({0.103f * side, 0.008f, 0.052f}, {0.007f, 0.008f, 0.124f}, FRAME, Shape::Box);
         }
-        a.part({0.0f, 0.036f, 0.110f}, {0.030f, 0.012f, 0.012f}, 0x15171B, Shape::Box);
+        a.part({0.0f, 0.006f, 0.112f}, {0.018f, 0.006f, 0.011f}, FRAME, Shape::Box);
+    } else if (id == "face_shades") {
+        // Real Sunglasses ("Sunglasses" / "Sonnenbrille"): bold matte-black Wayfarer frames,
+        // dark smoked reflective lenses (WeaponSteel), and silver hinge rivets; top edge at +2.2 cm (< +3.0 cm helmet rim).
+        constexpr unsigned int FRAME = 0x101216;
+        constexpr unsigned int LENS = 0x05070B;
+        constexpr unsigned int ACCENT = 0xD0D8E2;
+        a.part({0.0f, 0.017f, 0.113f}, {0.198f, 0.010f, 0.016f}, FRAME, Shape::Bevel);
+        for (const float side : {-1.0f, 1.0f}) {
+            a.tinted({0.050f * side, -0.004f, 0.1135f}, {0.076f, 0.036f, 0.014f}, LENS, Shape::Bevel);
+            a.part({0.049f * side, -0.023f, 0.113f}, {0.074f, 0.007f, 0.015f}, FRAME, Shape::Bevel);
+            a.part({0.090f * side, -0.003f, 0.113f}, {0.011f, 0.043f, 0.015f}, FRAME, Shape::Bevel);
+            a.part({0.011f * side, -0.004f, 0.113f}, {0.009f, 0.039f, 0.015f}, FRAME, Shape::Bevel);
+            a.metal({0.091f * side, 0.014f, 0.1215f}, {0.011f, 0.0045f, 0.003f}, ACCENT, Shape::Box);
+            a.part({0.103f * side, 0.009f, 0.053f}, {0.009f, 0.012f, 0.126f}, FRAME, Shape::Bevel);
+            a.metal({0.108f * side, 0.009f, 0.104f}, {0.002f, 0.0045f, 0.014f}, ACCENT, Shape::Box);
+        }
+        a.part({0.0f, 0.007f, 0.113f}, {0.018f, 0.009f, 0.014f}, FRAME, Shape::Bevel);
     } else if (id == "face_mustache") {
         for (const float side : {-1.0f, 1.0f}) {
             a.rotated({0.030f * side, -0.046f, 0.110f}, rotationZ(-0.28f * side), {0.060f, 0.022f, 0.016f}, color);
@@ -296,7 +328,8 @@ void addPlayerPart(std::vector<Instance>& world, std::vector<Instance>& emissive
     } else if (kind == BodyPartKind::Helmet) {
         push(transform * translation({0.0f, 0.04f, 0.50f}) * scaling({0.30f, 0.46f, 0.16f}), 0x17191B);
         if (appearance.face.empty()) {
-            push(transform * translation({0.0f, -0.56f, 0.46f}) * scaling({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Shape::Bevel, true);
+            // Visor top edge sits at -0.59 in helmet space (~1.0 cm below the -0.50 helmet rim) for clean clearance on all skins.
+            push(transform * translation({0.0f, -0.78f, 0.46f}) * scaling({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Shape::Bevel, true);
         }
         emissive.push_back(makeInstance(transform * translation({0.0f, -0.05f, 0.48f}) * scaling({0.84f, 0.26f, 0.18f}), mark,
                                         InstanceKind::Emissive, Shape::Bevel));
@@ -314,6 +347,45 @@ void addPlayerPart(std::vector<Instance>& world, std::vector<Instance>& emissive
         if (!appearance.head.empty()) buildHeadAccessory(a, appearance.head, appearance.headColor, appearance.replacesHelmet ? 0.110f : 0.145f, time);
         if (!appearance.face.empty()) buildFaceAccessory(a, appearance.face, appearance.faceColor);
     }
+}
+
+bool buildAccessoryModel(const Values& values, const std::string& accessoryId, std::vector<Instance>& outInstances,
+                         Vec3* outCenter) {
+    outInstances.clear();
+    const ProfileItemValues* p = findProfileItem(values, accessoryId);
+    if (!p || p->kind != ProfileKind::Accessory) return false;
+
+    AttachmentBuilder a{outInstances, outInstances, Mat4{}};
+    switch (p->slot) {
+    case ProfileSlot::Head: buildHeadAccessory(a, p->id, p->color, 0.0f, 0.0f); break;
+    case ProfileSlot::Face: buildFaceAccessory(a, p->id, p->color); break;
+    case ProfileSlot::Back: buildBackAccessory(a, p->id, p->color, 0.0f); break;
+    }
+    if (outInstances.empty()) return false;
+
+    if (outCenter) {
+        Vec3 bmin{1.0e9f, 1.0e9f, 1.0e9f};
+        Vec3 bmax{-1.0e9f, -1.0e9f, -1.0e9f};
+        for (const Instance& inst : outInstances) {
+            Mat4 m;
+            std::memcpy(m.m, inst.transform, sizeof(m.m));
+            for (int cx = 0; cx < 2; ++cx) {
+                for (int cy = 0; cy < 2; ++cy) {
+                    for (int cz = 0; cz < 2; ++cz) {
+                        const Vec3 pt = transformPoint(m, {cx ? 0.5f : -0.5f, cy ? 0.5f : -0.5f, cz ? 0.5f : -0.5f});
+                        bmin.x = std::min(bmin.x, pt.x);
+                        bmin.y = std::min(bmin.y, pt.y);
+                        bmin.z = std::min(bmin.z, pt.z);
+                        bmax.x = std::max(bmax.x, pt.x);
+                        bmax.y = std::max(bmax.y, pt.y);
+                        bmax.z = std::max(bmax.z, pt.z);
+                    }
+                }
+            }
+        }
+        *outCenter = (bmin + bmax) * 0.5f;
+    }
+    return true;
 }
 
 } // namespace milly

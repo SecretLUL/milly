@@ -1491,6 +1491,11 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
 
     watchdogPhase("frame_draw_3d");
     BeginDrawing();
+    if (a.values && a.renderer->needsAccessoryPreviews(a.values->checksum)) {
+        std::vector<AccessoryPreviewRequest> accessoryRequests;
+        collectAccessoryRequests(*a.values, accessoryRequests);
+        a.renderer->updateAccessoryPreviews(accessoryRequests, a.values->checksum);
+    }
     if (a.values && a.menuOn && (a.ui.inMainMenu || a.ui.profileOpen || a.coop->isActive())) {
         std::vector<SkinPreviewRequest> bannerRequests;
         collectBannerRequest(*a.values, a.buildStore.appearance.banner, bannerRequests);

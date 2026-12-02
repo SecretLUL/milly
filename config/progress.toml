@@ -823,10 +823,19 @@ color     = "#E8B93A"
 type       = "accessory"
 order        = 8
 slot      = "face"
-name      = "Sunglasses"
+name      = "Glasses"
 condition = "player_level"
 count    = 2
-color     = "#15171B"
+color     = "#8AB8D8"
+
+[profile.face_shades]
+type       = "accessory"
+order        = 13
+slot      = "face"
+name      = "Sunglasses"
+condition = "headshots"
+count    = 150
+color     = "#5E6E82"
 
 [profile.face_mustache]
 type       = "accessory"
