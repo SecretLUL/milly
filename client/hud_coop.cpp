@@ -640,47 +640,102 @@ void drawPvpHud(const HudFrame& f) {
             f.hud.text(reasonStr, f.cx - 0.5f * f.hud.textWidth(reasonStr, f.smallFont * 0.92f), y0 + 64.0f * f.m,
                        f.smallFont * 0.92f, WHITE_COL);
         }
+    }
 
-        // "Killed by" card when you were eliminated by the opponent
-        if (f.s.player.dead && pvp.killerSlot == enemySlot) {
-            const float cy0 = 0.62f * static_cast<float>(f.height);
-            const float cw = 420.0f * f.m;
-            const float ch = 104.0f * f.m;
-            const float cx0 = f.cx - 0.5f * cw;
-            DrawRectangleRec(Rectangle{cx0, cy0, cw, ch}, Color{16, 12, 14, 232});
-            DrawRectangleRec(Rectangle{cx0, cy0, std::max(4.0f, 5.0f * f.m), ch}, RED_COL);
-            DrawRectangleLinesEx(Rectangle{cx0, cy0, cw, ch}, std::max(1.0f, f.m), Color{255, 72, 62, 120});
+    // --- 5. "Killed by" Card when eliminated by the opponent (prominent weapon icon + name + headshot + remaining HP) ---
+    if (f.s.player.dead && pvp.killerSlot == enemySlot && pvp.phase != PvpPhase::Freeze) {
+        const float cy0 = 0.59f * static_cast<float>(f.height);
+        const float cw = 480.0f * f.m;
+        const float ch = 132.0f * f.m;
+        const float cx0 = f.cx - 0.5f * cw;
+        const float padX = 18.0f * f.m;
 
-            const std::string kbLbl = T("pvp.killed_by", "KILLED BY");
-            f.hud.text(kbLbl, cx0 + 16.0f * f.m, cy0 + 10.0f * f.m, f.smallFont * 0.74f, Color{255, 130, 120, 230});
-            f.hud.text(enemyName, cx0 + 16.0f * f.m, cy0 + 28.0f * f.m, f.mediumFont * 0.90f, WHITE_COL);
+        DrawRectangleRec(Rectangle{cx0, cy0, cw, ch}, Color{14, 14, 20, 238});
+        DrawRectangleRec(Rectangle{cx0, cy0, std::max(4.0f, 5.0f * f.m), ch}, RED_COL);
+        DrawRectangleLinesEx(Rectangle{cx0, cy0, cw, ch}, std::max(1.0f, f.m), Color{255, 78, 68, 145});
 
-            std::string wepName = T("pvp.weapon_other", "Equipment");
-            if (pvp.killerSource == KillSource::Weapon && pvp.killerWeapon >= 0 && pvp.killerWeapon < WEAPON_COUNT &&
-                f.extras.values) {
-                wepName = f.extras.values->baseWeapon(static_cast<WeaponClass>(pvp.killerWeapon)).name;
-            } else if (pvp.killerSource == KillSource::Knife) {
-                wepName = T("pvp.weapon_knife", "Combat Knife");
-            } else if (pvp.killerSource == KillSource::Grenade) {
-                wepName = T("pvp.weapon_grenade", "Grenade");
-            }
-            if (pvp.killerHeadshot) wepName += std::string("  ·  ") + T("pvp.headshot_tag", "HEADSHOT");
-            f.hud.text(wepName, cx0 + 16.0f * f.m, cy0 + 62.0f * f.m, f.smallFont * 0.82f,
-                       pvp.killerHeadshot ? f.yellow : Color{210, 215, 225, 230});
+        // Top row: "KILLED BY" + opponent name on the left, opponent remaining HP bar on the right
+        const std::string kbLbl = T("pvp.killed_by", "KILLED BY");
+        f.hud.text(kbLbl, cx0 + padX, cy0 + 10.0f * f.m, f.smallFont * 0.72f, Color{255, 130, 120, 240});
+        f.hud.text(enemyName, cx0 + padX, cy0 + 28.0f * f.m, f.mediumFont * 0.94f, WHITE_COL);
 
-            // Opponent remaining HP bar on the right side of the card
-            const float hpMax = f.extras.values ? std::max(f.extras.values->pvp.maxHealth, 1.0f) : 100.0f;
-            const int hpInt = std::max(0, static_cast<int>(std::ceil(pvp.killerRemainingHp)));
-            const std::string hpTxt = Tf("pvp.remaining_hp", "{0} HP", {std::to_string(hpInt)});
-            const float hbw = 116.0f * f.m;
-            const float hbx = cx0 + cw - hbw - 16.0f * f.m;
-            f.hud.text(hpTxt, hbx + hbw - f.hud.textWidth(hpTxt, f.smallFont * 0.90f), cy0 + 28.0f * f.m,
-                       f.smallFont * 0.90f, Color{255, 115, 105, 255});
-            DrawRectangleRec(Rectangle{hbx, cy0 + 58.0f * f.m, hbw, 8.0f * f.m}, Color{0, 0, 0, 180});
-            DrawRectangleRec(Rectangle{hbx, cy0 + 58.0f * f.m, hbw * std::clamp(pvp.killerRemainingHp / hpMax, 0.0f, 1.0f),
-                                       8.0f * f.m},
-                             RED_COL);
+        const float hpMax = f.extras.values ? std::max(f.extras.values->pvp.maxHealth, 1.0f) : 100.0f;
+        const int hpInt = std::max(0, static_cast<int>(std::ceil(pvp.killerRemainingHp)));
+        const std::string hpTxt = Tf("pvp.remaining_hp", "{0} HP", {std::to_string(hpInt)});
+        const float hbw = 128.0f * f.m;
+        const float hbx = cx0 + cw - hbw - padX;
+        const float hpFont = f.smallFont * 0.88f;
+        f.hud.text(hpTxt, hbx + hbw - f.hud.textWidth(hpTxt, hpFont), cy0 + 18.0f * f.m,
+                   hpFont, Color{255, 120, 110, 255});
+        DrawRectangleRec(Rectangle{hbx, cy0 + 44.0f * f.m, hbw, 8.0f * f.m}, Color{0, 0, 0, 185});
+        DrawRectangleRec(Rectangle{hbx, cy0 + 44.0f * f.m, hbw * std::clamp(pvp.killerRemainingHp / hpMax, 0.0f, 1.0f),
+                                   8.0f * f.m},
+                         RED_COL);
+
+        // Divider between killer info and killer weapon row
+        const float divY = cy0 + 68.0f * f.m;
+        DrawRectangleRec(Rectangle{cx0 + padX, divY, cw - 2.0f * padX, std::max(1.0f, f.m)}, Color{255, 255, 255, 28});
+
+        // Bottom row: weapon silhouette icon + clear weapon name + optional HEADSHOT pill
+        std::string wepName = T("pvp.weapon_other", "Equipment");
+        const char* wepIcon = "explosion";
+        if (pvp.killerSource == KillSource::Weapon && pvp.killerWeapon >= 0 && pvp.killerWeapon < WEAPON_COUNT) {
+            const WeaponClass wc = static_cast<WeaponClass>(pvp.killerWeapon);
+            wepName = f.extras.values ? Tw(f.extras.values->baseWeapon(wc).name) : std::string(weaponId(wc));
+            wepIcon = weaponIcon(pvp.killerWeapon);
+        } else if (pvp.killerSource == KillSource::Knife) {
+            wepName = T("pvp.weapon_knife", "Combat Knife");
+            wepIcon = "knife";
+        } else if (pvp.killerSource == KillSource::Grenade) {
+            wepName = T("pvp.weapon_grenade", "Grenade");
+            wepIcon = "grenade_frag";
+        } else if (pvp.killerSource == KillSource::Barrel) {
+            wepIcon = "barrel";
         }
+
+        const float rowTop = divY + 8.0f * f.m;
+        const float rowH = (cy0 + ch - 10.0f * f.m) - rowTop;
+        const float rowMidY = rowTop + 0.5f * rowH;
+
+        // Weapon icon box on the left
+        const float iconBoxW = 94.0f * f.m;
+        const float iconBoxH = std::min(rowH, 38.0f * f.m);
+        const float aspect = std::max(f.ico.aspectRatio(wepIcon), 0.1f);
+        const float drawH = std::min(iconBoxH, iconBoxW / aspect);
+        const float drawW = drawH * aspect;
+        const float iconX = cx0 + padX + 0.5f * (iconBoxW - drawW);
+        const float iconY = rowMidY - 0.5f * drawH;
+        f.ico.draw(wepIcon, iconX, iconY, drawH, Color{238, 242, 248, 250});
+
+        // Optional HEADSHOT pill aligned on the right
+        float nameRightEdge = cx0 + cw - padX;
+        if (pvp.killerHeadshot) {
+            const std::string hsTxt = T("pvp.headshot_tag", "HEADSHOT");
+            const float hsG = f.smallFont * 0.74f;
+            const float hsIcoH = std::round(1.05f * hsG);
+            const float hsIcoW = f.ico.width("headshot", hsIcoH);
+            const float hsTw = f.hud.textWidth(hsTxt, hsG);
+            const float pillW = hsIcoW + 6.0f * f.m + hsTw + 16.0f * f.m;
+            const float pillH = std::round(hsG + 10.0f * f.m);
+            const float px = nameRightEdge - pillW;
+            const float py = rowMidY - 0.5f * pillH;
+            DrawRectangleRec(Rectangle{px, py, pillW, pillH}, Color{78, 56, 16, 225});
+            DrawRectangleLinesEx(Rectangle{px, py, pillW, pillH}, std::max(1.0f, f.m), withAlpha(f.yellow, 0.85f));
+            f.ico.draw("headshot", px + 8.0f * f.m, rowMidY - 0.5f * hsIcoH, hsIcoH, f.yellow);
+            f.hud.text(hsTxt, px + 8.0f * f.m + hsIcoW + 6.0f * f.m, rowMidY - 0.5f * hsG, hsG, f.yellow);
+            nameRightEdge = px - 12.0f * f.m;
+        }
+
+        // Prominent weapon name
+        const float nameX = cx0 + padX + iconBoxW + 14.0f * f.m;
+        const float maxNameW = std::max(60.0f * f.m, nameRightEdge - nameX);
+        float wepG = f.mediumFont * 0.78f;
+        const float rawWepW = f.hud.textWidth(wepName, wepG);
+        if (rawWepW > maxNameW && rawWepW > 1.0f) {
+            wepG *= std::clamp(maxNameW / rawWepW, 0.68f, 1.0f);
+        }
+        f.hud.text(wepName, nameX, rowMidY - 0.5f * wepG, wepG,
+                   pvp.killerHeadshot ? f.yellow : WHITE_COL);
     }
 }
 

@@ -22,7 +22,7 @@ const Vec3 STOCK{0.0f, 0.002f, -0.145f};
 const Vec3 GRIP{0.0f, -0.082f, -0.088f};
 const Vec3 TRIGGER{0.0f, -0.050f, -0.035f};
 const Vec3 AMMO_TAG{-0.033f, 0.014f, 0.065f};
-const Vec3 CHARM{-0.035f, -0.026f, -0.115f};
+const Vec3 CHARM{-0.031f, -0.006f, -0.125f};
 constexpr unsigned int BOX_GREEN = 0x424E38;
 constexpr unsigned int POUCH_TAN = 0x5B5742;
 constexpr unsigned int BRASS = 0xD2AA48;
@@ -224,12 +224,11 @@ void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, lmg::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, lmg::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, lmg::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
@@ -255,7 +254,7 @@ Vec3 slotAnchorLmg(Slot slot) {
     case Slot::SideRail: return {-0.044f, 0.012f, 0.30f};
     case Slot::Trigger: return {0.0f, -0.056f, -0.035f};
     case Slot::Cosmetic: return {0.0f, 0.010f, 0.22f};
-    case Slot::Charm: return lmg::CHARM + Vec3{-0.004f, 0.042f, 0.0f};
+    case Slot::Charm: return lmg::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

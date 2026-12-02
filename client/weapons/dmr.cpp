@@ -24,7 +24,7 @@ const Vec3 GRIP{0.0f, -0.078f, -0.088f};
 const Vec3 TRIGGER{0.0f, -0.047f, -0.022f};
 const Vec3 MAGAZINE{0.0f, -0.036f, 0.080f};
 const Vec3 AMMO_TAG{-0.0235f, -0.008f, 0.068f};
-const Vec3 CHARM{-0.023f, -0.030f, -0.106f};
+const Vec3 CHARM{-0.0215f, -0.012f, -0.112f};
 constexpr unsigned int SKS_CHASSIS = 0x545953; // matte slate-gray-olive (tactical SKS chassis)
 constexpr unsigned int SKS_STOCK = 0x1B1D20;   // matte-black contoured fixed stock
 constexpr unsigned int SKS_BOLT = 0xACB2BA;    // bare brushed steel bolt
@@ -394,12 +394,11 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     }
     b.setBasis(offsetBox(M4_SIDE, dmr::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, dmr::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, dmr::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
@@ -423,7 +422,7 @@ Vec3 slotAnchorDmr(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.052f, -0.022f};
     case Slot::ConversionKit: return {0.0f, 0.030f, 0.080f};
     case Slot::Cosmetic: return {0.0f, -0.012f, 0.22f};
-    case Slot::Charm: return dmr::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return dmr::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     }
     return slotAnchorAssaultRifle(slot);
 }

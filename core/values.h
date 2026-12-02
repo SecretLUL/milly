@@ -19,7 +19,7 @@ struct PlayerValues {
     float acceleration = 0, deceleration = 0, airControl = 0;
     float jumpHeight = 0, gravity = 0;
     // [rutschen]
-    float slideMinSpeed = 0, slideStartSpeed = 0, slideFriction = 0, slideEndSpeed = 0;
+    float slideMinSpeed = 0, slideStartSpeed = 0, slideBoostDuration = 0.08f, slideFriction = 0, slideEndSpeed = 0;
     float slideCooldown = 0;
     // [klettern]
     float mantleMinHeight = 0, mantleMaxHeight = 0, mantleReach = 0, mantleDuration = 0;
@@ -299,12 +299,12 @@ struct HunterDroneValues {            // [ks_drohnen]
     float prioSniper = 5.0f, prioGrenadier = 4.0f, prioHvt = 6.0f, prioBoss = 3.0f, prioGroup = 2.0f;
 };
 struct JuggernautSuitValues {         // [ks_juggernaut]
-    int kills = 15;
+    int kills = 20;
     int ammo = 450;                   // minigun rounds
     float damage = 30.0f;             // per shot
     float fireRate = 1400.0f;         // rounds per minute
     float spinupTime = 0.45f;         // seconds spin-up
-    float spread = 1.3f;              // degrees
+    float spread = 1.8f;              // degrees
     float bonusArmor = 750.0f;        // heavy bonus armor (absorbs before plates & HP)
     float speedFactor = 0.80f;        // move speed multiplier
     float damageFactor = 0.6f;        // incoming damage multiplier

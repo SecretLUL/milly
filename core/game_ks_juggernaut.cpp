@@ -1,4 +1,4 @@
-// Juggernaut Suit killstreak (15 kills): custom 6-barrel minigun (300 rounds), heavy bonus armor,
+// Juggernaut Suit killstreak (20 kills): custom 6-barrel minigun (450 rounds), heavy bonus armor,
 // and slower movement speed. Without the suit active, all hooks are neutral.
 #include "core/game.h"
 

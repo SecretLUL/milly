@@ -305,6 +305,7 @@ void readPlayer(const toml::table& file, PlayerValues& p, std::vector<std::strin
         Section s(file, f, "slide", errors);
         p.slideMinSpeed = s.number("min_speed", 0.5, 40);
         p.slideStartSpeed = s.number("start_speed", 0.5, 60);
+        p.slideBoostDuration = s.optNumber("boost_duration", 0.0, 0.5, 0.08f);
         p.slideFriction = s.number("friction", 0.1, 200);
         p.slideEndSpeed = s.number("end_speed", 0.1, 40);
         p.slideCooldown = s.number("cooldown", 0, 10);

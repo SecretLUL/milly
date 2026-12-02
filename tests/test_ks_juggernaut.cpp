@@ -11,6 +11,7 @@
 #include "core/coop_server.h"
 #include "core/net.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -69,9 +70,10 @@ TEST_CASE("KS Juggernaut: ID, values, net block (firing bit), and Minigun specia
     const JuggernautSuitValues& j = values->killstreaks.juggernaut;
     CHECK(j.ammo == 450);
     CHECK(j.fireRate == doctest::Approx(1400.0f));
-    CHECK(j.spread == doctest::Approx(1.3f));
+    CHECK(j.spread == doctest::Approx(1.8f));
     CHECK(j.bonusArmor == doctest::Approx(750.0f));
-    CHECK(j.kills == 15);
+    CHECK(j.kills == 20);
+    CHECK(killstreakInfo(KillstreakKind::JuggernautSuit).defaultKills == 20);
     CHECK(j.spinupTime > 0.0f);
     CHECK(j.spindownTime > 0.0f);
     CHECK(j.rangeMin >= j.rangeFull);
@@ -773,4 +775,60 @@ TEST_CASE("KS Juggernaut: client prediction at ammo 0 reports only MinigunEmpty,
     }
     CHECK(empty == 1);
     CHECK(spindown == 0);
+}
+
+TEST_CASE("KS Juggernaut: requires 20 kills to unlock and Minigun dispersion matches configured spread") {
+    const auto values = loadTestValues();
+    const JuggernautSuitValues& j = values->killstreaks.juggernaut;
+    REQUIRE(j.kills == 20);
+    REQUIRE(j.spread == doctest::Approx(1.8f));
+
+    // 1. Killstreak readiness: 19 kills is NOT enough; 20th kill unlocks Juggernaut Suit.
+    {
+        Offline o(values, 99);
+        o.game.setInvulnerable(true);
+        o.game.setEnemiesStandStill(true);
+        const Vec3 base = o.game.state().player.pos;
+        auto knifeOne = [&]() {
+            const int g = o.game.spawnEnemy(EnemyType::Soldier, base + Vec3{0.0f, 0.0f, 1.15f}, PI);
+            REQUIRE(g >= 0);
+            o.game.step({BTN_KNIFE, 0.0f, 0.0f});
+            for (int t = 0; t < static_cast<int>(values->knife.duration * 60.0f) + 6; ++t) {
+                o.game.step({0, 0.0f, 0.0f});
+            }
+            REQUIRE_FALSE(o.game.state().soldiers[static_cast<std::size_t>(g)].alive);
+        };
+        for (int k = 1; k <= 19; ++k) {
+            knifeOne();
+            CHECK(o.game.state().player.killstreak == k);
+            CHECK((o.game.state().player.streakReadyMask & 1u) == 0u);
+        }
+        knifeOne();
+        CHECK(o.game.state().player.killstreak == 20);
+        CHECK((o.game.state().player.streakReadyMask & 1u) != 0u);
+    }
+
+    // 2. Minigun spread: fired shot directions respect configured 1.8 deg cone (and exceed old 1.3 deg).
+    {
+        Offline o(values, 123);
+        o.game.setInvulnerable(true);
+        equipSuit(o.game);
+        runTicks(o.game, 0, seconds(j.equipTime) + 1);
+        const Vec3 aimDir = lookDirection(0.0f, 0.0f);
+        int shotCount = 0;
+        float maxAngleDeg = 0.0f;
+        for (int t = 0; t < seconds(3.0f); ++t) {
+            o.game.step({BTN_FIRE, 0.0f, 0.0f});
+            for (const Event& ev : o.game.events()) {
+                if (ev.kind != EventKind::MinigunShot) continue;
+                ++shotCount;
+                const float cosA = std::clamp(dot(normalized(ev.direction), aimDir), -1.0f, 1.0f);
+                const float deg = std::acos(cosA) * 180.0f / PI;
+                maxAngleDeg = std::max(maxAngleDeg, deg);
+            }
+        }
+        CHECK(shotCount >= 40);
+        CHECK(maxAngleDeg > 1.35f);
+        CHECK(maxAngleDeg <= j.spread + 0.05f);
+    }
 }

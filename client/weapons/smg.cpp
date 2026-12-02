@@ -22,7 +22,7 @@ const Vec3 GRIP{0.0f, -0.086f, -0.070f};
 const Vec3 TRIGGER{0.0f, -0.050f, -0.020f};
 const Vec3 MAGAZINE{0.0f, -0.045f, 0.085f};
 const Vec3 AMMO_TAG{-0.0225f, 0.012f, 0.050f};
-const Vec3 CHARM{-0.026f, -0.038f, -0.095f};
+const Vec3 CHARM{-0.020f, 0.004f, -0.112f};
 } // namespace smg_parts
 
 void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -191,12 +191,11 @@ void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, smg_parts::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, smg_parts::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, smg_parts::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     if (pose.hands) {
         Vec3 hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.10f * drop};
@@ -214,7 +213,7 @@ Vec3 slotAnchorSmg(Slot slot) {
     case Slot::Ammo: return {0.0f, -0.17f, 0.12f};
     case Slot::SideRail: return {-0.040f, -0.008f, 0.23f};
     case Slot::ConversionKit: return {0.0f, 0.036f, 0.04f};
-    case Slot::Charm: return smg_parts::CHARM + Vec3{-0.004f, 0.046f, 0.0f};
+    case Slot::Charm: return smg_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

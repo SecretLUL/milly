@@ -281,18 +281,24 @@ TEST_CASE("Sniper: semi-auto conversion fires without cycling bolt, 10 rounds, l
 // Hits: chest, leg, penetration, helmet, walls
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Sniper: chest hit kills soldier and rusher, leg hit only kills rusher") {
+TEST_CASE("Sniper: chest hit kills soldier and rusher, leg hit wounds but does not kill 100 HP targets") {
     auto game = waveGame(steadyVals(), withWeapon(SNIPER));
     const int soldier = game->spawnEnemy(EnemyType::Soldier, {-3.0f, 0.0f, 30.0f}, PI);
     const int rusher = game->spawnEnemy(EnemyType::Rusher, {3.0f, 0.0f, 30.0f}, PI);
     REQUIRE(soldier >= 0);
     REQUIRE(rusher >= 0);
+    const float soldierHp0 = game->state().soldiers[static_cast<std::size_t>(soldier)].health;
+    const float rusherHp0 = game->state().soldiers[static_cast<std::size_t>(rusher)].health;
     shootPart(*game, soldier, BodyPartKind::ThighLeft);
     CHECK(isAlive(*game, soldier));
+    CHECK(game->state().soldiers[static_cast<std::size_t>(soldier)].health < soldierHp0);
     shootPart(*game, rusher, BodyPartKind::ThighLeft);
-    CHECK_FALSE(isAlive(*game, rusher));
+    CHECK(isAlive(*game, rusher));
+    CHECK(game->state().soldiers[static_cast<std::size_t>(rusher)].health < rusherHp0);
     shootPart(*game, soldier, BodyPartKind::Chest);
     CHECK_FALSE(isAlive(*game, soldier));
+    shootPart(*game, rusher, BodyPartKind::Chest);
+    CHECK_FALSE(isAlive(*game, rusher));
 }
 
 TEST_CASE("Sniper: bullet passes through an enemy, two kills award Collateral") {
@@ -343,8 +349,14 @@ TEST_CASE("Sniper: helmet blocks the first headshot, except with armor-piercing 
         auto game = waveGame(values, withWeapon(SNIPER, buildWith(*values, {"armor_piercing"})));
         const int g = game->spawnEnemy(EnemyType::Armored, {0.0f, 0.0f, 15.0f}, PI);
         shootPart(*game, g, BodyPartKind::Head);
+        CHECK(game->state().helmets.size() == 1); // helmet flies off
+        CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(g)].helmet);
+        // AP penetrates the helmet on shot 1 (unlike non-AP above, which deals 0 HP damage through helmet).
+        CHECK(game->state().soldiers[static_cast<std::size_t>(g)].health < values->armored.health - 200.0f);
+        if (isAlive(*game, g)) {
+            shootPart(*game, g, BodyPartKind::Head);
+        }
         CHECK_FALSE(isAlive(*game, g));
-        CHECK(game->state().helmets.size() == 1); // helmet still flies off
         CHECK(game->state().hud.medals[static_cast<std::size_t>(Medal::CanOpener)] == 1);
     }
     {

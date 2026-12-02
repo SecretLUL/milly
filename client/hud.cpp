@@ -255,22 +255,36 @@ void drawHudExtensions(const hud_internal::HudFrame& f) {
     }
 }
 
-// --- Death & Flashbang (topmost layer) ---
+// --- Death backdrop (drawn behind all HUD layers so it never darkens HUD/UI elements) ---
+void drawHudDeathBackdrop(const hud_internal::HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WaveState& ws = f.s.waves;
+    if (!ps.dead) return;
+    if (f.s.pvp.active) {
+        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 115});
+    } else if (ws.phase == WavePhase::Off) {
+        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 120});
+    } else if (!f.extras.coopActive || ws.phase == WavePhase::End) {
+        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 140});
+    }
+}
+
+// --- Death text (non-PvP) & Flashbang (topmost layer) ---
 void drawHudDeathAndFlash(const hud_internal::HudFrame& f) {
     const PlayerState& ps = f.s.player;
     const WaveState& ws = f.s.waves;
-    if (ps.dead && ws.phase == WavePhase::Off) {
-        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 120});
-        const std::string top = Tw("You went down");
-        const std::string bottom =
-            Tw("Respawn in ") + std::to_string(static_cast<int>(std::ceil(std::max(ps.restartRemaining, 0.0f)))) + " …";
-        f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), f.cy - f.largeFont, f.largeFont, RED_COL);
-        f.hud.text(bottom, f.cx - 0.5f * f.hud.textWidth(bottom, f.mediumFont), f.cy + 12.0f * f.m, f.mediumFont, WHITE_COL);
-    } else if (ps.dead && (!f.extras.coopActive || ws.phase == WavePhase::End)) {
-        // Wave mode: match is over; results screen appears as an overlay.
-        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 140});
-        const std::string top = Tw("Match over");
-        f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), 0.16f * static_cast<float>(f.height), f.largeFont, RED_COL);
+    if (!f.s.pvp.active) {
+        if (ps.dead && ws.phase == WavePhase::Off) {
+            const std::string top = Tw("You went down");
+            const std::string bottom =
+                Tw("Respawn in ") + std::to_string(static_cast<int>(std::ceil(std::max(ps.restartRemaining, 0.0f)))) + " …";
+            f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), f.cy - f.largeFont, f.largeFont, RED_COL);
+            f.hud.text(bottom, f.cx - 0.5f * f.hud.textWidth(bottom, f.mediumFont), f.cy + 12.0f * f.m, f.mediumFont, WHITE_COL);
+        } else if (ps.dead && (!f.extras.coopActive || ws.phase == WavePhase::End)) {
+            // Wave mode: match is over; results screen appears as an overlay.
+            const std::string top = Tw("Match over");
+            f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), 0.16f * static_cast<float>(f.height), f.largeFont, RED_COL);
+        }
     }
 
     // --- Flashbang: white screen that slowly fades out ---
@@ -1446,11 +1460,13 @@ void Hud::drawGame(const GameState& s, const WeaponValues& weapon, const CameraD
     };
 
     // Exact Z-order of HUD layers:
+    // 0. Death backdrop (strictly behind all HUD/UI elements so it never darkens banners or cards)
     // 1. Core combat & status (sets top-center, bottom-left, top-right, bottom-right bounds)
     // 2. Co-op squad & hints (sets top-left squad/sandbox & bottom-center control-hint bounds)
     // 3. Extensions (left-edge active rail, boss bar, prompts, killstreaks, field upgrades, subtitles)
     // 4. Transient center banners (wave start, countdown, checkpoint, multi-kill streaks below top bars)
-    // 5. Scoreboard & death/flash overlays
+    // 5. Scoreboard & non-PvP death text / flash overlay
+    drawHudDeathBackdrop(frame);
     hud_internal::drawHudCombat(frame);
     hud_internal::drawHudStatus(frame);
     hud_internal::drawHudCoop(frame);

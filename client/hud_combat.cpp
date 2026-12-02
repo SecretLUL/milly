@@ -402,14 +402,15 @@ void drawLastThreeEnemies(const HudFrame& f) {
     }
 }
 
-// --- Crosshair: shape, color, size, gap, center dot, static or dynamic (off in hardcore) ---
+// --- Crosshair: always dynamic for normal weapons; fixed spread-accurate reticle for Juggernaut Minigun (off in hardcore) ---
 void drawCrosshair(const HudFrame& f) {
-    const float chAds = f.hs.adsRatio;
-    const float chSprint = f.hs.sprintRatio;
+    const bool juggernautSuit = f.hs.ksJuggernaut.suitActive;
+    const float chAds = juggernautSuit ? 0.0f : f.hs.adsRatio;
+    const float chSprint = juggernautSuit ? 0.0f : f.hs.sprintRatio;
     const float chSpread =
         (f.spectatorView && !f.hasFullSpectator) ? 1.6f : (f.hs.knifeEquipped ? 1.1f : f.hw.spreadDeg);
     const float visible = (1.0f - smoothstep(chAds * 1.7f)) * (1.0f - 0.75f * smoothstep(chSprint)) *
-                          ((!f.spectatorView || f.hasFullSpectator) && f.hw.reloading ? 0.45f : 1.0f) *
+                          ((!f.spectatorView || f.hasFullSpectator) && !juggernautSuit && f.hw.reloading ? 0.45f : 1.0f) *
                           ((!f.spectatorView || f.hasFullSpectator) && (f.hs.mantling || f.hs.mortarAiming) ? 0.0f : 1.0f) *
                           (1.0f - f.opticImage);
     if (f.hc || visible <= 0.02f) return;
@@ -419,17 +420,11 @@ void drawCrosshair(const HudFrame& f) {
     const float chSize = f.e ? f.e->crosshairSize : 1.0f;
     const float chGap = f.e ? f.e->crosshairGap : 1.0f;
     const bool chDot = f.e ? f.e->crosshairDot : true;
-    const bool chDynamic = f.e ? f.e->crosshairDynamic : true;
     const bool chOutline = f.e ? f.e->crosshairOutline : true;
     const float chOutlineThick = chOutline ? (f.e ? std::clamp(f.e->crosshairOutlineThickness, 0.5f, 3.0f) : 1.0f) : 0.0f;
     const unsigned int hex = crosshairColorRgb(chColor);
     const Color baseColor = hexColor(hex);
     const float halfFov = std::tan(degToRad(std::max(f.fovDeg, 1.0f)) * 0.5f);
-    const float baseGap =
-        chDynamic ? std::max(5.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy) : 6.0f * f.m;
-    const float gap = baseGap * chGap;
-    const float len = 11.0f * f.m * chSize;
-    const float thickness = std::max(2.0f, std::round(2.2f * f.m * (0.65f + 0.35f * chSize)));
     const float chVisible = visible * (f.empDropout ? 0.28f : (f.empActive ? 0.85f : 1.0f));
     const Color chTint =
         f.empActive
@@ -450,6 +445,34 @@ void drawCrosshair(const HudFrame& f) {
         }
         DrawRectangleRec(Rectangle{x, y, w, h}, color);
     };
+
+    // Juggernaut Killstreak: fixed (non-dynamic) reticle whose radius matches the Minigun's actual configured spread.
+    if (juggernautSuit) {
+        const float juggSpreadDeg =
+            f.extras.values ? std::max(f.extras.values->killstreaks.juggernaut.spread, 0.1f) : 1.3f;
+        const float radius = std::max(6.0f * f.m, std::tan(degToRad(juggSpreadDeg)) / halfFov * f.cy);
+        const float thickness = std::max(2.0f, std::round(2.0f * f.m));
+        const float tickLen = std::round(6.0f * f.m);
+        if (chOutlineThick > 0.0f) {
+            f.hud.drawRingAA(Vector2{chX, chY}, std::max(0.5f, radius - 0.5f * thickness - chOutlineThick),
+                             radius + 0.5f * thickness + chOutlineThick, 0.0f, 360.0f, dark);
+        }
+        f.hud.drawRingAA(Vector2{chX, chY}, std::max(0.5f, radius - 0.5f * thickness),
+                         radius + 0.5f * thickness, 0.0f, 360.0f, color);
+        // Four short outer cardinal ticks anchored directly at the spread ring boundary.
+        bar(chX - radius - tickLen, chY - 0.5f * thickness, tickLen, thickness);
+        bar(chX + radius, chY - 0.5f * thickness, tickLen, thickness);
+        bar(chX - 0.5f * thickness, chY - radius - tickLen, thickness, tickLen);
+        bar(chX - 0.5f * thickness, chY + radius, thickness, tickLen);
+        const float dot = std::max(2.5f, std::round(2.6f * f.m));
+        bar(chX - 0.5f * dot, chY - 0.5f * dot, dot, dot);
+        return;
+    }
+
+    const float baseGap = std::max(5.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy);
+    const float gap = baseGap * chGap;
+    const float len = 11.0f * f.m * chSize;
+    const float thickness = std::max(2.0f, std::round(2.2f * f.m * (0.65f + 0.35f * chSize)));
     if (chShape == CROSSHAIR_CROSS || chShape == CROSSHAIR_T_SHAPE) {
         bar(chX - gap - len, chY - 0.5f * thickness, len, thickness);
         bar(chX + gap, chY - 0.5f * thickness, len, thickness);

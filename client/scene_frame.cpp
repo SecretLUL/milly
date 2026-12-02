@@ -353,11 +353,15 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
         c.yaw += (0.0032f * lift - 0.0014f * step * (1.0f - afterKick)) * ads;
         c.roll += (0.017f * lift + 0.006f * step) * ads;
     }
-    c.eye = p.pos + Vec3{0.0f, p.eyeHeight - 0.10f * v.landing, 0.0f};
+    const float ownSlide = std::clamp(v.slideRatio, 0.0f, 1.0f);
+    c.roll -= 0.042f * ownSlide * (1.0f - 0.65f * smoothstep(p.adsRatio));
+    c.eye = p.pos + Vec3{0.0f, p.eyeHeight - 0.10f * v.landing - 0.11f * ownSlide, 0.0f};
     float spectatorZoom = 1.0f;
     float activeSprintRatio = p.sprintRatio;
     float activeAimRatio = p.adsRatio;
     float activeKick = kickClamped;
+    float activeSlideRatio = ownSlide;
+    float activeFlatSpeed = std::hypot(p.moving.x, p.moving.z);
     // Co-op spectator (bled out): true 1:1 first-person POV, toggleable to 3rd-person (shoulder).
     if (p.bledOut) {
         if (const TeammateState* m = findSpectatorTarget(s, live.spectatorIndex)) {
@@ -371,7 +375,9 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     c.pitch = std::clamp(sp.pitch + sp.recoilPitch, -1.55f, 1.55f);
                     const float zKick = std::clamp(sv.cameraKick, 0.0f, 3.0f);
                     const float zRollS = sv.cameraRoll < 0.0f ? -1.0f : 1.0f;
-                    c.roll = 0.0035f * sv.cameraRoll + 0.0014f * zKick * zRollS;
+                    const float specSlide = sp.sliding ? smoothstep(sp.crouchRatio) : 0.0f;
+                    c.roll = 0.0035f * sv.cameraRoll + 0.0014f * zKick * zRollS -
+                             0.042f * specSlide * (1.0f - 0.65f * smoothstep(sp.adsRatio));
                     const WeaponClass zCl = static_cast<WeaponClass>(std::clamp(sw.weaponClass, 0, WEAPON_COUNT - 1));
                     if (zCl == WeaponClass::Sniper && sw.pumpRatio > 0.0f && !sp.knifeEquipped) {
                         const float pr = std::clamp(sw.pumpRatio, 0.0f, 1.0f);
@@ -387,7 +393,7 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                         c.eye = sp.pos + Vec3{0.0f, 0.65f, 0.0f};
                         c.roll += 0.18f;
                     } else {
-                        c.eye = sp.pos + Vec3{0.0f, sp.eyeHeight - 0.10f * sv.landing, 0.0f};
+                        c.eye = sp.pos + Vec3{0.0f, sp.eyeHeight - 0.10f * sv.landing - 0.11f * specSlide, 0.0f};
                     }
                     float spectatorAimFov = 0.78f;
                     if (values && !sp.knifeEquipped && !sp.mortarAiming) {
@@ -400,6 +406,8 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     activeSprintRatio = sp.sprintRatio;
                     activeAimRatio = sp.adsRatio;
                     activeKick = zKick;
+                    activeSlideRatio = specSlide;
+                    activeFlatSpeed = std::hypot(sp.moving.x, sp.moving.z);
                 } else {
                     const float eyeY = m->downed ? 0.65f : lerp(1.65f, 1.10f, smoothstep(m->crouchRatio));
                     c.eye = m->pos + Vec3{0.0f, eyeY, 0.0f};
@@ -415,6 +423,8 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     activeSprintRatio = m->sprintRatio;
                     activeAimRatio = m->adsRatio;
                     activeKick = 0.0f;
+                    activeSlideRatio = m->sliding ? smoothstep(m->crouchRatio) : 0.0f;
+                    activeFlatSpeed = std::hypot(m->vel.x, m->vel.z);
                 }
             } else {
                 const float yaw3 = hasFull ? (s.spectator.player.yaw + s.spectator.player.recoilYaw) : m->yaw;
@@ -427,16 +437,22 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                 activeSprintRatio = 0.0f;
                 activeAimRatio = 0.0f;
                 activeKick = 0.0f;
+                activeSlideRatio = 0.0f;
+                activeFlatSpeed = 0.0f;
             }
         }
     } else if (p.downed) {
         c.eye = p.pos + Vec3{0.0f, 0.65f, 0.0f};
         c.roll += 0.18f;
+        activeSlideRatio = 0.0f;
+        activeFlatSpeed = 0.0f;
     } else if (p.dead) {
         // The player collapses.
         const float fallen = smoothstep((respawnDelay - p.restartRemaining) / 0.7f);
         c.eye.y = p.pos.y + lerp(p.eyeHeight, 0.30f, fallen);
         c.roll += 0.45f * fallen;
+        activeSlideRatio = 0.0f;
+        activeFlatSpeed = 0.0f;
     }
     // Smooth exponential optical zoom: consistent magnification feel even on 4x/8x scopes!
     const float ownZoom = p.knifeEquipped
@@ -447,7 +463,13 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
     const float kickFov = (p.bledOut && !live.spectatorFirstPerson)
                               ? 1.0f
                               : (1.0f + 0.0045f * activeKick * (1.0f - 0.65f * smoothstep(activeAimRatio)));
-    const float horizontal = settings.fov * (1.0f + 0.035f * smoothstep(activeSprintRatio)) * kickFov;
+    const float walkSpd = values ? values->player.walkSpeed : 5.0f;
+    const float slidePeakRef = values ? std::max(values->player.slideStartSpeed, walkSpd + 1.0f) : 11.4f;
+    const float slideSpeedFrac =
+        std::clamp((activeFlatSpeed - walkSpd) / std::max(slidePeakRef - walkSpd, 1.0f), 0.0f, 1.25f);
+    const float speedFovBoost =
+        std::max(0.035f * smoothstep(activeSprintRatio), 0.068f * activeSlideRatio * smoothstep(slideSpeedFrac));
+    const float horizontal = settings.fov * (1.0f + speedFovBoost) * kickFov;
     const float half = std::tan(degToRad(verticalFov(horizontal, aspectRatio)) * 0.5f);
     c.fovDeg = 2.0f * std::atan(half * zoom) * 180.0f / PI;
     return c;
@@ -879,6 +901,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         pseudo.figure.aim = m.downed ? 0.0f : std::max(0.45f, m.adsRatio);
         pseudo.figure.crouch = m.downed ? 1.0f : m.crouchRatio;
         if (m.downed) pseudo.figure.pos.y -= 0.25f;
+        const bool juggernautSuit = configureTeammateJuggernautPose(m, pseudo);
 
         // M5e: Teammates visibly strafe and backpedal and look up and down. Velocity, look direction,
         // and pitch are already in the snapshot.
@@ -911,7 +934,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     const Mat4 frameM = part.world * scaling({1.0f / std::max(length(sx), 1.0e-4f),
                                                               1.0f / std::max(length(sy), 1.0e-4f),
                                                               1.0f / std::max(length(sz), 1.0e-4f)});
-                    if (m.knifeEquipped) {
+                    if (m.knifeEquipped && !juggernautSuit) {
                         // 3rd-person combat knife in teammate's right hand!
                         const Mat4 knifeFrame = frameM * translation({0.0f, -0.02f, -0.05f}) * rotationY(0.18f) *
                                                 rotationX(-0.15f) * scaling({1.20f, 1.20f, 1.20f});
@@ -922,12 +945,13 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     }
                     // Blackout: teammate flashlight (cone + dynamic spotlight with priority!)
                     if (blackoutLights) {
-                        const Vec3 lPos = m.knifeEquipped
+                        const bool bodyMountedLight = m.knifeEquipped || juggernautSuit;
+                        const Vec3 lPos = bodyMountedLight
                                               ? (m.pos + Vec3{0.0f, lerp(1.62f, 1.08f, smoothstep(m.crouchRatio)), 0.0f} +
                                                  lookDirection(m.yaw, m.pitch) * 0.20f)
                                               : transformPoint(frameM, {0.038f, -0.020f, 0.24f});
                         const Vec3 lDir = lookDirection(m.yaw, m.pitch);
-                        if (!m.knifeEquipped) {
+                        if (!bodyMountedLight) {
                             vfxNoShadow.push_back(makeInstance(frameM * translation({0.038f, -0.020f, 0.28f}) *
                                                                    rotationX(0.5f * PI) * scaling({0.028f, 0.016f, 0.028f}),
                                                                0xEBF6FF, InstanceKind::Emissive, Shape::Cylinder));
@@ -936,6 +960,10 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                         registerFlashlight(lPos, lDir, fTeam, 26.0f, 2.8f, 0.87f, 11.5f, 1.85f, 0.11f, true);
                     }
                 }
+                continue;
+            }
+            if (juggernautSuit) {
+                addFriendlyJuggernautPart(frame.world, vfxNoShadow, part.world, part.kind, m, s.pvp.active, sceneGameTimeF);
                 continue;
             }
             // Player profile: skin and accessories of this teammate (tinted red when downed; the bright friendly band
@@ -955,7 +983,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     0xFF332A, InstanceKind::Emissive));
             }
         }
-        if (m.laserOn && !m.downed && !m.knifeEquipped) {
+        if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit) {
             addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);
         }
     }

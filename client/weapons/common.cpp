@@ -297,7 +297,7 @@ void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerCol
             }
             // In first-person, the hand covers the grip: the tape therefore continues on the left
             // receiver above the grip (where the thumb rests) so it remains visible in hand.
-            b.polymer({-0.0215f, -0.024f, -0.080f}, {0.010f, 0.020f, 0.044f}, 0x8F7F5E);
+            b.polymer({-0.0210f, -0.024f, -0.080f}, {0.005f, 0.020f, 0.044f}, 0x8F7F5E);
         } else if (grip == "grip_quick_ads") {
             // Slim competition quick-ADS tape (deep charcoal with distinctive red wrap stripes).
             b.polymer({0.0f, -0.078f, -0.075f}, {0.036f, 0.082f, 0.046f}, RUBBER, tilt);
@@ -305,7 +305,7 @@ void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerCol
                 b.polymer({0.0f, -0.056f - 0.024f * static_cast<float>(i), -0.069f - 0.007f * static_cast<float>(i)},
                           {0.0385f, 0.009f, 0.0485f}, 0xC83A28, tilt);
             }
-            b.polymer({-0.0215f, -0.024f, -0.080f}, {0.010f, 0.018f, 0.044f}, 0xC83A28); // thumb accent in hand
+            b.polymer({-0.0210f, -0.024f, -0.080f}, {0.005f, 0.018f, 0.044f}, 0xC83A28); // thumb accent in hand
         } else if (!grip.empty()) {
             b.steel({0.0f, -0.122f, -0.088f}, {0.038f, 0.010f, 0.050f}, STEEL, tilt);
         }
@@ -634,47 +634,84 @@ Vec3 drawSideRail(WeaponBuilder& b, const std::string& side) {
     return {-0.040f, 0.012f, 0.34f};
 }
 
-// Charm (M4b: dedicated slot; M5b: swings around eyelet while moving/looking; v9: +6 trophy charms).
-void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, float swing, float tilt) {
-    const Vec3 eyelet{-0.026f, -0.016f, -0.095f};
-    b.cylinderX(eyelet, 0.007f, 0.004f, PIN, InstanceKind::WeaponBare);
+// Charm mount & pendant (clean standoff lug + swivel eyelet outside the left hull wall, zero clipping).
+// `wallMount` is the exact point on the weapon's outer left (-X) hull surface in weapon coordinates.
+void drawCharmAt(WeaponBuilder& b, Vec3 wallMount, const std::string& model, unsigned int color,
+                 float swing, float tilt, float scale) {
     const Mat4 prevBasis = b.base;
     const bool prevIdentity = b.identity;
-    const Mat4 pivot = translation(eyelet) * rotationZ(0.15f + swing) * rotationX(tilt) * translation(eyelet * -1.0f);
-    b.setBasis(prevIdentity ? pivot : prevBasis * pivot);
+    const Mat4 mountBasis = translation(wallMount) * scaling({scale, scale, scale});
+    b.setBasis(prevIdentity ? mountBasis : prevBasis * mountBasis);
 
-    b.cylinderY({-0.026f, -0.031f, -0.095f}, 0.003f, 0.028f, PIN, InstanceKind::WeaponBare);
+    // --- 1. Fixed mount hardware (rigidly attached to weapon hull) ---
+    b.model.charmMountBegin = b.model.parts.size();
+    // Base plate docked 4 mm into the receiver wall, protruding 2.5 mm outside (-X).
+    b.steel({0.0008f, 0.0f, 0.0f}, {0.0066f, 0.0095f, 0.0110f}, DARK);
+    // Standoff QD post extending outward in -X (gives full clearance for widest trophy charms).
+    b.cylinderX({-0.0068f, 0.0f, 0.0f}, 0.0048f, 0.0104f, STEEL);
+    // Brushed swivel collar flange.
+    b.cylinderX({-0.0121f, 0.0f, 0.0f}, 0.0064f, 0.0026f, PIN, InstanceKind::WeaponBare);
+    // Fixed outer eyelet loop ring.
+    b.cylinderZ({-0.0143f, 0.0f, 0.0f}, 0.0058f, 0.0028f, PIN, InstanceKind::WeaponBare);
+
+    // Exact hinge pivot in local mount space (15.5 mm outside wallMount, scaled by `scale`).
+    const Vec3 pivotLocal{-0.0155f, -0.0016f, 0.0f};
+    b.model.charmPivot = b.point(pivotLocal);
+    b.model.charmOutward = normalized(transformDirection(b.base, {-1.0f, 0.0f, 0.0f}));
+    b.model.charmScale = length(transformDirection(b.base, {1.0f, 0.0f, 0.0f}));
+
+    // --- 2. Swinging charm parts (jump ring + chain + pendant, animated by CharmPendulum) ---
+    b.model.charmPartBegin = b.model.parts.size();
+    if (std::fabs(swing) > 1.0e-5f || std::fabs(tilt) > 1.0e-5f) {
+        const Mat4 pivotRot =
+            translation(pivotLocal) * rotationZ(swing) * rotationX(tilt) * translation(pivotLocal * -1.0f);
+        b.setBasis(b.base * pivotRot);
+    }
+
+    // Swinging jump ring hooked through the fixed eyelet + vertical chain stem.
+    b.cylinderX(pivotLocal + Vec3{0.0f, -0.0014f, 0.0f}, 0.0046f, 0.0026f, PIN, InstanceKind::WeaponBare);
+    b.cylinderY(pivotLocal + Vec3{0.0f, -0.0150f, 0.0f}, 0.0026f, 0.0250f, PIN, InstanceKind::WeaponBare);
+
+    const Vec3 c = pivotLocal + Vec3{0.0f, -0.0365f, 0.0f};
     if (model == "charm_dogtag") {
-        b.bare({-0.026f, -0.055f, -0.093f}, {0.003f, 0.026f, 0.017f}, color, rotationY(0.25f));
-        b.bare({-0.028f, -0.057f, -0.098f}, {0.003f, 0.026f, 0.017f}, darken(color, 0.85f), rotationY(-0.35f));
+        b.bare(c + Vec3{0.0f, 0.001f, 0.002f}, {0.0028f, 0.025f, 0.016f}, color, rotationY(0.25f));
+        b.bare(c + Vec3{-0.0024f, -0.001f, -0.003f}, {0.0028f, 0.025f, 0.016f}, darken(color, 0.85f),
+               rotationY(-0.35f));
     } else if (model == "charm_cube") {
-        b.polymer({-0.026f, -0.054f, -0.095f}, {0.016f, 0.016f, 0.016f}, color, rotationY(0.6f));
-        b.part({-0.035f, -0.054f, -0.095f}, {0.002f, 0.004f, 0.004f}, 0xF2F2F2, rotationY(0.6f), InstanceKind::Normal);
-        b.part({-0.026f, -0.046f, -0.095f}, {0.004f, 0.002f, 0.004f}, 0xF2F2F2, rotationY(0.6f), InstanceKind::Normal);
+        const Vec3 cubeC = c + Vec3{0.0f, 0.003f, 0.0f};
+        const Mat4 cubeRot = rotationY(0.6f);
+        b.polymer(cubeC, {0.015f, 0.015f, 0.015f}, color, cubeRot);
+        // Die pips aligned cleanly with the rotated cube faces (flush, zero Z-fighting).
+        b.part(cubeC + transformDirection(cubeRot, {-0.0072f, 0.0f, 0.0f}), {0.0016f, 0.0036f, 0.0036f}, 0xF2F2F2,
+               cubeRot, InstanceKind::Normal);
+        b.part(cubeC + transformDirection(cubeRot, {0.0f, 0.0024f, 0.0072f}), {0.0030f, 0.0030f, 0.0016f}, 0xF2F2F2,
+               cubeRot, InstanceKind::Normal);
+        b.part(cubeC + transformDirection(cubeRot, {0.0f, -0.0024f, 0.0072f}), {0.0030f, 0.0030f, 0.0016f}, 0xF2F2F2,
+               cubeRot, InstanceKind::Normal);
+        b.part(cubeC + transformDirection(cubeRot, {-0.0032f, 0.0072f, 0.0032f}), {0.0028f, 0.0016f, 0.0028f},
+               0xF2F2F2, cubeRot, InstanceKind::Normal);
     } else if (model == "charm_star") {
         for (int i = 0; i < 3; ++i) {
-            b.bare({-0.026f, -0.056f, -0.095f}, {0.004f, 0.026f, 0.007f}, color,
+            b.bare(c, {0.0040f - 0.0006f * static_cast<float>(i), 0.025f, 0.0068f}, color,
                    rotationX(static_cast<float>(i) * PI / 3.0f));
         }
     } else if (model == "trophy_juggernaut_helmet") {
         // Mini Juggernaut full helmet: heavy olive-brown bomb-suit dome, hazard stripe & glowing amber visor.
-        const Vec3 c{-0.026f, -0.056f, -0.095f};
         constexpr unsigned int OLIVE = 0x565440;
         constexpr unsigned int OLIVE_DARK = 0x3A382B;
         constexpr unsigned int WARN_YELLOW = 0xE6B824;
-        b.cylinderY(c + Vec3{0.0f, 0.009f, 0.0f}, 0.015f, 0.006f, OLIVE);          // upper dome
-        b.cylinderY(c + Vec3{0.0f, 0.002f, 0.0f}, 0.020f, 0.012f, OLIVE);          // main helmet
-        b.cylinderY(c + Vec3{0.0f, -0.006f, 0.0f}, 0.022f, 0.008f, OLIVE_DARK);    // heavy neck guard
-        b.cylinderY(c + Vec3{0.0f, 0.006f, 0.0f}, 0.021f, 0.0025f, WARN_YELLOW, InstanceKind::Normal); // yellow hazard band
+        b.cylinderY(c + Vec3{0.0f, 0.009f, 0.0f}, 0.0145f, 0.006f, OLIVE);          // upper dome
+        b.cylinderY(c + Vec3{0.0f, 0.002f, 0.0f}, 0.0195f, 0.012f, OLIVE);          // main helmet
+        b.cylinderY(c + Vec3{0.0f, -0.006f, 0.0f}, 0.0210f, 0.008f, OLIVE_DARK);    // heavy neck guard
+        b.cylinderY(c + Vec3{0.0f, 0.006f, 0.0f}, 0.0204f, 0.0025f, WARN_YELLOW, InstanceKind::Normal); // hazard band
         // Armored visor frame + glowing visor plate (facing outward toward player)
-        b.steel(c + Vec3{-0.008f, 0.000f, 0.0f}, {0.006f, 0.011f, 0.015f}, DARK);
-        b.part(c + Vec3{-0.0115f, 0.000f, 0.0f}, {0.002f, 0.0055f, 0.011f}, 0xFF981A, Mat4{}, InstanceKind::Emissive);
+        b.steel(c + Vec3{-0.0078f, 0.000f, 0.0f}, {0.006f, 0.0105f, 0.0145f}, DARK);
+        b.part(c + Vec3{-0.0112f, 0.000f, 0.0f}, {0.002f, 0.0052f, 0.0105f}, 0xFF981A, Mat4{}, InstanceKind::Emissive);
         // Side ear cups / screws
-        b.cylinderZ(c + Vec3{0.0f, -0.001f, 0.010f}, 0.006f, 0.004f, PIN, InstanceKind::WeaponBare);
-        b.cylinderZ(c + Vec3{0.0f, -0.001f, -0.010f}, 0.006f, 0.004f, PIN, InstanceKind::WeaponBare);
+        b.cylinderZ(c + Vec3{0.0f, -0.001f, 0.0098f}, 0.0058f, 0.0038f, PIN, InstanceKind::WeaponBare);
+        b.cylinderZ(c + Vec3{0.0f, -0.001f, -0.0098f}, 0.0058f, 0.0038f, PIN, InstanceKind::WeaponBare);
     } else if (model == "trophy_red_barrel") {
         // Mini explosive barrel: crimson cylinder with metal ribs, black-yellow hazard ring & bung plugs.
-        const Vec3 c{-0.026f, -0.057f, -0.095f};
         constexpr unsigned int BARREL_RED = 0xCC241C;
         constexpr unsigned int BARREL_RIM = 0x941914;
         b.cylinderY(c, 0.016f, 0.025f, BARREL_RED, InstanceKind::Normal);
@@ -691,23 +728,22 @@ void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, f
         b.cylinderY(c + Vec3{-0.003f, 0.0135f, -0.002f}, 0.002f, 0.002f, PIN, InstanceKind::WeaponBare);
     } else if (model == "trophy_sniper_round") {
         // Polished .338 Lapua sniper round: brass casing + copper spitzer bullet pointing down.
-        const Vec3 c{-0.026f, -0.059f, -0.095f};
+        const Vec3 sc = c + Vec3{0.0f, -0.003f, 0.0f};
         constexpr unsigned int BRASS = 0xD8B044;
         constexpr unsigned int BRASS_D = 0xAD862A;
         constexpr unsigned int COPPER = 0xC86B34;
-        b.cylinderY(c + Vec3{0.0f, 0.014f, 0.0f}, 0.0085f, 0.0022f, BRASS_D, InstanceKind::WeaponBare); // rim
-        b.cylinderY(c + Vec3{0.0f, 0.012f, 0.0f}, 0.0068f, 0.0020f, DARK, InstanceKind::WeaponSteel);   // extractor groove
-        b.cylinderY(c + Vec3{0.0f, 0.004f, 0.0f}, 0.0082f, 0.0145f, BRASS, InstanceKind::WeaponBare);   // main case
-        b.cylinderY(c + Vec3{0.0f, -0.0045f, 0.0f}, 0.0068f, 0.0032f, BRASS, InstanceKind::WeaponBare); // shoulder
-        b.cylinderY(c + Vec3{0.0f, -0.0075f, 0.0f}, 0.0054f, 0.0032f, BRASS_D, InstanceKind::WeaponBare); // neck
+        b.cylinderY(sc + Vec3{0.0f, 0.014f, 0.0f}, 0.0085f, 0.0022f, BRASS_D, InstanceKind::WeaponBare); // rim
+        b.cylinderY(sc + Vec3{0.0f, 0.012f, 0.0f}, 0.0068f, 0.0020f, DARK, InstanceKind::WeaponSteel);   // extractor groove
+        b.cylinderY(sc + Vec3{0.0f, 0.004f, 0.0f}, 0.0082f, 0.0145f, BRASS, InstanceKind::WeaponBare);   // main case
+        b.cylinderY(sc + Vec3{0.0f, -0.0045f, 0.0f}, 0.0068f, 0.0032f, BRASS, InstanceKind::WeaponBare); // shoulder
+        b.cylinderY(sc + Vec3{0.0f, -0.0075f, 0.0f}, 0.0054f, 0.0032f, BRASS_D, InstanceKind::WeaponBare); // neck
         // Copper bullet with tapered tip
-        b.cylinderY(c + Vec3{0.0f, -0.0115f, 0.0f}, 0.0052f, 0.0055f, COPPER, InstanceKind::WeaponBare);
-        b.cylinderY(c + Vec3{0.0f, -0.0155f, 0.0f}, 0.0038f, 0.0035f, COPPER, InstanceKind::WeaponBare);
-        b.cylinderY(c + Vec3{0.0f, -0.0185f, 0.0f}, 0.0020f, 0.0030f, COPPER, InstanceKind::WeaponBare);
-        b.cylinderY(c + Vec3{0.0f, -0.0205f, 0.0f}, 0.0010f, 0.0016f, BOLT_METAL, InstanceKind::WeaponBare); // steel tip
+        b.cylinderY(sc + Vec3{0.0f, -0.0115f, 0.0f}, 0.0052f, 0.0055f, COPPER, InstanceKind::WeaponBare);
+        b.cylinderY(sc + Vec3{0.0f, -0.0155f, 0.0f}, 0.0038f, 0.0035f, COPPER, InstanceKind::WeaponBare);
+        b.cylinderY(sc + Vec3{0.0f, -0.0185f, 0.0f}, 0.0020f, 0.0030f, COPPER, InstanceKind::WeaponBare);
+        b.cylinderY(sc + Vec3{0.0f, -0.0205f, 0.0f}, 0.0010f, 0.0016f, BOLT_METAL, InstanceKind::WeaponBare); // steel tip
     } else if (model == "trophy_bomber_detonator") {
         // Defused detonator: compact dark explosive pack, blinking red LED, status LED & antenna stub.
-        const Vec3 c{-0.026f, -0.056f, -0.095f};
         b.polymer(c, {0.012f, 0.022f, 0.017f}, DARK);                                     // detonator housing
         b.steel(c + Vec3{0.0f, 0.004f, 0.0f}, {0.0135f, 0.0035f, 0.0182f}, 0x4A4436);       // top strap
         b.steel(c + Vec3{0.0f, -0.005f, 0.0f}, {0.0135f, 0.0035f, 0.0182f}, 0x4A4436);      // bottom strap
@@ -721,13 +757,12 @@ void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, f
         b.cylinderY(c + Vec3{0.001f, 0.021f, 0.005f}, 0.0034f, 0.0026f, 0xCC2820, InstanceKind::Normal);
     } else if (model == "trophy_hardcore_skull") {
         // Hardcore skull: sharply faceted ivory/gold skull with dark eye sockets & crossed accents.
-        const Vec3 c{-0.026f, -0.056f, -0.095f};
         constexpr unsigned int IVORY = 0xE6DFCC;
         constexpr unsigned int BONE_D = 0xC2B89E;
         constexpr unsigned int GOLD_ACCENT = 0xD8AE38;
-        // Crossed gold accent blades behind skull
-        b.bare(c + Vec3{0.006f, 0.000f, 0.0f}, {0.0024f, 0.026f, 0.0042f}, GOLD_ACCENT, rotationX(0.75f));
-        b.bare(c + Vec3{0.006f, 0.000f, 0.0f}, {0.0024f, 0.026f, 0.0042f}, GOLD_ACCENT, rotationX(-0.75f));
+        // Crossed gold accent blades behind skull (staggered in X -> zero coplanar Z-fighting)
+        b.bare(c + Vec3{0.0056f, 0.000f, 0.0f}, {0.0020f, 0.026f, 0.0042f}, GOLD_ACCENT, rotationX(0.75f));
+        b.bare(c + Vec3{0.0062f, 0.000f, 0.0f}, {0.0020f, 0.026f, 0.0042f}, GOLD_ACCENT, rotationX(-0.75f));
         // Cranium, brow, cheekbones, and mandible
         b.part(c + Vec3{0.0f, 0.004f, 0.0f}, {0.015f, 0.014f, 0.016f}, IVORY, Mat4{}, InstanceKind::Normal, Shape::Bevel);
         b.part(c + Vec3{-0.001f, -0.001f, 0.0f}, {0.014f, 0.007f, 0.017f}, IVORY, Mat4{}, InstanceKind::Normal, Shape::Bevel);
@@ -743,10 +778,17 @@ void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, f
                    BLACK, Mat4{}, InstanceKind::WeaponPolymer);
         }
     } else {
-        b.steel({-0.026f, -0.052f, -0.095f}, {0.006f, 0.022f, 0.016f}, color);
+        b.steel(c + Vec3{0.0f, 0.002f, 0.0f}, {0.006f, 0.022f, 0.016f}, color);
     }
+
+    b.model.charmPartEnd = b.model.parts.size();
+    b.model.hasCharm = b.model.charmPartEnd > b.model.charmPartBegin;
     b.base = prevBasis;
     b.identity = prevIdentity;
+}
+
+void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, float swing, float tilt) {
+    drawCharmAt(b, M4_CHARM, model, color, swing, tilt, 1.0f);
 }
 
 // Single forearm with sleeve, cuff, tactical watch (left), and glove with knuckle guard (M5b).

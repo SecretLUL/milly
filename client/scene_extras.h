@@ -169,6 +169,10 @@ void appendSceneKsJuggernaut(const World& world, const GameState& s, const Camer
 void appendKsJuggernautLights(const GameState& s, SceneFrame& frame, double visualTime);
 bool drawFirstPersonKsJuggernaut(const World& world, const GameState& sView, const CameraData& camera,
                                  double targetTime, SceneFrame& frame);
+bool configureTeammateJuggernautPose(const TeammateState& t, SoldierState& pseudo);
+void addFriendlyJuggernautPart(std::vector<Instance>& world, std::vector<Instance>& emissive,
+                               const Mat4& transform, BodyPartKind kind, const TeammateState& t,
+                               bool pvpOpponent, float time);
 bool drawTeammateWeaponKsJuggernaut(std::vector<Instance>& instances, const TeammateState& t, const Mat4& frame);
 void drawEnemyMinigun(std::vector<Instance>& instances, const Values* values, const Mat4& frame, float fade,
                       float spinAngle, float heat);

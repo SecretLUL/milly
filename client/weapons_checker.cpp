@@ -462,6 +462,35 @@ GeometryReport checkWeaponModel(const WeaponModel& model, const GeometryCheckOpt
         }
     }
 
+    // 3. Charm hull-clearance check: swinging charm parts (jump ring, chain, pendant) must never
+    //    penetrate any non-charm weapon hull or attachment part.
+    if (model.hasCharm && model.charmPartBegin < model.charmPartEnd && model.charmMountBegin <= model.charmPartBegin) {
+        const std::size_t hullEnd = std::min(model.charmMountBegin, model.parts.size());
+        const std::size_t charmEnd = std::min(model.charmPartEnd, model.parts.size());
+        for (std::size_t ci = model.charmPartBegin; ci < charmEnd; ++ci) {
+            if (!obbs[ci].valid || (model.parts[ci].flags & PART_ALLOW_FLOAT) != 0) continue;
+            for (std::size_t hi = 0; hi < hullEnd; ++hi) {
+                if (!obbs[hi].valid || (model.parts[hi].flags & PART_ALLOW_FLOAT) != 0) continue;
+                if (aabbDistance(obbs[ci], obbs[hi]) > 0.0f) continue;
+                const float sat = obbSatDistance(obbs[ci], obbs[hi]);
+                if (sat < -0.0002f) {
+                    ZFightIssue clip;
+                    clip.partA = static_cast<int>(ci);
+                    clip.partB = static_cast<int>(hi);
+                    clip.pos = obbs[ci].center;
+                    clip.planeDistMm = -sat * 1000.0f; // penetration depth in mm
+                    clip.areaMm2 = 0.0f;
+                    clip.colorA = model.parts[ci].color;
+                    clip.colorB = model.parts[hi].color;
+                    clip.kindA = model.parts[ci].kind;
+                    clip.kindB = model.parts[hi].kind;
+                    clip.critical = true;
+                    report.criticalZFights.push_back(clip);
+                }
+            }
+        }
+    }
+
     return report;
 }
 
@@ -526,17 +555,20 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
 
     // 2. Check all compatible attachments individually (non-cosmetic + charms + representative skins).
     const AttachmentValues* bipod = nullptr;
-    std::vector<const AttachmentValues*> barrels, muzzles, underbarrels, sides, optics, stocks, kits, ammos;
+    const AttachmentValues* wideCharm = nullptr;
+    std::vector<const AttachmentValues*> barrels, muzzles, underbarrels, sides, optics, stocks, grips, kits, ammos;
     Build fullBuild;
     for (const AttachmentValues& a : values.attachments) {
         if (a.weaponClass != weaponClass) continue;
         if (a.slot == Slot::Underbarrel && a.model == "bipod") bipod = &a;
+        if (a.slot == Slot::Charm && (!wideCharm || a.model == "trophy_juggernaut_helmet")) wideCharm = &a;
         if (a.slot == Slot::Barrel) barrels.push_back(&a);
         else if (a.slot == Slot::Muzzle) muzzles.push_back(&a);
         else if (a.slot == Slot::Underbarrel) underbarrels.push_back(&a);
         else if (a.slot == Slot::SideRail) sides.push_back(&a);
         else if (a.slot == Slot::Optic) optics.push_back(&a);
         else if (a.slot == Slot::Stock) stocks.push_back(&a);
+        else if (a.slot == Slot::Grip) grips.push_back(&a);
         else if (a.slot == Slot::ConversionKit) kits.push_back(&a);
         else if (a.slot == Slot::Ammo) ammos.push_back(&a);
         if (fullBuild.in(a.slot).empty() && a.slot != Slot::Cosmetic) {
@@ -582,6 +614,12 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         for (const AttachmentValues* s : sides) checkPair(kit, s);
         for (const AttachmentValues* u : underbarrels) checkPair(kit, u);
         for (const AttachmentValues* sc : stocks) checkPair(kit, sc);
+        if (wideCharm) checkPair(kit, wideCharm);
+    }
+    if (wideCharm) {
+        for (const AttachmentValues* sc : stocks) checkPair(sc, wideCharm);
+        for (const AttachmentValues* g : grips) checkPair(g, wideCharm);
+        for (const AttachmentValues* l : barrels) checkPair(l, wideCharm);
     }
 
     // 3. Check full-build combination.
@@ -648,6 +686,17 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         WeaponPose h = rest;
         h.bipodRatio = 1.0f;
         checkPose("bipod=1", h, {bipod});
+    }
+    if (wideCharm) {
+        WeaponPose hOut = rest;
+        hOut.charmSwing = -0.55f; // outward swing away from receiver
+        checkPose("charm_swing_out", hOut, {wideCharm});
+        WeaponPose hFwd = rest;
+        hFwd.charmTilt = 0.55f; // forward tilt
+        checkPose("charm_tilt_fwd", hFwd, {wideCharm});
+        WeaponPose hBack = rest;
+        hBack.charmTilt = -0.55f; // backward tilt
+        checkPose("charm_tilt_back", hBack, {wideCharm});
     }
 
     return result;

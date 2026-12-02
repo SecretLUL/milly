@@ -22,7 +22,7 @@ const Vec3 GRIP{0.0f, -0.080f, -0.088f};
 const Vec3 TRIGGER{0.0f, -0.052f, -0.030f};
 const Vec3 MAGAZINE{0.0f, -0.066f, 0.065f};
 const Vec3 AMMO_TAG{-0.0195f, 0.014f, 0.075f};
-const Vec3 CHARM{-0.024f, -0.032f, -0.125f};
+const Vec3 CHARM{-0.024f, -0.012f, -0.114f};
 const Vec3 HINGE{-0.024f, -0.012f, -0.148f};
 constexpr unsigned int FDE = 0x7E623F; // authentic L115A3 Coyote Tan / Flat Dark Earth
 } // namespace sniper_parts
@@ -108,7 +108,7 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     b.cylinderZ({0.0f, -0.015f, 0.494f}, 0.010f, 0.012f, PIN, InstanceKind::WeaponBare); // bipod spigot
     b.steel({0.0f, -0.031f, 0.365f}, {0.024f, 0.005f, 0.200f}, DARK);
     for (float z : {-0.085f, -0.005f, 0.130f, 0.295f, 0.415f}) {
-        b.cylinderX({0.0f, -0.016f, z}, 0.0065f, 0.0495f, DARK);
+        b.cylinderX({0.0f, -0.016f, z}, 0.0065f, 0.0486f, DARK);
     }
 
     // Round + side-milled black steel receiver with bare engraved flank
@@ -295,12 +295,14 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, sniper_parts::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, sniper_parts::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        // When the stock is folded onto the left side of the chassis (no_stock), shift the charm mount
+        // forward onto the forend ahead of the folded buttpad so it never clips into the folded stock.
+        const Vec3 charmWall = (stock == "no_stock") ? Vec3{-0.022f, -0.010f, 0.205f} : sniper_parts::CHARM;
+        drawCharmAt(b, charmWall, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     // --- Hands: right on grip (or bolt knob), left under forend ------------
     if (pose.hands) {
@@ -329,7 +331,7 @@ Vec3 slotAnchorSniper(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.062f, -0.030f};
     case Slot::ConversionKit: return {0.075f, 0.0f, -0.06f};
     case Slot::Cosmetic: return {0.0f, -0.020f, 0.30f};
-    case Slot::Charm: return sniper_parts::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return sniper_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     }
     return slotAnchorAssaultRifle(slot);
 }

@@ -28,7 +28,7 @@ const Vec3 GRIP{0.0f, -0.081f, -0.085f};
 const float GRIP_TILT = 0.24f; // bottom angled back (AK grip, slightly steeper than M4 grip)
 const Vec3 TRIGGER{0.0f, -0.041f, -0.023f};
 const Vec3 AMMO_TAG{-0.021f, 0.010f, 0.040f};
-const Vec3 CHARM{-0.022f, -0.020f, -0.110f};
+const Vec3 CHARM{-0.018f, -0.004f, -0.108f};
 const Vec3 HINGE{-0.0175f, 0.002f, -0.146f}; // folding stock pivot (flush with hinge pin)
 constexpr unsigned int VSS_WOOD = 0x9E7246;  // warm Russian laminated wood (VSS Vintorez stock)
 } // namespace asval_parts
@@ -308,12 +308,14 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, asval_parts::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, asval_parts::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        // When the AS VAL stock is folded onto the left receiver (no_stock), move the charm mount
+        // forward onto the polymer handguard ahead of the folded buttpad so it never clips.
+        const Vec3 charmWall = (stock == "no_stock") ? Vec3{-0.021f, 0.006f, 0.118f} : asval_parts::CHARM;
+        drawCharmAt(b, charmWall, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
@@ -336,7 +338,7 @@ Vec3 slotAnchorAssaultRifleSilenced(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.060f, -0.020f};
     case Slot::ConversionKit: return {0.0f, 0.030f, 0.07f};
     case Slot::Cosmetic: return {0.0f, 0.005f, 0.15f};
-    case Slot::Charm: return asval_parts::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return asval_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

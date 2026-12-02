@@ -22,7 +22,7 @@ const Vec3 SIDE{-0.030f, 0.008f, 0.435f};
 const Vec3 STOCK{0.0f, -0.008f, -0.108f};
 const Vec3 GRIP{0.0f, -0.068f, -0.118f};
 const Vec3 AMMO_TAG{-0.0205f, -0.006f, 0.042f};
-const Vec3 CHARM{-0.021f, -0.014f, -0.088f};
+const Vec3 CHARM{-0.019f, 0.000f, -0.088f};
 } // namespace shotgun_parts
 
 void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -272,12 +272,11 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     }
     b.setBasis(offsetBox(M4_SIDE, {shotgun_parts::SIDE.x, shotgun_parts::SIDE.y, std::min(shotgun_parts::SIDE.z, tubeEnd - 0.040f)}));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, shotgun_parts::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, shotgun_parts::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     if (pose.hands) {
         Vec3 hand = leftHand;
@@ -314,7 +313,7 @@ Vec3 slotAnchorShotgun(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.044f, -0.064f};
     case Slot::ConversionKit: return {0.0f, 0.042f, 0.055f};
     case Slot::Cosmetic: return {0.0f, 0.024f, -0.030f};
-    case Slot::Charm: return shotgun_parts::CHARM + Vec3{-0.004f, 0.044f, 0.0f};
+    case Slot::Charm: return shotgun_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     }
     return slotAnchorAssaultRifle(slot);
 }

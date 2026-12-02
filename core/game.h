@@ -451,6 +451,9 @@ private:
         float airTime = 0.0f;
         float slideCooldown = 0.0f;
         Vec3 slideDir{};
+        float slideTime = 0.0f;
+        float slideEntrySpeed = 0.0f;
+        float slidePeakSpeed = 0.0f;
         float climbCooldown = 0.0f;
         Vec3 climbFrom{}, climbTo{};
         float climbTime = 0.0f, climbDuration = 0.0f;

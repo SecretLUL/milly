@@ -564,7 +564,7 @@ bool startGraphicsAndAudio(AppState& a, int iconCount) {
     a.log.line("Vsync: %s, FPS limit: %s", e.vsync ? "on" : "off",
                e.fpsLimit > 0 ? std::to_string(e.fpsLimit).c_str() : "off");
     a.log.line("Settings: Window=%s (%dx%d), Brightness=%.0f%%, InvertMouse=%s, Toggle=(%s/%s/%s), "
-               "Reload=%s, Crosshair=%s/%s/%.0f%%/G%.0f%%/D%s/Dyn%s/Out%s(%.1f), Hit=%s, Dmg=%s, Feed=%s, Ring=%s, "
+               "Reload=%s, Crosshair=%s/%s/%.0f%%/G%.0f%%/D%s/Out%s(%.1f), Hit=%s, Dmg=%s, Feed=%s, Ring=%s, "
                "Shake=%.0f%%, HUD=%.0f%%, Perf=%s, MuteBG=%s",
                windowModeName(e.windowMode), e.resolutionWidth, e.resolutionHeight,
                e.brightness * 100.0f, e.invertMouse ? "on" : "off",
@@ -573,7 +573,7 @@ bool startGraphicsAndAudio(AppState& a, int iconCount) {
                keyCodeToText(e.keys[static_cast<std::size_t>(KeyAction::Reload)]).c_str(),
                crosshairShapeName(e.crosshairShape), crosshairColorName(e.crosshairColor),
                e.crosshairSize * 100.0f, e.crosshairGap * 100.0f,
-               e.crosshairDot ? "1" : "0", e.crosshairDynamic ? "1" : "0",
+               e.crosshairDot ? "1" : "0",
                e.crosshairOutline ? "1" : "0", e.crosshairOutlineThickness,
                e.hitmarkerEnabled ? "on" : "off", e.damageNumbers ? "on" : "off",
                e.killFeedEnabled ? "on" : "off", e.progressRing ? "on" : "off",

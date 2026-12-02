@@ -1,7 +1,8 @@
 // Group "juggernaut": Rendering of the Juggernaut suit with the new Minigun (client/weapons/minigun.cpp).
 //   - 1st-person: Minigun at the hip, hands on pistol grip and carry handle, barrels spin with spin-up,
 //     muzzle flash, equip gesture (minigun rises from below) (drawFirstPersonKsJuggernaut)
-//   - 3rd-person: Co-op teammates in suit carry the same Minigun (drawTeammateWeaponKsJuggernaut)
+//   - 3rd-person: Co-op teammates in suit wear the Friendly Juggernaut Suit (configureTeammateJuggernautPose,
+//     addFriendlyJuggernautPart) and carry the same Minigun (drawTeammateWeaponKsJuggernaut)
 //   - Enemy Juggernaut: same Minigun, with heat glow, red targeting laser eye, and muzzle flash (drawEnemyMinigun)
 //   - Lights: Muzzle flash of own suit and teammates (addKsJuggernautLights)
 //   - HUD: Visor frame at screen edges, Minigun ammo, suit armor, and spin-up (drawHudKsJuggernaut)
@@ -12,6 +13,7 @@
 // is determined by comparing two builds at different barrel rotations; when drawing, only this cluster is rotated
 // around the barrel axis (Z) -- no rebuild per frame.
 #include "client/arm_colors.h"
+#include "client/color.h"
 #include "client/hud_extras.h"
 #include "client/icons.h"
 #include "client/scene_extras.h"
@@ -126,18 +128,34 @@ void drawMuzzleFlash(std::vector<Instance>& dst, const Mat4& muzzle, float inten
 // Scene game time (for animations without own time parameter, e.g. teammate barrels).
 double gSceneTime = 0.0;
 
-// Co-op teammate in suit: transform in character weapon frame. The grip sits roughly at the right hand of the figure
-// (-0.13 behind weapon center), the carry handle near the left; scale 0.9 (looks like 86 cm next to the figure).
-Mat4 teammateMinigunTransform() {
-    constexpr float S = 0.90f;
-    return translation({0.0f, -0.155f, 0.2165f}) * scaling({S, S, S});
-}
-
 struct TeammateSpin {
-    float angle = 0.0f, speed = 0.0f;
+    float angle = 0.0f, speed = 0.0f, heat = 0.0f;
     double time = -1.0;
 };
 std::array<TeammateSpin, MAX_COOP_PLAYERS> gTeammateSpin{};
+
+// Base steel-slate armor palette for the friendly Co-op Juggernaut Suit (cool tactical steel/navy-gray
+// so it reads immediately as allied spec-ops rather than the enemy Juggernaut's warm charcoal graphite).
+unsigned int friendlyJuggernautBaseColor(BodyPartKind kind) {
+    switch (kind) {
+    case BodyPartKind::Head: return 0x1D2530;          // sealed tactical balaclava inside EOD helmet
+    case BodyPartKind::Helmet: return 0x263445;        // cool navy-steel ballistic shell
+    case BodyPartKind::Chest: return 0x324254;         // tactical slate-steel torso armor
+    case BodyPartKind::Hips: return 0x283442;          // reinforced pelvis carrier
+    case BodyPartKind::UpperArmLeft:
+    case BodyPartKind::UpperArmRight: return 0x364759; // heavy shoulder armor
+    case BodyPartKind::LowerArmLeft:
+    case BodyPartKind::LowerArmRight: return 0x2C3A4A; // armored forearm sleeve
+    case BodyPartKind::ThighLeft:
+    case BodyPartKind::ThighRight: return 0x2F3D4E;    // thigh armor
+    case BodyPartKind::ShinLeft:
+    case BodyPartKind::ShinRight: return 0x273342;     // lower leg armor
+    case BodyPartKind::FootLeft:
+    case BodyPartKind::FootRight: return 0x161B22;     // combat boot sole
+    case BodyPartKind::Weapon: return 0x121418;
+    }
+    return 0x324254;
+}
 
 } // namespace
 
@@ -171,8 +189,159 @@ void appendKsJuggernautLights(const GameState& s, SceneFrame& frame, double fram
         light(frame.camera.eye + view * 1.0f + right * 0.14f + Vec3{0.0f, -0.30f, 0.0f}, 1.0f);
     }
     for (const TeammateState& m : s.teammates) {
-        if (!m.active || m.dead || (m.ksJuggernautBits & 3u) != 3u) continue;
-        light(m.pos + Vec3{0.0f, 1.20f, 0.0f} + lookDirection(m.yaw, m.pitch) * 1.1f, 0.85f);
+        if (!m.active || m.dead || m.bledOut || m.downed || (m.ksJuggernautBits & 3u) != 3u) continue;
+        const float h = lerp(1.20f, 0.78f, smoothstep(m.crouchRatio));
+        light(m.pos + Vec3{0.0f, h, 0.0f} + lookDirection(m.yaw, m.pitch) * 1.1f, 0.85f);
+    }
+}
+
+bool configureTeammateJuggernautPose(const TeammateState& m, SoldierState& pseudo) {
+    if (m.downed || (m.ksJuggernautBits & 1u) == 0u) return false;
+    const bool firing = (m.ksJuggernautBits & 2u) != 0u;
+    pseudo.type = EnemyType::Juggernaut;
+    pseudo.helmet = true;
+    pseudo.figure.bulk = 1.0f;
+    pseudo.figure.aim = firing ? 1.0f : std::max(0.40f, m.adsRatio);
+    return true;
+}
+
+void addFriendlyJuggernautPart(std::vector<Instance>& world, std::vector<Instance>& emissive,
+                               const Mat4& transform, BodyPartKind kind, const TeammateState& m,
+                               bool pvpOpponent, float time) {
+    if (kind == BodyPartKind::Weapon) return;
+    const bool firing = (m.ksJuggernautBits & 2u) != 0u;
+
+    // Allied tactical steel/blue/cyan identity (shifts to tactical red only if ever worn by a 1v1 PvP opponent).
+    const unsigned int trimColor = pvpOpponent ? 0xC83024u : 0x2478C8u;      // painted armor trim
+    const unsigned int iffColor = pvpOpponent ? 0xFF3428u : 0x3CE6FFu;       // primary glowing IFF
+    const unsigned int iffCoreColor = pvpOpponent ? 0xFFD0C4u : 0xCCF8FFu;   // bright visor/core highlight
+    const unsigned int glassColor = pvpOpponent ? 0x52201Cu : 0x1D5C82u;     // tinted ballistic glass visor
+    const unsigned int plateDark = 0x212D3Au;
+    const unsigned int plateMid = 0x2D3C4Eu;
+    const unsigned int plateLight = 0x3E5166u;
+    const unsigned int steelAccent = 0x7A8C9Eu;
+
+    // Gentle allied IFF beacon pulse (faster & brighter while firing the Minigun).
+    const float phase = time * (firing ? 6.5f : 2.8f) + 1.1f * static_cast<float>(m.slot);
+    const float beaconPulse = 0.5f + 0.5f * std::sin(phase);
+    const unsigned int beaconColor = blendColor(darken(iffColor, 0.45f), iffCoreColor, 0.35f + 0.65f * beaconPulse);
+    const unsigned int reactorColor = firing ? blendColor(iffColor, iffCoreColor, 0.45f) : iffColor;
+
+    auto push = [&](const Mat4& mat, unsigned int color, Shape shape = Shape::Bevel, bool glass = false) {
+        world.push_back(makeInstance(mat, color, glass ? InstanceKind::Glass : InstanceKind::Warm, shape));
+    };
+    auto glow = [&](const Mat4& mat, unsigned int color, Shape shape = Shape::Bevel) {
+        emissive.push_back(makeInstance(mat, color, InstanceKind::Emissive, shape));
+    };
+
+    // Base articulated limb/torso volume.
+    push(transform, friendlyJuggernautBaseColor(kind));
+
+    if (kind == BodyPartKind::Chest) {
+        // Layered modular front ballistic plates
+        push(transform * translation({0.0f, 0.04f, 0.49f}) * scaling({0.88f, 0.78f, 0.16f}), plateDark);
+        push(transform * translation({0.0f, 0.20f, 0.54f}) * scaling({0.82f, 0.30f, 0.10f}), plateLight);
+        push(transform * translation({0.0f, -0.34f, 0.48f}) * scaling({0.74f, 0.26f, 0.14f}), plateMid);
+        // Allied blue + brushed steel chest trim and central glowing cyan IFF badge
+        push(transform * translation({0.0f, 0.28f, 0.60f}) * scaling({0.70f, 0.085f, 0.035f}), trimColor);
+        push(transform * translation({0.0f, 0.16f, 0.595f}) * scaling({0.56f, 0.055f, 0.030f}), steelAccent);
+        glow(transform * translation({0.0f, 0.02f, 0.585f}) * scaling({0.38f, 0.055f, 0.035f}), iffColor);
+        for (float sx : {-0.34f, 0.34f}) {
+            push(transform * translation({sx, 0.02f, 0.58f}) * scaling({0.10f, 0.58f, 0.065f}), plateLight);
+        }
+        // High EOD blast collar, front gorget, and twin glowing cyan collar status lamps
+        push(transform * translation({0.0f, 0.53f, 0.04f}) * scaling({0.86f, 0.22f, 0.92f}), 0x1B2531u);
+        push(transform * translation({0.0f, 0.56f, 0.45f}) * scaling({0.68f, 0.24f, 0.14f}), plateMid);
+        glow(transform * translation({-0.36f, 0.48f, 0.53f}) * scaling({0.085f, 0.075f, 0.055f}), iffColor);
+        glow(transform * translation({0.36f, 0.48f, 0.53f}) * scaling({0.085f, 0.075f, 0.055f}), iffColor);
+
+        // Distinct friendly silhouette: left-collar armored IFF transponder pod + pulsing cyan strobe beacon
+        push(transform * translation({0.36f, 0.66f, -0.24f}) * scaling({0.14f, 0.16f, 0.18f}), plateLight);
+        push(transform * translation({0.36f, 0.84f, -0.24f}) * scaling({0.045f, 0.24f, 0.045f}), 0x1A212Au, Shape::Cylinder);
+        glow(transform * translation({0.36f, 0.97f, -0.24f}) * scaling({0.095f, 0.085f, 0.095f}), beaconColor, Shape::Cylinder);
+
+        // Heavy allied power pack on back (twin titanium cylinders with blue end-caps + glowing cyan core & IFF bar)
+        push(transform * translation({0.0f, 0.02f, -0.62f}) * scaling({0.84f, 0.88f, 0.34f}), plateDark);
+        push(transform * translation({0.0f, 0.30f, -0.64f}) * scaling({0.88f, 0.24f, 0.32f}), plateLight);
+        for (float sx : {-0.27f, 0.27f}) {
+            push(transform * translation({sx, 0.04f, -0.78f}) * scaling({0.20f, 0.72f, 0.20f}), 0x46586Bu, Shape::Cylinder);
+            push(transform * translation({sx, 0.39f, -0.78f}) * scaling({0.215f, 0.07f, 0.215f}), trimColor, Shape::Cylinder);
+            push(transform * translation({sx, -0.31f, -0.78f}) * scaling({0.215f, 0.07f, 0.215f}), trimColor, Shape::Cylinder);
+        }
+        glow(transform * translation({0.0f, 0.10f, -0.815f}) * scaling({0.22f, 0.34f, 0.055f}), reactorColor);
+        glow(transform * translation({0.0f, -0.24f, -0.81f}) * scaling({0.62f, 0.075f, 0.045f}), iffColor);
+
+        // Right-hip Minigun ammo feed chute + brass belt links
+        push(transform * translation({-0.50f, -0.28f, -0.34f}) * rotationY(0.28f) * scaling({0.16f, 0.22f, 0.62f}), plateMid);
+        push(transform * translation({-0.525f, -0.28f, -0.34f}) * rotationY(0.28f) * scaling({0.09f, 0.11f, 0.54f}), 0xC8A03Eu);
+    } else if (kind == BodyPartKind::Helmet) {
+        // Ballistic EOD faceplate + sloped tactical brow hood
+        push(transform * translation({0.0f, -0.02f, 0.46f}) * scaling({0.94f, 0.90f, 0.20f}), 0x1D2734u);
+        push(transform * translation({0.0f, 0.31f, 0.53f}) * scaling({0.98f, 0.22f, 0.18f}), 0x34465Au);
+
+        // Wide allied panoramic ballistic glass visor with clean horizontal cyan HUD glow
+        // (distinct from enemy Juggernaut's angry slanted red V-slit eyes)
+        push(transform * translation({0.0f, 0.05f, 0.565f}) * scaling({0.86f, 0.28f, 0.055f}), 0x141C26u);
+        push(transform * translation({0.0f, 0.05f, 0.585f}) * scaling({0.78f, 0.21f, 0.040f}), glassColor, Shape::Bevel, true);
+        glow(transform * translation({0.0f, 0.055f, 0.608f}) * scaling({0.72f, 0.075f, 0.022f}), iffColor);
+        glow(transform * translation({0.0f, 0.055f, 0.618f}) * scaling({0.28f, 0.032f, 0.016f}), iffCoreColor);
+
+        // 360-degree allied cyan helmet IFF band (rear + sides) matching teammate recognition language
+        glow(transform * translation({0.0f, 0.22f, -0.515f}) * scaling({0.96f, 0.095f, 0.045f}), iffColor);
+        for (float sx : {-0.515f, 0.515f}) {
+            glow(transform * translation({sx, 0.22f, -0.02f}) * scaling({0.045f, 0.095f, 0.94f}), iffColor);
+        }
+
+        // Tactical respirator chin guard + twin cheek filter canisters + comms headset cups
+        push(transform * translation({0.0f, -0.28f, 0.56f}) * scaling({0.44f, 0.26f, 0.12f}), plateMid);
+        for (float sx : {-0.10f, 0.10f}) {
+            push(transform * translation({sx, -0.28f, 0.625f}) * scaling({0.06f, 0.18f, 0.03f}), 0x161D26u);
+        }
+        for (float sx : {-0.32f, 0.32f}) {
+            push(transform * translation({sx, -0.26f, 0.52f}) * rotationX(0.5f * PI) * scaling({0.18f, 0.14f, 0.18f}),
+                 0x314154u, Shape::Cylinder);
+        }
+        for (float sx : {-0.51f, 0.51f}) {
+            push(transform * translation({sx, -0.14f, 0.04f}) * rotationZ(0.5f * PI) * scaling({0.24f, 0.12f, 0.24f}),
+                 plateDark, Shape::Cylinder);
+        }
+
+        // Armored top spine with allied blue center crest
+        push(transform * translation({0.0f, 0.51f, -0.02f}) * scaling({0.30f, 0.14f, 0.94f}), plateMid);
+        push(transform * translation({0.0f, 0.585f, -0.02f}) * scaling({0.14f, 0.055f, 0.88f}), trimColor);
+    } else if (kind == BodyPartKind::Hips) {
+        push(transform * translation({0.0f, -0.10f, 0.49f}) * scaling({0.64f, 0.92f, 0.18f}), plateDark);
+        push(transform * translation({0.0f, -0.34f, 0.585f}) * scaling({0.54f, 0.13f, 0.045f}), trimColor);
+        push(transform * translation({0.0f, 0.28f, 0.585f}) * scaling({0.24f, 0.16f, 0.05f}), steelAccent);
+        for (float sx : {-0.53f, 0.53f}) {
+            push(transform * translation({sx, -0.06f, 0.0f}) * scaling({0.16f, 0.88f, 0.86f}), plateMid);
+        }
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float sign = kind == BodyPartKind::UpperArmLeft ? 1.0f : -1.0f;
+        const float side = sign * 0.20f;
+        push(transform * translation({side, 0.24f, 0.0f}) * scaling({1.34f, 0.58f, 1.30f}), plateDark);
+        push(transform * translation({side * 1.45f, 0.36f, 0.0f}) * scaling({1.14f, 0.24f, 1.18f}), plateLight);
+        // Outer allied blue pauldron trim plate + crisp glowing cyan IFF shoulder strip (visible from sides)
+        push(transform * translation({sign * 0.86f, 0.18f, 0.0f}) * scaling({0.12f, 0.44f, 1.04f}), trimColor);
+        glow(transform * translation({sign * 0.93f, 0.20f, 0.0f}) * scaling({0.05f, 0.14f, 0.76f}), iffColor);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        push(transform * translation({0.0f, 0.08f, 0.0f}) * scaling({1.20f, 0.58f, 1.20f}), 0x253240u);
+        push(transform * translation({0.0f, -0.22f, 0.0f}) * scaling({1.24f, 0.10f, 1.24f}), plateLight);
+        push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.28f, 1.10f}), 0x161B22u);
+        if (kind == BodyPartKind::LowerArmLeft) {
+            glow(transform * translation({0.62f, 0.08f, 0.0f}) * scaling({0.05f, 0.26f, 0.44f}), iffColor);
+        }
+    } else if (kind == BodyPartKind::ThighLeft || kind == BodyPartKind::ThighRight) {
+        const float sign = kind == BodyPartKind::ThighLeft ? 1.0f : -1.0f;
+        push(transform * translation({sign * 0.36f, 0.04f, 0.08f}) * scaling({0.44f, 0.72f, 0.82f}), plateDark);
+        push(transform * translation({sign * 0.59f, 0.14f, 0.08f}) * scaling({0.06f, 0.12f, 0.76f}), trimColor);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        push(transform * translation({0.0f, 0.34f, 0.46f}) * scaling({1.00f, 0.30f, 0.28f}), 0x1D2733u);
+        push(transform * translation({0.0f, 0.34f, 0.61f}) * scaling({0.68f, 0.14f, 0.06f}), 0x4A5E74u);
+        push(transform * translation({0.0f, -0.06f, 0.26f}) * scaling({1.14f, 0.66f, 0.82f}), plateMid);
+        push(transform * translation({0.0f, -0.32f, 0.68f}) * scaling({0.84f, 0.10f, 0.06f}), trimColor);
+    } else if (kind == BodyPartKind::FootLeft || kind == BodyPartKind::FootRight) {
+        push(transform * translation({0.0f, -0.04f, 0.36f}) * scaling({1.08f, 0.86f, 0.38f}), 0x2A3848u);
     }
 }
 
@@ -226,16 +395,19 @@ bool drawFirstPersonKsJuggernaut(const World& world, const GameState& sView, con
 }
 
 bool drawTeammateWeaponKsJuggernaut(std::vector<Instance>& instances, const TeammateState& m, const Mat4& frame) {
-    if ((m.ksJuggernautBits & 1u) == 0u) return false;
+    if (m.downed || (m.ksJuggernautBits & 1u) == 0u) return false;
     const bool firing = (m.ksJuggernautBits & 2u) != 0u;
     TeammateSpin& d = gTeammateSpin[static_cast<std::size_t>(std::clamp(m.slot, 0, MAX_COOP_PLAYERS - 1))];
     const float dt = d.time < 0.0 ? 0.0f : static_cast<float>(std::clamp(gSceneTime - d.time, 0.0, 0.1));
     d.time = gSceneTime;
     d.speed = approach(d.speed, firing ? 24.0f : 0.0f, dt * (firing ? 55.0f : 26.0f));
     d.angle = std::fmod(d.angle + d.speed * dt, 2.0f * PI);
-    const Mat4 transform = frame * teammateMinigunTransform();
+    d.heat = firing ? std::min(d.heat + dt / 8.0f, 1.0f) : std::max(d.heat - dt / 4.0f, 0.0f);
+    // Matches the Juggernaut hip-carry weapon frame configured by configureTeammateJuggernautPose
+    // (without the enemy Juggernaut's red underbarrel targeting laser module).
+    const Mat4 transform = frame * enemyMinigunTransform();
     const MinigunParts& t = minigunParts(false);
-    drawMinigunModel(instances, t, transform, transform, true, d.angle, firing ? 0.4f : 0.0f, 0.0f);
+    drawMinigunModel(instances, t, transform, transform, true, d.angle, std::max(d.heat - 0.15f, 0.0f) * 1.18f, 0.0f);
     if (firing) drawMuzzleFlash(instances, transform * translation(t.muzzle), 1.0f, static_cast<float>(gSceneTime) + 0.7f * static_cast<float>(m.slot));
     return true;
 }

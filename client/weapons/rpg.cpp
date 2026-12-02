@@ -33,10 +33,8 @@ constexpr unsigned int OLIVE_HEAD_DARK = 0x323E27;
 
 // Gloves & sleeves (GLOVE, KNUCKLE, SLEEVE, CUFF) and GLASS come from builder.h.
 
-// Charm eyelet on left of front heatshield clamp — and where drawCharm (common.cpp) places its
-// eyelet in assault-rifle space.
-constexpr Vec3 RPG_CHARM_EYELET{-0.036f, -0.006f, -0.020f};
-constexpr Vec3 CHARM_EYELET_M4{-0.026f, -0.016f, -0.095f};
+// Charm wall mount on left equator of front heatshield steel retaining band (z = -0.027, d = 0.071).
+constexpr Vec3 RPG_CHARM_WALL{-0.035f, 0.016f, -0.027f};
 
 // RPG base colors that darkened skin accent tones must not collide with (WeaponBuilder::tone).
 constexpr unsigned int RPG_PALETTE[] = {TUBE_MATTE,  TUBE_DARK, STEEL_RING, RPG_DARK, RPG_STEEL,
@@ -81,7 +79,7 @@ Vec3 slotAnchorRpg(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.038f, 0.250f};
     case Slot::ConversionKit: return {0.0f, 0.044f, 0.365f};
     case Slot::Cosmetic: return {0.0f, 0.020f, -0.180f};
-    case Slot::Charm: return RPG_CHARM_EYELET;
+    case Slot::Charm: return RPG_CHARM_WALL + Vec3{-0.016f, -0.012f, 0.0f};
     }
     return {0.0f, 0.020f, 0.080f};
 }
@@ -403,12 +401,10 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
         b.activeFlags = PART_DEFAULT;
     }
 
-    // --- 9. Charm on left of front heatshield clamp (if equipped) ----------
+    // --- 9. Charm on left of front heatshield retaining band (if equipped) ---
     if (const AttachmentValues* chm = slots[static_cast<int>(Slot::Charm)]) {
-        b.setBasis(offsetBox(CHARM_EYELET_M4, RPG_CHARM_EYELET));
-        drawCharm(b, chm->model, chm->hasColor ? chm->color : 0xD4AF37u, pose.charmSwing,
-                  pose.charmTilt);
-        b.resetBasis();
+        drawCharmAt(b, RPG_CHARM_WALL, chm->model, chm->hasColor ? chm->color : 0xD4AF37u, pose.charmSwing,
+                    pose.charmTilt);
     }
 
     // --- 10. Hands & forearms (in 1st-person view, not in workbench) -------

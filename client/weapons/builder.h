@@ -45,7 +45,7 @@ inline constexpr Vec3 M4_GRIP{0.0f, -0.078f, -0.075f};    // pistol grip
 inline constexpr Vec3 M4_TRIGGER{0.0f, -0.050f, -0.022f}; // trigger
 inline constexpr Vec3 M4_MAGAZINE{0.0f, -0.060f, 0.040f}; // magazine well
 inline constexpr Vec3 M4_AMMO_TAG{-0.0245f, 0.014f, 0.070f}; // ammo tag on left receiver
-inline constexpr Vec3 M4_CHARM{-0.026f, -0.030f, -0.095f};
+inline constexpr Vec3 M4_CHARM{-0.0215f, 0.004f, -0.112f}; // left-wall charm mount on rear receiver
 
 // Shared view of equipped attachments for weapon builders.
 struct EquippedParts {
@@ -339,6 +339,8 @@ void drawAmmoTag(WeaponBuilder& b, unsigned int color);
 Vec3 drawUnderbarrel(WeaponBuilder& b, WeaponModel& model, const std::string& underbarrel, float bipodRatio,
                      unsigned int polymerColor);
 Vec3 drawSideRail(WeaponBuilder& b, const std::string& side);
+void drawCharmAt(WeaponBuilder& b, Vec3 wallMount, const std::string& model, unsigned int color,
+                 float swing, float tilt, float scale = 1.0f);
 void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, float swing, float tilt);
 void drawPlayerForearm(WeaponBuilder& b, Vec3 center, const Mat4& rot, float length, float thickness, bool left);
 void drawLongGunHands(WeaponBuilder& b, Vec3 rightHand, Vec3 leftHand);

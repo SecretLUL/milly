@@ -103,6 +103,9 @@ struct WorkbenchView {
     bool detailsOpen = false;
     float detailsRatio = 0.0f;  // 0..1, smoothly follows
     float detailsOffset = 0.0f; // how far left the weapon shifts, in screen heights
+    // Frame timing captured by updateWorkbenchStage for smooth client-side charm pendulum physics.
+    float lastDt = 0.0f;
+    bool instantFrame = false;
 };
 
 void setWorkbenchStageMode(WorkbenchView& view, WorkbenchStageMode mode, bool immediate = false);

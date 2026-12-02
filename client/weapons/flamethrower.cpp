@@ -349,14 +349,11 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
         model.sideRail = sideAnchor;
     }
 
-    // --- 16. Charm (left rear of front receiver on small steel eyelet) ---
-    const Vec3 charmAnchor{-0.023f, -0.022f, recStart + 0.022f};
+    // --- 16. Charm (left rear of front receiver, outside hull on standoff eyelet) ---
+    const Vec3 charmWall{-0.0185f, -0.006f, recStart + 0.014f};
     if (t.has(Slot::Charm)) {
-        b.steel({-0.019f, -0.008f, recStart + 0.022f}, {0.008f, 0.010f, 0.012f}, DARK);
-        b.setBasis(offsetBox(M4_CHARM, charmAnchor));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-        b.resetBasis();
+        drawCharmAt(b, charmWall, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
     }
 
     // --- 17. Hands & forearms (1st-person: right = safety grip, left = front grip / reload) ---
@@ -386,7 +383,7 @@ Vec3 slotAnchorFlamethrower(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.056f, 0.315f};
     case Slot::ConversionKit: return {0.045f, flamethrower_parts::TUBE_Y, 0.485f};
     case Slot::Cosmetic: return {0.0f, flamethrower_parts::TUBE_Y, 0.320f};
-    case Slot::Charm: return {-0.026f, 0.012f, 0.235f};
+    case Slot::Charm: return {-0.034f, -0.018f, 0.223f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

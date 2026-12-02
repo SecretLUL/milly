@@ -12,6 +12,7 @@
 #include "core/net.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -300,11 +301,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     pose.stockVisible = true;
     pose.underbarrelActive = w.underbarrelActive;
     pose.pumpRatio = reload.pump >= 0.0f ? reload.pump : w.pumpRatio;
-    const float charmSwing =
-        std::clamp(0.42f * std::sin(v.bobPhase - 0.55f) * v.bobStrength - 3.8f * v.swayYaw, -0.58f, 0.58f);
-    const float charmTilt =
-        std::clamp(0.24f * std::cos(2.0f * v.bobPhase) * v.bobStrength + 2.6f * v.swayPitch - 0.35f * v.weaponKick,
-                   -0.45f, 0.45f);
     pose.charmSwing = 0.0f;
     pose.charmTilt = 0.0f;
 
@@ -314,9 +310,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     static std::uint64_t cachedValues = 0;
     static WeaponPose cachedPose;
     static bool cached = false;
-    static std::vector<std::size_t> charmBoxes;
-    static Vec3 charmEyelet;
-    static float charmBaseZ = 0.15f;
 
     const std::uint64_t valuesSum = values ? values->checksum : 0;
     if (!cached || !(pose == cachedPose) || valuesSum != cachedValues || weaponClass != cachedClass ||
@@ -324,37 +317,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         std::vector<const AttachmentValues*> parts;
         if (values && weaponBuild) parts = partsOf(*values, *weaponBuild, weaponClass);
         buildWeaponModel(parts, pose, model, weaponClass);
-        charmBoxes.clear();
-        if (weaponBuild && !weaponBuild->in(Slot::Charm).empty() && !model.parts.empty()) {
-            WeaponPose probePose = pose;
-            probePose.charmSwing = 0.45f;
-            WeaponModel probeModel;
-            buildWeaponModel(parts, probePose, probeModel, weaponClass);
-            if (probeModel.parts.size() == model.parts.size()) {
-                for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
-                    bool diff = false;
-                    for (int mi = 0; mi < 16; ++mi) {
-                        if (std::fabs(model.parts[qi].transform.m[mi] - probeModel.parts[qi].transform.m[mi]) > 1.0e-5f) {
-                            diff = true;
-                            break;
-                        }
-                    }
-                    if (diff) charmBoxes.push_back(qi);
-                }
-                if (!charmBoxes.empty()) {
-                    if (weaponClass == WeaponClass::Rpg) {
-                        charmEyelet = {-0.036f, -0.006f, -0.02f};
-                        charmBaseZ = 0.0f;
-                    } else if (charmBoxes.front() > 0) {
-                        charmEyelet = positionOf(model.parts[charmBoxes.front() - 1].transform);
-                        charmBaseZ = 0.15f;
-                    } else {
-                        charmEyelet = slotAnchor(Slot::Charm, weaponClass);
-                        charmBaseZ = 0.15f;
-                    }
-                }
-            }
-        }
         cached = weaponBuild != nullptr;
         if (weaponBuild) cachedBuild = *weaponBuild;
         cachedClass = weaponClass;
@@ -363,20 +325,94 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     }
 
     const HandTransform hand = weaponHandTransform(s, pistol, tilt, model.sightHeight, reload.shotgunLoad, sniper, rpg);
-    const Mat4 weapon = cameraTransform(camera) * translation(hand.pos) * rotationY(hand.yaw) * rotationX(hand.pitch) *
-                        rotationZ(hand.roll);
+    const Mat4 handMat = hand.transform();
+    const Mat4 weapon = cameraTransform(camera) * handMat;
     if (invert(weapon, &effects.weaponInvView)) effects.weaponPatternView = true;
-    const bool swinging = !charmBoxes.empty() &&
-                          (std::fabs(charmSwing) > 1.0e-4f || std::fabs(charmTilt) > 1.0e-4f);
-    const Mat4 charmDelta = swinging ? (translation(charmEyelet) * rotationZ(charmBaseZ + charmSwing) *
-                                        rotationX(charmTilt) * rotationZ(-charmBaseZ) *
-                                        translation(charmEyelet * -1.0f))
-                                     : Mat4{};
-    std::size_t charmPos = 0;
+
+    // --- Real hanging pendulum physics for weapon charms (strictly client-side visual) ---
+    Mat4 charmDelta{};
+    const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
+    if (hasCharm) {
+        using Clock = std::chrono::steady_clock;
+        static CharmPendulum fpPendulum;
+        static Clock::time_point lastClock{};
+        static bool hasClock = false;
+        static WeaponClass lastCharmClass = WeaponClass::AssaultRifle;
+        static std::string lastCharmId;
+        static Vec3 filteredPlayerVel{};
+        static int prevShotNumber = -1;
+        static bool prevSliding = false;
+        static float prevLanding = 0.0f;
+
+        // Eye-centered weapon world transform (full camera yaw/pitch + hand motion, no eye-teleport spikes).
+        CameraData camRotOnly = camera;
+        camRotOnly.eye = {0.0f, 0.0f, 0.0f};
+        const Mat4 weaponRel = cameraTransform(camRotOnly) * handMat;
+
+        const std::string charmId = weaponBuild ? weaponBuild->in(Slot::Charm) : std::string();
+        const Clock::time_point now = Clock::now();
+        float dt = 0.0f;
+        if (hasClock) {
+            dt = std::chrono::duration<float>(now - lastClock).count();
+        }
+        lastClock = now;
+        const bool resetNeeded = !hasClock || !fpPendulum.initialized || dt <= 0.0f || dt > 0.25f ||
+                                 lastCharmClass != weaponClass || lastCharmId != charmId;
+        hasClock = true;
+        lastCharmClass = weaponClass;
+        lastCharmId = charmId;
+
+        if (resetNeeded) {
+            fpPendulum.settle(weaponRel, model.charmPivot, model.charmOutward);
+            filteredPlayerVel = p.moving;
+            prevShotNumber = w.shotNumber;
+            prevSliding = p.sliding;
+            prevLanding = v.landing;
+        } else {
+            const float clampedDt = std::clamp(dt, 1.0e-4f, 0.05f);
+            // Smooth high-pass acceleration from player velocity (jump, landing, strafe, sprint, slide)
+            // without 60 Hz tick-boundary stair-stepping at 165+ FPS.
+            const float velAlpha = 1.0f - std::exp(-18.0f * clampedDt);
+            filteredPlayerVel = lerp(filteredPlayerVel, p.moving, velAlpha);
+            Vec3 playerAccel = (p.moving - filteredPlayerVel) * 14.0f;
+            const float pAccLen = length(playerAccel);
+            if (pAccLen > 16.0f) playerAccel = playerAccel * (16.0f / pAccLen);
+
+            // Gentle aerodynamic drag opposite to player movement (trails back cleanly when sprinting/sliding).
+            Vec3 windAccel = p.moving * -0.45f;
+            const float windLen = length(windAccel);
+            if (windLen > 5.5f) windAccel = windAccel * (5.5f / windLen);
+
+            const Vec3 weaponFwd = normalized({weaponRel.m[8], weaponRel.m[9], weaponRel.m[10]});
+            const Vec3 weaponOut = normalized(transformDirection(weaponRel, model.charmOutward));
+
+            // Discrete recoil impulse per shot so single-tap and full-auto visibly jolt the charm.
+            if (w.shotNumber != prevShotNumber) {
+                const float sideScale = (w.shotNumber & 1) ? 1.8f : 0.9f;
+                fpPendulum.addImpulse(weaponFwd * -4.8f + weaponOut * sideScale);
+                prevShotNumber = w.shotNumber;
+            }
+            // Slide initiation impulse.
+            if (p.sliding && !prevSliding) {
+                fpPendulum.addImpulse(weaponFwd * -4.2f + weaponOut * 2.2f);
+            }
+            prevSliding = p.sliding;
+            // Landing jolt impulse.
+            const float landRise = v.landing - prevLanding;
+            if (landRise > 0.08f) {
+                fpPendulum.addImpulse(Vec3{0.0f, -2.5f * landRise, 0.0f} + weaponOut * (3.0f * landRise));
+            }
+            prevLanding = v.landing;
+
+            fpPendulum.step(weaponRel, model.charmPivot, model.charmOutward, clampedDt,
+                            playerAccel * -0.85f + windAccel, 0.072f, 4.0f);
+        }
+        charmDelta = fpPendulum.localTransform(weaponRel, model.charmPivot);
+    }
+
     for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
         const WeaponPart& q = model.parts[qi];
-        if (swinging && charmPos < charmBoxes.size() && charmBoxes[charmPos] == qi) {
-            ++charmPos;
+        if (hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd) {
             nearInstances.push_back(makeInstance(weapon * charmDelta * q.transform, armColor(q.color), q.kind, q.shape));
         } else {
             nearInstances.push_back(makeInstance(weapon * q.transform, armColor(q.color), q.kind, q.shape));

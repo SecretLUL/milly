@@ -223,6 +223,7 @@ void Game::teleportPlayer(Vec3 pos, float yaw) {
     s_.player.moving = {};
     s_.player.mantling = false;
     s_.player.sliding = false;
+    p_.slideTime = p_.slideEntrySpeed = p_.slidePeakSpeed = 0.0f;
     p_.prevYaw = yaw;
 }
 
@@ -494,22 +495,55 @@ void Game::movePlayer(const Input& in) {
     // --- Slide: crouch out of a sprint ---
     const float slideFactor =
         p.knifeEquipped ? values_->knife.equippedSlideFactor : weapon_.slideSpeedFactor;
-    if (empShock && p.sliding) p.sliding = false;
+    if (empShock && p.sliding) {
+        p.sliding = false;
+        p_.slideTime = 0.0f;
+    }
     if (crouchNew && p.onGround && !p.sliding && !empShock && p_.slideCooldown <= 0.0f && p_.sprinting &&
         flatSpeed >= w.slideMinSpeed) {
         p.sliding = true;
-        p_.slideDir = normalized(flat);
-        flat = p_.slideDir * std::max(flatSpeed, w.slideStartSpeed * slideFactor);
+        p_.slideTime = 0.0f;
+        p_.slideDir = length(flat) > 0.01f ? normalized(flat) : Vec3{sy, 0.0f, cy};
+        p_.slideEntrySpeed = flatSpeed;
+        p_.slidePeakSpeed = std::max(flatSpeed * 1.15f, w.slideStartSpeed * slideFactor);
+        if (w.slideBoostDuration <= 1.0e-4f) {
+            flat = p_.slideDir * p_.slidePeakSpeed;
+        }
         emit(EventKind::SlideStart, p.pos);
     }
     if (p.sliding) {
-        const float slideFriction = w.slideFriction / std::max(slideFactor, 0.5f);
-        const float speed = std::max(length(flat) - slideFriction * DT, 0.0f);
-        if (wantsMove) p_.slideDir = normalized(p_.slideDir + wish * (1.5f * DT)); // slight steering
+        const float prevTime = p_.slideTime;
+        p_.slideTime += DT;
+        float speed = length(flat);
+        if (w.slideBoostDuration > 1.0e-4f && prevTime < w.slideBoostDuration) {
+            // Smooth cubic ease-in burst into peak slide momentum (snappy on tick 1, C1-continuous).
+            const float u = std::clamp(p_.slideTime / w.slideBoostDuration, 0.0f, 1.0f);
+            const float inv = 1.0f - u;
+            const float ease = 1.0f - inv * inv * inv;
+            speed = lerp(p_.slideEntrySpeed, p_.slidePeakSpeed, ease);
+        } else {
+            // Smooth ease-in/ease-out deceleration: light drag right after peak to carry momentum,
+            // full drag mid-slide, and soft ease-out approaching end_speed.
+            const float effFriction = w.slideFriction / std::max(slideFactor, 0.5f);
+            const float glideTime = std::max(p_.slideTime - w.slideBoostDuration, 0.0f);
+            const float rampIn = lerp(0.35f, 1.0f, smoothstep(glideTime / 0.22f));
+            const float span = std::max(p_.slidePeakSpeed - w.slideEndSpeed, 0.5f);
+            const float speedNorm = std::clamp((speed - w.slideEndSpeed) / span, 0.0f, 1.0f);
+            const float easeOut = lerp(0.55f, 1.0f, smoothstep(speedNorm / 0.35f));
+            speed = std::max(speed - effFriction * rampIn * easeOut * DT, 0.0f);
+        }
+        // Smooth lateral carving along slide direction (cannot flip backward).
+        if (wantsMove) {
+            const Vec3 lateral = wish - p_.slideDir * dot(wish, p_.slideDir);
+            p_.slideDir = normalized(p_.slideDir + lateral * (2.2f * DT));
+        }
         flat = p_.slideDir * speed;
         // End: key released, too slow, airborne, or stuck on an obstacle.
-        if (!wantsCrouch || speed < w.slideEndSpeed || p_.airTime > 0.25f || flatSpeed < 0.5f * w.slideEndSpeed) {
+        const bool pastBoost = p_.slideTime > w.slideBoostDuration;
+        if (!wantsCrouch || (pastBoost && speed < w.slideEndSpeed) || p_.airTime > 0.25f ||
+            (pastBoost && flatSpeed < 0.5f * w.slideEndSpeed)) {
             p.sliding = false;
+            p_.slideTime = 0.0f;
             p_.slideCooldown = w.slideCooldown;
         }
     }
@@ -573,6 +607,7 @@ void Game::movePlayer(const Input& in) {
             jumped = true;
             if (p.sliding) {
                 p.sliding = false;
+                p_.slideTime = 0.0f;
                 p_.slideCooldown = w.slideCooldown;
             }
             emit(EventKind::Jump, p.pos);
@@ -636,7 +671,8 @@ void Game::movePlayer(const Input& in) {
         }
     }
 
-    p.crouchRatio = approach(p.crouchRatio, crouched ? 1.0f : 0.0f, DT / w.crouchDuration);
+    const float crouchDur = (p.sliding && crouched) ? std::min(w.crouchDuration, 0.12f) : w.crouchDuration;
+    p.crouchRatio = approach(p.crouchRatio, crouched ? 1.0f : 0.0f, DT / std::max(crouchDur, 0.02f));
     p.eyeHeight = lerp(w.standEyeHeight, w.crouchEyeHeight, smoothstep(p.crouchRatio));
 }
 
@@ -841,6 +877,8 @@ void Game::restart() {
     resetVexState();
     p_.recoilTargetYaw = p_.recoilTargetPitch = 0.0f;
     p_.airTime = p_.jumpBuffer = p_.slideCooldown = p_.climbCooldown = 0.0f;
+    p_.slideTime = p_.slideEntrySpeed = p_.slidePeakSpeed = 0.0f;
+    s_.view.slideRatio = 0.0f;
     p_.withoutHit = 0.0f;
     p_.waveDamageTaken = true;
     p_.knifeTime = -1.0f;
@@ -890,6 +928,11 @@ void Game::updateView(const Input& in) {
     v.cameraKick *= std::exp(-24.0f * DT);
     v.cameraRoll *= std::exp(-18.0f * DT);
     v.landing *= std::exp(-9.0f * DT);
+    // Smooth visual slide blend for camera dip, athletic lean, and speed-sense FOV (60 Hz deterministic).
+    const float slideTarget = (p.sliding && !p.dead && !p.downed) ? 1.0f : 0.0f;
+    const float slideRate = p.sliding ? 14.0f : 9.0f;
+    v.slideRatio += (slideTarget - v.slideRatio) * (1.0f - std::exp(-slideRate * DT));
+    if (v.slideRatio < 0.001f && slideTarget == 0.0f) v.slideRatio = 0.0f;
 }
 
 void Game::updateHud() {

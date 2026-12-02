@@ -55,7 +55,7 @@ TEST_CASE("Phase 1 Bosses: value bounds, wave spawns, and sandbox API") {
     const auto w = loadBossValues();
 
     CHECK(w->pyro.health >= 900.0f);
-    CHECK(w->pyro.health <= 1100.0f);
+    CHECK(w->pyro.health <= 1500.0f);
     CHECK(w->phantom.health >= 300.0f);
     CHECK(w->phantom.health <= 750.0f);
     CHECK(w->phantom.shurikenCount == 3);
@@ -64,7 +64,7 @@ TEST_CASE("Phase 1 Bosses: value bounds, wave spawns, and sandbox API") {
     CHECK(w->phantom.shurikenSpeed > 10.0f);
     CHECK(w->phantom.shurikenPause > 0.1f);
     CHECK(w->phantom.shurikenRange > 10.0f);
-    CHECK(w->phantom.stunDuration == doctest::Approx(0.50f));
+    CHECK(w->phantom.stunDuration == doctest::Approx(0.75f));
     CHECK(w->technician.health == doctest::Approx(850.0f));
     CHECK(w->technician.sentryMax == 3);
 
@@ -186,7 +186,7 @@ TEST_CASE("Phase 1 Boss Pyromaniac: flamethrower, fire fields, and destructible 
     CHECK(backupShot);
 }
 
-TEST_CASE("Phase 1 Boss Phantom: teleport katana counter, smoke, 0.5 s stun & cooldown") {
+TEST_CASE("Phase 1 Boss Phantom: teleport katana counter, smoke, stun & cooldown") {
     using namespace milly;
     const auto w = loadBossValues();
     Game game(buildIndustrialMap(), w, 202);
@@ -224,8 +224,8 @@ TEST_CASE("Phase 1 Boss Phantom: teleport katana counter, smoke, 0.5 s stun & co
     CHECK(ph.katanaFraction > 0.0f);
     // Smoke cloud placed next to player!
     CHECK(game.state().smoke.size() > smokeBefore);
-    // Player stunned for exactly 0.5 s!
-    CHECK(game.state().player.stunRemaining == doctest::Approx(0.50f).epsilon(0.05));
+    // Player stunned for configured stunDuration (0.75 s)!
+    CHECK(game.state().player.stunRemaining == doctest::Approx(w->phantom.stunDuration).epsilon(0.05));
 
     // During the 0.5 s stun player cannot fire, and Phantom strikes with massive katana damage!
     const float hpBeforeSlash = game.state().player.health + game.state().player.armor;

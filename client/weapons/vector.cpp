@@ -23,7 +23,7 @@ const Vec3 STOCK{0.0f, 0.028f, -0.108f};
 const Vec3 GRIP{0.0f, -0.030f, -0.072f};
 const Vec3 TRIGGER{0.0f, 0.002f, -0.024f};
 const Vec3 BADGE{-0.024f, -0.018f, 0.092f};
-const Vec3 CHARM{-0.024f, 0.026f, -0.092f};
+const Vec3 CHARM{-0.021f, 0.036f, -0.096f};
 } // namespace vector_parts
 
 void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel& model) {
@@ -388,12 +388,11 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     }
     b.setBasis(offsetBox(M4_SIDE, vector_parts::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (parts.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, vector_parts::CHARM));
-        drawCharm(b, parts.model(Slot::Charm), parts.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (parts.has(Slot::Charm)) {
+        drawCharmAt(b, vector_parts::CHARM, parts.model(Slot::Charm), parts.colorOf(Slot::Charm, 0xD4AF37),
+                    pose.charmSwing, pose.charmTilt);
+    }
 
     if (pose.hands) {
         Vec3 hand = leftHand + offset * 0.78f;
@@ -418,7 +417,7 @@ Vec3 slotAnchorVector(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.005f, -0.024f};
     case Slot::ConversionKit: return {0.0f, -0.042f, 0.056f};
     case Slot::Cosmetic: return {0.0f, 0.018f, 0.090f};
-    case Slot::Charm: return vector_parts::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return vector_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

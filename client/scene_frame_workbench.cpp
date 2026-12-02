@@ -92,7 +92,7 @@ StageProfile profileFor(WorkbenchStageMode mode) {
         p.eye = {0.0f, 1.30f, 0.0f};
         p.yaw = PI;
         p.pitch = 0.0f;
-        p.baseFov = 34.0f;
+        p.baseFov = 28.5f;
         p.tableRatio = 0.0f;
         p.lightFactor = 1.0f;
         p.coneOpacity = 0.052f;
@@ -437,6 +437,29 @@ Vec3 localSlotAnchorExact(Slot slot, const Build& build, WeaponClass wClass, con
     return a;
 }
 
+// Advances the workbench 3D preview charm pendulum (strictly client-side visual physics).
+// Settles immediately to static gravity equilibrium during instant/test frames or weapon/charm changes.
+Mat4 updateWorkbenchCharm(WeaponClass wClass, const std::string& charmId, const Mat4& weaponTransform,
+                          const WeaponModel& model, const WorkbenchView& view) {
+    static CharmPendulum wbPendulum;
+    static WeaponClass lastClass = WeaponClass::AssaultRifle;
+    static std::string lastCharmId;
+    static bool initialized = false;
+
+    const bool settleNow = !initialized || !wbPendulum.initialized || lastClass != wClass || lastCharmId != charmId ||
+                           view.instantFrame || view.lastDt <= 0.0f;
+    initialized = true;
+    lastClass = wClass;
+    lastCharmId = charmId;
+
+    if (settleNow) {
+        wbPendulum.settle(weaponTransform, model.charmPivot, model.charmOutward);
+    } else {
+        wbPendulum.step(weaponTransform, model.charmPivot, model.charmOutward, view.lastDt, {}, 0.072f, 4.6f);
+    }
+    return wbPendulum.localTransform(weaponTransform, model.charmPivot);
+}
+
 } // namespace
 
 void setWorkbenchStageMode(WorkbenchView& view, WorkbenchStageMode mode, bool immediate) {
@@ -453,6 +476,8 @@ void setWorkbenchStageMode(WorkbenchView& view, WorkbenchStageMode mode, bool im
 }
 
 void updateWorkbenchStage(WorkbenchView& view, float seconds, bool immediate) {
+    view.lastDt = immediate ? 0.0f : std::clamp(seconds, 0.0f, 0.05f);
+    view.instantFrame = immediate;
     if (view.modeTransition < 1.0f) {
         view.modeTransition =
             std::min(1.0f, view.modeTransition + std::max(seconds, 0.0f) / WORKBENCH_MODE_DURATION);
@@ -620,10 +645,27 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
         if (fade <= 0.02f) frame.world.push_back(makeInstance(transform, color, kind, shape));
         else frame.world.push_back(makeFadedInstance(transform, color, fade, shape));
     };
-    auto addWeapon = [&](WeaponClass wClass, const Build& build, const Mat4& transform, float fade) -> int {
+    auto addWeapon = [&](WeaponClass wClass, const Build& build, const Mat4& transform, float fade,
+                         bool isFocus = false) -> int {
         if (fade >= 0.98f) return 0;
         const WeaponModel& model = idleWeaponModel(values, build, wClass);
-        for (const WeaponPart& q : model.parts) pushFaded(transform * q.transform, q.color, fade, q.kind, q.shape);
+        Mat4 charmDelta{};
+        const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
+        if (hasCharm) {
+            if (isFocus && h > 0.01f) {
+                charmDelta = updateWorkbenchCharm(wClass, build.in(Slot::Charm), transform, model, view);
+            } else {
+                CharmPendulum staticRest;
+                staticRest.settle(transform, model.charmPivot, model.charmOutward);
+                charmDelta = staticRest.localTransform(transform, model.charmPivot);
+            }
+        }
+        for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
+            const WeaponPart& q = model.parts[qi];
+            const bool isCharmPart = hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd;
+            pushFaded(isCharmPart ? (transform * charmDelta * q.transform) : (transform * q.transform), q.color, fade,
+                      q.kind, q.shape);
+        }
         return static_cast<int>(model.parts.size());
     };
 
@@ -636,7 +678,7 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
                                                       {-0.20f, WORKBENCH_MAT_TOP + 0.045f, -2.36f}, 0.06f);
     const std::size_t beforePrim = frame.world.size();
     const Build& buildPrim = (primaryFocus && focusBuildOverride) ? *focusBuildOverride : loadout.buildOf(primary);
-    counts.primary = addWeapon(primary, buildPrim, primaryTransform, primaryFocus ? 0.0f : h);
+    counts.primary = addWeapon(primary, buildPrim, primaryTransform, primaryFocus ? 0.0f : h, primaryFocus);
     if (primaryFocus && frame.world.size() > beforePrim && invert(primaryTransform, &frame.effects.weaponInvWorld)) {
         frame.effects.weaponPatternWorld = true;
     }
@@ -649,7 +691,7 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
                                                   {0.36f, WORKBENCH_MAT_TOP + secHeight, -1.96f}, -0.42f);
     const std::size_t beforeSec = frame.world.size();
     const Build& buildSec = (secFocus && focusBuildOverride) ? *focusBuildOverride : loadout.buildOf(secondary);
-    counts.pistol = addWeapon(secondary, buildSec, secTransform, secFocus ? 0.0f : h);
+    counts.pistol = addWeapon(secondary, buildSec, secTransform, secFocus ? 0.0f : h, secFocus);
     if (secFocus && frame.world.size() > beforeSec && invert(secTransform, &frame.effects.weaponInvWorld)) {
         frame.effects.weaponPatternWorld = true;
     }
@@ -662,7 +704,7 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
                                                        {0.46f, WORKBENCH_MAT_TOP + 0.062f, -2.38f}, -0.22f);
         const std::size_t beforeSpec = frame.world.size();
         const Build& buildSpec = (specFocus && focusBuildOverride) ? *focusBuildOverride : loadout.buildOf(special);
-        addWeapon(special, buildSpec, specTransform, specFocus ? 0.0f : h);
+        addWeapon(special, buildSpec, specTransform, specFocus ? 0.0f : h, specFocus);
         if (specFocus && frame.world.size() > beforeSpec && invert(specTransform, &frame.effects.weaponInvWorld)) {
             frame.effects.weaponPatternWorld = true;
         }
@@ -672,7 +714,7 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
         const Mat4 previewTransform = workbenchWeaponTransform(view, focusWeapon);
         const std::size_t beforePreview = frame.world.size();
         const Build& buildPreview = focusBuildOverride ? *focusBuildOverride : loadout.buildOf(focusWeapon);
-        addWeapon(focusWeapon, buildPreview, previewTransform, 1.0f - h);
+        addWeapon(focusWeapon, buildPreview, previewTransform, 1.0f - h, true);
         if (frame.world.size() > beforePreview && invert(previewTransform, &frame.effects.weaponInvWorld)) {
             frame.effects.weaponPatternWorld = true;
         }
@@ -906,7 +948,18 @@ void buildWorkbenchFrame(const Values& values, const Build& build, const Workben
         const WeaponModel& model = workbenchModelCache(values, build, wClass);
         const Mat4 transform = workbenchTransformWithProfile(view, wClass, profile);
         if (invert(transform, &frame.effects.weaponInvWorld)) frame.effects.weaponPatternWorld = true;
-        for (const WeaponPart& q : model.parts) frame.world.push_back(makeInstance(transform * q.transform, q.color, q.kind, q.shape));
+        Mat4 charmDelta{};
+        const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
+        if (hasCharm) {
+            charmDelta = updateWorkbenchCharm(wClass, build.in(Slot::Charm), transform, model, view);
+        }
+        for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
+            const WeaponPart& q = model.parts[qi];
+            const bool isCharmPart = hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd;
+            frame.world.push_back(
+                makeInstance(isCharmPart ? (transform * charmDelta * q.transform) : (transform * q.transform), q.color,
+                             q.kind, q.shape));
+        }
     }
     addWorkshopCeilingLamp(frame, profile);
 }

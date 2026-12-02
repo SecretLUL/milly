@@ -19,7 +19,7 @@ const float BARREL_Y = 0.015f, BARREL_START = 0.210f;
 const Vec3 OPTIC{0.0f, 0.0955f, 0.130f};
 const Vec3 SIDE{-0.0245f, 0.074f, 0.148f};
 const Vec3 AMMO_TAG{-0.025f, 0.008f, 0.005f};
-const Vec3 CHARM{-0.026f, -0.024f, -0.155f};
+const Vec3 CHARM{-0.024f, 0.006f, -0.072f};
 } // namespace p90
 
 void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -348,12 +348,11 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, p90::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, p90::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, p90::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     if (pose.hands) {
         Vec3 leftHand{-0.004f, -0.044f, 0.160f};
@@ -383,7 +382,7 @@ Vec3 slotAnchorP90(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.034f, 0.095f};
     case Slot::ConversionKit: return {0.0f, 0.072f, 0.075f};
     case Slot::Cosmetic: return {0.0f, 0.006f, -0.085f};
-    case Slot::Charm: return p90::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return p90::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

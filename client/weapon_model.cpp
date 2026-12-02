@@ -30,6 +30,13 @@ void buildWeaponModel(const std::vector<const AttachmentValues*>& parts, const W
                       WeaponModel& model, WeaponClass weaponClass) {
     model.parts.clear();
     model.hasSideRail = false;
+    model.hasCharm = false;
+    model.charmPivot = {};
+    model.charmOutward = {-1.0f, 0.0f, 0.0f};
+    model.charmScale = 1.0f;
+    model.charmMountBegin = 0;
+    model.charmPartBegin = 0;
+    model.charmPartEnd = 0;
     EquippedParts equipped;
     for (const AttachmentValues* a : parts) {
         if (a) equipped.slot[static_cast<int>(a->slot)] = a;
@@ -123,6 +130,184 @@ void buildSpecialWeaponModel(SpecialWeaponModel w, const WeaponPose& pose, Weapo
     case SpecialWeaponModel::None: break;
     }
     model = WeaponModel{};
+}
+
+namespace {
+
+void extractWeaponBasis(const Mat4& m, Vec3& ex, Vec3& ey, Vec3& ez, float& scale) {
+    const Vec3 c0{m.m[0], m.m[1], m.m[2]};
+    const Vec3 c1{m.m[4], m.m[5], m.m[6]};
+    const Vec3 c2{m.m[8], m.m[9], m.m[10]};
+    const float l0 = length(c0), l1 = length(c1), l2 = length(c2);
+    scale = std::max(l0, 0.25f);
+    ex = l0 > 1.0e-5f ? c0 * (1.0f / l0) : Vec3{1.0f, 0.0f, 0.0f};
+    ey = l1 > 1.0e-5f ? c1 * (1.0f / l1) : Vec3{0.0f, 1.0f, 0.0f};
+    ez = l2 > 1.0e-5f ? c2 * (1.0f / l2) : Vec3{0.0f, 0.0f, 1.0f};
+}
+
+void constrainCharmState(Vec3& dirWorld, Vec3& velWorld, Vec3 ex, Vec3 ey, Vec3 ez, Vec3 outwardLocal) {
+    const Vec3 outN = length(outwardLocal) > 0.5f ? normalized(outwardLocal) : Vec3{-1.0f, 0.0f, 0.0f};
+    const Vec3 outW = ex * outN.x + ey * outN.y + ez * outN.z;
+
+    Vec3 dl{dot(dirWorld, ex), dot(dirWorld, ey), dot(dirWorld, ez)};
+
+    // 1. Hard hull clearance plane: never let the charm swing inward across the receiver wall.
+    const float outProj = dot(dl, outN);
+    if (outProj < 0.0f) {
+        dl = dl - outN * outProj;
+        const float vOut = dot(velWorld, outW);
+        if (vOut < 0.0f) velWorld = velWorld - outW * (1.15f * vOut);
+    } else if (outProj > 0.88f) {
+        dl = dl - outN * (outProj - 0.88f);
+        const float vOut = dot(velWorld, outW);
+        if (vOut > 0.0f) velWorld = velWorld - outW * (1.1f * vOut);
+    }
+
+    // Fallback when gravity points straight into the weapon side (e.g. lying flat on the loadout table).
+    const float len0 = length(dl);
+    if (len0 < 0.05f) {
+        dl = {0.0f, -1.0f, 0.0f};
+    } else {
+        dl = dl * (1.0f / len0);
+    }
+
+    // 2. Prevent flipping vertically upward into top rails/optics or gimbal singularity (+Y).
+    constexpr float MAX_UP_Y = 0.20f;
+    if (dl.y > MAX_UP_Y) {
+        dl.y = MAX_UP_Y;
+        const float targetXz = std::sqrt(1.0f - MAX_UP_Y * MAX_UP_Y);
+        const float xz = std::hypot(dl.x, dl.z);
+        if (xz > 1.0e-4f) {
+            const float s = targetXz / xz;
+            dl.x *= s;
+            dl.z *= s;
+        } else {
+            dl = normalized(outN * targetXz + Vec3{0.0f, MAX_UP_Y, 0.0f});
+        }
+        const float vUp = dot(velWorld, ey);
+        if (vUp > 0.0f) velWorld = velWorld - ey * (1.1f * vUp);
+    }
+
+    // 3. Clamp fore-aft swing angle (~58 deg) so the charm stays naturally below the eyelet.
+    constexpr float MAX_ABS_Z = 0.85f;
+    if (std::fabs(dl.z) > MAX_ABS_Z) {
+        const float signZ = dl.z > 0.0f ? 1.0f : -1.0f;
+        dl.z = signZ * MAX_ABS_Z;
+        const float targetXy = std::sqrt(1.0f - MAX_ABS_Z * MAX_ABS_Z);
+        const float xy = std::hypot(dl.x, dl.y);
+        if (xy > 1.0e-4f) {
+            const float s = targetXy / xy;
+            dl.x *= s;
+            dl.y *= s;
+        } else {
+            dl.x = 0.0f;
+            dl.y = -targetXy;
+        }
+        const float vZ = dot(velWorld, ez);
+        if (vZ * signZ > 0.0f) velWorld = velWorld - ez * (1.1f * vZ);
+    }
+
+    // Re-enforce outward half-space after cone clamps and normalize.
+    const float outProjFinal = dot(dl, outN);
+    if (outProjFinal < 0.0f) dl = dl - outN * outProjFinal;
+    dl = length(dl) > 1.0e-4f ? normalized(dl) : Vec3{0.0f, -1.0f, 0.0f};
+
+    dirWorld = normalized(ex * dl.x + ey * dl.y + ez * dl.z);
+    // Keep velocity strictly tangent to unit sphere and bounded.
+    velWorld = velWorld - dirWorld * dot(velWorld, dirWorld);
+    const float speed = length(velWorld);
+    if (speed > 18.0f) velWorld = velWorld * (18.0f / speed);
+}
+
+} // namespace
+
+void CharmPendulum::settle(const Mat4& weaponTransform, Vec3 charmPivotLocal, Vec3 charmOutwardLocal) {
+    Vec3 ex, ey, ez;
+    float scale = 1.0f;
+    extractWeaponBasis(weaponTransform, ex, ey, ez, scale);
+    dirWorld = {0.0f, -1.0f, 0.0f};
+    velWorld = {0.0f, 0.0f, 0.0f};
+    constrainCharmState(dirWorld, velWorld, ex, ey, ez, charmOutwardLocal);
+    prevPivotWorld = transformPoint(weaponTransform, charmPivotLocal);
+    prevPivotVelWorld = {0.0f, 0.0f, 0.0f};
+    initialized = true;
+}
+
+void CharmPendulum::step(const Mat4& weaponTransform, Vec3 charmPivotLocal, Vec3 charmOutwardLocal, float dt,
+                         Vec3 extraAccelWorld, float effectiveLength, float damping) {
+    if (!initialized || dt <= 0.0f || dt > 0.25f) {
+        settle(weaponTransform, charmPivotLocal, charmOutwardLocal);
+        return;
+    }
+
+    Vec3 ex, ey, ez;
+    float weaponScale = 1.0f;
+    extractWeaponBasis(weaponTransform, ex, ey, ez, weaponScale);
+
+    const float clampedDt = std::min(dt, 0.05f);
+    const Vec3 pivotWorld = transformPoint(weaponTransform, charmPivotLocal);
+    const float invDt = 1.0f / std::max(clampedDt, 1.0e-4f);
+    const Vec3 pivotVel = (pivotWorld - prevPivotWorld) * invDt;
+    Vec3 pivotAccel = (pivotVel - prevPivotVelWorld) * invDt;
+    // Normalize by weapon visual scale so scaled workbench weapons (e.g. pistols) have consistent weight.
+    pivotAccel = pivotAccel * (1.0f / weaponScale);
+    const float pAccLen = length(pivotAccel);
+    if (pAccLen > 32.0f) pivotAccel = pivotAccel * (32.0f / pAccLen);
+
+    prevPivotWorld = pivotWorld;
+    prevPivotVelWorld = pivotVel;
+
+    // Gravity pulls downward (-Y); d'Alembert inertial force opposes pivot acceleration (-pivotAccel).
+    const Vec3 totalAccel = Vec3{0.0f, -9.81f, 0.0f} - pivotAccel + extraAccelWorld;
+
+    const int subSteps = std::clamp(static_cast<int>(std::ceil(clampedDt / (1.0f / 120.0f))), 1, 6);
+    const float h = clampedDt / static_cast<float>(subSteps);
+    const float invL = 1.0f / std::max(effectiveLength, 0.02f);
+    const float dampFactor = std::exp(-std::max(damping, 0.0f) * h);
+
+    for (int i = 0; i < subSteps; ++i) {
+        const Vec3 aTan = totalAccel - dirWorld * dot(totalAccel, dirWorld);
+        velWorld = (velWorld + aTan * (invL * h)) * dampFactor;
+        dirWorld = normalized(dirWorld + velWorld * h);
+        constrainCharmState(dirWorld, velWorld, ex, ey, ez, charmOutwardLocal);
+    }
+}
+
+void CharmPendulum::addImpulse(Vec3 impulseWorld) {
+    if (!initialized) return;
+    const Vec3 tangent = impulseWorld - dirWorld * dot(impulseWorld, dirWorld);
+    velWorld = velWorld + tangent;
+    const float speed = length(velWorld);
+    if (speed > 18.0f) velWorld = velWorld * (18.0f / speed);
+}
+
+Mat4 CharmPendulum::localTransform(const Mat4& weaponTransform, Vec3 charmPivotLocal) const {
+    if (!initialized) return Mat4{};
+    Vec3 ex, ey, ez;
+    float scale = 1.0f;
+    extractWeaponBasis(weaponTransform, ex, ey, ez, scale);
+    Vec3 d{dot(dirWorld, ex), dot(dirWorld, ey), dot(dirWorld, ez)};
+    const float l = length(d);
+    if (l < 0.5f) return Mat4{};
+    d = d * (1.0f / l);
+    // Shortest-arc (twist-free Rodrigues) rotation mapping local (0, -1, 0) -> d.
+    const float c = -d.y;
+    if (c > 0.99999f) return Mat4{};
+    if (c < -0.999f) return Mat4{};
+    const float vx = -d.z;
+    const float vz = d.x;
+    const float k = 1.0f / (1.0f + c);
+    Mat4 rot{};
+    rot.m[0] = 1.0f - k * vz * vz;
+    rot.m[1] = vz;
+    rot.m[2] = k * vx * vz;
+    rot.m[4] = -vz;
+    rot.m[5] = c;
+    rot.m[6] = vx;
+    rot.m[8] = k * vx * vz;
+    rot.m[9] = -vx;
+    rot.m[10] = 1.0f - k * vx * vx;
+    return translation(charmPivotLocal) * rot * translation(charmPivotLocal * -1.0f);
 }
 
 } // namespace milly

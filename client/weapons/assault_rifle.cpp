@@ -163,8 +163,8 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     model.hasSideRail = !side.empty();
     model.sideRail = drawSideRail(b, side);
     if (t.has(Slot::Charm)) {
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
+        drawCharmAt(b, M4_CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
     }
 
     // --- Hands and forearms ----------------------------------------------------
@@ -189,7 +189,7 @@ Vec3 slotAnchorAssaultRifle(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.050f, -0.02f};
     case Slot::ConversionKit: return {0.0f, 0.028f, 0.08f};
     case Slot::Cosmetic: return {0.0f, -0.005f, 0.17f};
-    case Slot::Charm: return M4_CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    case Slot::Charm: return M4_CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     }
     return {};
 }

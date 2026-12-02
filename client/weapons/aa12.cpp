@@ -24,7 +24,7 @@ const Vec3 SIDE{-0.037f, 0.015f, 0.265f};
 const Vec3 STOCK{0.0f, 0.008f, -0.132f};
 const Vec3 GRIP{0.0f, -0.088f, -0.082f};
 const Vec3 AMMO_TAG{-0.0245f, 0.012f, 0.068f};
-const Vec3 CHARM{-0.0245f, -0.020f, -0.115f};
+const Vec3 CHARM{-0.024f, -0.004f, -0.115f};
 constexpr unsigned int STAINLESS = 0xAEB5BE;   // bright brushed stainless steel (sight towers, guard, wire, cross-pin)
 constexpr unsigned int STAINLESS_D = 0x8C949E; // deeper brushed steel (barrel, guide rail)
 constexpr unsigned int MAG_GRAY = 0x2F333A;    // dark anthracite steel magazine
@@ -370,12 +370,11 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
     }
     b.setBasis(offsetBox(M4_SIDE, aa12::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, aa12::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, aa12::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     if (pose.hands) {
         Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.13f * drop};
@@ -397,7 +396,7 @@ Vec3 slotAnchorAa12(Slot slot) {
     case Slot::SideRail: return {-0.038f, 0.015f, 0.265f};
     case Slot::Trigger: return {0.0f, -0.060f, -0.022f};
     case Slot::Cosmetic: return {0.0f, 0.016f, 0.215f};
-    case Slot::Charm: return aa12::CHARM + Vec3{-0.004f, 0.038f, 0.0f};
+    case Slot::Charm: return aa12::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

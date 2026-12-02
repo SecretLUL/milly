@@ -96,7 +96,6 @@ struct Settings {
     float crosshairSize = 1.0f;     // 0.5 to 2.0
     float crosshairGap = 1.0f;      // 0.0 to 2.5
     bool crosshairDot = true;       // center dot on/off
-    bool crosshairDynamic = true;   // expands while moving and firing
     bool crosshairOutline = true;   // black outline around crosshair
     float crosshairOutlineThickness = 1.0f; // outline thickness in pixels (0.5 to 3.0)
     bool hitmarkerEnabled = true;

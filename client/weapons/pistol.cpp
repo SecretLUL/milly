@@ -19,7 +19,7 @@ const float BARREL_Y = 0.0198f, BARREL_START = 0.148f, SCALE = 0.70f;
 const Vec3 OPTIC{0.0f, 0.0322f, -0.004f};
 const Vec3 SIDE{0.0f, -0.0185f, 0.112f};
 const Vec3 AMMO_TAG{-0.0124f, 0.001f, 0.088f};
-const Vec3 CHARM{-0.0128f, -0.0145f, -0.022f};
+const Vec3 CHARM{-0.0123f, 0.000f, 0.052f};
 } // namespace pistol_parts
 
 void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -336,12 +336,13 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     }
     b.setBasis(offsetBox(M4_SIDE, carbine ? Vec3{0.0f, -0.0205f, 0.29f} : pistol_parts::SIDE, 0.8f, rotationZ(-0.5f * PI)));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, pistol_parts::CHARM, 0.9f));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        const Vec3 charmWall = carbine ? Vec3{-0.024f, 0.000f, -0.072f} : pistol_parts::CHARM;
+        const float charmScale = carbine ? 0.90f : 0.85f;
+        drawCharmAt(b, charmWall, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt, charmScale);
+    }
 
     // --- 12) Hands: two-handed on 19.5-deg Glock grip ------------------------
     if (pose.hands) {
@@ -378,7 +379,7 @@ Vec3 slotAnchorPistol(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.022f, 0.040f};
     case Slot::ConversionKit: return {0.0f, 0.042f, 0.056f};
     case Slot::Cosmetic: return {0.0f, 0.014f, 0.075f};
-    case Slot::Charm: return pistol_parts::CHARM + Vec3{-0.004f, 0.044f, 0.0f};
+    case Slot::Charm: return pistol_parts::CHARM + Vec3{-0.014f, -0.010f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

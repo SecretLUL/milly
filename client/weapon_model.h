@@ -63,6 +63,48 @@ struct WeaponModel {
     Vec3 sideRail;               // where laser or flashlight mount
     bool hasSideRail = false;
     Vec3 ejectionPort;           // right-side ejection port: where brass casings fly out (M5)
+    // Charm pendulum metadata (filled automatically by drawCharmAt; zero overhead when no charm is equipped).
+    bool hasCharm = false;
+    Vec3 charmPivot{};                       // exact hinge/eyelet pivot point in weapon space
+    Vec3 charmOutward{-1.0f, 0.0f, 0.0f};    // unit vector pointing outward away from the weapon hull
+    float charmScale = 1.0f;                 // scale factor of the charm (e.g. 0.85 for pistols)
+    std::size_t charmMountBegin = 0;         // first fixed mount hardware part index
+    std::size_t charmPartBegin = 0;          // first swinging charm part index (jump ring, chain, pendant)
+    std::size_t charmPartEnd = 0;            // one-past-last swinging charm part index
+};
+
+// Client-side damped 3D spherical pendulum for hanging weapon charms (strictly visual, never touches core/).
+// Pulls downward under world gravity, reacts to weapon motion/rotation/player inertia/recoil,
+// and strictly clamps against the weapon's outward hull clearance plane so the charm never clips.
+struct CharmPendulum {
+    Vec3 dirWorld{0.0f, -1.0f, 0.0f}; // unit hanging vector from pivot to charm bob in world space
+    Vec3 velWorld{0.0f, 0.0f, 0.0f};  // tangential angular velocity of dirWorld (1/s) in world space
+    Vec3 prevPivotWorld{};
+    Vec3 prevPivotVelWorld{};
+    bool initialized = false;
+
+    void reset() {
+        dirWorld = {0.0f, -1.0f, 0.0f};
+        velWorld = {0.0f, 0.0f, 0.0f};
+        prevPivotWorld = {};
+        prevPivotVelWorld = {};
+        initialized = false;
+    }
+
+    // Instantly settles the charm into static gravity equilibrium for `weaponTransform`.
+    void settle(const Mat4& weaponTransform, Vec3 charmPivotLocal, Vec3 charmOutwardLocal);
+
+    // Advances the damped spherical pendulum by `dt` seconds.
+    // `extraAccelWorld` adds external accelerations (m/s^2, world space) such as player movement & wind.
+    void step(const Mat4& weaponTransform, Vec3 charmPivotLocal, Vec3 charmOutwardLocal, float dt,
+              Vec3 extraAccelWorld = {}, float effectiveLength = 0.072f, float damping = 4.2f);
+
+    // Adds an instantaneous velocity kick (e.g. shot recoil or slide start), projected tangent to dirWorld.
+    void addImpulse(Vec3 impulseWorld);
+
+    // Returns the weapon-local transform around `charmPivotLocal` that rotates the rest-pose charm
+    // (hanging straight along local -Y) into its current simulated direction.
+    Mat4 localTransform(const Mat4& weaponTransform, Vec3 charmPivotLocal) const;
 };
 
 // Builds the model from equipped parts (in any order). Each weapon has its own

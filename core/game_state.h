@@ -167,6 +167,7 @@ struct ViewState {
     float cameraKick = 0.0f;     // brief camera kick on shot
     float cameraRoll = 0.0f;     // slight camera roll on shot
     float landing = 0.0f;        // landing dip after jump
+    float slideRatio = 0.0f;     // 0..1 smooth visual blend for slide camera dip, lean, and FOV
 };
 
 using RagdollParts = std::array<Mat4, PARTS_PER_FIGURE>;

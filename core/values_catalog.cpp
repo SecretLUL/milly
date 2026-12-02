@@ -888,7 +888,7 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
                 "Fire carpet placed by laser (12 s)", 0xFF5A24};
     case KillstreakKind::JuggernautSuit:
         return {kind, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
-                "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 15, "Juggernaut Suit", "Juggernaut",
+                "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 20, "Juggernaut Suit", "Juggernaut",
                 "Minigun (450 shots) + heavy bonus armor", 0xE23A3A};
     }
     return killstreakInfo(KillstreakKind::Uav);

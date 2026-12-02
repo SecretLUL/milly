@@ -19,7 +19,7 @@ const Vec3 HINGE{-0.022f, -0.015f, 0.048f};
 const Vec3 OPTIC{0.0f, 0.044f, 0.095f};
 const Vec3 SIDE{0.0f, -0.008f, 0.140f};
 const Vec3 AMMO_TAG{-0.014f, -0.006f, 0.008f};
-const Vec3 CHARM{-0.016f, -0.098f, -0.046f};
+const Vec3 CHARM{-0.016f, -0.096f, -0.046f};
 constexpr unsigned int WOOD_GRIP = 0x6B4429;
 } // namespace revolver
 
@@ -163,12 +163,11 @@ void buildRevolver(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, {0.0f, -0.003f, std::min(barrelEnd - 0.016f, 0.145f)}, 0.78f, rotationZ(-0.5f * PI)));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, revolver::CHARM, 0.9f));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, revolver::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt, 0.85f);
+    }
 
     // --- Hands (with single-round reload cartridge in left hand!) ----------
     if (pose.hands) {
@@ -210,7 +209,7 @@ Vec3 slotAnchorRevolver(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.034f, 0.016f};
     case Slot::ConversionKit: return {0.0f, 0.026f, 0.048f};
     case Slot::Cosmetic: return {0.0f, 0.018f, 0.115f};
-    case Slot::Charm: return revolver::CHARM + Vec3{-0.004f, 0.048f, 0.0f};
+    case Slot::Charm: return revolver::CHARM + Vec3{-0.014f, -0.010f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

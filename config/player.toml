@@ -12,11 +12,12 @@ jump_height      = 1.05
 gravity       = 22.0
 
 [slide]
-min_speed = 6.0
-start_speed   = 9.5
-friction       = 7.0
-end_speed    = 3.0
-cooldown   = 0.5
+min_speed       = 5.5
+start_speed     = 11.4
+boost_duration  = 0.08
+friction        = 10.2
+end_speed       = 3.4
+cooldown        = 0.60
 
 [mantle]
 min_height  = 0.6
@@ -237,12 +238,12 @@ prio_boss      = 3.0
 prio_group    = 2.0
 
 [ks_juggernaut]
-kills           = 15
+kills           = 20
 ammo        = 450
 damage         = 30.0
 fire_rate       = 1400
 spinup_time     = 0.45
-spread        = 1.3
+spread        = 1.8
 bonus_armor = 750.0
 speed_factor    = 0.80
 damage_factor  = 0.6

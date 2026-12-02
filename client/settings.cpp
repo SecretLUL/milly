@@ -188,7 +188,6 @@ void resetDefaultDisplay(Settings& s) {
     s.crosshairSize = def.crosshairSize;
     s.crosshairGap = def.crosshairGap;
     s.crosshairDot = def.crosshairDot;
-    s.crosshairDynamic = def.crosshairDynamic;
     s.crosshairOutline = def.crosshairOutline;
     s.crosshairOutlineThickness = def.crosshairOutlineThickness;
     s.hitmarkerEnabled = def.hitmarkerEnabled;
@@ -416,7 +415,8 @@ Settings loadSettings(const std::string& file) {
         else if (name == "crosshair_size") s.crosshairSize = num;
         else if (name == "crosshair_gap") s.crosshairGap = num;
         else if (name == "crosshair_dot") s.crosshairDot = value == "true";
-        else if (name == "crosshair_dynamic") s.crosshairDynamic = value == "true";
+        // Legacy switch (removed): dynamic crosshair is always enabled for normal weapons.
+        else if (name == "crosshair_dynamic") { /* intentionally ignored */ }
         else if (name == "crosshair_outline") s.crosshairOutline = value == "true";
         else if (name == "crosshair_outline_thickness") s.crosshairOutlineThickness = num;
         else if (name == "hitmarker") s.hitmarkerEnabled = value == "true";
@@ -556,7 +556,6 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "crosshair_size = " << s.crosshairSize << "      # 0.5 to 2.0\n";
     out << "crosshair_gap = " << s.crosshairGap << "       # 0.0 to 2.5\n";
     out << "crosshair_dot = " << (s.crosshairDot ? "true" : "false") << "\n";
-    out << "crosshair_dynamic = " << (s.crosshairDynamic ? "true" : "false") << "\n";
     out << "crosshair_outline = " << (s.crosshairOutline ? "true" : "false") << "    # Black outline on/off\n";
     out << "crosshair_outline_thickness = " << s.crosshairOutlineThickness << " # Outline thickness in pixels (0.5 to 3.0)\n";
     out << "hitmarker = " << (s.hitmarkerEnabled ? "true" : "false") << "\n";

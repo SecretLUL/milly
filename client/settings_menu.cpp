@@ -191,10 +191,10 @@ void zeichneFadenkreuzVorschau(const Settings& e, float breite, float hoehe) {
     const float rb = s.regular->CalcTextSizeA(gKlein, 1000.0f, 0.0f, rechtsText).x;
     d->AddText(s.regular, gKlein, ImVec2(b.x - rb - 8.0f * m, b.y - gKlein - 6.0f * m), IM_COL32(175, 185, 196, 200), rechtsText);
 
-    // Fadenkreuz exakt nach denselben Regeln wie in hud.cpp zeichnen.
-    // Bei „Dynamisch“ sanft atmen lassen, damit man den Unterschied zu „Statisch“ sofort sieht.
-    const float puls = e.crosshairDynamic ? (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.8f)) : 0.0f;
-    const float basisLuecke = e.crosshairDynamic ? (6.5f + 7.5f * puls) * m : 6.0f * m;
+    // Draw crosshair using the exact same rules as hud_combat.cpp.
+    // Gently breathe the gap so the always-active dynamic spread behavior is immediately visible.
+    const float puls = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.8f);
+    const float basisLuecke = (6.5f + 7.5f * puls) * m;
     const float luecke = basisLuecke * e.crosshairGap;
     const float laenge = 11.0f * m * e.crosshairSize;
     const float dicke = std::max(2.0f, std::round(2.2f * m * (0.65f + 0.35f * e.crosshairSize)));
@@ -669,7 +669,6 @@ void zeichneReiterAnzeige(Settings& e, MenuResult& ergebnis) {
         ergebnis.changed = true;
     }
     ergebnis.changed |= ImGui::Checkbox(T("settings.show_center_dot", "Show center dot"), &e.crosshairDot);
-    ergebnis.changed |= ImGui::Checkbox(T("settings.dynamic_expands_when_moving_firing", "Dynamic (expands when moving & firing)"), &e.crosshairDynamic);
     ImGui::EndDisabled();
     ergebnis.changed |= ImGui::Checkbox(T("settings.black_outline", "Black outline"), &e.crosshairOutline);
     ImGui::BeginDisabled(!e.crosshairOutline);

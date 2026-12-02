@@ -20,7 +20,7 @@ const float BARREL_Y = 0.022f, BARREL_START = 0.188f, SCALE = 0.72f;
 const Vec3 OPTIC{0.0f, 0.0385f, 0.112f};
 const Vec3 SIDE{0.0f, -0.0135f, 0.125f};
 const Vec3 AMMO_TAG{-0.016f, -0.002f, 0.088f};
-const Vec3 CHARM{-0.017f, -0.104f, -0.030f};
+const Vec3 CHARM{-0.0145f, 0.002f, 0.046f};
 } // namespace deagle
 
 void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -330,12 +330,11 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, deagle::SIDE, 0.82f, rotationZ(-0.5f * PI)));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, deagle::CHARM, 0.9f));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, deagle::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt, 0.85f);
+    }
 
     // --- Two-handed pistol grip ------------------------------------------------
     if (pose.hands) {
@@ -369,7 +368,7 @@ Vec3 slotAnchorDeagle(Slot slot) {
     case Slot::Trigger: return {0.0f, -0.024f, 0.032f};
     case Slot::ConversionKit: return {0.0f, 0.052f, 0.045f};
     case Slot::Cosmetic: return {0.0f, 0.016f, 0.115f};
-    case Slot::Charm: return deagle::CHARM + Vec3{-0.004f, 0.048f, 0.0f};
+    case Slot::Charm: return deagle::CHARM + Vec3{-0.014f, -0.010f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

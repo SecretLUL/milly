@@ -100,7 +100,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(ks.sentry.kills == 10);
     CHECK(ks.drones.kills == 14);
     CHECK(ks.napalm.kills == 11);
-    CHECK(ks.juggernaut.kills == 15);
+    CHECK(ks.juggernaut.kills == 20);
     std::set<int> kills;
     for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
         const int n = killstreakKills(ks, static_cast<KillstreakKind>(i));
@@ -121,7 +121,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(ks.napalm.duration == doctest::Approx(12.0f));
     CHECK(ks.juggernaut.ammo == 450);
     CHECK(ks.juggernaut.fireRate == doctest::Approx(1400.0f));
-    CHECK(ks.juggernaut.spread == doctest::Approx(1.3f));
+    CHECK(ks.juggernaut.spread == doctest::Approx(1.8f));
     CHECK(ks.jammerPulse.debuffDuration == doctest::Approx(15.0f));
     for (int i = 0; i < FIELD_COUNT; ++i) {
         CHECK(fieldUpgradeCooldownSec(values->field, static_cast<FieldUpgradeKind>(i)) >= 1.0f);

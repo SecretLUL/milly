@@ -305,6 +305,7 @@ ViewState lerpView(const ViewState& a, const ViewState& b, float t) {
     r.cameraKick = b.cameraKick > a.cameraKick ? b.cameraKick : lerp(a.cameraKick, b.cameraKick, t);
     r.cameraRoll = lerp(a.cameraRoll, b.cameraRoll, t);
     r.landing = b.landing > a.landing ? b.landing : lerp(a.landing, b.landing, t);
+    r.slideRatio = lerp(a.slideRatio, b.slideRatio, t);
     return r;
 }
 

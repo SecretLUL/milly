@@ -944,25 +944,39 @@ void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float g
     ImGui::PopStyleVar(2);
 }
 
-void drawKillstreakPoolPicker(WorkbenchContext& ctx, ImVec2 panelA, float pad, float slotY, float slotB, float slotGap) {
+struct KillstreakPickerAnchor {
+    ImVec2 panelA{};
+    float pad = 0.0f;
+    float slotY = 0.0f;
+    float slotB = 0.0f;
+    float slotGap = 0.0f;
+    bool slotClicked = false;
+};
+
+void drawKillstreakPoolPicker(WorkbenchContext& ctx, const KillstreakPickerAnchor& anchor) {
     const Style& s = ctx.st;
     const float m = ctx.m;
     const int pIdx = ctx.openKillstreakSlot;
-    const float popB = slotB;
+    const float popB = anchor.slotB;
     const float zeilenH = std::round(48.0f * m);
-    const float popH =
+    const float rawPopH =
         std::round(36.0f * m) + static_cast<float>(KILLSTREAK_COUNT) * (zeilenH + 6.0f * m) + 12.0f * m;
-    const float popX = panelA.x + pad + static_cast<float>(pIdx) * (slotB + slotGap);
-    const float popY = std::max(12.0f * m, slotY - popH - 8.0f * m);
+    const float popH = std::min(rawPopH, std::max(160.0f * m, ctx.windowSize.y - 24.0f * m));
+    const float popX = anchor.panelA.x + anchor.pad + static_cast<float>(pIdx) * (anchor.slotB + anchor.slotGap);
+    const float popY = std::max(12.0f * m, anchor.slotY - popH - 8.0f * m);
 
     ImGui::SetNextWindowPos(ImVec2(popX, popY));
     ImGui::SetNextWindowSize(ImVec2(popB, popH));
+    // Always keep the killstreak picker above the fullscreen loadout dashboard and all weapon/perk cards.
+    if (!ctx.data.displayOnly) ImGui::SetNextWindowFocus();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * m, 10.0f * m));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     const ImGuiWindowFlags popFlags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground;
+    bool pickerHovered = false;
     if (ImGui::Begin("##killstreak_picker", nullptr, popFlags)) {
+        pickerHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup | ImGuiHoveredFlags_ChildWindows);
         ImDrawList* pdl = ImGui::GetWindowDrawList();
         const ImVec2 wa = ImGui::GetWindowPos();
         const ImVec2 wb(wa.x + popB, wa.y + popH);
@@ -1035,9 +1049,16 @@ void drawKillstreakPoolPicker(WorkbenchContext& ctx, ImVec2 panelA, float pad, f
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
+
+    // Close picker when clicking outside of it (except when clicking a killstreak slot button, which toggles/switches it).
+    if (!ctx.data.displayOnly && !anchor.slotClicked && !pickerHovered &&
+        ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        ctx.openKillstreakSlot = -1;
+    }
 }
 
-void drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, float killY, float contentW, float killH) {
+KillstreakPickerAnchor drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, float killY,
+                                          float contentW, float killH) {
     const Style& s = ctx.st;
     const float m = ctx.m;
     const ImVec2 panelA(marginX, killY);
@@ -1052,6 +1073,7 @@ void drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, fl
     const float slotH = killH - std::round(56.0f * m);
     const float slotGap = std::round(14.0f * m);
     const float slotB = std::floor((contentW - 2.0f * pad - 2.0f * slotGap) / 3.0f);
+    bool slotClicked = false;
 
     for (int i = 0; i < 3; ++i) {
         const float sx = panelA.x + pad + static_cast<float>(i) * (slotB + slotGap);
@@ -1069,6 +1091,7 @@ void drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, fl
         const bool ueber = ImGui::IsItemHovered();
         const float t = styleSmooth(ImGui::GetItemID(), (offen || ueber) ? 1.0f : 0.0f);
         if (klick) {
+            slotClicked = true;
             ctx.openKillstreakSlot = offen ? -1 : i;
             ctx.openPerkSlot = -1;
         }
@@ -1130,10 +1153,7 @@ void drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, fl
         }
     }
 
-    // Pool picker above the clicked killstreak slot (prepared for future killstreaks)
-    if (ctx.openKillstreakSlot >= 0 && ctx.openKillstreakSlot < 3) {
-        drawKillstreakPoolPicker(ctx, panelA, pad, slotY, slotB, slotGap);
-    }
+    return KillstreakPickerAnchor{panelA, pad, slotY, slotB, slotGap, slotClicked};
 }
 
 } // namespace
@@ -1145,6 +1165,7 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     const float H = ctx.windowSize.y;
 
     // Fullscreen dashboard window over the softly darkened 3D workshop.
+    // NoBringToFrontOnFocus prevents clicking on dashboard cards from raising it above floating pickers.
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(W, H));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -1152,7 +1173,8 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar |
                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                   ImGuiWindowFlags_NoBackground;
+                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                   ImGuiWindowFlags_NoFocusOnAppearing;
     if (!ImGui::Begin("##werkbank_loadout_dashboard", nullptr, flags)) {
         ImGui::End();
         ImGui::PopStyleVar(2);
@@ -1221,14 +1243,20 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     drawWeaponsColumn(ctx, col1X, gridTop, col1W, colH);
     drawEquipmentColumn(ctx, dl, col2X, gridTop, col2W, colH);
     drawPerksColumn(ctx, dl, col3X, gridTop, col3W, colH);
+    KillstreakPickerAnchor ksAnchor{};
     if (showKillstreaks) {
-        drawKillstreaksBar(ctx, dl, marginX, gridTop + colH + gap, contentW, killH);
+        ksAnchor = drawKillstreaksBar(ctx, dl, marginX, gridTop + colH + gap, contentW, killH);
     } else {
         ctx.openKillstreakSlot = -1;
     }
 
     ImGui::End();
     ImGui::PopStyleVar(2);
+
+    // Render killstreak pool picker as a separate top-level window after the dashboard ends so it always stays on top.
+    if (showKillstreaks && ctx.openKillstreakSlot >= 0 && ctx.openKillstreakSlot < 3) {
+        drawKillstreakPoolPicker(ctx, ksAnchor);
+    }
 }
 
 } // namespace milly::workbench

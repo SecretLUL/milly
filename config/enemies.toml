@@ -5,7 +5,7 @@ health = 100
 walk_speed = 2.2
 run_speed = 4.2
 
-# --- Wahrnehmung (einfach; die richtige KI kommt in M3) ---
+# --- Wahrnehmung ---
 sight_range         = 42.0
 sight_angle        = 110.0
 near_range         = 6.0
@@ -18,8 +18,8 @@ damage            = 9
 fire_rate          = 600
 burst_count         = 3
 burst_pause   = 1.3
-hit_near        = 0.38
-hit_far       = 0.08
+hit_near        = 0.48
+hit_far       = 0.18
 hit_moving   = 0.52
 
 # --- Runde ---
@@ -37,7 +37,7 @@ reappear_delay = 2.0
 # ---
 
 [rusher]
-health     = 80
+health     = 100
 walk_speed     = 2.6
 run_speed     = 5.5
 damage        = 7
@@ -49,24 +49,24 @@ hit_far   = 0.08
 xp_kill        = 100
 
 [heavy]
-health       = 200
-helmet             = 100
+health       = 300
+helmet             = 150
 armor_factor    = 0.5
 walk_speed       = 1.8
 damage          = 8
 fire_rate        = 650
 burst_count       = 10
 burst_pause = 1.85
-hit_near      = 0.32
-hit_far     = 0.07
+hit_near      = 0.40
+hit_far     = 0.17
 combat_distance    = 13.0
 xp_kill          = 250
 
 # ---
 
 [juggernaut]
-health        = 2000
-helmet              = 480
+health        = 1800
+helmet              = 680
 armor_factor     = 0.30
 limb_factor    = 0.50
 explosion_factor  = 0.55
@@ -87,7 +87,7 @@ footstep_hearing_range = 55.0
 xp_kill           = 1000
 
 [infiltrator]
-health            = 70
+health            = 100
 walk_speed            = 3.0
 run_speed            = 6.4
 damage               = 6
@@ -99,8 +99,8 @@ hit_near           = 0.36
 hit_far          = 0.09
 flank_distance        = 9.0
 flank_max_time            = 4.5
-knife_damage        = 60
-knife_back_damage = 115
+knife_damage        = 70
+knife_back_damage = 120
 knife_back_angle = 75.0
 knife_range     = 2.0
 knife_windup       = 0.35
@@ -113,7 +113,7 @@ zig_interval            = 0.75
 xp_kill               = 200
 
 [grenadier]
-health     = 110
+health     = 130
 walk_speed     = 2.0
 run_speed     = 4.0
 damage        = 85
@@ -129,17 +129,17 @@ no_sight_max = 7.0
 xp_kill        = 250
 
 [sniper]
-health         = 90
+health         = 100
 walk_speed         = 2.0
 run_speed         = 4.8
-sight_range         = 95.0
-damage            = 75
+sight_range         = 100.0
+damage            = 80
 ads_time           = 1.5
 corner_hold           = 2.5
 bolt_cycle         = 2.8
-hit_still      = 0.72
-hit_moving   = 0.28
-hit_sprint     = 0.10
+hit_still      = 0.92
+hit_moving   = 0.48
+hit_sprint     = 0.12
 retreat_distance     = 14.0
 hold_distance      = 24.0
 reposition_time   = 2.2
@@ -151,7 +151,7 @@ xp_kill            = 300
 health     = 85
 walk_speed     = 3.2
 run_speed     = 6.2
-damage        = 230
+damage        = 200
 radius         = 5.2
 death_damage    = 230
 death_radius     = 7.5
@@ -162,8 +162,8 @@ scream_interval   = 3.2
 xp_kill        = 220
 
 [shieldbearer]
-health       = 160
-window          = 90
+health       = 180
+window          = 120
 walk_speed       = 1.65
 turn_speed       = 115
 shield_ap_factor = 0.25
@@ -183,7 +183,7 @@ xp_kill          = 300
 # --- Boss-Offensive Phase 1 (28.11.2026): Pyromane, Phantom, Techniker ---
 
 [pyro]
-health               = 1000
+health               = 1300
 armor_factor            = 0.75
 explosion_factor         = 0.70
 walk_speed               = 1.9
@@ -202,8 +202,8 @@ incendiary_range_min = 9.0
 incendiary_range_max = 30.0
 incendiary_cooldown       = 6.5
 incendiary_speed       = 18.0
-tank_hp                  = 140
-tank_explosion_damage   = 380
+tank_hp                  = 240
+tank_explosion_damage   = 350
 tank_aoe_damage    = 140
 tank_aoe_radius     = 6.5
 tank_stagger              = 2.8
@@ -217,7 +217,7 @@ reserve_range       = 26.0
 xp_kill                  = 850
 
 [phantom]
-health              = 350
+health              = 300
 walk_speed              = 3.4
 run_speed              = 6.2
 turn_speed              = 420
@@ -232,10 +232,10 @@ shuriken_gravity    = 1.8
 shuriken_cooldown          = 1.35
 shuriken_range     = 36.0
 teleport_cooldown    = 11.0
-teleport_behind_distance = 1.75
+teleport_behind_distance = 2.75
 smoke_duration             = 6.5
-smoke_radius            = 4.0
-stun_duration         = 0.50
+smoke_radius            = 5.0
+stun_duration         = 0.75
 katana_windup         = 0.32
 katana_duration            = 0.65
 katana_damage          = 135
@@ -256,7 +256,7 @@ burst_pause         = 1.45
 hit_near              = 0.36
 hit_far             = 0.10
 range               = 32.0
-drone_hp                = 140
+drone_hp                = 180
 drone_shield_factor     = 0.55
 drone_regen_sec         = 14.0
 drone_explosion_damage = 240
@@ -339,7 +339,7 @@ reload_buff_factor = 0.80
 
 # --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Waves als eigene Endboss-Welle) ---
 [commander_vex]
-health                = 17000
+health                = 20000
 armor_factor             = 0.65
 limb_factor            = 0.80
 explosion_factor          = 0.70
@@ -347,9 +347,9 @@ head_factor               = 1.45
 phase2_threshold           = 0.66
 phase3_threshold           = 0.33
 walk_speed                = 1.7
-phase2_speed              = 2.9
-phase3_speed              = 3.6
-turn_speed                = 115
+phase2_speed              = 2.7
+phase3_speed              = 3.4
+turn_speed                = 110
 sight_range                = 65.0
 combat_distance             = 16.0
 landing_duration             = 2.5

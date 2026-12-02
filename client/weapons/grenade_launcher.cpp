@@ -25,7 +25,7 @@ const Vec3 STOCK{0.0f, 0.042f, -0.106f};
 const Vec3 GRIP{0.0f, -0.088f, -0.125f};
 const Vec3 TRIGGER{0.0f, -0.026f, -0.068f};
 const Vec3 AMMO_TAG{-0.024f, 0.066f, -0.076f};
-const Vec3 CHARM{-0.024f, 0.032f, -0.102f};
+const Vec3 CHARM{-0.022f, 0.048f, -0.100f};
 } // namespace gl_parts
 
 void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -226,12 +226,11 @@ void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, Weapon
     model.hasSideRail = !side.empty();
     b.setBasis(offsetBox(M4_SIDE, gl_parts::SIDE));
     model.sideRail = b.point(drawSideRail(b, side));
-    if (t.has(Slot::Charm)) {
-        b.setBasis(offsetBox(M4_CHARM, gl_parts::CHARM));
-        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
-                  pose.charmTilt);
-    }
     b.resetBasis();
+    if (t.has(Slot::Charm)) {
+        drawCharmAt(b, gl_parts::CHARM, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                    pose.charmTilt);
+    }
 
     // --- Hands and 40mm grenade during reload ----------------------------------
     if (pose.hands) {
@@ -268,7 +267,7 @@ Vec3 slotAnchorGrenadeLauncher(Slot slot) {
     case Slot::Grip: return {0.0f, -0.115f, -0.14f};
     case Slot::SideRail: return {-0.042f, 0.036f, 0.26f};
     case Slot::Cosmetic: return {0.0f, 0.068f, 0.14f};
-    case Slot::Charm: return gl_parts::CHARM + Vec3{-0.004f, 0.035f, 0.0f};
+    case Slot::Charm: return gl_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);
     }
     return slotAnchorAssaultRifle(slot);

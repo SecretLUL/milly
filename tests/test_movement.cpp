@@ -105,40 +105,85 @@ TEST_CASE("Movement: jump reaches height from config, no double jump") {
     CHECK(jump(true) == doctest::Approx(single)); // second press mid-air has no effect
 }
 
-TEST_CASE("Movement: slide starts from sprint, slows down, and ends") {
+TEST_CASE("Movement: slide starts from sprint, boosts smoothly, glides, and ends") {
     const auto values = valuesWithSoldiers(0);
     const PlayerValues& w = values->player;
     Game game(buildEmptyMap(), values, 1);
 
     runTicks(game, BTN_FORWARD | BTN_SPRINT, 60);
-    REQUIRE(flatSpeed(game) >= w.slideMinSpeed); // otherwise config values are inconsistent
+    const float sprintSpd = flatSpeed(game);
+    REQUIRE(sprintSpd >= w.slideMinSpeed); // otherwise config values are inconsistent
     const float zStart = game.state().player.pos.z;
 
     game.step({BTN_FORWARD | BTN_SPRINT | BTN_CROUCH, 0.0f, 0.0f});
     CHECK(game.state().player.sliding);
     CHECK(countEvents(game, EventKind::SlideStart) == 1);
-    CHECK(flatSpeed(game) >= 0.9f * w.slideStartSpeed);
+    CHECK(flatSpeed(game) > sprintSpd); // immediate boost feel on tick 1
 
-    int ticks = 0;
+    const int boostTicks = std::max(1, static_cast<int>(std::ceil(w.slideBoostDuration * 60.0f - 1.0e-4f)));
+    int ticks = 1;
+    float peakSpeed = flatSpeed(game);
+    float peakViewSlide = game.state().view.slideRatio;
     float prev = flatSpeed(game);
+    float maxDecelStep = 0.0f;
     while (game.state().player.sliding && ticks < 600) {
         game.step({BTN_FORWARD | BTN_CROUCH, 0.0f, 0.0f});
+        const float cur = flatSpeed(game);
+        peakSpeed = std::max(peakSpeed, cur);
+        peakViewSlide = std::max(peakViewSlide, game.state().view.slideRatio);
         if (game.state().player.sliding) {
-            CHECK(flatSpeed(game) <= prev + 0.001f); // never speeds up
-            prev = flatSpeed(game);
+            if (ticks >= boostTicks) {
+                CHECK(cur <= prev + 0.001f); // monotonic smooth deceleration after ease-in boost
+                maxDecelStep = std::max(maxDecelStep, prev - cur);
+            }
+            prev = cur;
         }
         CHECK(countEvents(game, EventKind::SlideStart) == 0);
         ++ticks;
     }
-    const float expected = (w.slideStartSpeed - w.slideEndSpeed) / w.slideFriction; // seconds
-    CHECK(ticks > seconds(0.6f * expected));
-    CHECK(ticks < seconds(1.4f * expected) + 3);
-    CHECK(game.state().player.pos.z - zStart > 2.0f); // slid a good distance
+    CHECK(peakSpeed >= 0.98f * w.slideStartSpeed);
+    CHECK(peakSpeed > sprintSpd * 1.40f); // noticeable speed/momentum boost over sprint
+    CHECK(peakViewSlide > 0.85f);         // smooth visual slide camera blend active
+    CHECK(maxDecelStep <= (w.slideFriction / 60.0f) + 0.01f); // never harsher than configured friction
+    CHECK(ticks >= seconds(0.65f));
+    CHECK(ticks <= seconds(1.50f));
+    const float slidDist = game.state().player.pos.z - zStart;
+    CHECK(slidDist > 6.0f); // meaningful high-momentum glide distance
 
-    // Afterward, player is crouched (key still held) and cannot slide again immediately.
-    runTicks(game, BTN_FORWARD | BTN_CROUCH, 30);
+    // Afterward, player is crouched (key still held), visual slide blend eases smoothly back to 0,
+    // and cooldown prevents immediate slide chaining.
+    runTicks(game, BTN_FORWARD | BTN_CROUCH, 40);
     CHECK_FALSE(game.state().player.sliding);
     CHECK(game.state().player.crouchRatio == doctest::Approx(1.0f));
+    CHECK(game.state().view.slideRatio < 0.05f);
+}
+
+TEST_CASE("Movement: slide cooldown prevents instant chaining and slide carving is deterministic") {
+    const auto values = valuesWithSoldiers(0);
+    const PlayerValues& w = values->player;
+
+    auto runSequence = [&]() {
+        Game g(buildEmptyMap(), values, 42);
+        runTicks(g, BTN_FORWARD | BTN_SPRINT, 60);
+        // Slide with gentle right carve, then release crouch mid-slide.
+        runTicks(g, BTN_FORWARD | BTN_SPRINT | BTN_CROUCH | BTN_RIGHT, 20);
+        REQUIRE(g.state().player.sliding);
+        runTicks(g, BTN_FORWARD | BTN_SPRINT, 4);
+        CHECK_FALSE(g.state().player.sliding);
+        // Attempt to re-slide immediately during cooldown: must be blocked.
+        g.step({BTN_FORWARD | BTN_SPRINT | BTN_CROUCH, 0.0f, 0.0f});
+        CHECK_FALSE(g.state().player.sliding);
+        // Wait out cooldown while sprinting, then re-slide cleanly.
+        runTicks(g, BTN_FORWARD | BTN_SPRINT, seconds(w.slideCooldown) + 6);
+        g.step({BTN_FORWARD | BTN_SPRINT | BTN_CROUCH, 0.0f, 0.0f});
+        CHECK(g.state().player.sliding);
+        runTicks(g, BTN_FORWARD | BTN_CROUCH, 15);
+        return g.checksum();
+    };
+
+    const std::uint64_t a = runSequence();
+    const std::uint64_t b = runSequence();
+    CHECK(a == b);
 }
 
 TEST_CASE("Movement: normal walking only crouches, does not slide") {

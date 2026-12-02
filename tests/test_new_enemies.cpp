@@ -1590,10 +1590,10 @@ TEST_CASE("Integration: Crossbow bolts against Shieldbearer (block, AP window pe
 // penetration through light wooden cover (crates).
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Sniper upgrade: damage 75 and new TOML values load and validate cleanly") {
+TEST_CASE("Sniper upgrade: damage 80 and new TOML values load and validate cleanly") {
     const auto values = loadTestValues();
     const SniperValues& sn = values->sniperEnemy;
-    CHECK(sn.damage == doctest::Approx(75.0f));
+    CHECK(sn.damage == doctest::Approx(80.0f));
     CHECK(sn.aimTime == doctest::Approx(1.5f));
     CHECK(sn.cornerHold == doctest::Approx(2.5f));
     CHECK(sn.repositionTime == doctest::Approx(2.2f));
@@ -1634,7 +1634,7 @@ TEST_CASE("Sniper upgrade: damage 75 and new TOML values load and validate clean
         CHECK(loaded->sniperEnemy.penetrationThickness == doctest::Approx(1.65f));
     }
 
-    // Direct hit deals exactly 75 damage (at 0 armor and 100% hit chance while standing).
+    // Direct hit deals exactly configured sniper damage (80 at 0 armor and 100% hit chance while standing).
     {
         const auto certain = valuesWith([](Values& v) { v.sniperEnemy.hitStill = 1.0f; });
         auto game = newGame(openArea(), certain);
@@ -1648,7 +1648,7 @@ TEST_CASE("Sniper upgrade: damage 75 and new TOML values load and validate clean
             if (countEvents(*game, EventKind::EnemySniper) > 0) shot = t;
         }
         REQUIRE(shot >= 0);
-        CHECK(before - game->state().player.health == doctest::Approx(75.0f));
+        CHECK(before - game->state().player.health == doctest::Approx(certain->sniperEnemy.damage));
     }
 }
 
@@ -1993,15 +1993,15 @@ TEST_CASE("Sniper upgrade: penetration through light wooden cover (crate), concr
 // flanking, one-time tactical smoke, deterministic evasive zig-zags.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Infiltrator upgrade: no warning, backstab 115 vs frontal stab 60 and new TOML values") {
+TEST_CASE("Infiltrator upgrade: no warning, backstab 120 vs frontal stab 70 and new TOML values") {
     const auto values = loadTestValues();
     const InfiltratorValues& inf = values->infiltrator;
-    CHECK(inf.health == doctest::Approx(70.0f));
+    CHECK(inf.health == doctest::Approx(100.0f));
     CHECK(inf.damage == doctest::Approx(6.0f));
     CHECK(inf.warnDistance == doctest::Approx(0.0f));
     CHECK(inf.flankMaxTime == doctest::Approx(4.5f));
-    CHECK(inf.knifeDamage == doctest::Approx(60.0f));
-    CHECK(inf.knifeBackstabDamage == doctest::Approx(115.0f));
+    CHECK(inf.knifeDamage == doctest::Approx(70.0f));
+    CHECK(inf.knifeBackstabDamage == doctest::Approx(120.0f));
     CHECK(inf.knifeBackstabAngle == doctest::Approx(75.0f));
     CHECK(inf.smokeDuration == doctest::Approx(0.0f));
     CHECK(inf.smokeRadius == doctest::Approx(4.2f));
@@ -2035,12 +2035,12 @@ TEST_CASE("Infiltrator upgrade: no warning, backstab 115 vs frontal stab 60 and 
         return hpBefore - game->state().player.health;
     };
 
-    // Frontal (+Z) and side (90 deg): normal stab = 60 damage.
-    CHECK(measureStab({0.0f, 0.0f, 1.4f}, PI) == doctest::Approx(60.0f));
-    CHECK(measureStab({1.4f, 0.0f, 0.0f}, -0.5f * PI) == doctest::Approx(60.0f));
-    // Directly from behind (-Z) and diagonally from behind (45 deg behind back, within +-75 deg): backstab = 115 damage!
-    CHECK(measureStab({0.0f, 0.0f, -1.4f}, 0.0f) == doctest::Approx(115.0f));
-    CHECK(measureStab({1.0f, 0.0f, -1.0f}, -0.25f * PI) == doctest::Approx(115.0f));
+    // Frontal (+Z) and side (90 deg): normal stab = configured knifeDamage (70).
+    CHECK(measureStab({0.0f, 0.0f, 1.4f}, PI) == doctest::Approx(inf.knifeDamage));
+    CHECK(measureStab({1.4f, 0.0f, 0.0f}, -0.5f * PI) == doctest::Approx(inf.knifeDamage));
+    // Directly from behind (-Z) and diagonally from behind (45 deg behind back, within +-75 deg): backstab = 120!
+    CHECK(measureStab({0.0f, 0.0f, -1.4f}, 0.0f) == doctest::Approx(inf.knifeBackstabDamage));
+    CHECK(measureStab({1.0f, 0.0f, -1.0f}, -0.25f * PI) == doctest::Approx(inf.knifeBackstabDamage));
 }
 
 TEST_CASE("Infiltrator upgrade: true rear flanking based on player look direction") {
