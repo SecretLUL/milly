@@ -226,7 +226,8 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
                 "settings_hud", "settings_conflict", "settings_defaults", "return_menu",
                 "results", "results_coop", "coop", "coop_online", "pvp", "pvp_online", "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
                 "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
-                "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories"};
+                "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories",
+                "profile_accessories_face", "profile_accessories_back"};
             bool bekannt = false;
             for (const char* e : ERLAUBT) bekannt = bekannt || o.testImage == e;
             if (!bekannt) {

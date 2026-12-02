@@ -630,6 +630,10 @@ void Renderer::shutdown() {
     release(scene_);
     destroyColorTarget(skinPreviewHdr_);
     destroyColorTarget(skinBannerHdr_);
+    destroyMsaaTarget(accessoryPreviewMsaa_);
+    destroyColorTarget(accessoryPreviewHdr_);
+    accessoryPreviewChecksum_ = 0;
+    accessoryPreviewBrightness_ = -1.0f;
     for (auto& [k, v] : skinPreviews_) destroyColorTarget(v.srgb);
     skinPreviews_.clear();
     skinPreviewIds_.clear();
@@ -796,6 +800,218 @@ void Renderer::updateSkinPreviews(const std::vector<SkinPreviewRequest>& request
         drawFullscreenTriangle(fullscreenVao_);
         rlDisableShader();
     }
+
+    rlActiveTextureSlot(POST_TEX_B);
+    rlDisableTexture();
+    rlActiveTextureSlot(POST_TEX_A);
+    rlDisableTexture();
+    rlActiveTextureSlot(SHADOW_FAR_SLOT);
+    rlDisableTexture();
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
+    rlDisableTexture();
+    rlActiveTextureSlot(0);
+    rlDisableFramebuffer();
+    blendAlphaWithDepth();
+}
+
+bool Renderer::needsAccessoryPreviews(std::uint64_t valuesChecksum) const {
+    if (!scene_.id || !post_.id || !fullscreenVao_) return false;
+    const float brightness = std::clamp(settings_.brightness, 0.5f, 1.5f);
+    return accessoryPreviewChecksum_ != valuesChecksum ||
+           std::fabs(accessoryPreviewBrightness_ - brightness) > 1.0e-4f;
+}
+
+void Renderer::updateAccessoryPreviews(const std::vector<AccessoryPreviewRequest>& requests, std::uint64_t valuesChecksum) {
+    if (!scene_.id || !post_.id || !fullscreenVao_ || requests.empty()) return;
+
+    constexpr int ACC_W = 256;
+    constexpr int ACC_H = 192;
+    constexpr float ACC_ASPECT = static_cast<float>(ACC_W) / static_cast<float>(ACC_H);
+    constexpr float FOV_DEG = 30.0f;
+    const float brightness = std::clamp(settings_.brightness, 0.5f, 1.5f);
+
+    if (accessoryPreviewMsaa_.fbo == 0) {
+        const int desiredSamples = std::clamp(settings_.msaa, 1, 4);
+        accessoryPreviewMsaa_ = createMsaaTarget(ACC_W, ACC_H, desiredSamples, true);
+        if (accessoryPreviewMsaa_.fbo == 0 && desiredSamples > 1) {
+            accessoryPreviewMsaa_ = createMsaaTarget(ACC_W, ACC_H, 1, true);
+        }
+        if (accessoryPreviewMsaa_.fbo == 0) return;
+    }
+    if (accessoryPreviewHdr_.fbo == 0) {
+        accessoryPreviewHdr_ = createColorTarget(ACC_W, ACC_H, true);
+        if (accessoryPreviewHdr_.fbo == 0) return;
+    }
+
+    rlDrawRenderBatchActive();
+
+    const Matrix shadowOff = MatrixTranslate(100.0f, 100.0f, 100.0f);
+    const Matrix ident = MatrixIdentity();
+    const float lightColor[3] = {1.08f, 1.04f, 0.98f};
+    const float skyColor[3] = {0.42f, 0.46f, 0.55f};
+    const float groundColor[3] = {0.20f, 0.19f, 0.18f};
+    const float fogColor[3] = {0.0f, 0.0f, 0.0f};
+    const float zeroFloat = 0.0f;
+    const float oneFloat = 1.0f;
+    const Vector3 zeroVec{0.0f, 0.0f, 0.0f};
+    const Vector3 forwardVec{0.0f, 0.0f, 1.0f};
+    const float tanHalfY = std::tan(0.5f * FOV_DEG * DEG2RAD);
+    const float tanHalfX = tanHalfY * ACC_ASPECT;
+    constexpr float FRAME_FILL = 0.78f;
+
+    for (const AccessoryPreviewRequest& w : requests) {
+        if (w.key.empty() || w.instances.empty()) continue;
+
+        SkinPreviewTarget& target = skinPreviews_[w.key];
+        if (target.srgb.fbo == 0) {
+            target.srgb = createColorTarget(ACC_W, ACC_H, false);
+            if (target.srgb.fbo == 0) continue;
+            skinPreviewIds_[w.key] = target.srgb.texture;
+        }
+        target.color = w.color;
+        target.kind = InstanceKind::Warm;
+        target.brightness = brightness;
+
+        // Compute tight camera-space framing from all 8 corners of every 3D part so wide & tall items
+        // alike sit centered and cleanly framed inside the 256x192 thumbnail.
+        const float yaw = w.yawDeg * DEG2RAD;
+        const float pitch = w.pitchDeg * DEG2RAD;
+        const Vec3 dir{std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
+        Vec3 right = cross(Vec3{0.0f, 1.0f, 0.0f}, dir);
+        right = length(right) > 1.0e-4f ? normalized(right) : Vec3{1.0f, 0.0f, 0.0f};
+        const Vec3 camUp = normalized(cross(dir, right));
+
+        std::vector<Vec3> corners;
+        corners.reserve(w.instances.size() * 8);
+        float minU = 1.0e9f, maxU = -1.0e9f;
+        float minV = 1.0e9f, maxV = -1.0e9f;
+        float maxD = -1.0e9f;
+        for (const Instance& inst : w.instances) {
+            Mat4 m;
+            std::memcpy(m.m, inst.transform, sizeof(m.m));
+            for (int cx = 0; cx < 2; ++cx) {
+                for (int cy = 0; cy < 2; ++cy) {
+                    for (int cz = 0; cz < 2; ++cz) {
+                        const Vec3 pt = transformPoint(m, {cx ? 0.5f : -0.5f, cy ? 0.5f : -0.5f, cz ? 0.5f : -0.5f});
+                        corners.push_back(pt);
+                        const Vec3 rel = pt - w.center;
+                        const float u = dot(rel, right);
+                        const float v = dot(rel, camUp);
+                        const float d = dot(rel, dir);
+                        minU = std::min(minU, u);
+                        maxU = std::max(maxU, u);
+                        minV = std::min(minV, v);
+                        maxV = std::max(maxV, v);
+                        maxD = std::max(maxD, d);
+                    }
+                }
+            }
+        }
+        const float midU = 0.5f * (minU + maxU);
+        const float midV = 0.5f * (minV + maxV);
+        const Vec3 lookTarget = w.center + right * midU + camUp * midV;
+
+        float dist = 0.14f;
+        for (const Vec3& pt : corners) {
+            const Vec3 rel = pt - lookTarget;
+            const float u = std::fabs(dot(rel, right));
+            const float v = std::fabs(dot(rel, camUp));
+            const float d = dot(rel, dir);
+            dist = std::max(dist, d + u / (FRAME_FILL * tanHalfX));
+            dist = std::max(dist, d + v / (FRAME_FILL * tanHalfY));
+        }
+        const Vec3 eye = lookTarget + dir * dist;
+        const float maxSpan = std::max({maxU - minU, maxV - minV, std::fabs(maxD) * 2.0f, 0.05f});
+        const float nearPlane = std::max(0.01f, dist - maxSpan * 2.0f);
+        const float farPlane = dist + maxSpan * 4.0f;
+
+        const Vector3 camPos{eye.x, eye.y, eye.z};
+        const Vector3 camTgt{lookTarget.x, lookTarget.y, lookTarget.z};
+        const Matrix view = MatrixLookAt(camPos, camTgt, Vector3{0.0f, 1.0f, 0.0f});
+        const Matrix proj = MatrixPerspective(FOV_DEG * DEG2RAD, ACC_ASPECT, nearPlane, farPlane);
+        const Matrix viewProj = MatrixMultiply(view, proj);
+
+        // Studio 2-point lighting locked to the camera orientation: warm upper-left key + crisp back-right rim.
+        const Vec3 toKey = normalized(dir * 0.72f + camUp * 0.58f - right * 0.42f);
+        const Vector3 lightDir{-toKey.x, -toKey.y, -toKey.z};
+        FrameEffects studioEffects;
+        studioEffects.lightCount = 1;
+        studioEffects.lights[0].pos = lookTarget + (-dir * 0.50f + right * 0.85f + camUp * 0.55f) * (dist * 1.4f);
+        studioEffects.lights[0].color[0] = 0.46f;
+        studioEffects.lights[0].color[1] = 0.52f;
+        studioEffects.lights[0].color[2] = 0.64f;
+        studioEffects.lights[0].radius = std::max(dist * 4.0f, 1.5f);
+
+        // 1. Render actual 3D accessory parts with depth testing & MSAA into HDR target.
+        uploadInstances(w.instances, 0);
+        bindFbo(accessoryPreviewMsaa_.fbo, ACC_W, ACC_H);
+        blendAlphaWithDepth();
+        clearColorAndDepthLinear(0.014f, 0.018f, 0.026f);
+        rlEnableBackfaceCulling();
+        rlSetCullFace(RL_CULL_FACE_BACK);
+
+        rlEnableShader(scene_.id);
+        rlSetUniform(locLightDir_, &lightDir, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locLightColor_, lightColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locSky_, skyColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locGround_, groundColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFogColor_, fogColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFogDensity_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniformMatrix(locViewProj_, viewProj);
+        rlSetUniformMatrix(locLightVP_, shadowOff);
+        rlSetUniformMatrix(locLightVPFar_, shadowOff);
+        if (locDistantShadowsOn_ >= 0) rlSetUniform(locDistantShadowsOn_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locEye_, &camPos, RL_SHADER_UNIFORM_VEC3, 1);
+
+        rlActiveTextureSlot(SHADOW_TEX_SLOT);
+        rlEnableTexture(shadowDepth_[0]);
+        int slotNear = SHADOW_TEX_SLOT;
+        rlSetUniform(locShadowMap_, &slotNear, RL_SHADER_UNIFORM_INT, 1);
+        if (locShadowMapFar_ >= 0) {
+            rlActiveTextureSlot(SHADOW_FAR_SLOT);
+            rlEnableTexture(shadowDepth_[1]);
+            int slotFar = SHADOW_FAR_SLOT;
+            rlSetUniform(locShadowMapFar_, &slotFar, RL_SHADER_UNIFORM_INT, 1);
+        }
+
+        rlSetUniform(locThermal_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locFlashlightPos_, &zeroVec, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFlashlightDir_, &forwardVec, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFlashlightStrength_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        uploadPointLights(&studioEffects, true);
+        uploadEnemyLights(nullptr, false);
+        if (locWeaponPatternOn_ >= 0) rlSetUniform(locWeaponPatternOn_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locWeaponInv_ >= 0) rlSetUniformMatrix(locWeaponInv_, ident);
+        if (locSkinTime_ >= 0) rlSetUniform(locSkinTime_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinHeat_ >= 0) rlSetUniform(locSkinHeat_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinTier_ >= 0) rlSetUniform(locSkinTier_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinAim_ >= 0) rlSetUniform(locSkinAim_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+
+        drawInstances(false);
+        rlDisableShader();
+
+        // 2. Resolve MSAA and run identical ACES tone mapping + gamma into cached sRGB texture.
+        resolveMsaa(accessoryPreviewMsaa_.fbo, accessoryPreviewHdr_.fbo, ACC_W, ACC_H);
+        blendOffNoDepth();
+        bindFbo(target.srgb.fbo, ACC_W, ACC_H);
+        rlEnableShader(post_.id);
+        int slotA = POST_TEX_A;
+        int slotB = POST_TEX_B;
+        rlActiveTextureSlot(POST_TEX_A);
+        rlEnableTexture(accessoryPreviewHdr_.texture);
+        rlSetUniform(locPostHdr_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+        rlActiveTextureSlot(POST_TEX_B);
+        rlEnableTexture(accessoryPreviewHdr_.texture);
+        rlSetUniform(locPostBloom_, &slotB, RL_SHADER_UNIFORM_INT, 1);
+        rlSetUniform(locPostBloomStrength_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locPostToneMapping_, &oneFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locPostBrightness_, &brightness, RL_SHADER_UNIFORM_FLOAT, 1);
+        drawFullscreenTriangle(fullscreenVao_);
+        rlDisableShader();
+    }
+
+    accessoryPreviewChecksum_ = valuesChecksum;
+    accessoryPreviewBrightness_ = brightness;
 
     rlActiveTextureSlot(POST_TEX_B);
     rlDisableTexture();

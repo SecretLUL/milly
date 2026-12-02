@@ -295,11 +295,16 @@ void setupMenuTest(AppState& a) {
         menu.setProgressTab(o.testImage == "progress" ? 0 : (o.testImage == "progress_weapons" ? 1 : 2));
         if (const std::optional<WeaponClass> k = weaponFromId(o.testWorkbenchWeapon)) menu.setProgressWeapon(static_cast<int>(*k));
     }
-    // Player profile: profile page with the requested tab.
+    // Player profile: profile page with the requested tab (and optional accessory slot).
     if (o.testImage == "profile" || o.testImage == "profile_banner" || o.testImage == "profile_skin" ||
-        o.testImage == "profile_accessories") {
+        o.testImage == "profile_accessories" || o.testImage == "profile_accessories_face" ||
+        o.testImage == "profile_accessories_back") {
         a.ui.profileOpen = true;
-        menu.openProfile(o.testImage == "profile" ? 0 : (o.testImage == "profile_banner" ? 1 : (o.testImage == "profile_skin" ? 2 : 3)));
+        const int tab = o.testImage == "profile" ? 0
+                        : (o.testImage == "profile_banner" ? 1 : (o.testImage == "profile_skin" ? 2 : 3));
+        const int slot = o.testImage == "profile_accessories_face" ? 1
+                         : (o.testImage == "profile_accessories_back" ? 2 : 0);
+        menu.openProfile(tab, slot);
     }
     if (o.testImage == "sandbox") {
         a.ui.sandboxMenuOpen = true;

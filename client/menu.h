@@ -381,7 +381,7 @@ public:
     AccountMenuResult drawAccount(const AccountMenuData& data);
     void clearAccountPasswords();
     ProfileMenuResult drawProfile(const ProfileMenuData& data);
-    void openProfile(int tab = 0);
+    void openProfile(int tab = 0, int slot = 0);
     int profileTab() const { return profileTab_; }
     Appearance profilePreview(const Appearance& selection) const;
     bool isPromptOpen() const { return prompt_ != 0; }

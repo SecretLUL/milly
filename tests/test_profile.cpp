@@ -135,6 +135,35 @@ TEST_CASE("Profile catalog: progress.toml has skins, accessories, avatars and ba
     CHECK(findProfileItem(v, "") == nullptr);
     CHECK(findProfileItemByNum(v, ProfileKind::Skin, 0) == nullptr);
     CHECK(isProfileItemUnlocked(v, Progress{}, ""));
+
+    // Face glasses compatibility & new Sunglasses accessory.
+    const ProfileItemValues* glasses = findProfileItem(v, "face_sunglasses");
+    REQUIRE(glasses != nullptr);
+    CHECK(glasses->kind == ProfileKind::Accessory);
+    CHECK(glasses->slot == ProfileSlot::Face);
+    CHECK(glasses->name == "Glasses");
+    CHECK(glasses->num == 8);
+
+    const ProfileItemValues* shades = findProfileItem(v, "face_shades");
+    REQUIRE(shades != nullptr);
+    CHECK(shades->kind == ProfileKind::Accessory);
+    CHECK(shades->slot == ProfileSlot::Face);
+    CHECK(shades->name == "Sunglasses");
+    CHECK(shades->num == 13);
+    CHECK(perSlot[static_cast<std::size_t>(ProfileSlot::Face)] >= 4);
+
+    // Both face eyewear items roundtrip cleanly via NetAppearance (Protocol v17, 7 bytes) and builds text.
+    for (const char* faceId : {"face_sunglasses", "face_shades"}) {
+        Appearance a;
+        a.face = faceId;
+        CHECK(appearanceFromText(toText(a)) == a);
+        const NetAppearance net = appearanceToNet(v, a, 10);
+        CHECK(appearanceFromNet(v, net) == a);
+        // Misplaced into head slot is rejected.
+        Appearance bad;
+        bad.head = faceId;
+        CHECK(effectiveAppearance(bad, v, nullptr).head.empty());
+    }
     // Enum ids roundtrip.
     for (int a = 0; a < PROFILE_KIND_COUNT; ++a) {
         CHECK(profileKindFromId(profileKindId(static_cast<ProfileKind>(a))) == static_cast<ProfileKind>(a));

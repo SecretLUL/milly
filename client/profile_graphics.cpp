@@ -2,6 +2,7 @@
 #include "client/profile_graphics.h"
 
 #include "client/icons.h"
+#include "client/scene_frame.h"
 #include "client/weapon_model.h"
 #include "client/renderer.h"
 #include "core/build.h"
@@ -20,6 +21,11 @@ namespace {
 // The renderer's banner textures are 512 x 128 pixels (see Renderer::updateSkinPreviews).
 constexpr float BANNER_TEX_W = 512.0f;
 constexpr float BANNER_TEX_H = 128.0f;
+// The renderer's 3D accessory preview textures are 256 x 192 pixels (see Renderer::updateAccessoryPreviews).
+constexpr float ACCESSORY_TEX_W = 256.0f;
+constexpr float ACCESSORY_TEX_H = 192.0f;
+// Studio backdrop matching clearColorAndDepthLinear(0.014, 0.018, 0.026) after ACES tone mapping + gamma.
+constexpr unsigned int ACCESSORY_STUDIO_BG = 0x151921u;
 // Custom color SVGs are rasterized once at this size (with mipmaps for small previews).
 constexpr int PICTURE_TEX_SIZE = 256;
 
@@ -154,6 +160,43 @@ std::string profileBannerKey(const std::string& patternId) {
     return "banner:" + patternId;
 }
 
+std::string profileAccessoryKey(std::string_view accessoryId) {
+    return "acc:" + std::string(accessoryId);
+}
+
+unsigned int accessoryPreviewTexture(const ProfileTextures* textures, std::string_view accessoryId) {
+    if (!textures || accessoryId.empty()) return 0;
+    const auto it = textures->find(profileAccessoryKey(accessoryId));
+    return it != textures->end() ? it->second : 0;
+}
+
+void collectAccessoryRequests(const Values& values, std::vector<AccessoryPreviewRequest>& requests) {
+    for (const ProfileItemValues& p : values.progress.profileItems) {
+        if (p.kind != ProfileKind::Accessory) continue;
+        AccessoryPreviewRequest req;
+        req.key = profileAccessoryKey(p.id);
+        req.color = p.color;
+        if (!buildAccessoryModel(values, p.id, req.instances, &req.center)) continue;
+        // Flattering 3/4 studio camera per slot: Head/Face from front-right-above, Back from rear-right-above
+        // (back accessories face -Z on the player's back).
+        switch (p.slot) {
+        case ProfileSlot::Head:
+            req.yawDeg = 28.0f;
+            req.pitchDeg = 18.0f;
+            break;
+        case ProfileSlot::Face:
+            req.yawDeg = 24.0f;
+            req.pitchDeg = 10.0f;
+            break;
+        case ProfileSlot::Back:
+            req.yawDeg = 154.0f;
+            req.pitchDeg = 14.0f;
+            break;
+        }
+        requests.push_back(std::move(req));
+    }
+}
+
 void collectBannerRequest(const Values& values, const std::string& bannerId, std::vector<SkinPreviewRequest>& requests) {
     const ProfileItemValues* p = findProfileItem(values, bannerId);
     if (!p || p->kind != ProfileKind::Banner || p->pattern.empty()) return;
@@ -225,6 +268,30 @@ void menuProfileBanner(ImDrawList* d, const Values& values, const std::string& b
     }
 }
 
+bool drawAccessoryPreview(ImDrawList* d, const Values& values, std::string_view accessoryId,
+                          const ProfileTextures* textures, float ax, float ay, float bx, float by, float brightness) {
+    (void)values;
+    if (!d || bx - ax < 2.0f || by - ay < 2.0f) return false;
+    const unsigned int tex = accessoryPreviewTexture(textures, accessoryId);
+    if (tex == 0) return false;
+    const ImVec2 a(ax, ay), b(bx, by);
+    d->AddRectFilled(a, b, imColor(ACCESSORY_STUDIO_BG, brightness));
+    const float w = bx - ax, h = by - ay;
+    const float texAspect = ACCESSORY_TEX_W / ACCESSORY_TEX_H;
+    float drawW = w, drawH = h;
+    if (w / std::max(h, 1.0f) > texAspect) {
+        drawW = h * texAspect;
+    } else {
+        drawH = w / texAspect;
+    }
+    const ImVec2 ia(std::round(ax + 0.5f * (w - drawW)), std::round(ay + 0.5f * (h - drawH)));
+    const ImVec2 ib(ia.x + std::round(drawW), ia.y + std::round(drawH));
+    // OpenGL FBO texture is bottom-up: flip V (1 -> 0).
+    d->AddImage(ImTextureID(static_cast<std::uintptr_t>(tex)), ia, ib, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f),
+                imColor(0xFFFFFFu, brightness));
+    return true;
+}
+
 void drawProfilePicture(const Values& values, const std::string& pictureId, float x, float y, float size, float alpha) {
     if (size < 2.0f) return;
     const PictureStyle s = pictureStyle(values, pictureId);
@@ -271,6 +338,34 @@ void drawProfileBanner(const Values& values, const std::string& bannerId, const 
     }
     DrawRectangleGradientH(static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.width), static_cast<int>(r.height),
                            rlColor(scaledRgb(s.color, 1.10f), alpha), rlColor(scaledRgb(s.color, 0.70f), alpha));
+}
+
+bool drawProfileAccessory(const Values& values, std::string_view accessoryId, const ProfileTextures* textures,
+                          Rectangle r, float alpha) {
+    (void)values;
+    if (r.width < 2.0f || r.height < 2.0f) return false;
+    const unsigned int tex = accessoryPreviewTexture(textures, accessoryId);
+    if (tex == 0) return false;
+    DrawRectangleRec(r, rlColor(ACCESSORY_STUDIO_BG, alpha));
+    const float texAspect = ACCESSORY_TEX_W / ACCESSORY_TEX_H;
+    float drawW = r.width, drawH = r.height;
+    if (r.width / std::max(r.height, 1.0f) > texAspect) {
+        drawW = r.height * texAspect;
+    } else {
+        drawH = r.width / texAspect;
+    }
+    const Rectangle dst{std::round(r.x + 0.5f * (r.width - drawW)), std::round(r.y + 0.5f * (r.height - drawH)),
+                        std::round(drawW), std::round(drawH)};
+    Texture2D t{};
+    t.id = tex;
+    t.width = static_cast<int>(ACCESSORY_TEX_W);
+    t.height = static_cast<int>(ACCESSORY_TEX_H);
+    t.mipmaps = 1;
+    t.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    // Negative height: OpenGL FBO texture is bottom-up.
+    const Rectangle src{0.0f, 0.0f, ACCESSORY_TEX_W, -ACCESSORY_TEX_H};
+    DrawTexturePro(t, src, dst, Vector2{0.0f, 0.0f}, 0.0f, rlColor(0xFFFFFFu, alpha));
+    return true;
 }
 
 const std::vector<std::string>& missingProfileGraphics() {
