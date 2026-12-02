@@ -51,6 +51,7 @@ void unlockTrophy(Progress& p, const Values& values, const TrophyChallenge& tc,
     if (notices) {
         ProgressNotice m;
         m.kind = ProgressNotice::Kind::Trophy;
+        m.itemId = tc.partId;
         m.text = "Trophy \"" + trophyDisplayName(values, tc.partId) + "\" unlocked";
         notices->push_back(std::move(m));
     }

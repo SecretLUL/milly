@@ -291,26 +291,11 @@ void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtr
                             static_cast<unsigned long long>(a.world->state().tick), a.playback->ticks.size()),
                  Color{255, 230, 120, 255});
         }
-        // Level up, challenge completed, camo unlocked (4.5 s each, max 4 at once).
+        // Level up, challenge completed, camo/charm/profile unlocked (4.5 s each, max 4 at once).
         std::erase_if(a.ui.toasts, [&](const Toast& t) { return f.runtime - t.start > 4.5; });
-        {
-            const float size = 1.25f * lineH;
-            float ty = std::max(messageTop + 2.6f * lineH, 0.20f * static_cast<float>(renderer.height()));
-            int shown = 0;
-            for (const Toast& t : a.ui.toasts) {
-                if (shown++ >= 4) break;
-                const float age = static_cast<float>(f.runtime - t.start);
-                const float opacity = std::clamp(std::min(age / 0.15f, (4.5f - age) / 0.6f), 0.0f, 1.0f);
-                Color color = t.color;
-                color.a = static_cast<unsigned char>(255.0f * opacity);
-                hud.text(t.text, 0.5f * (static_cast<float>(renderer.width()) - hud.textWidth(t.text, size)), ty,
-                         size, color);
-                ty += size * 1.35f;
-            }
-        }
         if (!a.ui.message.empty() && a.ui.messageUntil <= 0.0) a.ui.messageUntil = f.runtime + 8.0;
         if (!a.wb.open && !a.ui.message.empty() && f.runtime < a.ui.messageUntil) {
-            // Multi-line message at top center.
+            // Multi-line message at top center (advances topOccupiedUntil so unlock previews never overlap it).
             float my = messageTop;
             std::size_t start = 0;
             while (start <= a.ui.message.size()) {
@@ -323,7 +308,28 @@ void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtr
                 my += lineH * 1.3f;
                 start = lineEnd + 1;
             }
+            hud.occupyTopUntil(my + 4.0f);
         }
+    }
+    // Unlock & progression toast cards with visual skin/charm/profile previews (shown in live play & test screenshots).
+    if (!a.wb.open && !a.o.testNoHud && !a.o.testWeaponBench && !f.coopOverlay && !a.ui.inMainMenu && !a.ui.resultsOpen &&
+        !hudExtras.scoreboardOpen && !a.ui.toasts.empty()) {
+        std::erase_if(a.ui.toasts, [&](const Toast& t) { return f.runtime - t.start > 4.5; });
+        std::vector<HudUnlockToast> hudToasts;
+        hudToasts.reserve(a.ui.toasts.size());
+        for (const Toast& t : a.ui.toasts) {
+            HudUnlockToast ht;
+            ht.text = t.text;
+            ht.color = t.color;
+            ht.age = static_cast<float>(std::max(0.0, f.runtime - t.start));
+            ht.duration = 4.5f;
+            ht.kind = static_cast<UnlockToastKind>(static_cast<std::uint8_t>(t.kind));
+            ht.itemId = t.itemId;
+            ht.weapon = t.weapon;
+            hudToasts.push_back(std::move(ht));
+        }
+        hud.drawUnlockToasts(hudToasts, a.values.get(), hudExtras.profileTextures, renderer.width(), renderer.height(),
+                             a.settings.hudScale, f.visualTime);
     }
     // Brief notification at bottom right (screenshot saved).
     if (!a.ui.toastText.empty()) {

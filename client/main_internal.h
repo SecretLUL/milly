@@ -69,8 +69,13 @@ struct Toast {
     std::string text;
     Color color = RAYWHITE;
     double start = 0.0;
+    ProgressNotice::Kind kind = ProgressNotice::Kind::PlayerLevel;
+    std::string itemId; // unlocked cosmetic id (camo, charm/trophy, profile item) for visual preview
+    int weapon = -1;    // WeaponClass as int when relevant
 };
 Color colorFor(ProgressNotice::Kind kind);
+Toast makeToast(const ProgressNotice& notice, double start);
+Toast makeToastFromCoopText(const Values* values, const std::string& rawText, double start);
 
 bool saveScreenshot(const Renderer& renderer, const std::string& file);
 

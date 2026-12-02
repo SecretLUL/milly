@@ -97,18 +97,10 @@ void updateCoopNetwork(AppState& a, double runtime) {
         }
         for (const std::string& txt : ps.messages) {
             a.roundMessages.push_back(txt);
-            const bool isTrophy = txt.find("Trophy") != std::string::npos || txt.find("Trophäe") != std::string::npos;
-            const bool isLevel = txt.find("Level ") != std::string::npos;
-            const bool isCamo = txt.find("Camo") != std::string::npos || txt.find("Tarnmuster") != std::string::npos;
-            const bool isProfile = txt.rfind("Skin ", 0) == 0 || txt.rfind("Accessory ", 0) == 0 ||
-                                   txt.rfind("Profile picture ", 0) == 0 || txt.rfind("Banner ", 0) == 0;
-            const ProgressNotice::Kind kind =
-                isProfile ? ProgressNotice::Kind::Profile
-                : isTrophy ? ProgressNotice::Kind::Trophy
-                           : (isLevel ? ProgressNotice::Kind::PlayerLevel
-                                      : (isCamo ? ProgressNotice::Kind::Camo
-                                                : ProgressNotice::Kind::Challenge));
-            a.ui.toasts.push_back({Tw(txt), colorFor(kind), runtime});
+            Toast toast = makeToastFromCoopText(a.values.get(), txt, runtime);
+            const bool isLevel = toast.kind == ProgressNotice::Kind::PlayerLevel ||
+                                 toast.kind == ProgressNotice::Kind::WeaponLevel;
+            a.ui.toasts.push_back(std::move(toast));
             if (a.audioOn) {
                 const SoundId s = isLevel ? SoundId::LevelUp : SoundId::Medal;
                 a.audio->play(s, nullptr, isLevel ? 0.90f : 0.85f);

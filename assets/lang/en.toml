@@ -1290,3 +1290,13 @@ stats_kills_deaths = "PvP Kills / Deaths"
 stats_kd_tip = "K/D Ratio: {0}"
 stats_kd_ratio = "PvP K/D Ratio"
 stats_hs_tip = "{0} PvP headshots"
+
+# --- In-game Unlock & Progression Toasts ---
+[unlock]
+skin_unlocked = "WEAPON SKIN UNLOCKED"
+trophy_unlocked = "TROPHY CHARM UNLOCKED"
+charm_unlocked = "CHARM UNLOCKED"
+profile_unlocked = "PROFILE UNLOCKED"
+weapon_level = "WEAPON LEVEL UP"
+player_level = "PLAYER LEVEL UP"
+challenge_done = "CHALLENGE COMPLETED"

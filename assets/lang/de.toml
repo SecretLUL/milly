@@ -1295,3 +1295,13 @@ stats_kills_deaths = "PvP Kills / Tode"
 stats_kd_tip = "K/D-Verhältnis: {0}"
 stats_kd_ratio = "PvP K/D-Quote"
 stats_hs_tip = "{0} PvP-Kopfschüsse"
+
+# --- In-Game Freischalt- & Fortschritts-Einblendungen ---
+[unlock]
+skin_unlocked = "WAFFEN-SKIN FREIGESCHALTET"
+trophy_unlocked = "TROPHÄEN-ANHÄNGER FREIGESCHALTET"
+charm_unlocked = "ANHÄNGER FREIGESCHALTET"
+profile_unlocked = "PROFIL FREIGESCHALTET"
+weapon_level = "WAFFEN-LEVEL AUFGESTIEGEN"
+player_level = "SPIELER-LEVEL AUFGESTIEGEN"
+challenge_done = "HERAUSFORDERUNG ABGESCHLOSSEN"

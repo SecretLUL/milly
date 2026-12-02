@@ -76,19 +76,10 @@ void drawHudEquipment(const HudContext& ctx) {
                                Color{62, 238, 192, 0}, edgeColor);
 
         if (ps.stimRemaining > 0.01f) {
-            const std::string text = Tf("equipment.stim_active_s", "STIM ACTIVE  {0} s", {formatSeconds(ps.stimRemaining)});
-            const float ih = std::round(22.0f * m);
-            const float tg = std::round(0.88f * smallFont);
-            const float tw = hud.textWidth(text, tg);
-            const float boxW = ico.width("tactical_stim", ih) + tw + 28.0f * m;
-            const float boxH = 34.0f * m;
-            const float bx = 36.0f * m;
-            const float by = hud.bottomLeftUntil() - boxH;
-            hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, BG,
-                                  withAlpha(STIM_COLOR, 0.85f));
-            ico.drawWithShadow("tactical_stim", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, STIM_COLOR);
-            hud.text(text, bx + 16.0f * m + ico.width("tactical_stim", ih), by + 0.5f * (boxH - tg), tg, STIM_COLOR);
-            hud.occupyBottomLeftUntil(by - 8.0f * m);
+            const float stimMax = ctx.extras.values ? std::max(ctx.extras.values->stim.speedDuration, 1.0f) : 5.0f;
+            const std::string rightTxt = formatSeconds(ps.stimRemaining) + " s";
+            hud.drawLeftStatusBar("tactical_stim", T("equipment.stim_shot", "Stim Shot"), rightTxt,
+                                  ps.stimRemaining / stimMax, STIM_COLOR, m, smallFont);
         }
     }
 
@@ -106,11 +97,12 @@ void drawHudEquipment(const HudContext& ctx) {
         const float boxW = ico.width(icon, ih) + tw + 34.0f * m;
         const float boxH = 38.0f * m;
         const float bx = cx - 0.5f * boxW;
-        const float by = cy + 92.0f * m;
+        const float by = std::max(cy + 92.0f * m, hud.belowCrosshairUntil());
         hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.8f * m, Color{10, 14, 20, 205},
                               withAlpha(accent, 0.90f));
         ico.drawWithShadow(icon, bx + 12.0f * m, by + 0.5f * (boxH - ih), ih, accent);
         hud.text(hint, bx + 20.0f * m + ico.width(icon, ih), by + 0.5f * (boxH - smallFont), smallFont, WHITE_COL);
+        hud.occupyBelowCrosshairUntil(by + boxH + 6.0f * m);
     }
 
     // --- 3. C4 remote detonator prompt (when own C4 is placed in world) ---
@@ -123,11 +115,13 @@ void drawHudEquipment(const HudContext& ctx) {
         const float boxW = ico.width("grenade_c4", ih) + tw + 30.0f * m;
         const float boxH = 34.0f * m;
         const float bx = cx - 0.5f * boxW;
-        const float by = static_cast<float>(ctx.height) - margin - 120.0f * m;
+        const float by = std::min(static_cast<float>(ctx.height) - margin - 120.0f * m,
+                                  hud.bottomCenterUntil() - boxH);
         hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.8f * m, Color{24, 12, 12, 200},
                               withAlpha(WARN_RED, pulse));
         ico.drawWithShadow("grenade_c4", bx + 10.0f * m, by + 0.5f * (boxH - ih), ih, WARN_RED);
         hud.text(label, bx + 18.0f * m + ico.width("grenade_c4", ih), by + 0.5f * (boxH - tg), tg, WHITE_COL);
+        hud.occupyBottomCenterUntil(by - 8.0f * m);
     }
 
     // --- 4. Field upgrade: compact circular progress ring at bottom-right above weapon block ---

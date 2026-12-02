@@ -381,25 +381,10 @@ void appendKsTurretLights(const GameState& s, SceneFrame& frame, double frameTim
 // HUD
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
-// Top-center bar (like the UAV bar): icon, text, fill level.
-void ksBar(const HudContext& ctx, const char* icon, const std::string& text, float ratio, Color color) {
-    Icons& ico = icons();
-    const float m = ctx.m;
-    const float mx = 0.5f * static_cast<float>(ctx.width);
-    const float g = 0.80f * ctx.smallFont;
-    const float icoH = std::round(18.0f * m);
-    const float pw = 22.0f * m + ico.width(icon, icoH) + 8.0f * m + ctx.hud.textWidth(text, g);
-    const float ph = 28.0f * m;
-    const float px = mx - 0.5f * pw;
-    const float py = ctx.hud.topOccupiedUntil() + 3.0f * m;
-    DrawRectangleRec(Rectangle{px, py, pw, ph}, Color{8, 16, 26, 206});
-    DrawRectangleLinesEx(Rectangle{px, py, pw, ph}, 1.0f, withAlpha(color, 0.70f));
-    float ix = px + 10.0f * m;
-    ix += ico.drawWithShadow(icon, ix, py + 0.5f * (ph - icoH) - 1.5f * m, icoH, color) + 8.0f * m;
-    ctx.hud.text(text, ix, py + 0.5f * (ph - g) - 1.5f * m, g, color);
-    DrawRectangleRec(Rectangle{px + 2.0f * m, py + ph - 4.0f * m, (pw - 4.0f * m) * std::clamp(ratio, 0.0f, 1.0f), 3.0f * m},
-                     color);
-    ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
+// Left-edge active status bar (unified with UAV / Overdrive / buffs): icon, label, fill level.
+void ksBar(const HudContext& ctx, const char* icon, const std::string& label, const std::string& rightText,
+           float ratio, Color color) {
+    ctx.hud.drawLeftStatusBar(icon, label, rightText, ratio, color, ctx.m, ctx.smallFont);
 }
 } // namespace
 
@@ -415,19 +400,21 @@ void drawHudKsTurret(const HudContext& ctx) {
         if (!ksOwn(sg.owner, ctx.extras.coopActive, ctx.extras.ownSlot)) continue;
         const int maxShots = sw ? std::max(sw->ammo, 1) : 120;
         const float duration = sw ? std::max(sw->duration, 1.0f) : 45.0f;
-        std::string text;
+        std::string label;
+        std::string rightTxt;
         float ratio = 1.0f;
         if (sg.deployFraction < 1.0f) {
-            text = T("events.sentry_deploying", "SENTRY DEPLOYING …");
+            label = T("events.sentry_deploying", "SENTRY DEPLOYING …");
             ratio = sg.deployFraction;
         } else {
-            text = Tf("events.sentry_s_shots", "SENTRY  ·  {0} s  ·  {1} shots",
-                      {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.remaining)))), std::to_string(sg.ammo)});
+            label = T("events.sentry_gun", "Sentry Gun");
+            rightTxt = std::to_string(std::max(0, static_cast<int>(std::ceil(sg.remaining)))) + " s · " +
+                       std::to_string(sg.ammo);
             ratio = std::min(sg.remaining / duration, static_cast<float>(sg.ammo) / static_cast<float>(maxShots));
         }
         const float hp = sg.healthMax > 0.0f ? sg.health / sg.healthMax : 1.0f;
         const Color color = hp < 0.35f ? Color{255, 150, 60, 255} : blue;
-        ksBar(ctx, "streak_sentry", text, ratio, color);
+        ksBar(ctx, "streak_sentry", label, rightTxt, ratio, color);
         break;
     }
 
@@ -439,10 +426,9 @@ void drawHudKsTurret(const HudContext& ctx) {
         if (d.targetEnemy >= 0) ++lockedOn;
     }
     if (drones > 0) {
-        const std::string text =
-            Tf("events.hunter_drones_airborne_locked_on", "HUNTER DRONES  ·  {0} airborne  ·  {1} locked on",
-               {std::to_string(drones), std::to_string(lockedOn)});
-        ksBar(ctx, "streak_drones", text, static_cast<float>(drones) / 3.0f, Color{255, 96, 80, 255});
+        const std::string rightTxt = std::to_string(drones) + " (" + std::to_string(lockedOn) + ")";
+        ksBar(ctx, "streak_drones", T("events.drones", "Drones"), rightTxt, static_cast<float>(drones) / 3.0f,
+              Color{255, 96, 80, 255});
     }
 
     // 3. Placement mode (only after selecting the turret killstreak, like mortar/napalm) & brief error hints.
@@ -507,14 +493,15 @@ void drawHudKsTurret(const HudContext& ctx) {
         const float bh = 34.0f * m;
         const float margin = 26.0f * m;
         const float bx = mx - 0.5f * bw;
-        // Above [B] Workbench / control hint (H - 140*m) and C4 hint (H - 146*m), same height as mortar/napalm with C4.
-        const float by = static_cast<float>(ctx.height) - margin - 162.0f * m;
+        const float by = std::min(static_cast<float>(ctx.height) - margin - 162.0f * m,
+                                  ctx.hud.bottomCenterUntil() - bh);
         const Color border = p.ksTurret.previewClear ? green : warnRed;
         ctx.hud.drawRoundedRectAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{10, 18, 16, 212},
                                       withAlpha(border, 0.85f));
         float ix = bx + 11.0f * m;
         ix += ico.drawWithShadow("streak_sentry", ix, by + 0.5f * (bh - icoH), icoH, border) + 10.0f * m;
         ctx.hud.text(prompt, ix, by + 0.5f * (bh - gb), gb, WHITE);
+        ctx.hud.occupyBottomCenterUntil(by - 8.0f * m);
     }
 }
 

@@ -193,6 +193,9 @@ void drawXpChain(const HudFrame& f) {
         f.hud.text(line, xLeft(f.hud.textWidth(line, f.smallFont)), y, f.smallFont, withAlpha(color, 0.9f * alpha));
         y += f.smallFont + 2.0f * f.m;
     }
+    if (!breathBar) {
+        f.hud.occupyBelowCrosshairUntil(y + 6.0f * f.m);
+    }
 }
 
 // --- Medals (stacking from 2x) ---
@@ -265,15 +268,19 @@ void drawStreaks(const HudFrame& f) {
     std::string title = streakTitle(streak->kills);
     if (streak->kills >= 6) title += "  " + std::to_string(streak->kills);
     const float g = f.largeFont * pop;
-    // Below "Checkpoint reached!" if that is currently visible.
-    const float y = (f.s.waves.sinceCheckpoint < 4.0f ? 0.42f : 0.29f) * static_cast<float>(f.height);
+    // Stack cleanly below top status bars / boss health bar / checkpoint so nothing overlaps.
+    const float y = std::max(f.hud.topOccupiedUntil() + 10.0f * f.m, 0.25f * static_cast<float>(f.height));
+    if (y + f.largeFont > f.cy - 68.0f * f.m) return;
     f.hud.textOutline(title, f.cx - 0.5f * f.hud.textWidth(title, g), y - 0.5f * (g - f.largeFont), g,
                       withAlpha(streakColor(streak->kills, f.yellow), alpha));
+    float bottom = y + f.largeFont + 4.0f * f.m;
     if (streak->xp > 0) {
         const std::string line = "+" + std::to_string(streak->xp) + " XP";
-        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), y + f.largeFont + 4.0f * f.m, f.mediumFont,
+        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), bottom, f.mediumFont,
                           withAlpha(f.yellow, alpha));
+        bottom += f.mediumFont + 6.0f * f.m;
     }
+    f.hud.occupyTopUntil(bottom + 4.0f * f.m);
 }
 
 // --- Plate shattered: blue shard flash at screen edges ---
@@ -385,9 +392,11 @@ void drawHealthAndArmor(const HudFrame& f) {
         }
     }
     if (f.hs.plateRatio > 0.0f && (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson))) {
-        const float pw = 220.0f * f.m, ph = 8.0f * f.m, px = f.cx - 0.5f * pw, py = f.cy + 150.0f * f.m;
+        const float pw = 220.0f * f.m, ph = 8.0f * f.m, px = f.cx - 0.5f * pw;
+        const float py = std::max(f.cy + 150.0f * f.m, f.hud.belowCrosshairUntil());
         DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
         DrawRectangleRec(Rectangle{px, py, pw * std::clamp(f.hs.plateRatio, 0.0f, 1.0f), ph}, ARMOR_COL);
+        f.hud.occupyBelowCrosshairUntil(py + ph + 8.0f * f.m);
     }
     // Co-op revive protection: compact shield badge with remaining time above armor bar.
     if (f.hs.reviveShieldRemaining > 0.01f && !f.hs.dead && !f.hs.downed && !f.hs.bledOut) {
@@ -424,6 +433,8 @@ void drawHealthAndArmor(const HudFrame& f) {
 // --- Ammo bottom-right (with icons; hidden in hardcore) ---
 void drawAmmoAndWeapons(const HudFrame& f) {
     if (f.hc || (f.spectatorHud && !f.hasFullSpectator)) return;
+    // Juggernaut Suit replaces bottom-right loadout ammo with its dedicated minigun panel.
+    if (f.hs.ksJuggernaut.suitActive && !f.hs.dead && !f.hs.bledOut) return;
 
     const bool ringOn = !f.e || f.e->progressRing;
     // Large display shows whichever is active: knife, rifle, or underbarrel weapon.
@@ -587,9 +598,11 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     f.hud.occupyBottomRightUntil(rowY - 14.0f * f.m);
     if (f.hw.reloading && !inSuit) {
         if (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson)) {
-            const float w = 220.0f * f.m, h = 8.0f * f.m, x = f.cx - 0.5f * w, y = f.cy + 150.0f * f.m;
+            const float w = 220.0f * f.m, h = 8.0f * f.m, x = f.cx - 0.5f * w;
+            const float y = std::max(f.cy + 150.0f * f.m, f.hud.belowCrosshairUntil());
             DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f}, SHADOW_COL);
             DrawRectangleRec(Rectangle{x, y, w * f.hw.reloadRatio, h}, WHITE_COL);
+            f.hud.occupyBelowCrosshairUntil(y + h + 8.0f * f.m);
         }
     } else if (low && !f.hs.dead && f.hs.plateRatio <= 0.0f && (!f.spectatorHud || f.extras.spectatorFirstPerson)) {
         // Clear warning below crosshair: keycap and action on a dark backing.
@@ -612,12 +625,16 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         }
         const float kw = key.empty() ? 0.0f : keycapWidth(f, key, f.smallFont) + 10.0f * f.m;
         const float total = kw + f.hud.textWidth(hint, f.smallFont);
-        const float x = f.cx - 0.5f * total, y = f.cy + 146.0f * f.m;
+        const float boxH = 1.24f * f.smallFont + 14.0f * f.m;
+        const float x = f.cx - 0.5f * total;
+        const float boxY = std::max(f.cy + 139.0f * f.m, f.hud.belowCrosshairUntil());
+        const float y = boxY + 7.0f * f.m;
         const Color color = empty ? RED_COL : f.yellow;
-        DrawRectangleRec(Rectangle{x - 14.0f * f.m, y - 7.0f * f.m, total + 28.0f * f.m, 1.24f * f.smallFont + 14.0f * f.m},
+        DrawRectangleRec(Rectangle{x - 14.0f * f.m, boxY, total + 28.0f * f.m, boxH},
                          withAlpha(Color{10, 14, 19, 150}, empty ? pulse : 1.0f));
         if (!key.empty()) drawKeycap(f, key, x, y, f.smallFont, 1.0f);
         f.hud.text(hint, x + kw, y + 0.12f * f.smallFont, f.smallFont, color);
+        f.hud.occupyBelowCrosshairUntil(boxY + boxH + 6.0f * f.m);
     }
 }
 
@@ -628,6 +645,7 @@ void drawCompass(const HudFrame& f, float& top) {
     const WaveState& ws = f.s.waves;
     const float cw = 440.0f * f.m, ch = std::round(24.0f * f.m);
     const float kx = f.cx - 0.5f * cw;
+    f.hud.setCompassBounds(top + 0.5f * ch, cw);
     if (f.empActive) {
         DrawRectangleRec(Rectangle{kx, top, cw, ch}, Color{8, 16, 24, 195});
         DrawRectangleRec(Rectangle{kx, top + ch - std::max(1.0f, f.m), cw, std::max(1.0f, f.m)},
@@ -981,6 +999,14 @@ void drawWaveStatus(const HudFrame& f) {
     }
     drawWaveRisk(f, top);
     f.hud.occupyTopUntil(top);
+}
+
+// --- Transient wave banners (drawn after top status & boss bars so they never collide) ---
+void drawWaveAnnouncements(const HudFrame& f) {
+    const WaveState& ws = f.s.waves;
+    if (ws.phase == WavePhase::Off) return;
+    const int rem = static_cast<int>(std::ceil(std::max(ws.remaining, 0.0f)));
+    const float maxBottom = f.cy - 68.0f * f.m;
 
     // Large announcement at wave start: title pops in, accent line grows underneath.
     // In a Commander VEX boss wave, the boss announcement takes over (no overlap).
@@ -989,18 +1015,23 @@ void drawWaveStatus(const HudFrame& f) {
         const float alpha = smoothstep(t / 0.18f) * (1.0f - smoothstep((t - 2.9f) / 0.7f));
         const float pop = 1.0f + 0.9f * (1.0f - smoothstep(t / 0.28f));
         const std::string big1 = Tw("WAVE ") + std::to_string(ws.wave);
-        const float g = 1.35f * f.largeFont * pop;
-        const float y = 0.22f * static_cast<float>(f.height);
-        f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - 1.35f * f.largeFont), g,
-                          withAlpha(WHITE_COL, alpha));
-        const float lineW = 0.5f * f.hud.textWidth(big1, 1.35f * f.largeFont) * smoothstep((t - 0.1f) / 0.45f);
-        const float sy = y + 1.35f * f.largeFont + 4.0f * f.m;
-        DrawRectangleRec(Rectangle{f.cx - lineW, sy, 2.0f * lineW, std::max(3.0f, 5.0f * f.m)}, withAlpha(f.accent, alpha));
-        std::string line = std::string(Tw("The ")) + Tw(ENEMY_FACTION) + Tw(" attacks");
-        if (ws.gate >= 0) line += std::string("  ·  ") + Tw(gateName(ws.gate));
-        const float zalpha = alpha * smoothstep((t - 0.35f) / 0.3f);
-        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), sy + 16.0f * f.m, f.mediumFont,
-                          withAlpha(WHITE_COL, zalpha));
+        const float baseG = 1.35f * f.largeFont;
+        const float g = baseG * pop;
+        const float y = std::max(f.hud.topOccupiedUntil() + 10.0f * f.m, 0.22f * static_cast<float>(f.height));
+        const float blockBottom = y + baseG + 20.0f * f.m + f.mediumFont;
+        if (blockBottom <= maxBottom) {
+            f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - baseG), g,
+                              withAlpha(WHITE_COL, alpha));
+            const float lineW = 0.5f * f.hud.textWidth(big1, baseG) * smoothstep((t - 0.1f) / 0.45f);
+            const float sy = y + baseG + 4.0f * f.m;
+            DrawRectangleRec(Rectangle{f.cx - lineW, sy, 2.0f * lineW, std::max(3.0f, 5.0f * f.m)}, withAlpha(f.accent, alpha));
+            std::string line = std::string(Tw("The ")) + Tw(ENEMY_FACTION) + Tw(" attacks");
+            if (ws.gate >= 0) line += std::string("  ·  ") + Tw(gateName(ws.gate));
+            const float zalpha = alpha * smoothstep((t - 0.35f) / 0.3f);
+            f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), sy + 16.0f * f.m, f.mediumFont,
+                              withAlpha(WHITE_COL, zalpha));
+            f.hud.occupyTopUntil(blockBottom + 8.0f * f.m);
+        }
     }
     // Countdown before next wave: last 5 seconds large in the center, each number pops in.
     if (!ws.paused && (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) && ws.remaining > 0.0f &&
@@ -1009,13 +1040,18 @@ void drawWaveStatus(const HudFrame& f) {
         const float pop = 1.0f + 0.55f * (1.0f - smoothstep(frac / 0.22f));
         const float alpha = 1.0f - 0.55f * smoothstep((frac - 0.55f) / 0.45f);
         const std::string num = std::to_string(rem);
-        const float g = 1.9f * f.largeFont * pop;
-        const float y = 0.20f * static_cast<float>(f.height);
-        const std::string head = Tw("Wave ") + std::to_string(ws.wave + 1) + Tw(" in");
-        f.hud.textOutline(head, f.cx - 0.5f * f.hud.textWidth(head, f.mediumFont), y, f.mediumFont, withAlpha(WHITE_COL, 0.9f));
-        f.hud.textOutline(num, f.cx - 0.5f * f.hud.textWidth(num, g),
-                          y + f.mediumFont + 6.0f * f.m - 0.5f * (g - 1.9f * f.largeFont), g,
-                          withAlpha(rem <= 3 ? f.yellow : WHITE_COL, alpha));
+        const float baseG = 1.9f * f.largeFont;
+        const float g = baseG * pop;
+        const float y = std::max(f.hud.topOccupiedUntil() + 10.0f * f.m, 0.20f * static_cast<float>(f.height));
+        const float blockBottom = y + f.mediumFont + 6.0f * f.m + baseG;
+        if (blockBottom <= maxBottom + 40.0f * f.m) {
+            const std::string head = Tw("Wave ") + std::to_string(ws.wave + 1) + Tw(" in");
+            f.hud.textOutline(head, f.cx - 0.5f * f.hud.textWidth(head, f.mediumFont), y, f.mediumFont, withAlpha(WHITE_COL, 0.9f));
+            f.hud.textOutline(num, f.cx - 0.5f * f.hud.textWidth(num, g),
+                              y + f.mediumFont + 6.0f * f.m - 0.5f * (g - baseG), g,
+                              withAlpha(rem <= 3 ? f.yellow : WHITE_COL, alpha));
+            f.hud.occupyTopUntil(blockBottom + 8.0f * f.m);
+        }
     }
     // Checkpoint every 5 waves.
     if (ws.sinceCheckpoint < 4.0f) {
@@ -1024,11 +1060,15 @@ void drawWaveStatus(const HudFrame& f) {
         const std::string big1 = Tw("Checkpoint reached!");
         const std::string line = "+" + std::to_string(ws.checkpointXp) + Tw(" Bonus XP");
         const float g = f.largeFont * pop;
-        const float y = 0.30f * static_cast<float>(f.height);
-        f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - f.largeFont), g,
-                          withAlpha(f.yellow, alpha));
-        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), y + f.largeFont + 6.0f * f.m, f.mediumFont,
-                          withAlpha(f.yellow, alpha));
+        const float y = std::max(f.hud.topOccupiedUntil() + 10.0f * f.m, 0.26f * static_cast<float>(f.height));
+        const float blockBottom = y + f.largeFont + 6.0f * f.m + f.mediumFont;
+        if (blockBottom <= maxBottom) {
+            f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - f.largeFont), g,
+                              withAlpha(f.yellow, alpha));
+            f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), y + f.largeFont + 6.0f * f.m, f.mediumFont,
+                              withAlpha(f.yellow, alpha));
+            f.hud.occupyTopUntil(blockBottom + 8.0f * f.m);
+        }
     }
 }
 
@@ -1058,18 +1098,22 @@ void drawScore(const HudFrame& f) {
     entry("headshot", std::to_string(ds.headshots), f.yellow);
     entry("kill", std::to_string(ds.kills), WHITE_COL);
     entry("xp", std::to_string(ds.xpTotal), Color{150, 205, 255, 255});
+    f.hud.occupyTopRightUntil(f.margin + f.smallFont + 16.0f * f.m);
 }
 
 // --- Kill feed top-right (icons instead of text): weapon, headshot, wallbang, enemy ---
 void drawKillFeed(const HudFrame& f) {
     if (f.e && !f.e->killFeedEnabled) return;
 
-    float y = f.margin + f.smallFont + 16.0f * f.m;
+    float y = std::max(f.margin + f.smallFont + 16.0f * f.m, f.hud.topRightUntil());
     const float right = static_cast<float>(f.width) - f.margin;
     const float rh = std::round(1.5f * f.smallFont);  // row height
     const float wh = std::round(0.92f * f.smallFont); // weapons are wide: slightly shorter
     const float ih = std::round(1.08f * f.smallFont);
+    // Keep kill feed cleanly above the mid-right killstreak stack so they never collide.
+    const float maxKillFeedY = std::max(y + rh, 0.38f * static_cast<float>(f.height) - 18.0f * f.m);
     for (const KillFeedEntry& k : f.s.hud.killFeed) {
+        if (y + rh > maxKillFeedY) break;
         const float fadeIn = smoothstep(k.age / 0.12f);
         const float alpha = fadeIn * (1.0f - smoothstep((k.age - 4.4f) / 0.6f));
         if (alpha <= 0.01f) continue;
@@ -1120,6 +1164,7 @@ void drawKillFeed(const HudFrame& f) {
         f.hud.text(enemy, x, ty, f.smallFont, gf);
         y += rh + 6.0f * f.m;
     }
+    f.hud.occupyTopRightUntil(y);
 }
 
 // --- Control hints: one line at the right moment, only in early rounds ---
@@ -1178,14 +1223,18 @@ void drawControlHints(const HudFrame& f) {
     }
     total -= 26.0f * f.m;
     float x = f.cx - 0.5f * total;
-    const float y = static_cast<float>(f.height) - f.margin - 96.0f * f.m;
-    DrawRectangleRec(Rectangle{x - 16.0f * f.m, y - 8.0f * f.m, total + 32.0f * f.m, 1.24f * g + 16.0f * f.m},
+    const float boxH = 1.24f * g + 16.0f * f.m;
+    const float boxY = std::min(static_cast<float>(f.height) - f.margin - 96.0f * f.m - 8.0f * f.m,
+                                f.hud.bottomCenterUntil() - boxH);
+    const float y = boxY + 8.0f * f.m;
+    DrawRectangleRec(Rectangle{x - 16.0f * f.m, boxY, total + 32.0f * f.m, boxH},
                      withAlpha(Color{10, 14, 19, 140}, alpha));
     for (const Hint& h : list) {
         if (!h.key.empty()) x += drawKeycap(f, h.key, x, y, g, alpha) + 8.0f * f.m;
         f.hud.text(h.text, x, y + 0.12f * g, g, withAlpha(WHITE_COL, 0.92f * alpha));
         x += f.hud.textWidth(h.text, g) + 26.0f * f.m;
     }
+    f.hud.occupyBottomCenterUntil(boxY - 8.0f * f.m);
 }
 
 // --- Minimalist back hint on the right in firing range ("ESC Back") ---
@@ -1222,8 +1271,8 @@ void drawSandboxHint(const HudFrame& f) {
     if (!f.extras.sandbox || f.extras.coopActive || f.s.player.dead || f.extras.scoreboardOpen) return;
 
     const float g = std::max(14.0f, std::round(0.82f * f.smallFont));
-    const float sx = std::round(14.0f * f.m);
-    float sy = std::round(46.0f * f.m);
+    const float sx = std::round(36.0f * f.m);
+    float sy = std::max(f.hud.topLeftUntil(), std::round(44.0f * f.m));
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
     const float sh = std::round(1.05f * g);
@@ -1251,6 +1300,7 @@ void drawSandboxHint(const HudFrame& f) {
     sy += h + 6.0f * f.m;
     if (f.extras.wavesPaused || f.extras.invulnerable) {
         float px = sx;
+        float rowH = 0.0f;
         auto pill = [&](const std::string& label, Color color) {
             const float pg = std::max(12.0f, std::round(0.74f * f.smallFont));
             const float pw = f.hud.textWidth(label, pg) + 16.0f * f.m;
@@ -1259,10 +1309,13 @@ void drawSandboxHint(const HudFrame& f) {
             DrawRectangleRec(Rectangle{px, sy, std::max(2.0f, std::round(3.0f * f.m)), ph}, color);
             f.hud.text(label, px + 9.0f * f.m, sy + 4.0f * f.m, pg, color);
             px += pw + 8.0f * f.m;
+            rowH = std::max(rowH, ph);
         };
         if (f.extras.wavesPaused) pill(Tw("WAVES STOPPED"), f.yellow);
         if (f.extras.invulnerable) pill(Tw("INVULNERABLE"), ARMOR_COL);
+        sy += rowH + 6.0f * f.m;
     }
+    f.hud.occupyTopLeftUntil(sy + 4.0f * f.m);
 }
 
 } // namespace
@@ -1272,13 +1325,17 @@ void drawHudStatus(const HudFrame& f) {
         drawXpChain(f);
         drawMedals(f);
     }
-    drawStreaks(f);
     drawPlateBreakFlash(f);
     drawHealthAndArmor(f);
     drawAmmoAndWeapons(f);
     drawWaveStatus(f);
     drawScore(f);
     drawKillFeed(f);
+}
+
+void drawHudCenterBanners(const HudFrame& f) {
+    drawWaveAnnouncements(f);
+    drawStreaks(f);
 }
 
 void drawHudHints(const HudFrame& f) {

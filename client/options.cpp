@@ -347,6 +347,8 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             o.testMortarTarget = true;
         } else if (name == "--test-popup") {
             o.testToast = true;
+        } else if (name == "--test-hud-busy") {
+            o.testHudBusy = true;
         } else if (name == "--save") {
             if (!needsValue(v)) return fail("--save requires a file.");
             o.progressFile = v;

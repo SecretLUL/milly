@@ -796,11 +796,23 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
     if (a.wb.imageOnly) a.wb.open = true;
 
     if (o.testToast && a.values) {
-        const std::string w = a.values->baseWeapon(a.playerLoadout.primary).name;
-        a.ui.toasts.push_back({w + " Level 4 – new: Holo Sight and Light Stock", colorFor(ProgressNotice::Kind::WeaponLevel), 0.0});
-        a.ui.toasts.push_back({"Player Level 4 – new: " + a.values->smg.name, colorFor(ProgressNotice::Kind::PlayerLevel), 0.0});
-        a.ui.toasts.push_back({"Daily Challenge completed: 5 Knife Kills (+1500 XP)", colorFor(ProgressNotice::Kind::Challenge), 0.0});
-        a.ui.toasts.push_back({w + ": Camo \"Woodland\" unlocked", colorFor(ProgressNotice::Kind::Camo), 0.0});
+        const WeaponClass pw = a.playerLoadout.primary;
+        const std::string w = a.values->baseWeapon(pw).name;
+        const auto addSample = [&](ProgressNotice::Kind kind, const std::string& text, const std::string& itemId,
+                                   int weaponIdx) {
+            Toast t;
+            t.text = Tw(text);
+            t.color = colorFor(kind);
+            t.start = -0.5; // already faded in cleanly for fast screenshot captures
+            t.kind = kind;
+            t.itemId = itemId;
+            t.weapon = weaponIdx;
+            a.ui.toasts.push_back(std::move(t));
+        };
+        addSample(ProgressNotice::Kind::Camo, w + ": Camo \"Magma\" unlocked", "camo_magma", static_cast<int>(pw));
+        addSample(ProgressNotice::Kind::Trophy, "Trophy \"Juggernaut Helmet\" unlocked", "trophy_juggernaut_helmet", -1);
+        addSample(ProgressNotice::Kind::Camo, w + ": Camo \"Woodland\" unlocked", "camo_woodland", static_cast<int>(pw));
+        addSample(ProgressNotice::Kind::PlayerLevel, "Player Level 60 - new: Lucky Dice", "charm_cube", -1);
     }
     if (!a.progressHint.empty()) {
         a.ui.message = Tw(a.progressHint);
@@ -1203,6 +1215,151 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
             }
         }
     }
+    if (a.o.testHudBusy && a.isGame) {
+        GameState& gs = a.frameState.game;
+        gs.waves.phase = WavePhase::Combat;
+        gs.waves.wave = 10;
+        gs.waves.left = 14;
+        gs.waves.sinceWaveStart = 12.0f;
+        gs.waves.riskActive = WaveRisk::MoreSpecialists;
+        gs.waves.specialActive = SpecialWave::Ambush;
+        gs.waves.uavRemaining = 18.0f;
+        gs.waves.uavOwner = 0;
+        gs.waves.contractActive = true;
+        gs.waves.contractKind = MiniContractKind::Supply;
+        gs.waves.contractRemaining = 24.0f;
+        gs.waves.contractDuration = 40.0f;
+        gs.waves.contractPos = gs.player.pos + Vec3{-4.0f, 0.0f, -18.0f};
+
+        // Commander VEX boss health bar + active subtitle + victory buff
+        gs.vex.active = true;
+        gs.vex.phase = 2;
+        gs.vex.health = 4200.0f;
+        gs.vex.healthMax = 6500.0f;
+        gs.vex.shieldActive = true;
+        gs.vex.shield = 1450.0f;
+        gs.vex.shieldMax = 2400.0f;
+        gs.vex.moduleMask = 0x0Du;
+        hudExtras.vexSubtitleLine = 2;
+        hudExtras.vexSubtitleSince = 1.2f;
+        hudExtras.vexSubtitleDuration = 6.0f;
+
+        // Co-op squad cards (2 teammates)
+        hudExtras.coopActive = true;
+        hudExtras.pingMs = 24;
+        hudExtras.ownSlot = 0;
+        gs.teammates.clear();
+        {
+            TeammateState tm1;
+            tm1.active = true;
+            tm1.slot = 1;
+            tm1.name = "Valkyrie";
+            tm1.kills = 27;
+            tm1.health = 88.0f;
+            tm1.healthMax = 100.0f;
+            tm1.armor = 100.0f;
+            tm1.armorMax = 150.0f;
+            tm1.sparePlates = 2;
+            tm1.pos = gs.player.pos + Vec3{-4.0f, 0.0f, 14.0f};
+            gs.teammates.push_back(tm1);
+            TeammateState tm2;
+            tm2.active = true;
+            tm2.slot = 2;
+            tm2.name = "Ghost";
+            tm2.kills = 19;
+            tm2.health = 46.0f;
+            tm2.healthMax = 100.0f;
+            tm2.armor = 50.0f;
+            tm2.armorMax = 150.0f;
+            tm2.sparePlates = 1;
+            tm2.pos = gs.player.pos + Vec3{6.0f, 0.0f, 14.0f};
+            gs.teammates.push_back(tm2);
+        }
+
+        // Active left-edge streak durations & buffs
+        gs.player.overdriveRemaining = 11.4f;
+        gs.player.buffDamageRemaining = 26.0f;
+        gs.player.stimRemaining = 3.8f;
+        gs.player.fieldExtra.inHealRing = true;
+        gs.player.vexBuffKind = VexBuffKind::Damage;
+        gs.player.vexBuffWaves = 2;
+        gs.player.streakReadyMask = 0x05u;
+        gs.player.killstreak = 8;
+        gs.player.fieldCharge = 1.0f;
+        gs.player.hasC4Active = true;
+        gs.player.canInteract = true;
+        gs.player.interactKind = 3;
+        gs.fieldKs.turret.sentries.clear();
+        {
+            PlayerSentry sg;
+            sg.owner = 0;
+            sg.remaining = 31.0f;
+            sg.ammo = 94;
+            sg.health = 240.0f;
+            sg.healthMax = 300.0f;
+            sg.deployFraction = 1.0f;
+            gs.fieldKs.turret.sentries.push_back(sg);
+        }
+        gs.fieldKs.turret.drones.clear();
+        {
+            HunterDrone d1;
+            d1.owner = 0;
+            d1.targetEnemy = 0;
+            gs.fieldKs.turret.drones.push_back(d1);
+            HunterDrone d2;
+            d2.owner = 0;
+            d2.targetEnemy = -1;
+            gs.fieldKs.turret.drones.push_back(d2);
+        }
+
+        // Active kill feed, XP chain & medals
+        gs.hud.kills = 42;
+        gs.hud.headshots = 18;
+        gs.hud.xpTotal = 5840;
+        gs.hud.killFeed.clear();
+        for (int i = 0; i < 4; ++i) {
+            KillFeedEntry kf;
+            kf.age = 0.6f + 0.5f * static_cast<float>(i);
+            kf.playerName = (i % 2 == 0) ? "You" : "Valkyrie";
+            kf.source = KillSource::Weapon;
+            kf.weapon = static_cast<int>(a.playerLoadout.primary);
+            kf.headshot = (i % 2 == 0);
+            kf.enemy = (i == 0) ? EnemyType::Juggernaut : ((i == 1) ? EnemyType::Sniper : EnemyType::Soldier);
+            gs.hud.killFeed.push_back(kf);
+        }
+        hudExtras.xpSum = 225;
+        hudExtras.xpSince = 0.4f;
+        gs.hud.xp.clear();
+        {
+            XpPopup x1;
+            x1.points = 100;
+            x1.age = 0.35f;
+            x1.kind = XpKind::Headshot;
+            gs.hud.xp.push_back(x1);
+            XpPopup x2;
+            x2.points = 75;
+            x2.age = 0.45f;
+            x2.kind = XpKind::Medal;
+            gs.hud.xp.push_back(x2);
+            XpPopup x3;
+            x3.points = 50;
+            x3.age = 0.55f;
+            x3.kind = XpKind::Streak;
+            gs.hud.xp.push_back(x3);
+        }
+        gs.hud.awards.clear();
+        {
+            AwardPopup aw;
+            aw.streak = false;
+            aw.medal = Medal::Headhunter;
+            aw.xp = 75;
+            aw.age = 0.5f;
+            gs.hud.awards.push_back(aw);
+        }
+        // Keep sandbox banner hidden in --test-hud-busy since co-op squad is active
+        hudExtras.sandbox = false;
+        hudExtras.hints = true;
+    }
 }
 
 void updateMoodAndSkinEffects(AppState& a, const FrameContext& f, Mood& activeMood) {
@@ -1349,6 +1506,36 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
         }
         if (!bannerRequests.empty()) {
             a.renderer->updateSkinPreviews(bannerRequests, a.frame.effects.skinTime, 0.0f, 0.0f);
+        }
+    }
+    if (a.values && !a.ui.toasts.empty() && !a.wb.open) {
+        std::vector<SkinPreviewRequest> toastSkinRequests;
+        for (const Toast& toast : a.ui.toasts) {
+            if (toast.itemId.empty()) continue;
+            const WeaponClass wc = (toast.weapon >= 0 && toast.weapon < WEAPON_COUNT)
+                                       ? static_cast<WeaponClass>(toast.weapon)
+                                       : WeaponClass::AssaultRifle;
+            const AttachmentValues* att = findAttachment(*a.values, toast.itemId, wc);
+            if (!att) att = findAttachment(*a.values, toast.itemId, WeaponClass::AssaultRifle);
+            if (att && att->slot == Slot::Cosmetic) {
+                const bool dup = std::any_of(toastSkinRequests.begin(), toastSkinRequests.end(),
+                                             [&](const SkinPreviewRequest& r) { return r.id == att->id; });
+                if (!dup) {
+                    const InstanceKind kind = att->pattern == CamoPattern::None
+                                                  ? InstanceKind::WeaponSteel
+                                                  : camoPatternToInstanceKind(att->pattern);
+                    const unsigned int color = att->hasColor ? att->color : 0x5E6670u;
+                    const bool anim = att->skinCategory == SkinCategory::Animated ||
+                                      att->skinCategory == SkinCategory::Reactive;
+                    toastSkinRequests.push_back(SkinPreviewRequest{att->id, color, kind, anim});
+                }
+            } else {
+                collectBannerRequest(*a.values, toast.itemId, toastSkinRequests);
+            }
+        }
+        if (!toastSkinRequests.empty()) {
+            a.renderer->updateSkinPreviews(toastSkinRequests, a.frame.effects.skinTime, a.frame.effects.skinHeat,
+                                           a.frame.effects.skinTier);
         }
     }
     if (a.wb.open && a.values) {

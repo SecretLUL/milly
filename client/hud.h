@@ -14,8 +14,29 @@
 #include <array>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace milly {
+
+// In-game unlock / progression notification with optional cosmetic visual preview.
+enum class UnlockToastKind : std::uint8_t {
+    PlayerLevel,
+    WeaponLevel,
+    Challenge,
+    Camo,
+    Trophy,
+    Profile,
+};
+
+struct HudUnlockToast {
+    std::string text;
+    Color color = RAYWHITE;
+    float age = 0.0f;
+    float duration = 4.5f;
+    UnlockToastKind kind = UnlockToastKind::PlayerLevel;
+    std::string itemId; // camo, charm/trophy, or profile item id for visual preview
+    int weapon = -1;    // WeaponClass as int when relevant
+};
 
 class World;
 
@@ -115,6 +136,18 @@ public:
     // age: seconds since notification (fades out after ~2.5 s).
     void drawToast(const std::string& content, const char* icon, float age, int width, int height, unsigned int accentRgbHex);
 
+    // In-game unlock / progression banners with real skin/charm/profile previews (top-center, non-overlapping).
+    void drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Values* values,
+                          const std::unordered_map<std::string, unsigned int>* skinTextures, int width, int height,
+                          float hudScale, double gameTime);
+
+    // Compact left-edge active status bar (active killstreak durations & active buffs).
+    // Queued during drawHudExtensions and flushed cleanly below all top-left cards (perf, sandbox, squad,
+    // mini-contract) and strictly above bottom-left HP/armor so ordering can never cause overlaps.
+    // ratio < 0 omits the progress strip.
+    bool drawLeftStatusBar(const char* icon, const std::string& label, const std::string& rightText, float ratio,
+                           Color accent, float m, float fontSize);
+
     // Text with drop shadow, for notifications and test mode lines.
     void text(const std::string& content, float x, float y, float size, Color color);
     // Text without shadow (e.g. inside keycaps with their own border).
@@ -130,26 +163,54 @@ public:
     float textWidthExtraBold(const std::string& content, float size) const;
     float lineHeight() const { return smallSize_; }
     bool isCustomFont() const { return customFont_; }
-    // Highest Y (pixels from top) occupied in the top-center by drawGame (wave banner).
+    // Highest Y (pixels from top) occupied in the top-center by drawGame (wave banner, boss bar, etc.).
     float topOccupiedUntil() const { return topOccupiedUntil_; }
     void occupyTopUntil(float y) {
         if (y > topOccupiedUntil_) topOccupiedUntil_ = y;
     }
-    // Highest Y (pixels from top) occupied in the top-left HUD column (co-op team cards).
+    // Highest Y (pixels from top) occupied in the top-left HUD column (perf, sandbox, co-op team cards, mini-contract).
     float topLeftUntil() const { return topLeftOccupiedUntil_; }
     void occupyTopLeftUntil(float y) {
         if (y > topLeftOccupiedUntil_) topLeftOccupiedUntil_ = y;
+        if (y > leftRailCursor_) leftRailCursor_ = y;
     }
     // Lowest Y (pixels from top, growing upward) already occupied in the bottom-left HUD column.
     float bottomLeftUntil() const { return bottomLeftFreeFrom_; }
     void occupyBottomLeftUntil(float y) {
         if (y < bottomLeftFreeFrom_) bottomLeftFreeFrom_ = y;
     }
+    // Highest Y (pixels from top) occupied in the top-right HUD column (score & kill feed).
+    float topRightUntil() const { return topRightOccupiedUntil_; }
+    void occupyTopRightUntil(float y) {
+        if (y > topRightOccupiedUntil_) topRightOccupiedUntil_ = y;
+    }
     // Lowest Y (pixels from top, growing upward) already occupied in the bottom-right HUD column.
     float bottomRightUntil() const { return bottomRightFreeFrom_; }
     void occupyBottomRightUntil(float y) {
         if (y < bottomRightFreeFrom_) bottomRightFreeFrom_ = y;
     }
+    // Lowest Y (pixels from top, growing upward) already occupied in the bottom-center HUD stack.
+    float bottomCenterUntil() const { return bottomCenterFreeFrom_; }
+    void occupyBottomCenterUntil(float y) {
+        if (y < bottomCenterFreeFrom_) bottomCenterFreeFrom_ = y;
+    }
+    // Highest Y (pixels from top) occupied in the lower-center below-crosshair stack (XP, [E] prompts, reload).
+    float belowCrosshairUntil() const { return belowCrosshairOccupiedUntil_; }
+    void occupyBelowCrosshairUntil(float y) {
+        if (y > belowCrosshairOccupiedUntil_) belowCrosshairOccupiedUntil_ = y;
+    }
+    // Lowest Y (pixels from top, growing upward) occupied in the upper-center above-crosshair warning stack.
+    float aboveCrosshairUntil() const { return aboveCrosshairFreeFrom_; }
+    void occupyAboveCrosshairUntil(float y) {
+        if (y < aboveCrosshairFreeFrom_) aboveCrosshairFreeFrom_ = y;
+    }
+    // Compass bar geometry for aligned enemy radar blips.
+    void setCompassBounds(float centerY, float width) {
+        compassCenterY_ = centerY;
+        compassWidth_ = width;
+    }
+    float compassCenterY() const { return compassCenterY_; }
+    float compassWidth() const { return compassWidth_; }
 
     // SDF anti-aliased drawing helpers (also used by HUD extension modules in hud_extras.h).
     void drawRingAA(Vector2 center, float rInner, float rOuter, float startDeg, float endDeg, Color color,
@@ -169,11 +230,32 @@ private:
     const Font& pickFontRegular(float size) const;
     void drawShapeQuad(Rectangle dest, int mode, const float p1[4], const float p2[4], Color color,
                        Color color2 = Color{0, 0, 0, 0}) const;
+    void flushLeftStatusRail();
+
+    struct LeftStatusItem {
+        std::string icon;
+        std::string label;
+        std::string rightText;
+        float ratio = -1.0f;
+        Color accent{255, 255, 255, 255};
+        float m = 1.0f;
+        float fontSize = 20.0f;
+    };
+    std::vector<LeftStatusItem> leftRailQueue_;
 
     float topOccupiedUntil_ = 0.0f;
     float topLeftOccupiedUntil_ = 0.0f;
+    float leftRailCursor_ = 0.0f;
     float bottomLeftFreeFrom_ = 0.0f;
+    float topRightOccupiedUntil_ = 0.0f;
     float bottomRightFreeFrom_ = 0.0f;
+    float bottomCenterFreeFrom_ = 0.0f;
+    float belowCrosshairOccupiedUntil_ = 0.0f;
+    float aboveCrosshairFreeFrom_ = 0.0f;
+    float compassCenterY_ = 0.0f;
+    float compassWidth_ = 0.0f;
+    int lastWidth_ = 0;
+    int lastHeight_ = 0;
     Font fontSmall_{};   // native font for small/medium HUD text (kill feed, scoreboard, keycaps)
     Font font_{};
     Font fontLarge_{};   // high-res title font for large wave announcements & countdown

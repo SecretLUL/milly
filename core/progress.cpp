@@ -411,6 +411,20 @@ void grantPlayerXp(Progress& p, const Values& values, int xp, std::vector<Progre
         m.level = level;
         const std::vector<std::string> items = newAtPlayerLevel(values, level);
         m.text = "Player Level " + std::to_string(level) + (items.empty() ? "" : " - new: " + joinList(items));
+        for (const auto& [part, req] : pv.skinUnlockLevel) {
+            if (req == level) {
+                m.itemId = part;
+                break;
+            }
+        }
+        if (m.itemId.empty()) {
+            for (const auto& [part, req] : pv.charmUnlockLevel) {
+                if (req == level) {
+                    m.itemId = part;
+                    break;
+                }
+            }
+        }
         notices.push_back(m);
         for (int k = 0; k < WEAPON_COUNT; ++k) {
             if (pv.weaponUnlockLevel[static_cast<std::size_t>(k)] == level) markUnseen(p, unseenKeyWeapon(static_cast<WeaponClass>(k)));
@@ -447,6 +461,14 @@ void grantWeaponXp(Progress& p, const Values& values, WeaponClass k, int xp, std
         m.level = level;
         const std::vector<std::string> items = newAtWeaponLevel(values, k, level);
         m.text = values.baseWeapon(k).name + " Level " + std::to_string(level) + (items.empty() ? "" : " - new: " + joinList(items));
+        for (const auto& [part, req] : pv.partUnlockLevel[static_cast<std::size_t>(k)]) {
+            if (req != level) continue;
+            const AttachmentValues* att = findAttachment(values, part, k);
+            if (att && (att->slot == Slot::Cosmetic || att->slot == Slot::Charm)) {
+                m.itemId = part;
+                break;
+            }
+        }
         notices.push_back(m);
         for (const auto& [part, req] : pv.partUnlockLevel[static_cast<std::size_t>(k)]) {
             if (req == level) markUnseen(p, unseenKeyPart(k, part));
@@ -500,6 +522,7 @@ void recordCamos(Progress& p, const Values& values, WeaponClass k, const Progres
             ProgressNotice m;
             m.kind = ProgressNotice::Kind::Camo;
             m.weapon = static_cast<int>(k);
+            m.itemId = t.partId;
             m.text = values.baseWeapon(k).name + ": Camo \"" + partName(values, k, t.partId) + "\" unlocked";
             notices.push_back(m);
         }
@@ -519,6 +542,7 @@ void recordCamos(Progress& p, const Values& values, WeaponClass k, const Progres
         for (int wk = 0; wk < WEAPON_COUNT; ++wk) markUnseen(p, unseenKeyPart(static_cast<WeaponClass>(wk), t.partId));
         ProgressNotice m;
         m.kind = ProgressNotice::Kind::Camo;
+        m.itemId = t.partId;
         m.text = "Camo \"" + partName(values, k, t.partId) + "\" unlocked for all weapons";
         notices.push_back(m);
     }
