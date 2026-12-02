@@ -117,7 +117,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(ks.sentry.hp == doctest::Approx(450.0f));
     CHECK(ks.drones.count == 5);
     CHECK(ks.mortarDamage == doctest::Approx(340.0f));
-    CHECK(ks.overdriveReloadFactor == doctest::Approx(0.55f));
+    CHECK(ks.overdriveReloadFactor == doctest::Approx(0.75f));
     CHECK(ks.napalm.duration == doctest::Approx(12.0f));
     CHECK(ks.juggernaut.ammo == 450);
     CHECK(ks.juggernaut.fireRate == doctest::Approx(1400.0f));

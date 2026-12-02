@@ -162,7 +162,7 @@ overdrive_duration         = 15.0
 overdrive_damage_factor   = 1.25
 overdrive_speed_factor     = 1.20
 overdrive_fire_rate_factor = 1.25
-overdrive_reload_factor    = 0.55
+overdrive_reload_factor    = 0.75
 
 
 [field_medic]

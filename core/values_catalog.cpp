@@ -869,7 +869,7 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
     case KillstreakKind::Overdrive:
         return {KillstreakKind::Overdrive, "overdrive", "events.combat_overdrive", "events.overdrive",
                 "workbench.k_15_s_25_damage_fire", "streak_overdrive", 13, "Combat Overdrive", "Overdrive",
-                "15 s +25 % Damage, Fire Rate, Speed & Fast Reload", 0xFFD034};
+                "15 s +25 % Damage, Fire Rate, Speed & Reload", 0xFFD034};
     case KillstreakKind::JammerPulse:
         return {kind, "jammer_pulse", "events.jammer_pulse", "events.jammer",
                 "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 8, "Jammer Pulse", "Jammer Pulse",

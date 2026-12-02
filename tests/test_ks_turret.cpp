@@ -1079,9 +1079,9 @@ TEST_CASE("Killstreak tuning (#5, #6): Mortar & Sentry interpolation and Combat 
         CHECK(mid.fieldKs.turret.sentries[0].remaining == doctest::Approx(39.5f));
     }
 
-    SUBCASE("Combat Overdrive grants a noticeable reload speed bonus") {
+    SUBCASE("Combat Overdrive grants a 25% faster reload speed bonus") {
         const auto values = loadTestValues();
-        CHECK(values->killstreaks.overdriveReloadFactor < 0.70f);
+        CHECK(values->killstreaks.overdriveReloadFactor == doctest::Approx(0.75f));
         Loadout lo;
         lo.killstreaks = {KillstreakKind::Overdrive, KillstreakKind::Uav, KillstreakKind::MortarStrike};
 
@@ -1114,8 +1114,9 @@ TEST_CASE("Killstreak tuning (#5, #6): Mortar & Sentry interpolation and Combat 
         const int normalTicks = measureReloadTicks(false);
         const int overdriveTicks = measureReloadTicks(true);
         MESSAGE("Reload ticks: normal=" << normalTicks << ", overdrive=" << overdriveTicks);
-        // Overdrive reload_factor = 0.55 -> ~45% faster reload.
-        CHECK(static_cast<float>(overdriveTicks) < static_cast<float>(normalTicks) * 0.65f);
+        // Overdrive reload_factor = 0.75 -> ~25% faster reload.
+        CHECK(static_cast<float>(overdriveTicks) ==
+              doctest::Approx(static_cast<float>(normalTicks) * values->killstreaks.overdriveReloadFactor).epsilon(0.05));
     }
 }
 

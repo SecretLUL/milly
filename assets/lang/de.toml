@@ -427,7 +427,7 @@ choose_killstreak_for_slot = "Kill-Serie für Platz {0} wählen"
 uav_recon_drone = "UAV · Aufklärungsdrohne"
 marks_enemies_on_radar_for = "Markiert Gegner 25 s auf dem Radar"
 green_target_laser_5_rapid = "Grüner Ziellaser · 5 schnelle Salven"
-k_15_s_25_damage_fire = "15 s +25 % Schaden, Feuerrate, Tempo & schnelles Nachladen"
+k_15_s_25_damage_fire = "15 s +25 % Schaden, Feuerrate, Tempo & Nachladen"
 # Grundgerüst 29.11.2026: neue Kill-Serien (1-Zeilen-Beschreibung in der Werkbank)
 emp_flyover_brief_stun_then = "EMP-Überflug: Kurz-Stun, dann 15 s ungenauere & langsamere Gegner"
 deployable_turret_45_s_or = "Aufstellbares Geschütz: 45 s oder 120 Schuss"

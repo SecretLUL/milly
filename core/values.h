@@ -326,7 +326,7 @@ struct KillstreakValues {
     float mortarDamage = 340.0f, mortarRadius = 6.5f;
     int overdriveKills = 13;
     float overdriveDuration = 15.0f, overdriveDamageFactor = 1.25f, overdriveSpeedFactor = 1.20f;
-    float overdriveFireRateFactor = 1.25f, overdriveReloadFactor = 0.55f;
+    float overdriveFireRateFactor = 1.25f, overdriveReloadFactor = 0.75f;
     JammerPulseValues jammerPulse;
     PlayerSentryValues sentry;
     HunterDroneValues drones;

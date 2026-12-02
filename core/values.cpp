@@ -143,7 +143,7 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         ks.overdriveDamageFactor = s.number("overdrive_damage_factor", 1, 5);
         ks.overdriveSpeedFactor = s.number("overdrive_speed_factor", 1, 3);
         ks.overdriveFireRateFactor = s.optNumber("overdrive_fire_rate_factor", 1, 3, 1.25f);
-        ks.overdriveReloadFactor = s.optNumber("overdrive_reload_factor", 0.2, 1, 0.55f);
+        ks.overdriveReloadFactor = s.optNumber("overdrive_reload_factor", 0.2, 1, 0.75f);
         s.checkUnknown();
     }
     if (file.contains("field_medic")) {
