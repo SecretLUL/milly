@@ -1429,8 +1429,8 @@ void updateMoodAndSkinEffects(AppState& a, const FrameContext& f, Mood& activeMo
             }
         }
         appendEquipmentLights(state.game, a.frame, f.visualTime);
-        appendEventLights(state.game, a.frame, f.visualTime);
         appendFieldKsLights(state.game, a.frame, f.visualTime);
+        appendEventLights(state.game, a.frame, f.visualTime);
     }
 
     // Animated & reactive weapon skins: set time, heat, kill tier, and ADS ratio

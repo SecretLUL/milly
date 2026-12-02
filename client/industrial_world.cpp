@@ -120,7 +120,8 @@ void buildForklift(std::vector<Instance>& list, Vec3 floorCenter) {
 }
 
 // Large round industrial tank (visually replaces the 6-box octagon in the tank yard).
-void buildRoundTank(std::vector<Instance>& list, float x, float z, float radius, float height) {
+// ladderAngle: direction around cylinder in radians (0 = +X east, PI = -X west, -PI/2 = -Z north).
+void buildRoundTank(std::vector<Instance>& list, float x, float z, float radius, float height, float ladderAngle = PI) {
     // Main body (cylinder) + top rim + flat roof + base ring
     box(list, {x, 0.18f, z}, {2.0f * radius + 0.30f, 0.36f, 2.0f * radius + 0.30f}, CONCRETE_BARRIER, InstanceKind::Concrete,
         Shape::Cylinder);
@@ -132,12 +133,17 @@ void buildRoundTank(std::vector<Instance>& list, float x, float z, float radius,
     for (float ry : {3.8f, 6.2f}) {
         box(list, {x, ry, z}, {2.0f * radius + 0.06f, 0.10f, 2.0f * radius + 0.06f}, STEEL_DARK, InstanceKind::Rust, Shape::Cylinder);
     }
-    // Vertical ladder on the west side (-X)
-    const float lx = x - radius - 0.10f;
-    pipeSegment(list, {lx, 0.2f, z - 0.22f}, {lx, height + 0.9f, z - 0.22f}, 0.04f, STEEL_DARK, InstanceKind::Grate);
-    pipeSegment(list, {lx, 0.2f, z + 0.22f}, {lx, height + 0.9f, z + 0.22f}, 0.04f, STEEL_DARK, InstanceKind::Grate);
+    // Vertical ladder positioned on the outward side (clear of connecting pipes)
+    const float ca = std::cos(ladderAngle), sa = std::sin(ladderAngle);
+    const float outR = radius + 0.10f;
+    const Vec3 lBase{x + ca * outR, 0.0f, z + sa * outR};
+    const Vec3 lTang{-sa * 0.22f, 0.0f, ca * 0.22f};
+    const Vec3 lA = lBase - lTang;
+    const Vec3 lB = lBase + lTang;
+    pipeSegment(list, {lA.x, 0.2f, lA.z}, {lA.x, height + 0.9f, lA.z}, 0.04f, STEEL_DARK, InstanceKind::Grate);
+    pipeSegment(list, {lB.x, 0.2f, lB.z}, {lB.x, height + 0.9f, lB.z}, 0.04f, STEEL_DARK, InstanceKind::Grate);
     for (float sy = 0.6f; sy < height + 0.5f; sy += 0.45f) {
-        pipeSegment(list, {lx, sy, z - 0.22f}, {lx, sy, z + 0.22f}, 0.025f, STEEL_LIGHT, InstanceKind::Normal);
+        pipeSegment(list, {lA.x, sy, lA.z}, {lB.x, sy, lB.z}, 0.025f, STEEL_LIGHT, InstanceKind::Normal);
     }
     // Roof vent pipe
     box(list, {x + 0.6f, height + 0.75f, z - 0.4f}, {0.36f, 0.95f, 0.36f}, STEEL_DARK, InstanceKind::Rust, Shape::Cylinder);
@@ -638,7 +644,8 @@ void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>&
                 const bool alongX = b.size.x >= b.size.z;
                 const float len = alongX ? b.size.x : b.size.z;
                 const float d = std::max(b.size.y, 0.36f);
-                const Vec3 dir = alongX ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 0.0f, 1.0f};
+                const Vec3 localDir = alongX ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 0.0f, 1.0f};
+                const Vec3 dir = std::fabs(b.yaw) > 1.0e-4f ? transformDirection(rotationY(b.yaw), localDir) : localDir;
                 pipeSegment(staticWorld, b.center - dir * (0.5f * len), b.center + dir * (0.5f * len), d, PIPE_RUST, InstanceKind::Rust);
                 // Flange rings every 3.5 m
                 const int rings = std::max(1, static_cast<int>(len / 3.5f));
@@ -699,9 +706,10 @@ void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>&
         }
 
         // The three round industrial tanks in the tank yard (exact coordinates from map_industrial.cpp)
-        buildRoundTank(staticWorld, 38.0f, 30.0f, 3.35f, 8.0f);
-        buildRoundTank(staticWorld, 48.0f, 30.0f, 3.35f, 8.0f);
-        buildRoundTank(staticWorld, 43.0f, 38.5f, 3.35f, 8.0f);
+        // Ladders face outward (west on Tanks 1 & 3, east on Tank 2) so none intersect the connecting pipes.
+        buildRoundTank(staticWorld, 38.0f, 30.0f, 3.35f, 8.0f, PI);
+        buildRoundTank(staticWorld, 48.0f, 30.0f, 3.35f, 8.0f, 0.0f);
+        buildRoundTank(staticWorld, 43.0f, 38.5f, 3.35f, 8.0f, PI);
 
         // Yard props + horizon backdrop
         buildYardProps(staticWorld);

@@ -17,16 +17,31 @@ namespace milly {
 
 namespace {
 
-// The 8 fixed emergency light positions on the industrial yard (synced with main.cpp).
-constexpr std::array<Vec3, 8> EMERGENCY_LIGHT_POSITIONS = {{
-    {-6.0f, 5.6f, -14.2f},  // Hall gate exterior
-    {8.7f, 3.0f, -14.2f},   // Hall side door
-    {-8.0f, 7.8f, -27.0f},  // Hall interior west
-    {6.0f, 7.8f, -27.0f},   // Hall interior east
-    {22.0f, 5.6f, -25.0f},  // Pipe bridge / containers
-    {32.0f, 4.5f, -5.0f},   // Container yard
-    {-34.0f, 4.5f, -7.2f},  // Office entrance
-    {0.0f, 4.5f, 4.0f},     // Yard floodlight
+// 16 emergency light drone positions evenly distributed across the 120 x 90 m industrial yard
+// (all 4 perimeter gates, hall aisles, office roof & courtyard, container alleys, loading ramp,
+// central/south yard, and tank farm — verified clear of walls, cranes, masts, and props).
+constexpr std::array<Vec3, 16> EMERGENCY_LIGHT_POSITIONS = {{
+    // North wing (5)
+    {-41.0f, 4.3f, -33.0f},  // NW alley (behind office & hall)
+    {-12.5f, 4.8f, -27.5f},  // Hall interior west aisle
+    {5.5f, 4.8f, -27.5f},    // Hall interior east aisle
+    {22.5f, 4.4f, -39.5f},   // North gate approach
+    {44.0f, 4.6f, -22.5f},   // NE container alley (row A-B)
+
+    // Mid wing (6)
+    {-42.0f, 11.2f, -13.0f}, // Office rooftop high ground
+    {-53.0f, 4.3f, 6.0f},    // West gate lane
+    {-32.5f, 4.3f, -2.5f},   // Office south courtyard
+    {-3.5f, 4.3f, -7.0f},    // Central yard (hall gate & spawn)
+    {23.0f, 4.3f, -10.5f},   // Mid-east passage (hall/bridge/containers)
+    {48.0f, 4.3f, -6.0f},    // East container yard clearing
+
+    // South wing (5)
+    {-39.5f, 5.4f, 33.5f},   // SW loading ramp platform
+    {-17.5f, 4.3f, 13.5f},   // South-west yard
+    {-4.5f, 4.3f, 38.5f},    // South gate approach
+    {15.5f, 4.3f, 24.5f},    // South-central yard
+    {46.5f, 4.3f, 23.0f},    // SE tank farm & east gate approach
 }};
 
 // Smooth render-FPS countdown for incoming mortar shells.
@@ -269,22 +284,35 @@ void drawBlackoutLightDrone(std::vector<Instance>& world, std::vector<Instance>&
 void appendSceneEvents(const World& world, const GameState& s, const CameraData& camera, double gameTime,
                          SceneFrame& frame, std::vector<Instance>& shadowless) {
     (void)world;
-    (void)camera;
     const float t = static_cast<float>(gameTime);
 
     // -------------------------------------------------------------------------
-    // 1. Blackout: 8 small hovering light drones illuminating the map in red
+    // 1. Blackout: 16 hovering emergency light drones illuminating the map in red
     //    (applies to both "Blackout" special wave and VEX blackout hack)
     // -------------------------------------------------------------------------
     if (isBlackoutActive(s)) {
         for (std::size_t i = 0; i < EMERGENCY_LIGHT_POSITIONS.size(); ++i) {
             drawBlackoutLightDrone(frame.world, shadowless, EMERGENCY_LIGHT_POSITIONS[i], t, i);
-            if (!frame.effects.thermal && frame.effects.lightConeCount < MAX_LIGHT_CONES) {
-                const float pulse = 0.70f + 0.30f * std::sin(t * 4.6f + static_cast<float>(i) * 1.15f);
-                const Vec3 dPos = blackoutDronePos(EMERGENCY_LIGHT_POSITIONS[i], t, i) + Vec3{0.0f, -0.20f, 0.0f};
-                constexpr float fRed[3] = {1.0f, 0.16f, 0.08f};
+        }
+        if (!frame.effects.thermal && frame.effects.lightConeCount < MAX_LIGHT_CONES) {
+            struct DistCone {
+                float d2 = 0.0f;
+                std::size_t idx = 0;
+            };
+            std::array<DistCone, EMERGENCY_LIGHT_POSITIONS.size()> sorted{};
+            for (std::size_t i = 0; i < EMERGENCY_LIGHT_POSITIONS.size(); ++i) {
+                const Vec3 d = EMERGENCY_LIGHT_POSITIONS[i] - camera.eye;
+                sorted[i] = {dot(d, d), i};
+            }
+            std::sort(sorted.begin(), sorted.end(),
+                      [](const DistCone& a, const DistCone& b) { return a.d2 < b.d2; });
+            constexpr float fRed[3] = {1.0f, 0.16f, 0.08f};
+            for (const DistCone& dc : sorted) {
+                if (frame.effects.lightConeCount >= MAX_LIGHT_CONES) break;
+                const float pulse = 0.70f + 0.30f * std::sin(t * 4.6f + static_cast<float>(dc.idx) * 1.15f);
+                const Vec3 dPos = blackoutDronePos(EMERGENCY_LIGHT_POSITIONS[dc.idx], t, dc.idx) + Vec3{0.0f, -0.20f, 0.0f};
                 frame.effects.lightCones[frame.effects.lightConeCount++] =
-                    makeLightCone(dPos, {0.0f, -1.0f, 0.0f}, 4.8f, 2.35f, fRed, 0.13f * pulse);
+                    makeLightCone(dPos, {0.0f, -1.0f, 0.0f}, 4.8f, 2.45f, fRed, 0.15f * pulse);
             }
         }
     }
@@ -568,38 +596,10 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
 void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) {
     const float t = static_cast<float>(frameTime);
 
-    // 0) Phase 2 BIG BOSS Commander VEX first (max 4 slots so Overdrive/Shield/Napalm/Flare still glow in blackout).
+    // 0) Phase 2 BIG BOSS Commander VEX first (max 4 slots so emergency-light drones still have plenty of room in blackout).
     appendVexLights(s, frame, frameTime);
 
-    // 1) Blackout (Special wave & VEX blackout hack): nearest red emergency lights as dynamic point lights.
-    if (isBlackoutActive(s) && frame.effects.lightCount < MAX_LIGHTS) {
-        frame.effects.forceLights = true;
-        struct DistLight {
-            float d2 = 0.0f;
-            std::size_t idx = 0;
-        };
-        std::array<DistLight, EMERGENCY_LIGHT_POSITIONS.size()> sorted{};
-        for (std::size_t i = 0; i < EMERGENCY_LIGHT_POSITIONS.size(); ++i) {
-            const Vec3 d = EMERGENCY_LIGHT_POSITIONS[i] - frame.camera.eye;
-            sorted[i] = {dot(d, d), i};
-        }
-        std::sort(sorted.begin(), sorted.end(),
-                  [](const DistLight& a, const DistLight& b) { return a.d2 < b.d2; });
-
-        for (const DistLight& dl : sorted) {
-            if (frame.effects.lightCount >= MAX_LIGHTS) break;
-            const float pulse = 0.62f + 0.38f * std::sin(t * 4.6f + static_cast<float>(dl.idx) * 1.15f);
-            PointLight l;
-            l.pos = blackoutDronePos(EMERGENCY_LIGHT_POSITIONS[dl.idx], t, dl.idx) + Vec3{0.0f, -0.35f, 0.0f};
-            l.color[0] = 3.9f * pulse;
-            l.color[1] = 0.30f * pulse;
-            l.color[2] = 0.14f * pulse;
-            l.radius = 16.5f;
-            frame.effects.lights[frame.effects.lightCount++] = l;
-        }
-    }
-
-    // 2) Supply crate: warm signal light
+    // 1) Supply crate: warm signal light
     if (frame.effects.lightCount < MAX_LIGHTS) {
         for (const WorldObject& obj : s.worldObjects) {
             if (obj.kind != WorldObjectKind::SupplyCrate) continue;
@@ -670,6 +670,36 @@ void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) 
 
     // 5) Phase-1 bosses: dynamic point lights (Pyro flame/tank, Technician drone, EMP, Sentry)
     appendBossLights(s, frame, frameTime);
+
+    // 6) Blackout (Special wave & VEX blackout hack): nearest red emergency lights fill remaining dynamic light slots.
+    if (isBlackoutActive(s)) {
+        frame.effects.forceLights = true;
+        if (frame.effects.lightCount < MAX_LIGHTS) {
+            struct DistLight {
+                float d2 = 0.0f;
+                std::size_t idx = 0;
+            };
+            std::array<DistLight, EMERGENCY_LIGHT_POSITIONS.size()> sorted{};
+            for (std::size_t i = 0; i < EMERGENCY_LIGHT_POSITIONS.size(); ++i) {
+                const Vec3 d = EMERGENCY_LIGHT_POSITIONS[i] - frame.camera.eye;
+                sorted[i] = {dot(d, d), i};
+            }
+            std::sort(sorted.begin(), sorted.end(),
+                      [](const DistLight& a, const DistLight& b) { return a.d2 < b.d2; });
+
+            for (const DistLight& dl : sorted) {
+                if (frame.effects.lightCount >= MAX_LIGHTS) break;
+                const float pulse = 0.76f + 0.24f * std::sin(t * 4.6f + static_cast<float>(dl.idx) * 1.15f);
+                PointLight l;
+                l.pos = blackoutDronePos(EMERGENCY_LIGHT_POSITIONS[dl.idx], t, dl.idx) + Vec3{0.0f, -0.35f, 0.0f};
+                l.color[0] = 5.6f * pulse;
+                l.color[1] = 0.38f * pulse;
+                l.color[2] = 0.16f * pulse;
+                l.radius = 20.0f;
+                frame.effects.lights[frame.effects.lightCount++] = l;
+            }
+        }
+    }
 }
 
 } // namespace milly

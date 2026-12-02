@@ -9,8 +9,8 @@
 
 namespace milly {
 
-// Brief light flash from muzzle flash or explosion.
-inline constexpr int MAX_LIGHTS = 8;
+// Brief light flash from muzzle flash, explosion, or blackout emergency drone.
+inline constexpr int MAX_LIGHTS = 16;
 struct PointLight {
     Vec3 pos;
     float color[3] = {1.0f, 0.7f, 0.3f}; // linear, may be > 1
@@ -28,8 +28,8 @@ struct EnemyLight {
     float outerCos = 0.86f;                // cos(outer cone angle)
 };
 
-// Volumetric flashlight cone during blackout (1 instanced draw call).
-inline constexpr int MAX_LIGHT_CONES = 32;
+// Volumetric flashlight & emergency light cones during blackout (1 instanced draw call).
+inline constexpr int MAX_LIGHT_CONES = 48;
 struct LightCone {
     float transform[16] = {}; // places unit cone (z = 0..1, radius 1) into world
     float color[4] = {};      // rgb = linear light color, a = opacity/strength

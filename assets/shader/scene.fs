@@ -32,8 +32,8 @@ uniform vec3 flashlightDir;
 uniform float flashlightStrength;
 
 uniform int pointLightCount;
-uniform vec4 pointLightPosRadius[8]; // xyz = Ort, w = Radius
-uniform vec4 pointLightColor[8];
+uniform vec4 pointLightPosRadius[16]; // xyz = Ort, w = Radius
+uniform vec4 pointLightColor[16];
 
 uniform int enemyLightCount;
 uniform vec4 enemyLightPosRange[6];    // xyz = Ort, w = Reichweite

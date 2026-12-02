@@ -388,7 +388,8 @@ void addTankFarm(Map& m) {
     addTank(m, 48.0f, 30.0f, 3.2f, 8.0f);
     addTank(m, 43.0f, 38.5f, 3.2f, 8.0f);
     addRegion(m, 41.2f, 44.8f, 2.0f, 2.4f, 29.8f, 30.2f, PIPE_COLOR);
-    addRegion(m, 40.5f, 41.0f, 2.0f, 2.4f, 33.2f, 35.3f, PIPE_COLOR);
+    // Diagonal connecting pipe seated cleanly inside Tank 1 (38, 30) and Tank 3 (43, 38.5).
+    addBox(m, {40.5f, 2.2f, 34.25f}, {0.4f, 0.4f, 3.9f}, PIPE_COLOR, BlockKind::Wall, std::atan2(5.0f, 8.5f));
     addRegion(m, 53.0f, 57.0f, 0.0f, 2.8f, 36.0f, 41.0f, OFFICE_COLOR);
     addRegion(m, 33.0f, 36.0f, 0.0f, 1.0f, 24.0f, 24.6f, CONCRETE_COLOR);
     addRegion(m, 51.0f, 54.0f, 0.0f, 1.0f, 24.0f, 24.6f, CONCRETE_COLOR);
