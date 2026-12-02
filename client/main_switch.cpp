@@ -163,6 +163,8 @@ void switchScene(AppState& a, double runtime) {
     a.effects->reset(a.seed);
     a.audioTick.lastCountdownSec = 0;
     a.audioTick.lastCountdownWave = -1;
+    a.audioTick.lastPvpCountdownSec = 0;
+    a.audioTick.lastPvpCountdownRound = -1;
     a.audioTick.vexVoiceCooldown = VexVoiceTickCooldown{};
     a.audioTick.vexSubtitleLine = 0;
     a.audioTick.vexSubtitleStart = -100.0;

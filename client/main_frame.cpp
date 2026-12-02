@@ -101,18 +101,40 @@ void buildFrameScene(AppState& a, FrameContext& f) {
         md.profileYaw = a.ui.profileYaw;
         md.profileClose = a.ui.profileOpen && a.menu->profileTab() >= 2; // Skin and accessories: closer to the figure
         if (f.lobbyPhase) {
-            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
-                const std::size_t i = static_cast<std::size_t>(p);
-                const LobbyPlayerInfo& info = a.coop->lobby().players[i];
-                md.lobby[i].occupied = info.occupied;
-                if (!info.occupied) continue;
-                if (a.ui.lobbyLoadoutText[i] != info.loadoutText || info.loadoutText.empty()) {
-                    a.ui.lobbyLoadoutText[i] = info.loadoutText;
-                    a.ui.lobbyLoadout[i] = loadoutFromText(info.loadoutText);
-                    sanitize(a.ui.lobbyLoadout[i], *a.values);
+            const bool testPvpLobby =
+                a.test.menuTest && (a.o.testImage == "pvp_lobby" || a.o.testImage == "pvp_lobby_wait");
+            md.lobbyPvp = a.coop->isPvp1v1() || testPvpLobby;
+            if (testPvpLobby) {
+                md.lobby[0].occupied = true;
+                md.lobby[0].loadout = effectiveLoadout(a.playerLoadout, *a.values, nullptr);
+                md.lobby[0].loadout.primary = WeaponClass::AssaultRifle;
+                md.lobby[0].appearance = a.buildStore.appearance;
+                if (a.o.testImage == "pvp_lobby") {
+                    md.lobby[1].occupied = true;
+                    md.lobby[1].loadout = md.lobby[0].loadout;
+                    md.lobby[1].loadout.primary = WeaponClass::Vector;
+                    md.lobby[1].appearance = Appearance{};
+                    for (const ProfileItemValues& pi : a.values->progress.profileItems) {
+                        if (pi.kind == ProfileKind::Skin && !pi.id.empty()) {
+                            md.lobby[1].appearance.skin = pi.id;
+                            break;
+                        }
+                    }
                 }
-                md.lobby[i].loadout = a.ui.lobbyLoadout[i];
-                md.lobby[i].appearance = appearanceFromNet(*a.values, info.appearance); // Player profile: skin and accessories
+            } else {
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    const std::size_t i = static_cast<std::size_t>(p);
+                    const LobbyPlayerInfo& info = a.coop->lobby().players[i];
+                    md.lobby[i].occupied = info.occupied;
+                    if (!info.occupied) continue;
+                    if (a.ui.lobbyLoadoutText[i] != info.loadoutText || info.loadoutText.empty()) {
+                        a.ui.lobbyLoadoutText[i] = info.loadoutText;
+                        a.ui.lobbyLoadout[i] = loadoutFromText(info.loadoutText);
+                        sanitize(a.ui.lobbyLoadout[i], *a.values);
+                    }
+                    md.lobby[i].loadout = a.ui.lobbyLoadout[i];
+                    md.lobby[i].appearance = appearanceFromNet(*a.values, info.appearance); // Player profile: skin and accessories
+                }
             }
         }
         buildMenuFrame(md, a.ui.menuCamera, a.frame, &a.ui.menuLight);

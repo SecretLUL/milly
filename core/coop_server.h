@@ -84,6 +84,8 @@ private:
         int emptyTicks = 0;
         int spectatorSlot = -1;
         float joinedAtTime = 0.0f; // Round time on join (for accurate playtime booking on late-joiners)
+        int pvpSpawnLookGraceTicks = 0;      // Holds round-start facing while pre-round client inputs drain
+        std::uint32_t pvpRoundStartTick = 0; // Server tick when current 1v1 PvP round started
     };
 
     struct Room {

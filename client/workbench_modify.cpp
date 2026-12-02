@@ -9,6 +9,7 @@
 // shifts left for it, while cards and selection remain usable. Bottom-left: "Details", "Random Build", "Strip All".
 #include "client/workbench_internal.h"
 #include "client/scene_frame.h"
+#include "core/game.h"
 
 #include "client/menu_helpers.h"
 
@@ -345,6 +346,16 @@ CalloutSammlung sammleUndOrdneCallouts(WorkbenchContext& ctx, const WorkbenchPro
         const Slot sl = static_cast<Slot>(i);
         if (isCosmeticSlot(sl)) continue;
         if (!hasSlot(ctx.values, klasse, sl)) continue;
+        if (ctx.data.pvpMode) {
+            bool anyAllowed = false;
+            for (const AttachmentValues* a : partsFor(ctx.values, klasse)) {
+                if (a->slot == sl && Game::isPvpAllowedAttachment(*a)) {
+                    anyAllowed = true;
+                    break;
+                }
+            }
+            if (!anyAllowed) continue;
+        }
         if (ergebnis.ersterFunktionalerSlot < 0) ergebnis.ersterFunktionalerSlot = i;
         if (ctx.activeSlot == i) activeSlotGueltig = true;
 
@@ -443,6 +454,7 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
             for (CalloutCard& k : reihe) {
                 k.active = popoverAktiv && ctx.activeSlot == k.slotIndex;
                 const AttachmentValues* teil = findAttachment(werte, bau.in(k.slot), klasse);
+                if (teil && ctx.data.pvpMode && !Game::isPvpAllowedAttachment(*teil)) teil = nullptr;
                 const bool belegt = teil != nullptr;
                 const float einbauPuls = (ctx.view.installSlot == k.slotIndex) ? std::clamp(ctx.view.install, 0.0f, 1.0f) : 0.0f;
 
@@ -561,7 +573,9 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
     const std::vector<const AttachmentValues*> alleTeile = partsFor(werte, klasse);
     std::vector<const AttachmentValues*> slotTeile;
     for (const AttachmentValues* a : alleTeile) {
-        if (a->slot == activeSlotEnum) slotTeile.push_back(a);
+        if (a->slot != activeSlotEnum) continue;
+        if (ctx.data.pvpMode && !Game::isPvpAllowedAttachment(*a)) continue;
+        slotTeile.push_back(a);
     }
 
     const float popW = std::clamp(std::round(368.0f * m), 296.0f * m, 430.0f * m);

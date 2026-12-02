@@ -310,10 +310,15 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         game->physics().teleportCharacter(snap.player.pos);
         for (auto& vp : prediction_) vp = PredictionPoint{};
         if (pvpRoundChanged) {
-            s.player.yaw = snap.player.yaw;
-            s.player.pitch = snap.player.pitch;
-            pvpLookSnapYaw_ = snap.player.yaw;
-            pvpLookSnapPitch_ = snap.player.pitch;
+            const float targetYaw =
+                (snap.pvp.phase == PvpPhase::Freeze && ownSlot_ >= 0 && ownSlot_ < 2)
+                    ? game->pvpSpawnYaw(ownSlot_, snap.pvp.sidesSwapped)
+                    : snap.player.yaw;
+            const float targetPitch = (snap.pvp.phase == PvpPhase::Freeze) ? 0.0f : snap.player.pitch;
+            s.player.yaw = targetYaw;
+            s.player.pitch = targetPitch;
+            pvpLookSnapYaw_ = targetYaw;
+            pvpLookSnapPitch_ = targetPitch;
             pvpLookSnapPending_ = true;
         }
     } else if (dist > 0.08f) {
@@ -777,6 +782,15 @@ void CoopClient::stepInGame(World& world, const Input& input) {
         newSnapshotArrived_ = false;
     }
 
+    // If a 1v1 round just started/swapped sides in this snapshot, immediately use the new
+    // round-start facing for both outbound input and local prediction so last round's mouse angle
+    // never overwrites spawn orientation.
+    Input effectiveInput = input;
+    if (pvpLookSnapPending_) {
+        effectiveInput.yaw = pvpLookSnapYaw_;
+        effectiveInput.pitch = pvpLookSnapPitch_;
+    }
+
     // 1. Send input with sequence number, rendered server tick (+ sub-tick) & 3 predecessors (redundancy).
     const std::uint32_t seq = nextSeq_++;
     const std::uint32_t targetTick = renderServerTick_ > 0 ? renderServerTick_ : lastServerTick_;
@@ -785,12 +799,12 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     ce.seq = seq;
     ce.targetTick = targetTick;
     ce.targetTickFrac = targetTickFrac;
-    ce.input = input;
+    ce.input = effectiveInput;
     ce.history.assign(inputHistory_.begin(), inputHistory_.end());
     ce.spectatorSlot = static_cast<std::int8_t>(spectatorSlot_);
     net_.send(packClientInput(ce), false);
 
-    inputHistory_.push_back({seq, targetTick, input, targetTickFrac});
+    inputHistory_.push_back({seq, targetTick, effectiveInput, targetTickFrac});
     while (inputHistory_.size() > 3) inputHistory_.pop_front();
 
     // 2. Locally predict own movement & weapon (0 ms input delay).
@@ -802,7 +816,7 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     const bool mortarBefore = game->state().player.mortarAiming;
     const bool napalmBefore = game->state().player.ksAirstrike.napalmAiming;
     const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
-    game->stepClientPrediction(input);
+    game->stepClientPrediction(effectiveInput);
     const int ammoNow = game->state().weapon.ammo;
     const bool reloadingNow = game->state().weapon.reloading;
     if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||

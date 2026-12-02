@@ -526,26 +526,67 @@ void drawCoopConnectMenu(AppState& a, FrameContext& f) {
 }
 
 void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
-    if (!(a.coop->phase() == CoopClient::Phase::Lobby && !a.coop->isSolo() &&
+    const bool testPvpLobby =
+        a.test.menuTest && (a.o.testImage == "pvp_lobby" || a.o.testImage == "pvp_lobby_wait");
+    if (!(((a.coop->phase() == CoopClient::Phase::Lobby && !a.coop->isSolo()) || testPvpLobby) &&
           !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.wb.open && !a.wb.fadingOut && !a.ui.progressOpen)) {
         return;
     }
+    PacketLobbyState mockLobby;
+    Progress mockProgress;
     CoopLobbyData ld;
-    ld.lobby = &a.coop->lobby();
-    ld.ownSlot = a.coop->ownSlot();
-    ld.ready = a.coop->isReady();
+    if (testPvpLobby) {
+        mockLobby.isPvp1v1 = true;
+        mockLobby.roomCode = "K7M2";
+        mockLobby.roomPrivate = false;
+        mockLobby.mirrorRandom = false;
+        mockLobby.players[0].occupied = true;
+        mockLobby.players[0].name = "Ammar";
+        mockLobby.players[0].primaryWeapon = static_cast<std::uint8_t>(WeaponClass::AssaultRifle);
+        mockLobby.players[0].ready = true;
+        mockLobby.players[0].pingMs = 18;
+        mockLobby.players[0].appearance.level = 24;
+        mockLobby.players[0].appearance.banner = 1;
+        mockLobby.players[0].appearance.picture = 1;
+        if (a.o.testImage == "pvp_lobby") {
+            mockLobby.players[1].occupied = true;
+            mockLobby.players[1].name = "Mila";
+            mockLobby.players[1].primaryWeapon = static_cast<std::uint8_t>(WeaponClass::Vector);
+            mockLobby.players[1].ready = false;
+            mockLobby.players[1].pingMs = 26;
+            mockLobby.players[1].appearance.level = 19;
+            mockLobby.players[1].appearance.banner = 2;
+            mockLobby.players[1].appearance.picture = 2;
+        }
+        mockProgress.stats.pvpMatches = 17;
+        mockProgress.stats.pvpWins = 12;
+        mockProgress.stats.pvpLosses = 5;
+        mockProgress.stats.pvpKills = 98;
+        mockProgress.stats.pvpDeaths = 53;
+        ld.lobby = &mockLobby;
+        ld.ownSlot = 0;
+        ld.ready = true;
+        ld.progress = &mockProgress;
+    } else {
+        ld.lobby = &a.coop->lobby();
+        ld.ownSlot = a.coop->ownSlot();
+        ld.ready = a.coop->isReady();
+        ld.progress = a.progressOn ? &a.progress : nullptr;
+    }
     ld.values = a.values.get();
     ld.profileTextures = &a.renderer->skinPreviewTextures();
+    const bool isPvpLobby = ld.lobby->isPvp1v1;
     // Screen positions of lobby figures (for nameplates underneath).
     const float lobbyW = static_cast<float>(GetScreenWidth()), lobbyH = static_cast<float>(GetScreenHeight());
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         float px = 0.0f, py = 0.0f;
-        ld.figureOnScreen[p] = f.menuScene && projectPoint(a.frame.camera, a.aspectRatio, lobbyFigurePos(p), &px, &py);
+        ld.figureOnScreen[p] = f.menuScene && projectPoint(a.frame.camera, a.aspectRatio, lobbyFigurePos(p, isPvpLobby), &px, &py);
         ld.figureX[p] = px * lobbyW;
         ld.figureY[p] = py * lobbyH;
     }
     ld.figureSpacing = std::fabs(ld.figureX[1] - ld.figureX[0]);
     const CoopLobbyResult lr = a.menu->drawCoopLobby(ld);
+    if (testPvpLobby) return;
     if (lr.toggleReady) a.coop->setReady(!a.coop->isReady());
     if (lr.toggleHardcore) a.coop->sendHardcore(!a.coop->lobby().hardcore);
     if (lr.toggleMirrorRandom) a.coop->sendMirrorRandom(!a.coop->isMirrorRandom());
@@ -571,7 +612,9 @@ void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
         if (a.audioOn && a.live) a.audio->play(SoundId::WorkbenchOpen);
         if (a.progressOn) refreshChallenges(a.progress, *a.values, a.today());
         a.wb.loadout = effectiveLoadout(a.playerLoadout, *a.values, f.activeLock);
-        a.wb.weapon = a.wb.loadout.primary;
+        a.wb.weapon = (a.coop->isPvp1v1() && !Game::isPvpAllowedWeapon(a.wb.loadout.primary))
+                          ? WeaponClass::AssaultRifle
+                          : a.wb.loadout.primary;
         a.wb.returnWeapon = a.wb.weapon;
     }
     if (lr.progress) openProgressMenu(a);
@@ -967,6 +1010,10 @@ void drawWorkbenchMenu(AppState& a, FrameContext& f) {
     data.inWaveMode = *a.scene == Scene::Waves;
     data.progress = f.activeLock;
     data.sandbox = a.sandbox || (a.coop->isActive() && a.coop->allUnlocked());
+    data.pvpMode = (a.coop->isActive() && a.coop->isPvp1v1()) ||
+                   (a.test.menuTest && (a.o.testImage == "pvp_workbench" ||
+                                        a.o.testImage == "pvp_workbench_switcher" ||
+                                        a.o.testImage == "pvp_workbench_modify"));
     data.displayOnly = fadeOnly;
     data.skinPreviews = &a.renderer->skinPreviewTextures();
     data.keys = &a.settings.keys;

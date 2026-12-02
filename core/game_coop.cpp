@@ -211,11 +211,8 @@ bool Game::addCoopPlayer(int slot, const std::string& name, const Loadout& loado
     Vec3 start = (s_.waves.phase == WavePhase::Combat && !asSpectator) ? coopSafeSpawnPoint(slot)
                                                                        : coopSpawnPoint(slot);
     float startYaw = map_.playerSpawnYaw;
-    if (pvpActive_ && slot < static_cast<int>(map_.pvpSpawns.size())) {
-        start = map_.pvpSpawns[static_cast<std::size_t>(slot)];
-        if (slot < static_cast<int>(map_.pvpSpawnYaws.size())) {
-            startYaw = map_.pvpSpawnYaws[static_cast<std::size_t>(slot)];
-        }
+    if (pvpActive_ && slot < 2) {
+        pvpSpawnForSlot(slot, s_.pvp.sidesSwapped, start, startYaw);
     }
     physics_.createCharacterAtSlot(slot, {pv.radius, pv.standHeight, pv.crouchHeight}, start);
 
@@ -861,9 +858,9 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
         if (pvpActive_ && (s_.pvp.phase == PvpPhase::Freeze || s_.pvp.phase == PvpPhase::RoundEnd ||
                            s_.pvp.phase == PvpPhase::MatchEnd)) {
             constexpr std::uint32_t BLOCKED = BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP | BTN_SPRINT |
-                                              BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
-                                              BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 | BTN_STREAK_2 |
-                                              BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
+                                              BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_RELOAD | BTN_KNIFE | BTN_GRENADE |
+                                              BTN_TACTICAL | BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 |
+                                              BTN_STREAK_2 | BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
             in.buttons &= ~BLOCKED;
         }
         // If the player is currently reviving someone, block BTN_PLATE for armor plates.
@@ -1268,9 +1265,9 @@ void Game::stepClientPrediction(const Input& inputIn) {
     if (s_.pvp.active && (s_.pvp.phase == PvpPhase::Freeze || s_.pvp.phase == PvpPhase::RoundEnd ||
                           s_.pvp.phase == PvpPhase::MatchEnd)) {
         constexpr std::uint32_t BLOCKED = BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP | BTN_SPRINT |
-                                          BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
-                                          BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 | BTN_STREAK_2 |
-                                          BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
+                                          BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_RELOAD | BTN_KNIFE | BTN_GRENADE |
+                                          BTN_TACTICAL | BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 |
+                                          BTN_STREAK_2 | BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
         input.buttons &= ~BLOCKED;
     }
     events_.clear();

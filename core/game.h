@@ -168,7 +168,15 @@ public:
     PvpState pvpStateForPlayer(int slot) const;
     Loadout generatePvpMirrorLoadout(int roundNum) const;
     void teleportCoopPlayer(int slot, Vec3 pos, float yaw);
+    void pvpSpawnForSlot(int slot, bool sidesSwapped, Vec3& posOut, float& yawOut) const;
+    float pvpSpawnYaw(int slot, bool sidesSwapped) const;
     static bool isPvpBannedWeapon(WeaponClass wc);
+    static bool isPvpAllowedWeapon(WeaponClass wc) { return !isPvpBannedWeapon(wc); }
+    static bool isPvpAllowedAttachment(const AttachmentValues& a);
+    static bool isPvpAllowedLethal(LethalKind k);
+    static bool isPvpAllowedTactical(TacticalKind k);
+    static bool isPvpAllowedPerk(const PerkValues& p, const PvpValues& pv);
+    static bool isPvpAllowedPerkSlot(const Values& values, int slot);
     static Loadout sanitizePvpLoadout(const Loadout& loadout, const Values& values);
     // Adds a player at slot 0..9 (asSpectator = true only for anti-exploit lock in the same wave).
     bool addCoopPlayer(int slot, const std::string& name, const Loadout& loadout, bool asSpectator = false);

@@ -62,6 +62,10 @@ CameraData cameraFor(MenuView view, const MenuSceneData& data) {
         return lookAt(Vec3{0.35f - 0.8f * (narrow - 1.0f), 1.55f, -1.15f} + hover, {WALL_RIGHT, 1.15f, -2.4f}, 50.0f);
     }
     case MenuView::Lobby:
+        if (data.lobbyPvp) {
+            // 1v1 PvP Face-Off: frame the two opposing duelists heroically above their Blue & Orange cards.
+            return lookAt({-0.55f - 1.15f * (narrow - 1.0f), 1.44f, -1.18f}, {2.65f, 0.92f, -1.18f}, 48.0f);
+        }
         // Up to 10 figures in 2 staggered rows (5 front, 5 back) clear between the left menu and right squad list.
         return lookAt({-1.75f - 1.3f * (narrow - 1.0f), 1.66f, -1.05f}, {3.20f, 0.96f, -1.18f}, 55.0f);
     case MenuView::Profile: {
@@ -192,7 +196,10 @@ MenuSceneCounts lastMenuSceneCounts() {
     return g_counts;
 }
 
-Vec3 lobbyFigurePos(int slot) {
+Vec3 lobbyFigurePos(int slot, bool pvp) {
+    if (pvp) {
+        return slot == 0 ? Vec3{2.65f, 0.0f, -1.92f} : Vec3{2.65f, 0.0f, -0.44f};
+    }
     const int p = std::clamp(slot, 0, MAX_COOP_PLAYERS - 1);
     const int row = p / 5;   // 0 = front row of 5, 1 = back staggered row of 5
     const int col = p % 5;
@@ -269,8 +276,27 @@ void buildMenuFrame(const MenuSceneData& data, MenuCamera& camera, SceneFrame& f
     if (frame.effects.lightConeCount > 0) {
         frame.effects.lightCones[0].color[3] *= lerp(0.40f, 1.0f, workbench);
     }
-    // A warm light in front of the gate (for lobby figures); fades out on the way to the workbench.
-    if (frame.effects.lightCount < MAX_LIGHTS && workbench < 0.99f) {
+    // Lobby lighting: in 1v1 PvP add Killhouse Blue (left) & Orange (right) duelist rim lights;
+    // in normal co-op lobby use a warm overhead light in front of the gate.
+    if (data.lobbyPvp && camera.target_ == MenuView::Lobby && workbench < 0.99f) {
+        const float fade = 1.0f - workbench;
+        if (frame.effects.lightCount < MAX_LIGHTS) {
+            PointLight& blue = frame.effects.lights[frame.effects.lightCount++];
+            blue.pos = {2.25f, CEILING - 0.65f, -2.30f};
+            blue.color[0] = 0.36f * fade;
+            blue.color[1] = 0.92f * fade;
+            blue.color[2] = 1.65f * fade;
+            blue.radius = 4.8f;
+        }
+        if (frame.effects.lightCount < MAX_LIGHTS) {
+            PointLight& orange = frame.effects.lights[frame.effects.lightCount++];
+            orange.pos = {2.25f, CEILING - 0.65f, -0.06f};
+            orange.color[0] = 1.65f * fade;
+            orange.color[1] = 0.84f * fade;
+            orange.color[2] = 0.30f * fade;
+            orange.radius = 4.8f;
+        }
+    } else if (frame.effects.lightCount < MAX_LIGHTS && workbench < 0.99f) {
         PointLight& light = frame.effects.lights[frame.effects.lightCount++];
         light.pos = {2.6f, CEILING - 0.8f, -1.4f};
         light.color[0] = 1.35f * (1.0f - workbench);
@@ -296,16 +322,17 @@ void buildMenuFrame(const MenuSceneData& data, MenuCamera& camera, SceneFrame& f
         g_counts.grenades = tz.grenades;
         g_counts.plates = tz.plates;
 
-        // --- Co-op lobby: players in front of the gate with their actual built weapons -----------------------
+        // --- Co-op / 1v1 lobby: players in front of the gate with their actual built weapons -----------------
         const std::size_t beforeFigures = frame.world.size();
         if (camera.target_ == MenuView::Lobby || (camera.hasStart_ && camera.ratio_ < 1.0f)) {
-            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            const int maxFigures = data.lobbyPvp ? 2 : MAX_COOP_PLAYERS;
+            for (int p = 0; p < maxFigures; ++p) {
                 const MenuSceneData::LobbySlot& slot = data.lobby[static_cast<std::size_t>(p)];
                 if (!slot.occupied) continue;
-                // Slightly angled toward the center so both rows of 5 look natural.
-                const int col = p % 5;
-                const float yaw = -0.5f * PI + 0.08f * (static_cast<float>(col) - 2.0f);
-                addLobbyFigure(frame.world, values, slot.loadout, lobbyFigurePos(p), yaw,
+                const float yaw = data.lobbyPvp
+                                      ? (-0.5f * PI + (p == 0 ? 0.22f : -0.22f))
+                                      : (-0.5f * PI + 0.08f * (static_cast<float>(p % 5) - 2.0f));
+                addLobbyFigure(frame.world, values, slot.loadout, lobbyFigurePos(p, data.lobbyPvp), yaw,
                                static_cast<float>(data.time) * 0.9f + 1.7f * static_cast<float>(p), &slot.appearance);
             }
         }

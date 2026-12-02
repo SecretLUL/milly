@@ -134,10 +134,20 @@ void updateCoopNetwork(AppState& a, double runtime) {
         setWatchdogLoadingMode(false);
         if (a.world->game()) {
             a.world->game()->setDamageNumbers(a.settings.damageNumbers);
-            if (!isPvp) a.world->game()->setHardcore(coop.isHardcore());
+            if (!isPvp) {
+                a.world->game()->setHardcore(coop.isHardcore());
+            } else if (coop.ownSlot() >= 0 && coop.ownSlot() < 2) {
+                // Pre-orient to this slot's Round 1 Killhouse spawn facing even before the first snapshot arrives.
+                Vec3 sp{};
+                float sy = 0.0f;
+                a.world->game()->pvpSpawnForSlot(coop.ownSlot(), false, sp, sy);
+                a.world->game()->teleportPlayer(sp, sy);
+                a.world->refreshState();
+            }
         }
         const bool hasFirstSnap = coop.applyFirstSnapshotImmediately(*a.world);
-        float snapY = 0.0f, snapP = 0.0f;
+        float snapY = a.world->state().game.player.yaw;
+        float snapP = a.world->state().game.player.pitch;
         (void)coop.consumePvpLookSnap(snapY, snapP);
         a.toggle.clear();
         a.wb.loadout = roundLoadout;
@@ -145,6 +155,8 @@ void updateCoopNetwork(AppState& a, double runtime) {
         a.effects->reset(coop.roundSeed());
         a.audioTick.lastCountdownSec = 0;
         a.audioTick.lastCountdownWave = -1;
+        a.audioTick.lastPvpCountdownSec = 0;
+        a.audioTick.lastPvpCountdownRound = -1;
         a.audioTick.vexVoiceCooldown = VexVoiceTickCooldown{};
         a.audioTick.vexSubtitleLine = 0;
         a.audioTick.vexSubtitleStart = -100.0;
@@ -155,8 +167,8 @@ void updateCoopNetwork(AppState& a, double runtime) {
         a.roundMessages.clear();
         a.roundCommitted = false;
         a.progressPhase = a.world->state().game.waves.phase;
-        a.liveYaw = a.world->state().game.player.yaw;
-        a.livePitch = a.world->state().game.player.pitch;
+        a.liveYaw = snapY;
+        a.livePitch = snapP;
         a.ui.coopConnectOpen = false;
         a.ui.resultsOpen = false;
         a.wb.open = false;

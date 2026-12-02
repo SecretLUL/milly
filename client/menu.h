@@ -93,6 +93,8 @@ struct CoopLobbyData {
     float figureSpacing = 200.0f; // spacing between two figures on screen in pixels
     // Banner textures from the renderer for profile picture and banner in the squad list.
     const std::unordered_map<std::string, unsigned int>* profileTextures = nullptr;
+    // Own progression (optional): used in the 1v1 Face-Off lobby to display own PvP W/L & K/D.
+    const Progress* progress = nullptr;
 };
 
 struct CoopLobbyResult {
@@ -249,6 +251,7 @@ struct WorkbenchData {
     bool inWaveMode = false;
     const Progress* progress = nullptr; // nullptr = all unlocked (sandbox, test runs)
     bool sandbox = false;
+    bool pvpMode = false;               // opened from 1v1 PvP lobby: hide banned/inactive PvE items & sections
     // Where weapon slots currently lie on screen (in pixels).
     float slotX[SLOT_COUNT] = {}, slotY[SLOT_COUNT] = {};
     bool slotVisible[SLOT_COUNT] = {};
