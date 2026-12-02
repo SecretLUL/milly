@@ -44,6 +44,7 @@ std::optional<Scene> sceneFromName(const std::string& name) {
     if (name == "game") return Scene::Game;
     if (name == "range") return Scene::Range;
     if (name == "waves") return Scene::Waves;
+    if (name == "pvp1v1" || name == "killhouse") return Scene::Pvp1v1;
     return std::nullopt;
 }
 
@@ -54,6 +55,7 @@ const char* nameOf(Scene scene) {
     case Scene::Game: return "game";
     case Scene::Range: return "range";
     case Scene::Waves: return "waves";
+    case Scene::Pvp1v1: return "pvp1v1";
     }
     return "trial";
 }

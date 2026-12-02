@@ -182,12 +182,19 @@ bool Game::addCoopPlayer(int slot, const std::string& name, const Loadout& loado
     sl = PlayerSlot{};
     sl.occupied = true;
     sl.name = name.empty() ? ("Player " + std::to_string(slot + 1)) : name;
-    sl.loadout = loadout;
+    sl.loadout = pvpActive_ ? sanitizePvpLoadout(loadout, *values_) : loadout;
     sanitize(sl.loadout, *values_);
 
     const PlayerValues& pv = values_->player;
-    const Vec3 start = (s_.waves.phase == WavePhase::Combat && !asSpectator) ? coopSafeSpawnPoint(slot)
-                                                                            : coopSpawnPoint(slot);
+    Vec3 start = (s_.waves.phase == WavePhase::Combat && !asSpectator) ? coopSafeSpawnPoint(slot)
+                                                                       : coopSpawnPoint(slot);
+    float startYaw = map_.playerSpawnYaw;
+    if (pvpActive_ && slot < static_cast<int>(map_.pvpSpawns.size())) {
+        start = map_.pvpSpawns[static_cast<std::size_t>(slot)];
+        if (slot < static_cast<int>(map_.pvpSpawnYaws.size())) {
+            startYaw = map_.pvpSpawnYaws[static_cast<std::size_t>(slot)];
+        }
+    }
     physics_.createCharacterAtSlot(slot, {pv.radius, pv.standHeight, pv.crouchHeight}, start);
 
     loadPlayerContext(slot);
@@ -195,17 +202,24 @@ bool Game::addCoopPlayer(int slot, const std::string& name, const Loadout& loado
     computeWeapons();
     s_.player = PlayerState{};
     s_.player.pos = start;
-    s_.player.yaw = map_.playerSpawnYaw;
+    s_.player.yaw = startYaw;
     s_.player.eyeHeight = pv.standEyeHeight;
-    s_.player.health = s_.player.healthMax = pv.maxHealth;
+    s_.player.health = s_.player.healthMax = pvpActive_ ? values_->pvp.maxHealth : pv.maxHealth;
     s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
     s_.player.fieldKind = static_cast<std::uint8_t>(loadout_.field);
     s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
                                  ? GRENADE_STIM
                                  : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE : GRENADE_FLASH);
-    s_.player.fieldCharge = std::clamp(values_->field.startCharge, 0.0f, 1.0f);
+    s_.player.fieldCharge = pvpActive_ ? 0.0f : std::clamp(values_->field.startCharge, 0.0f, 1.0f);
     refillWeapon();
-    if (map_.waves) equip();
+    if (pvpActive_) {
+        s_.player.armor = s_.player.armorMax = 0.0f;
+        s_.player.sparePlates = 0;
+        s_.player.fragGrenades = values_->pvp.lethalCount;
+        s_.player.tacticalGrenades = values_->pvp.tacticalCount;
+    } else if (map_.waves) {
+        equip();
+    }
     if (s_.waves.hardcore) {
         const float hpF = values_->hardcore.playerHpFactor;
         s_.player.healthMax = std::max(pv.maxHealth * hpF, 1.0f);
@@ -291,7 +305,7 @@ float Game::rayHitsTeammate(Vec3 start, Vec3 dir, float maxDist, int ignoreSlot,
                             int* targetSlot, int* targetPart) const {
     if (targetSlot) *targetSlot = -1;
     if (targetPart) *targetPart = -1;
-    if (!isFriendlyFireActive()) return -1.0f;
+    if (!canPlayerHitOtherPlayers()) return -1.0f;
 
     float best = -1.0f;
     int bestSlot = -1;
@@ -821,9 +835,17 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
             in.yaw = sl.player.yaw;
             in.pitch = sl.player.pitch;
         }
+        if (pvpActive_ && (s_.pvp.phase == PvpPhase::Freeze || s_.pvp.phase == PvpPhase::RoundEnd ||
+                           s_.pvp.phase == PvpPhase::MatchEnd)) {
+            constexpr std::uint32_t BLOCKED = BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP | BTN_SPRINT |
+                                              BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
+                                              BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 | BTN_STREAK_2 |
+                                              BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
+            in.buttons &= ~BLOCKED;
+        }
         // If the player is currently reviving someone, block BTN_PLATE for armor plates.
         Input inEquip = in;
-        if (sl.player.revivingTarget >= 0 || sl.player.canRevive) {
+        if (sl.player.revivingTarget >= 0 || sl.player.canRevive || (pvpActive_ && !values_->pvp.armorEnabled)) {
             inEquip.buttons &= ~BTN_PLATE;
         }
         loadPlayerContext(p);
@@ -910,13 +932,19 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                 inEquip.buttons &= ~BTN_PLATE;
             }
             handleEquipment(inEquip);
-            handleFieldEquipment(in);
-            fieldNewPlayerTick();       // Skeleton 29.11.2026, group "field"
+            if (!pvpActive_ || values_->pvp.fieldEnabled) {
+                handleFieldEquipment(in);
+                fieldNewPlayerTick(); // Skeleton 29.11.2026, group "field"
+            }
             handleStim(in);
-            handleKillstreaks(inEvents);
+            if (!pvpActive_ || values_->pvp.killstreaksEnabled) {
+                handleKillstreaks(inEvents);
+            }
             handlePing(in);
             updatePlayerBuffs();
-            ksJuggernautPlayerTick();  // Skeleton 29.11.2026, group "juggernaut"
+            if (!pvpActive_ || values_->pvp.killstreaksEnabled) {
+                ksJuggernautPlayerTick(); // Skeleton 29.11.2026, group "juggernaut"
+            }
 
             // Lag compensation when shooting: use historical enemy positions & shield states.
             std::vector<Figure> backup;
@@ -959,7 +987,10 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
     moveFireZones();
     moveWorldObjects();
     movePings();
-    if (map_.waves) {
+    if (pvpActive_) {
+        moveSmoke();
+        updatePvpTick();
+    } else if (map_.waves) {
         moveBarrels();
         moveSmoke();
         moveLoot();
@@ -1154,6 +1185,7 @@ GameState Game::stateForPlayer(int slot) const {
         r.waves.shots = own.shots;
         r.waves.hits = own.hits;
     }
+    if (pvpActive_) r.pvp = pvpStateForPlayer(slot);
     buildTeammateList(slot, r.teammates);
     return r;
 }
@@ -1208,7 +1240,16 @@ void Game::takeCoopPopups(int slot, std::vector<KillFeedEntry>& killFeed, std::v
     }
 }
 
-void Game::stepClientPrediction(const Input& input) {
+void Game::stepClientPrediction(const Input& inputIn) {
+    Input input = inputIn;
+    if (s_.pvp.active && (s_.pvp.phase == PvpPhase::Freeze || s_.pvp.phase == PvpPhase::RoundEnd ||
+                          s_.pvp.phase == PvpPhase::MatchEnd)) {
+        constexpr std::uint32_t BLOCKED = BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP | BTN_SPRINT |
+                                          BTN_CROUCH | BTN_FIRE | BTN_AIM | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
+                                          BTN_DETONATE_C4 | BTN_FIELD_UPGRADE | BTN_STREAK_1 | BTN_STREAK_2 |
+                                          BTN_STREAK_3 | BTN_PLATE | BTN_UNDERBARREL | BTN_FIRE_MODE;
+        input.buttons &= ~BLOCKED;
+    }
     events_.clear();
     progress_.clear();
     sounds_.clear();

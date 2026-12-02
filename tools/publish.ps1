@@ -3,7 +3,7 @@
 #      Gibt es noch keinen, wird er einmalig erzeugt und sein oeffentlicher Teil in client\update_key.h
 #      eingetragen (danach wird neu gebaut, damit der Schluessel in Milly.exe steckt).
 #   2. Baut die Release-Version (tools\build.bat release).
-#   3. Packt und unterschreibt das Paket (output\Milly_Koop\ und output\Milly_Koop.zip).
+#   3. Packt und unterschreibt das Paket (output\Milly_Coop\ und output\Milly_Coop.zip).
 #   4. Mit -AufNas: baut den Linux-Server (mit -NoTests ohne Linux-Kern-Tests) und spielt Server + Update-Paket auf das konfigurierte NAS (tools\nas_local.psd1).
 #
 # Aufruf:
@@ -71,18 +71,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Paket bauen fehlgeschlagen.' }
 if ($AufNas) {
     Write-Host '=== 3. Koop-Server + Update-Paket auf das NAS spielen ==='
     $nasArgs = @{
-        UpdateOrdner = (Join-Path $wurzel 'output\Milly_Koop')
+        UpdateOrdner = (Join-Path $wurzel 'output\Milly_Coop')
         Port         = $StandardPort
     }
     if ($AllesFrei) { $nasArgs['AllesFrei'] = $true }
-    if ($NoTests) { $nasArgs['OhneTests'] = $true }
+    if ($NoTests) { $nasArgs['NoTests'] = $true }
     & (Join-Path $PSScriptRoot 'nas_coop_server.ps1') @nasArgs
     if ($LASTEXITCODE -ne 0) { throw 'NAS-Deployment fehlgeschlagen.' }
 }
 
 Write-Host ''
 Write-Host "FERTIG: Stand $Stand ($Version)"
-Write-Host "  Paket fuer Freunde: output\Milly_Koop.zip"
+Write-Host "  Paket fuer Freunde: output\Milly_Coop.zip"
 if (-not $AufNas) {
     Write-Host "  Hinweis: Auf das NAS wurde nichts aufgespielt (dafuer -AufNas angeben)."
 }

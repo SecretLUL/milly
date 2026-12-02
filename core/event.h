@@ -160,6 +160,10 @@ enum class EventKind : std::uint8_t {
     MinigunShot,        // Minigun shot (pos = muzzle, direction = shot)
     MinigunSpindown,    // Minigun spinning down
     MinigunEmpty,       // Minigun empty
+    PvpRoundStart,      // 1v1 PvP: round freeze countdown started / combat live (value = round, 0=go)
+    PvpOvertime,        // 1v1 PvP: 15s overtime tiebreaker zone opened
+    PvpRoundEnd,        // 1v1 PvP: round finished (value = winner slot or -1 for draw)
+    PvpMatchEnd,        // 1v1 PvP: match finished (value = winner slot or -1 for cancelled)
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).

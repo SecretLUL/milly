@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Milly – Free PvE Shooter for Windows (Open Source)</title>
-  <meta name="description" content="Milly is a fast low-poly PvE shooter in C++20 without a commercial engine. 18 weapons, a 3D workbench with 12 slots, final boss Commander VEX &amp; online co-op for up to 10 players – free &amp; open source (GPL-3.0).">
+  <title>Milly – Free PvE &amp; 1v1 PvP Shooter for Windows &amp; Linux (Open Source)</title>
+  <meta name="description" content="Milly is a fast low-poly PvE &amp; PvP shooter in C++20 without a commercial engine. 18 weapons, a 3D workbench with 12 slots, final boss Commander VEX, 10-player online co-op &amp; 1v1 PvP duels – free &amp; open source (GPL-3.0).">
   <meta name="theme-color" content="#0C1014">
   <link rel="canonical" href="https://milly.ammarnashar.dev/">
   <link rel="alternate" hreflang="en" href="https://milly.ammarnashar.dev/">
@@ -13,8 +13,8 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 
   <!-- Open Graph & Discord/WhatsApp preview -->
-  <meta property="og:title" content="Milly – Free PvE Shooter for Windows">
-  <meta property="og:description" content="Charge in, blast away, rebuild your weapons at the 3D workbench and survive solo or in co-op with up to 10 players. C++20 without an engine · Open source (GPL-3.0).">
+  <meta property="og:title" content="Milly v2.0 – Free PvE &amp; 1v1 PvP Shooter">
+  <meta property="og:description" content="Charge in, blast away, rebuild your weapons at the 3D workbench, survive solo or in 10-player co-op, and face off in 1v1 PvP duels. C++20 without an engine · Windows &amp; Linux · GPL-3.0.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://milly.ammarnashar.dev/">
@@ -22,8 +22,8 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Milly – Free PvE Shooter for Windows">
-  <meta name="twitter:description" content="Fast low-poly PvE shooter in C++20 without an engine. 18 weapons, 3D workbench, Commander VEX &amp; online co-op for up to 10 players.">
+  <meta name="twitter:title" content="Milly v2.0 – Free PvE &amp; 1v1 PvP Shooter">
+  <meta name="twitter:description" content="Fast low-poly PvE &amp; PvP shooter in C++20 without an engine. 18 weapons, 3D workbench, Commander VEX, 10-player co-op &amp; 1v1 PvP Killhouse duels.">
   <meta name="twitter:image" content="https://milly.ammarnashar.dev/images/og_preview.jpg">
 
   <link rel="stylesheet" href="./styles.css">
@@ -66,13 +66,13 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-copy">
-            <span class="eyebrow">Free &middot; Open Source (GPL-3.0) &middot; Windows 10 / 11</span>
+            <span class="eyebrow">v2.0 &middot; Free &middot; Open Source (GPL-3.0) &middot; Windows &amp; Linux</span>
             <h1 class="hero-title">MILLY</h1>
             <div class="accent-rule" aria-hidden="true"></div>
-            <p class="hero-subtitle">Hold the ground against the Basalt Group.</p>
+            <p class="hero-subtitle">Hold the ground against the Basalt Group &mdash; or duel 1v1.</p>
             <p class="hero-pitch">
-              Fast low-poly PvE shooter in C++20 without a commercial engine.
-              Charge in, blast away, rebuild weapons at the 3D workbench, and survive solo or in co-op.
+              Fast low-poly PvE &amp; PvP shooter in C++20 without a commercial engine.
+              Charge in, blast away, rebuild weapons at the 3D workbench, survive solo or in 10-player co-op, and settle scores in 1v1 Killhouse duels.
             </p>
 
             <div class="hero-cta">
@@ -91,16 +91,16 @@
               </a>
               <a
                 class="btn btn-secondary"
-                href="https://github.com/SecretLUL/milly"
+                href="https://github.com/SecretLUL/milly/releases/latest"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Source Code on GitHub
+                Linux &amp; GitHub Releases
               </a>
             </div>
 
             <p id="release-meta" class="release-meta">
-              Windows 64-bit installer (.exe) &middot; With automatic updater &middot; GPL-3.0
+              Windows 64-bit installer (.exe) &amp; Linux x86_64 (.tar.gz) &middot; Auto-updater &middot; GPL-3.0
             </p>
           </div>
 
@@ -141,8 +141,18 @@
                 class="showcase-tab"
                 role="tab"
                 aria-selected="false"
+                data-src="./images/pvp_killhouse.webp"
+                data-caption="NEW in v2.0: 1v1 PvP Duels inside the symmetrical Killhouse Training Hall"
+                data-alt="1v1 PvP Duel inside the indoor Killhouse training hall"
+                data-gallery-index="3"
+              >1v1 PvP</button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
                 data-src="./images/action_vex.webp"
-                data-caption="All 10 waves: final boss Commander VEX (5.5 m, 3 phases &amp; 4 modules)"
+                data-caption="Every 10 waves: final boss Commander VEX (5.5 m, 3 phases &amp; 4 destructible modules)"
                 data-alt="Battle against the 5.5 m tall final boss Commander VEX"
                 data-gallery-index="1"
               >VEX Boss</button>
@@ -152,20 +162,10 @@
                 role="tab"
                 aria-selected="false"
                 data-src="./images/workbench_p90.webp"
-                data-caption="3D workbench: all 12 attachment slots can be filled at once with live stats"
+                data-caption="Redesigned 4-view 3D Workbench: 12 attachment slots with live Weapon Stats Card"
                 data-alt="3D workbench with a P90 and 12 interactive attachment slots"
                 data-gallery-index="2"
               >3D Workbench</button>
-              <button
-                type="button"
-                class="showcase-tab"
-                role="tab"
-                aria-selected="false"
-                data-src="./images/coop_team.webp"
-                data-caption="Online co-op for up to 10 players with Ping System &amp; Last Stand revives"
-                data-alt="Online co-op match on the industrial site with a teammate"
-                data-gallery-index="4"
-              >Online Co-op</button>
             </div>
           </div>
         </div>
@@ -180,12 +180,12 @@
             <span class="stat-label">Attachment slots per weapon</span>
           </div>
           <div class="stat-item">
-            <span class="stat-value">Up to 10</span>
-            <span class="stat-label">Players in online co-op</span>
+            <span class="stat-value">Co-op &amp; 1v1</span>
+            <span class="stat-label">10-player Co-op + 1v1 PvP</span>
           </div>
           <div class="stat-item">
             <span class="stat-value">C++20</span>
-            <span class="stat-label">Native, no commercial engine</span>
+            <span class="stat-label">Native on Windows &amp; Linux</span>
           </div>
         </div>
       </div>
@@ -198,7 +198,7 @@
           <span class="eyebrow">Core Features</span>
           <h2>What to expect</h2>
           <div class="accent-rule" aria-hidden="true"></div>
-          <p>Built for direct gunplay, tangible workbench upgrades and tough waves solo or with a team.</p>
+          <p>Built for direct gunplay, tangible workbench upgrades, tough PvE waves, and competitive 1v1 PvP duels.</p>
         </div>
 
         <div class="features-grid">
@@ -210,11 +210,11 @@
                   <path d="M1.500 10h21v3h-21z M4 13h3v8.500H4z M17 13h3v8.500h-3z M8.500 5.500H11V3h2v2.500h2.500V10h-7z"/>
                 </svg>
               </div>
-              <h3>18 Weapons &amp; 3D Workbench</h3>
+              <h3>18 Weapons &amp; 4-View 3D Workbench</h3>
             </div>
             <p>
-              From MP5, P90 and L115A3 to RPG-7, flamethrowers and the M134 minigun. All 12 slots can be filled at once –
-              balanced by a real weight system – including 41 procedural skins &amp; Trophy Charms.
+              From MP5, P90 and L115A3 to RPG-7, flamethrowers and the M134 minigun. Fill all 12 attachment slots at once –
+              balanced by a real weight system – with live hover stat previews, 41 procedural skins &amp; 5 Trophy Charms.
             </p>
           </article>
 
@@ -233,8 +233,8 @@
               <h3>Waves, Events &amp; VEX Boss</h3>
             </div>
             <p>
-              8 regular enemy types, 4 wave bosses (Juggernaut, Pyro, Phantom, Technician) and special waves like
-              Blackout with Light Drones. Across all 10 waves, the 5.5 m tall Commander VEX awaits with destructible modules.
+              8 regular enemy types, 4 wave bosses (Juggernaut, Pyro, Phantom, Technician), 5 Field Upgrades, 8 Killstreaks,
+              and special waves like Blackout. Every 10 waves, the 5.5 m tall Commander VEX awaits with 3 phases &amp; destructible modules.
             </p>
           </article>
 
@@ -249,11 +249,11 @@
                   <path d="M16.3 13.9c3.7-.4 6.2 1.8 6.2 5.6h-5.2c-.1-2.2-.4-4-1-5.6z"/>
                 </svg>
               </div>
-              <h3>Solo &amp; Online Co-op for up to 10 Players</h3>
+              <h3>10-Player Co-op &amp; 1v1 PvP Duels</h3>
             </div>
             <p>
-              Train at the Shooting Range, experiment in the Sandbox or team up: with a Ping System, the Last Stand pistol
-              and reviving downed players, 5 Field Upgrades and 8 freely assignable Killstreaks, from UAV to Napalm Strike.
+              Team up in 10-player co-op with Ping System &amp; Last Stand revives, or enter the symmetrical indoor <strong>Killhouse</strong>
+              for First-to-7 <strong>1v1 PvP Duels</strong> with Gunfight Overtime, Mirror Random Weapon mode &amp; separate PvP stats.
             </p>
           </article>
 
@@ -269,8 +269,8 @@
               <h3>Native, Fast &amp; Open Source</h3>
             </div>
             <p>
-              Built entirely in C++20 without a heavy engine (raylib, Jolt Physics, miniaudio, Dear ImGui, ENet).
-              Compact download, direct mouse input, high frame rates and open source under GNU GPL-3.0.
+              Built entirely in C++20 without a heavy engine (raylib, Jolt Physics, miniaudio, Dear ImGui, ENet) for Windows &amp; Linux.
+              Compact download, direct mouse input, high frame rates, Level 100 progression, and open source under GNU GPL-3.0.
             </p>
           </article>
         </div>
@@ -284,7 +284,7 @@
           <span class="eyebrow">Real Screenshots</span>
           <h2>A Look Inside the Game</h2>
           <div class="accent-rule" aria-hidden="true"></div>
-          <p>Every shot is captured directly in-game – click any image to view it full size.</p>
+          <p>Every shot is captured directly in-game in Milly v2.0 – click any image to view it full size.</p>
         </div>
 
         <div class="gallery-grid">
@@ -294,7 +294,7 @@
               class="gallery-trigger"
               data-gallery-item
               data-src="./images/action_sniper.webp"
-              data-caption="Wave survival at the industrial site with suppressed L115A3"
+              data-caption="Wave survival at the industrial site with silenced L115A3"
             >
               <img
                 src="./images/action_sniper.webp"
@@ -332,7 +332,7 @@
               class="gallery-trigger"
               data-gallery-item
               data-src="./images/workbench_p90.webp"
-              data-caption="3D Workbench: 12 attachment slots with direct stat comparison and weight system"
+              data-caption="Redesigned 4-view 3D Workbench: 12 attachment slots with live Weapon Stats Card"
             >
               <img
                 src="./images/workbench_p90.webp"
@@ -350,18 +350,18 @@
               type="button"
               class="gallery-trigger"
               data-gallery-item
-              data-src="./images/action_mp5.webp"
-              data-caption="Special waves like Blackout, optional Wave Risks and 8 Killstreaks"
+              data-src="./images/pvp_killhouse.webp"
+              data-caption="NEW in v2.0: 1v1 PvP Duel inside the symmetrical Killhouse Training Hall with raised overtime zone"
             >
               <img
-                src="./images/action_mp5.webp"
-                alt="Wave break with Wave Risk and the Blackout special wave"
+                src="./images/pvp_killhouse.webp"
+                alt="1v1 PvP Duel arena inside the Killhouse training hall"
                 loading="lazy"
                 width="1600"
                 height="900"
               >
             </button>
-            <figcaption>Special Waves, Risks &amp; Killstreaks</figcaption>
+            <figcaption>1v1 PvP Duel – Killhouse Arena</figcaption>
           </figure>
 
           <figure class="gallery-card">
@@ -389,7 +389,7 @@
               class="gallery-trigger"
               data-gallery-item
               data-src="./images/hero_main_menu.webp"
-              data-caption="Main menu with 3D workbench backdrop, player level and daily challenges"
+              data-caption="Main menu with 3D workbench backdrop, player profile, level and daily challenges"
             >
               <img
                 src="./images/hero_main_menu.webp"
@@ -412,10 +412,51 @@
           <span class="eyebrow">Version History</span>
           <h2>Changelog</h2>
           <div class="accent-rule" aria-hidden="true"></div>
-          <p>Everything new in Milly v1.0 at a glance – future updates will appear here automatically with every release.</p>
+          <p>All highlights of the big Milly v2.0 release and earlier milestones – future updates appear here automatically.</p>
         </div>
 
         <div id="changelog-list" class="changelog-list">
+          <article class="changelog-entry" data-version="v2.0.0">
+            <header class="changelog-head">
+              <div class="changelog-title-group">
+                <span class="version-badge">v2.0.0</span>
+                <h3>1v1 PvP Duels, Killhouse Arena, Linux Client &amp; Workbench Overhaul</h3>
+              </div>
+              <div class="changelog-meta">
+                <span>Major Release &middot; December 2026</span>
+                <a class="inline-link" href="https://github.com/SecretLUL/milly/releases" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+              </div>
+            </header>
+
+            <div class="changelog-groups">
+              <div class="changelog-group">
+                <span class="changelog-tag tag-new">NEW &middot; 1v1 PvP &amp; Killhouse</span>
+                <ul class="changelog-bullets">
+                  <li><strong>1v1 PvP Duel Mode</strong> on the symmetrical indoor <strong>Killhouse Training Hall</strong> map (30&times;22 m, penetrable plywood cover, raised center tiebreaker platform).</li>
+                  <li><strong>First to 7 rounds</strong> with side swaps, 60 s rounds + <strong>15 s Gunfight Overtime</strong> capture, optional <strong>Mirror Random Weapon</strong> rotation every 2 rounds, custom PvP TTK (<code>config/pvp.toml</code>), compass shot blips, Rematch voting &amp; separate PvP stats.</li>
+                  <li><strong>Official EU Server</strong> (<code>play.milly.ammarnashar.dev</code>) with public/private Co-op &amp; 1v1 rooms plus a one-click <strong>Self-Hosted</strong> dropdown.</li>
+                </ul>
+              </div>
+
+              <div class="changelog-group">
+                <span class="changelog-tag tag-coop">PROGRESSION &middot; Workbench &amp; Profiles</span>
+                <ul class="changelog-bullets">
+                  <li><strong>Redesigned 4-view Tactical Workbench</strong> with live 6-bar Weapon Stats Card, green/red hover previews, expandable details column &amp; Skins/Charms dock.</li>
+                  <li><strong>Player Level Cap 100</strong>, <strong>33 tiered Medals</strong> (Bronze / Silver / Gold) with scrollable cabinet, and <strong>8 new female character skins</strong> (15 skins total).</li>
+                  <li><strong>English default UI &amp; full German option</strong> selectable anytime in Settings &rarr; Display &rarr; Language.</li>
+                </ul>
+              </div>
+
+              <div class="changelog-group">
+                <span class="changelog-tag tag-tech">PLATFORM &middot; Linux &amp; Network v17</span>
+                <ul class="changelog-bullets">
+                  <li><strong>Native Linux x86_64 client</strong> (<code>Milly-Linux-x86_64.tar.gz</code>) with X11/OpenGL 4.3 &amp; <code>libcurl</code> online accounts alongside Windows <code>Milly_Setup.exe</code>.</li>
+                  <li><strong>Network Protocol v17</strong> with 0 B PvE snapshot overhead, compact 336 B 1v1 PvP snapshots, and full self-hosting support for Co-op &amp; 1v1.</li>
+                  <li><strong>Major C++20 architecture refactor</strong> and expanded automated test suite (511 core tests).</li>
+                </ul>
+              </div>
+            </div>
+          </article>
           <article class="changelog-entry" data-version="v1.0">
             <header class="changelog-head">
               <div class="changelog-title-group">
@@ -503,8 +544,8 @@
 
         <div class="download-banner">
           <div>
-            <strong>Ready for the first wave?</strong>
-            <span id="banner-release-info">Download the latest Windows installer (Milly_Setup.exe) from GitHub Releases (includes runtime DLLs).</span>
+            <strong>Ready for wave survival or 1v1 PvP?</strong>
+            <span id="banner-release-info">Download the latest Windows installer (Milly_Setup.exe) or Linux archive (Milly-Linux-x86_64.tar.gz) from GitHub Releases.</span>
           </div>
           <a
             id="secondary-download-btn"
@@ -530,7 +571,7 @@
         <div class="info-band">
           <div class="info-panel">
             <h3>Requirements &amp; Controls</h3>
-            <p>Windows 10 or 11 (64-bit) with an OpenGL 4.3-capable graphics card. All keys are freely rebindable in-game:</p>
+            <p>Windows 10/11 (64-bit) or Linux x86_64 (X11/XWayland) with an OpenGL 4.3-capable graphics card. All keys are freely rebindable in-game:</p>
             <ul class="keys-list">
               <li><kbd>WASD</kbd> Move</li>
               <li><kbd>Space</kbd> Jump / Climb</li>
@@ -544,15 +585,15 @@
           </div>
 
           <div class="info-panel">
-            <h3>Host Your Own Co-op Server (Self-Hosting)</h3>
+            <h3>Host Your Own Co-op &amp; 1v1 Server (Self-Hosting)</h3>
             <p>
-              For co-op sessions with friends, run <code>milly_server</code> from the ready-made Docker image
+              By default, Milly connects to the official EU server (<code>play.milly.ammarnashar.dev</code>).
+              For private Co-op or 1v1 PvP sessions, run <code>milly_server</code> from the ready-made Docker image
               (<code>ghcr.io/secretlul/milly-server:latest</code>) on a NAS or Linux VPS in one step –
-              or without Docker directly on your Windows PC. Server updates are as simple as
-              <code>docker compose pull</code>.
+              or directly on Windows – and switch <strong>SERVER</strong> to <strong>Self-Hosted</strong> in-game.
             </p>
             <p>
-              <a class="inline-link" href="https://github.com/SecretLUL/milly/blob/main/SELF_HOSTING.md" target="_blank" rel="noopener noreferrer">Self-Hosting Guide</a>
+              <a class="inline-link" href="https://github.com/SecretLUL/milly/blob/main/docs/SELF_HOSTING.md" target="_blank" rel="noopener noreferrer">Self-Hosting Guide</a>
               &middot;
               <a class="inline-link" href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
             </p>

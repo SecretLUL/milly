@@ -271,10 +271,10 @@ bool AccountStore::readAccountFile(const std::string& accountId, AccountFile* ou
         const std::string key = trim(line.substr(0, eq));
         const std::string val = stripQuotes(line.substr(eq + 1));
         if (key == "name") k.displayName = val;
-        else if (key == "created") k.created = std::strtoll(val.c_str(), nullptr, 10);
-        else if (key == "password_rounds") k.rounds = static_cast<std::uint32_t>(std::strtoul(val.c_str(), nullptr, 10));
-        else if (key == "password_salt") hasSalt = fromHex(val, k.salt.data(), k.salt.size());
-        else if (key == "password_hash") hasHash = fromHex(val, k.hash.data(), k.hash.size());
+        else if (key == "created" || key == "erstellt") k.created = std::strtoll(val.c_str(), nullptr, 10);
+        else if (key == "password_rounds" || key == "passwort_runden") k.rounds = static_cast<std::uint32_t>(std::strtoul(val.c_str(), nullptr, 10));
+        else if (key == "password_salt" || key == "passwort_salt") hasSalt = fromHex(val, k.salt.data(), k.salt.size());
+        else if (key == "password_hash" || key == "passwort_hash") hasHash = fromHex(val, k.hash.data(), k.hash.size());
     }
     if (k.displayName.empty() || !hasSalt || !hasHash || k.rounds < 1000) return false;
     *outFile = std::move(k);
@@ -708,7 +708,7 @@ bool AccountStore::saveServerProgress(const std::string& accountId, const Progre
 
 bool AccountStore::createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
                                     const std::string& roomCode, std::string* ticket, std::string* error,
-                                    bool hardcore) {
+                                    bool hardcore, bool mirrorRandom) {
     std::lock_guard<std::mutex> lock(mutex_);
     AccountFile k;
     if (!readAccountFile(accountId, &k)) {
@@ -734,6 +734,7 @@ bool AccountStore::createGameTicket(const std::string& accountId, GameModeReques
     entry.data.isPrivate = isPrivate;
     entry.data.roomCode = roomCode;
     entry.data.hardcore = hardcore;
+    entry.data.mirrorRandom = mirrorRandom;
     entry.expires = now + TICKET_DURATION_SEC;
     tickets_[ticketHex] = std::move(entry);
     if (ticket) *ticket = ticketHex;

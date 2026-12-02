@@ -44,8 +44,6 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
     if (ImGui::IsWindowAppearing()) {
         ImGui::GetStateStorage()->SetFloat(ImGui::GetID("fadeIn"), 0.0f);
         accountLocalError_.clear();
-        // Prefill server address from settings.
-        std::snprintf(accountApi_, sizeof accountApi_, "%s", data.apiUrl.c_str());
     }
     const float fadeIn = styleSmooth(ImGui::GetID("fadeIn"), 1.0f, 5.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, fadeIn);
@@ -54,7 +52,7 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
 
     const float pad = std::round(34.0f * m);
     const float panelW = std::round(std::min(580.0f * m, screen.x * 0.92f));
-    const float panelH = std::round(std::min((data.loggedIn ? 420.0f : (accountTab_ == 1 ? 735.0f : 660.0f)) * m, screen.y * 0.92f));
+    const float panelH = std::round(std::min((data.loggedIn ? 420.0f : (accountTab_ == 1 ? 655.0f : 580.0f)) * m, screen.y * 0.92f));
     const ImVec2 ta(std::round(0.5f * (screen.x - panelW)), std::round(0.5f * (screen.y - panelH)));
     const ImVec2 tb(ta.x + panelW, ta.y + panelH);
     stylePanel(d, ta, tb, 0.97f);
@@ -85,8 +83,7 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
 
         ImGui::PushTextWrapPos(ta.x + pad + innerW);
         ImGui::TextColored(s.muted, "%s",
-                           T("account.you_re_logged_in_online", "You're logged in online. Your progress (level, weapons, camos, challenges and loadouts) is saved securely on the server – in Solo and Co-op."
-                             "wird sicher auf dem Server gespeichert – im Solo und im Koop."));
+                           T("account.you_re_logged_in_online", "You're logged in online. Your progress (level, weapons, camos, challenges and loadouts) is saved securely on the server – in Solo and Co-op."));
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
 
@@ -150,10 +147,6 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
             enter2 = ImGui::InputText("##k_pw2", accountPassword2_, sizeof accountPassword2_,
                                       ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         }
-        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        fieldTitle(T("account.server_address_api", "SERVER ADDRESS (API)"));
-        const bool enter3 = ImGui::InputTextWithHint("##k_api", "https://milly-api.example.com", accountApi_,
-                                                     sizeof accountApi_, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::EndDisabled();
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
@@ -183,22 +176,13 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
         const bool go = styleButton(accountTab_ == 1 ? T("account.create_account", "CREATE ACCOUNT")
                                                      : T("account.log_in", "LOG IN"),
                                     ImVec2(innerW, btnH), true) ||
-                        enter1 || enter2 || enter3;
+                        enter1 || enter2;
         if (go) {
             const std::string nameStr = accountName_;
             const std::string pwStr = accountPassword_;
-            // Clean up server address: trim whitespace, default to HTTPS if no scheme.
-            std::string apiStr = accountApi_;
-            const auto isWs = [](unsigned char c) { return std::isspace(c) != 0; };
-            while (!apiStr.empty() && isWs(static_cast<unsigned char>(apiStr.back()))) apiStr.pop_back();
-            while (!apiStr.empty() && isWs(static_cast<unsigned char>(apiStr.front()))) apiStr.erase(apiStr.begin());
-            if (!apiStr.empty() && apiStr.find("://") == std::string::npos) apiStr = "https://" + apiStr;
-            std::snprintf(accountApi_, sizeof accountApi_, "%s", apiStr.c_str());
-            result.apiUrl = apiStr;
+            result.apiUrl = !data.apiUrl.empty() ? data.apiUrl : std::string(OFFICIAL_ACCOUNT_API);
             std::string f;
-            if (apiStr.empty()) {
-                accountLocalError_ = T("account.please_enter_the_server_address", "Please enter the server address (API).");
-            } else if (accountTab_ == 1) {
+            if (accountTab_ == 1) {
                 if (!isUsernameValid(nameStr, &f)) {
                     accountLocalError_ = f;
                 } else if (!isPasswordValid(pwStr, &f)) {

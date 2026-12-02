@@ -584,8 +584,13 @@ std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& value
     const std::vector<std::uint8_t> profileBefore = unlockedProfileItems(values, p);
     switch (e.kind) {
     case ProgressEvent::Kind::Kill: {
-        ++p.stats.kills;
-        if (e.headshot) ++p.stats.headshots;
+        if (e.pvp) {
+            if (p.stats.pvpKills < 1000000000) ++p.stats.pvpKills;
+            if (e.headshot && p.stats.pvpHeadshots < 1000000000) ++p.stats.pvpHeadshots;
+        } else {
+            ++p.stats.kills;
+            if (e.headshot) ++p.stats.headshots;
+        }
         grantPlayerXp(p, values, e.xp, notices);
         if (e.source == KillSource::Weapon && e.weapon >= 0 && e.weapon < WEAPON_COUNT) {
             const WeaponClass k = static_cast<WeaponClass>(e.weapon);
@@ -596,6 +601,18 @@ std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& value
         }
         break;
     }
+    case ProgressEvent::Kind::PvpDeath:
+        if (p.stats.pvpDeaths < 1000000000) ++p.stats.pvpDeaths;
+        break;
+    case ProgressEvent::Kind::PvpMatchEnd:
+        if (p.stats.pvpMatches < 1000000000) ++p.stats.pvpMatches;
+        if (e.wave > 0) {
+            if (p.stats.pvpWins < 1000000000) ++p.stats.pvpWins;
+            grantPlayerXp(p, values, e.xp, notices);
+        } else {
+            if (p.stats.pvpLosses < 1000000000) ++p.stats.pvpLosses;
+        }
+        break;
     case ProgressEvent::Kind::Wave:
         p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
         if (e.hardcore) p.stats.bestHardcoreWave = std::max(p.stats.bestHardcoreWave, e.wave);
@@ -960,6 +977,12 @@ std::string toText(const Progress& p) {
     stats.insert("medals", std::move(medals));
     if (p.stats.bestHardcoreWave > 0) stats.insert("best_hardcore_wave", p.stats.bestHardcoreWave);
     if (p.stats.revives > 0) stats.insert("revives", p.stats.revives);
+    if (p.stats.pvpMatches > 0) stats.insert("pvp_matches", p.stats.pvpMatches);
+    if (p.stats.pvpWins > 0) stats.insert("pvp_wins", p.stats.pvpWins);
+    if (p.stats.pvpLosses > 0) stats.insert("pvp_losses", p.stats.pvpLosses);
+    if (p.stats.pvpKills > 0) stats.insert("pvp_kills", p.stats.pvpKills);
+    if (p.stats.pvpDeaths > 0) stats.insert("pvp_deaths", p.stats.pvpDeaths);
+    if (p.stats.pvpHeadshots > 0) stats.insert("pvp_headshots", p.stats.pvpHeadshots);
     toml::table bossWins;
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         const char* id = bossId(g);
@@ -1052,6 +1075,12 @@ bool progressFromText(const std::string& text, Progress* dst, std::string* error
     }
     p.stats.bestHardcoreWave = clampInt(t["stats"]["best_hardcore_wave"]);
     p.stats.revives = clampInt(t["stats"]["revives"]);
+    p.stats.pvpMatches = clampInt(t["stats"]["pvp_matches"]);
+    p.stats.pvpWins = clampInt(t["stats"]["pvp_wins"]);
+    p.stats.pvpLosses = clampInt(t["stats"]["pvp_losses"]);
+    p.stats.pvpKills = clampInt(t["stats"]["pvp_kills"]);
+    p.stats.pvpDeaths = clampInt(t["stats"]["pvp_deaths"]);
+    p.stats.pvpHeadshots = clampInt(t["stats"]["pvp_headshots"]);
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         if (const char* id = bossId(g)) {
             p.stats.bossWins[static_cast<std::size_t>(g)] = clampInt(t["stats"]["boss_kills"][id]);

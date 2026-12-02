@@ -4,7 +4,7 @@
 # Flow:
 #   Run 1: Shooting Range -> B (Loadout) -> MODIFY primary (muzzle silencer, underbarrel
 #          grenade launcher, optic red dot) -> back to Loadout -> smoke grenade -> MODIFY
-#          secondary pistol (muzzle silencer) -> back to Loadout -> B (close) -> fire,
+#          secondary pistol (muzzle silencer) -> back to Loadout -> BACK [ESC] (close) -> fire,
 #          toggle X + fire grenade, X, key 2 (pistol), fire, mouse wheel, Esc.
 #          Verifies effective loadout, recording build_change, builds.toml persistence,
 #          and deterministic replay checksum.
@@ -108,7 +108,7 @@ ClickRegion 'slot_muzzle'           # Open Muzzle popover
 ClickRegion 'teil_silencer'         # Equip Silencer on pistol
 ClickRegion 'zurueck_loadout'       # Return to Loadout Dashboard (auto-saved to current & slot_1)
 
-[WinInput]::Key(0x42, 60) # B -> back to Shooting Range
+ClickRegion 'weiter'                # BACK [ESC] -> back to Shooting Range
 Start-Sleep -Milliseconds 900
 
 # --- 3. In-game actions: fire rifle, toggle X + fire grenade, swap to pistol, wheel ---
@@ -193,9 +193,8 @@ ClickRegion 'zurueck_loadout'
 ClickRegion 'smoke'                 # locked (player level 11): must be ignored
 ClickRegion 'perk_1'                # expand Perk Slot 1
 ClickRegion 'perkwahl_sprint_reflex'
+ClickRegion 'weiter'                # BACK [ESC] -> apply loadout
 $clicks3 = $clicked.Count - $before3
-Start-Sleep -Milliseconds 600
-[WinInput]::Key(0x42, 60) # B -> apply loadout
 Start-Sleep -Milliseconds 900
 [WinInput]::Key(0x1B, 60) # Esc
 $null = $game3.WaitForExit(15000)
@@ -219,7 +218,7 @@ $head1 = if (Test-Path $rec1) { (Get-Content $rec1 -TotalCount 12) -join "`n" } 
 $expected1 = 'primary=assault_rifle;tactical=smoke;assault_rifle:optic=red_dot,muzzle=silencer,underbarrel=grenade_launcher;pistol:muzzle=silencer'
 
 Report 'Key B opens workbench' ($log1 -match 'Workbench opened') ''
-Report 'All 13 workbench regions found and clicked in Run 1' ($before2 -eq 13) (($clicked | Select-Object -First 13) -join ', ')
+Report 'All 14 workbench regions found and clicked in Run 1' ($before2 -eq 14) (($clicked | Select-Object -First 14) -join ', ')
 $newBuild1 = ''
 if ($log1 -match 'New loadout from tick (\d+): (\S+)') { $newBuild1 = $Matches[2] }
 Report '4-view workbench clicks produce expected loadout' ($newBuild1 -eq $expected1) "Loadout: $newBuild1"
@@ -263,7 +262,7 @@ Report 'Run 2 recording uses game scene and replays deterministically' (($head2 
 $log3 = if (Test-Path (Join-Path $out3 'protokoll.txt')) { Get-Content (Join-Path $out3 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
 $expected3 = 'primary=assault_rifle;perks=sprint_reflex;assault_rifle:optic=holo'
 Report 'Run 3 loads test save (Player level 4)' ($log3 -match 'Progress: .*save\.toml, player level 4 \(25000 XP\)') ''
-Report 'Run 3 found and clicked all 8 regions (parts, back, perk picker)' ($clicks3 -eq 8) (($clicked | Select-Object -Skip $before3) -join ', ')
+Report 'Run 3 found and clicked all 9 regions (parts, back, perk picker, close)' ($clicks3 -eq 9) (($clicked | Select-Object -Skip $before3) -join ', ')
 $build3 = ''
 if ($log3 -match 'New loadout from tick (\d+): (\S+)') { $build3 = $Matches[2] }
 Report 'Locked parts stay blocked while unlocked holo and perk apply' ($build3 -eq $expected3) "Loadout: $build3"

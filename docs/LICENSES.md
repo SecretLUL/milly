@@ -92,4 +92,4 @@ The colored profile pictures in `assets/profile/` (`picture_milly.svg`, `picture
 - **nanosvg** (`nanosvg.h`, `nanosvgrast.h`): fetched at build time from https://github.com/memononen/nanosvg (commit `239e102`). Author: Mikko Mononen. License: zlib.
 - **stb_vorbis**: included inside the miniaudio package (`extras/stb_vorbis.c`). Author: Sean Barrett. License: Public Domain or MIT.
 - **ma_reverb_node / verblib**: included inside the miniaudio package (`extras/nodes/ma_reverb_node/`, based on Freeverb). Author: Philip Bennefall. License: MIT-0 or Public Domain.
-- **Core dependencies** (raylib, miniaudio, Dear ImGui, rlImGui, Jolt Physics, Recast/Detour, ENet, toml++, doctest) are fetched automatically via CMake `FetchContent` (pinned in `CMakeLists.txt`; see `tools/TECH_NOTES.md` for licenses).
+- **Core dependencies** (raylib, miniaudio, Dear ImGui, rlImGui, Jolt Physics, Recast/Detour, ENet, toml++, doctest) are fetched automatically via CMake `FetchContent` (pinned in `CMakeLists.txt`; see [`docs/TECH_NOTES.md`](TECH_NOTES.md) for licenses).

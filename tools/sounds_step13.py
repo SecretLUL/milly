@@ -1,7 +1,7 @@
 """Bereitet die M5c-Schritt-13-Klänge (Umgebung, Musik-Kandidaten, Akzente, Gegner-Funk & Ausrüstung) auf.
 
 Quelle sind die CC0-Rohdaten in `downloads\\m5c_schritt13\\` sowie `downloads\\kenney_rpg_audio\\`.
-Ergebnis landet in `assets\\sounds\\`. Herkunft und Lizenz jeder Datei stehen in `assets\\LICENSES.md`.
+Ergebnis landet in `assets\\sounds\\`. Herkunft und Lizenz jeder Datei stehen in `docs\\LICENSES.md`.
 
 Aufruf:  python tools\\sounds_step13.py            (alle Klänge)
          python tools\\sounds_step13.py --nur-musik  (nur die Menü-Musik neu schreiben)

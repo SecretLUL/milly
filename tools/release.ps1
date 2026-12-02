@@ -1,4 +1,4 @@
-# Baut Milly, prueft schnelle Release-Smoke-Tests (volle Windows- & Linux-Tests nur mit
+﻿# Baut Milly, prueft schnelle Release-Smoke-Tests (volle Windows- & Linux-Tests nur mit
 # --full-tests bzw. in tools\checks.ps1), committet sauber vor dem Live-Deploy,
 # veroeffentlicht das unterschriebene Update-Paket samt Server auf dem konfigurierten NAS/Server
 # (Zugangsdaten aus tools\nas_local.psd1), prueft die Online-API hart (Abbruch vor Push bei Fehler)
@@ -194,8 +194,12 @@ function FindeIscc {
 
 # Bricht ab, wenn im oeffentlichen Paket (inkl. Milly.exe als Rohbytes) private Server-Daten stecken.
 function PruefeOeffentlichesPaket([string]$ordner, [string[]]$geheim) {
-    if (Test-Path (Join-Path $ordner 'paket\quelle.toml')) {
-        throw "Oeffentliches Paket enthaelt paket\quelle.toml (private Update-Quelle). Release abgebrochen!"
+    $quelleDatei = Join-Path $ordner 'paket\quelle.toml'
+    if (Test-Path $quelleDatei) {
+        $qText = Get-Content -Raw -Encoding UTF8 $quelleDatei
+        if ($qText -notmatch 'play\.milly\.ammarnashar\.dev') {
+            throw "Oeffentliches Paket enthaelt fremde Update-Quelle in paket\quelle.toml. Release abgebrochen!"
+        }
     }
     $latin1 = [System.Text.Encoding]::GetEncoding(28591)
     foreach ($datei in Get-ChildItem -Path $ordner -Recurse -File) {
@@ -257,14 +261,15 @@ try {
     }
 
     # Private Server-Angaben, die nie im oeffentlichen Installer landen duerfen.
+    $oeffentlicheHosts = @('play.milly.ammarnashar.dev', 'milly.ammarnashar.dev')
     $privateAngaben = New-Object System.Collections.Generic.List[string]
     foreach ($k in @('Nas', 'DefaultServer', 'TailscaleIp', 'ShimIp')) {
         $w = (ValueOrConfig '' $nasKonfig $k '').Trim()
-        if ($w.Length -ge 4) { $privateAngaben.Add($w) }
+        if ($w.Length -ge 4 -and ($oeffentlicheHosts -notcontains $w.ToLowerInvariant())) { $privateAngaben.Add($w) }
     }
     if ($accountApiUrl -ne '') {
         try { $apiHost = ([uri]$accountApiUrl).Host } catch { $apiHost = '' }
-        if ($apiHost.Length -ge 4) { $privateAngaben.Add($apiHost) }
+        if ($apiHost.Length -ge 4 -and ($oeffentlicheHosts -notcontains $apiHost.ToLowerInvariant())) { $privateAngaben.Add($apiHost) }
     }
 
     $setupExe = Join-Path $wurzel 'output\Milly_Setup.exe'
@@ -389,7 +394,7 @@ try {
 
     # --- 3. Windows-Tests (Standard: schnelle Smoke-Tests; --full-tests: alle) ---
     $testExe = Join-Path $wurzel 'build\release\bin\milly_tests.exe'
-    $releaseSmokeFilter = '*test_values*,*test_update*,*test_world*,*test_tick*,*test_input*,*test_workbench_practice*,*test_trophies_hardcore*,*test_weapons_geometry*'
+    $releaseSmokeFilter = '*test_values*,*test_update*,*test_world*,*test_tick*,*test_input*,*test_workbench_practice*,*test_trophies_hardcore*,*test_weapons_geometry*,*test_pvp*'
     if ($ohneTests) {
         Schritt '3. Windows-Tests ueberjumpen (--no-tests)'
     } elseif ($volleTests) {
@@ -414,15 +419,19 @@ try {
 
     # --- 3b. Oeffentlichen Installer bauen (nur --version, VOR Commit & NAS) --
     if ($versionTag -ne '') {
-        Schritt "3b. Oeffentlichen Installer $versionTag bauen (ohne private Server-Adresse)"
+        Schritt "3b. Oeffentlichen Installer $versionTag bauen (mit Official Server & Auto-Updater)"
         if (Test-Path $setupExe) { Remove-Item -Force $setupExe }
-        # Eigener Ordner + eigenes ZIP: das Freunde-Paket (output\Milly_Koop) bleibt unberuehrt.
+        # Eigener Ordner + eigenes ZIP: das Freunde-Paket (output\Milly_Coop) bleibt unberuehrt.
         & (Join-Path $PSScriptRoot 'coop_package_build.ps1') `
-            -DefaultServer '' `
+            -DefaultServer 'play.milly.ammarnashar.dev' `
+            -DefaultPort 27015 `
+            -KeyFile $signaturSchluessel `
+            -BuildNumber $stand `
+            -Version $version `
             -OutputDir $oeffentlichOrdner `
             -ZipPath (Join-Path $wurzel 'output\Milly_Oeffentlich.zip')
         PruefeOeffentlichesPaket $oeffentlichOrdner $privateAngaben.ToArray()
-        Write-Host 'Oeffentliches Paket geprueft: keine privaten Server-Angaben enthalten.' -ForegroundColor Green
+        Write-Host 'Oeffentliches Paket geprueft: keine privaten Deploy-Angaben enthalten.' -ForegroundColor Green
 
         & (Join-Path $PSScriptRoot 'installer_build.ps1') `
             -SourceDir $oeffentlichOrdner `
@@ -473,7 +482,7 @@ try {
         Stand   = $stand
         Version = $version
     }
-    if (-not $volleTests) { $veroeffArgs['OhneTests'] = $true }
+    if (-not $volleTests) { $veroeffArgs['NoTests'] = $true }
     if ($allesFrei) { $veroeffArgs['AllesFrei'] = $true }
     & (Join-Path $PSScriptRoot 'publish.ps1') @veroeffArgs
     if ($LASTEXITCODE -ne 0) { throw "Veroeffentlichen / NAS-Deploy fehlgeschlagen (Exit $LASTEXITCODE). Git-Push abgebrochen!" }
@@ -502,10 +511,11 @@ try {
         if ($null -eq $gesund -or $gesund.ok -ne $true) {
             throw "HTTPS-Gesundheitscheck ($apiGesundUrl) fehlgeschlagen: $letzterFehler. Git-Push wird abgebrochen!"
         }
-        if ($null -ne $lokalesProtokoll -and [int]$gesund.protokoll -ne $lokalesProtokoll) {
-            throw "Live-API meldet Protokoll v$($gesund.protokoll), erwartet wurde lokal v$lokalesProtokoll. Git-Push wird abgebrochen!"
+        $apiProto = if ($null -ne $gesund.protocol) { [int]$gesund.protocol } elseif ($null -ne $gesund.protokoll) { [int]$gesund.protokoll } else { -1 }
+        if ($null -ne $lokalesProtokoll -and $apiProto -ne $lokalesProtokoll) {
+            throw "Live-API meldet Protokoll v$apiProto, erwartet wurde lokal v$lokalesProtokoll. Git-Push wird abgebrochen!"
         }
-        Write-Host ("API-Status OK: ok=$($gesund.ok), protokoll=$($gesund.protokoll), udp_port=$($gesund.udp_port)") -ForegroundColor Green
+        Write-Host ("API-Status OK: ok=$($gesund.ok), protocol=$apiProto, udp_port=$($gesund.udp_port)") -ForegroundColor Green
     } else {
         Schritt '6. HTTPS-Gesundheitscheck ueberjumpen (keine KontoApiUrl in tools\nas_local.psd1)'
     }
@@ -546,7 +556,7 @@ try {
     Write-Host ''
     Write-Host "============================================================" -ForegroundColor Green
     Write-Host "  RELEASE FERTIG: Stand $stand ($version)" -ForegroundColor Green
-    Write-Host "  Paket fuer Freunde: output\Milly_Koop.zip" -ForegroundColor Green
+    Write-Host "  Paket fuer Freunde: output\Milly_Coop.zip" -ForegroundColor Green
     Write-Host "  NAS-Server, Health-Check & Update-Paket sind aktiv." -ForegroundColor Green
     if (-not $ohnePush) {
         Write-Host "  GitHub (origin/main) ist aktuell." -ForegroundColor Green

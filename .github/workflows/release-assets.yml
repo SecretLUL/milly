@@ -44,19 +44,39 @@ jobs:
     name: Windows Installer (Milly_Setup.exe)
     runs-on: windows-latest
     steps:
+      - name: Check if signed Milly_Setup.exe is already attached
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
+          $assets = @(gh release view $tag --json assets --jq '.assets[].name' 2>$null | ForEach-Object { $_.Trim() })
+          if ($LASTEXITCODE -eq 0 -and ($assets -contains 'Milly_Setup.exe')) {
+            Write-Host "Milly_Setup.exe is already attached to $tag (preserving signed auto-updater installer)."
+            "skip=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "skip=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
       - name: Checkout source code
+        if: steps.check.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Set up MSVC x64 environment
+        if: steps.check.outputs.skip != 'true'
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Build Windows release
+        if: steps.check.outputs.skip != 'true'
         shell: cmd
         run: |
           cmake -S . -B build\release -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build\release
 
       - name: Ensure Inno Setup 6 & build Milly_Setup.exe
+        if: steps.check.outputs.skip != 'true'
         shell: pwsh
         run: |
           choco upgrade innosetup -y --no-progress
@@ -72,6 +92,7 @@ jobs:
           if (-not (Test-Path output\Milly_Setup.exe)) { throw "output\Milly_Setup.exe is missing!" }
 
       - name: Upload Milly_Setup.exe to release
+        if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh

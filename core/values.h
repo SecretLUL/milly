@@ -754,7 +754,7 @@ struct BossWaveValues {
     float startDelay = 1.5f;
 };
 
-// Co-op Revive Protection & Teamplay Rewards (config/player.toml [koop]).
+// Co-op Revive Protection & Teamplay Rewards (config/player.toml [coop]).
 struct CoopValues {
     float reviveShieldDuration = 3.0f;
     float reviveShieldFactor = 0.50f;
@@ -763,6 +763,53 @@ struct CoopValues {
     float saviorWindow = 4.0f;
     int saviorXp = 60;
     int medicXp = 75;
+};
+
+// PvP Rules, TTK Scaling & 1v1 Duel Parameters (config/pvp.toml).
+struct PvpValues {
+    // [general]
+    float maxHealth = 100.0f;
+    bool autoHeal = false;
+    bool armorEnabled = false;
+    bool killstreaksEnabled = false;
+    bool fieldEnabled = false;
+    int lethalCount = 1;
+    int tacticalCount = 1;
+    float stimHeal = 40.0f;
+    float compassShotDuration = 1.5f;
+    float nametagMaxDistance = 40.0f;
+
+    // [duel_1v1]
+    int roundsToWin = 7;
+    float freezeTime = 3.0f;
+    float roundTime = 60.0f;
+    float overtimeTime = 15.0f;
+    float captureTime = 3.0f;
+    float roundEndTime = 3.0f;
+    float matchEndTime = 6.0f;
+    int mirrorSwapRounds = 2;
+
+    // [damage]
+    float globalFactor = 1.0f;
+    float headFactorCap = 1.55f;
+    float limbFactor = 0.85f;
+    float sniperBodyDamage = 105.0f;
+    float sniperLimbDamage = 78.0f;
+    float crossbowBodyDamage = 105.0f;
+    float crossbowLimbDamage = 75.0f;
+    float shotgunPelletFactor = 0.72f;
+    float fragDamage = 115.0f;
+    float c4Damage = 130.0f;
+    float molotovDpsFactor = 0.85f;
+    float knifeFrontDamage = 65.0f;
+    float knifeBackstabDamage = 120.0f;
+    float knifeHeavyDamage = 120.0f;
+
+    // [xp]
+    int killXp = 200;
+    int headshotBonusXp = 50;
+    int roundWinXp = 100;
+    int matchWinXp = 500;
 };
 
 struct SoldierValues {
@@ -1019,6 +1066,7 @@ struct Values {
     HardcoreValues hardcore;
     BossWaveValues bossWave;
     CoopValues coop;
+    PvpValues pvp;
     std::vector<AttachmentValues> attachments; // in file order
     std::vector<PerkValues> perks;             // in file order
     ProgressValues progress;
@@ -1028,17 +1076,18 @@ struct Values {
 };
 
 // Loads player.toml, weapons.toml, enemies.toml, attachments.toml, waves.toml, perks.toml,
-// and progress.toml from `dir`.
+// progress.toml, and pvp.toml from `dir`.
 // On error (missing file, typo in key, missing/out-of-range value): returns empty and sets *error.
 std::optional<Values> loadValues(const std::string& dir, std::string* error);
 
 // Loads values from strings instead of files (for tests).
-// perks.toml and progress.toml may be null (no perks, everything unlocked).
+// perks.toml, progress.toml, and pvp.toml may be null (defaults used).
 std::optional<Values> loadValuesFromText(const std::string& playerToml, const std::string& weaponsToml,
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml = nullptr,
                                          const std::string* perksToml = nullptr,
-                                         const std::string* progressToml = nullptr);
+                                         const std::string* progressToml = nullptr,
+                                         const std::string* pvpToml = nullptr);
 
 // Returns the perk with this ID or nullptr.
 const PerkValues* findPerk(const Values& values, const std::string& id);
@@ -1053,7 +1102,7 @@ public:
 
 private:
     std::string dir_;
-    long long timestamps_[7] = {0, 0, 0, 0, 0, 0, 0};
+    long long timestamps_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 };
 
 } // namespace milly

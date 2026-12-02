@@ -120,6 +120,10 @@ bool isEventForPlayer(const Event& e, int slot) {
     case EventKind::MinigunSpinup:
     case EventKind::MinigunShot:
     case EventKind::MinigunSpindown:
+    case EventKind::PvpRoundStart:
+    case EventKind::PvpOvertime:
+    case EventKind::PvpRoundEnd:
+    case EventKind::PvpMatchEnd:
         return true;
     default:
         return e.player == slot;
@@ -161,7 +165,9 @@ int CoopServer::Room::findSlotForClient(int clientId) const {
 }
 
 bool CoopServer::Room::isRoundEnded() const {
-    return inGame && game && game->state().waves.phase == WavePhase::End;
+    if (!inGame || !game) return false;
+    return isPvp1v1 ? (game->state().pvp.phase == PvpPhase::MatchEnd)
+                    : (game->state().waves.phase == WavePhase::End);
 }
 
 std::string CoopServer::playerLockKey(const ClientSlot& c) {
@@ -274,12 +280,21 @@ CoopServer::Room* CoopServer::findRoomByCode(const std::string& code) {
 }
 
 CoopServer::Room* CoopServer::findOpenCoopRoom() {
-    // Prefer open rooms in the lobby first, then running (non-ended) rounds for late-joining.
+    // Prefer open co-op rooms in the lobby first, then running (non-ended) rounds for late-joining.
     for (auto& r : rooms_) {
-        if (!r->isSolo && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) return r.get();
+        if (!r->isSolo && !r->isPvp1v1 && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) return r.get();
     }
     for (auto& r : rooms_) {
-        if (!r->isSolo && !r->isPrivate && r->inGame && !r->isRoundEnded() && r->freeSlot() >= 0) return r.get();
+        if (!r->isSolo && !r->isPvp1v1 && !r->isPrivate && r->inGame && !r->isRoundEnded() && r->freeSlot() >= 0) {
+            return r.get();
+        }
+    }
+    return nullptr;
+}
+
+CoopServer::Room* CoopServer::findOpenPvp1v1Room() {
+    for (auto& r : rooms_) {
+        if (r->isPvp1v1 && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) return r.get();
     }
     return nullptr;
 }
@@ -305,10 +320,11 @@ std::string CoopServer::generateRoomCode() const {
     return "R" + std::to_string(rooms_.size() + 1);
 }
 
-CoopServer::Room* CoopServer::createRoom(bool isSolo, bool isPrivate) {
+CoopServer::Room* CoopServer::createRoom(bool isSolo, bool isPrivate, bool isPvp1v1) {
     if (static_cast<int>(rooms_.size()) >= MAX_COOP_ROOMS) return nullptr;
     auto r = std::make_unique<Room>();
     r->isSolo = isSolo;
+    r->isPvp1v1 = isPvp1v1;
     r->isPrivate = isSolo ? true : isPrivate;
     r->code = isSolo ? "SOLO" : generateRoomCode();
     Room* ptr = r.get();
@@ -358,8 +374,13 @@ void CoopServer::updateRoomList() {
         info.players = count;
         info.maxPlayers = r->maxPlayers();
         info.inGame = r->inGame;
-        info.wave = (r->inGame && r->game) ? std::max(r->game->state().waves.wave, 0) : 0;
+        info.wave = (r->inGame && r->game)
+                        ? (r->isPvp1v1 ? static_cast<int>(r->game->state().pvp.round)
+                                       : std::max(r->game->state().waves.wave, 0))
+                        : 0;
         info.hardcore = r->hardcore;
+        info.isPvp1v1 = r->isPvp1v1;
+        info.mirrorRandom = r->mirrorRandom;
         for (int p = 0; p < r->maxPlayers(); ++p) {
             if (r->clients[static_cast<std::size_t>(p)].occupied) {
                 info.hostName = r->clients[static_cast<std::size_t>(p)].name;
@@ -397,6 +418,9 @@ void CoopServer::sendLobbyState(const Room& room) {
     ls.openMode = allUnlocked_;
     ls.roomPrivate = room.isPrivate;
     ls.hardcore = room.hardcore;
+    ls.isPvp1v1 = room.isPvp1v1;
+    ls.mirrorRandom = room.mirrorRandom;
+    ls.rematchVotesMask = room.rematchVotesMask;
     ls.roomCode = room.code;
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         const ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
@@ -436,8 +460,18 @@ void CoopServer::bookRoundEndForPlayer(Room& room, int slot, bool sendSync) {
     ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
     if (!c.occupied || !c.hasAccount || c.roundBooked) return;
     const GameState gs = room.game->stateForPlayer(slot);
-    const float ownPlaytime = std::max(gs.waves.time - c.joinedAtTime, 0.0f);
-    recordRoundEnd(c.progress, *values_, gs.waves.wave, ownPlaytime, gs.hud);
+    if (room.isPvp1v1) {
+        // PvP: kills, deaths, wins/losses, XP, and camos are already booked via ProgressEvent.
+        // Only record per-weapon shots/hits without touching PvE wave rounds/bestWave stats!
+        for (int wi = 0; wi < WEAPON_COUNT && wi < WEAPON_COUNTER_COUNT; ++wi) {
+            WeaponProgress& wp = c.progress.weapons[static_cast<std::size_t>(wi)];
+            wp.shots += gs.hud.weapons[static_cast<std::size_t>(wi)].shots;
+            wp.hits += gs.hud.weapons[static_cast<std::size_t>(wi)].hits;
+        }
+    } else {
+        const float ownPlaytime = std::max(gs.waves.time - c.joinedAtTime, 0.0f);
+        recordRoundEnd(c.progress, *values_, gs.waves.wave, ownPlaytime, gs.hud);
+    }
     c.roundBooked = true;
     c.progressChanged = false;
     std::string saveError;
@@ -466,17 +500,24 @@ void CoopServer::saveRoomCheckpoint(Room& room, bool sendSync) {
 
 void CoopServer::startNewRound(Room& room) {
     if (room.playerCount() <= 0) return;
+    if (room.isPvp1v1 && room.playerCount() < 2) return; // 1v1 requires both players
     ++globalRoundCounter_;
     ++room.roundCounter;
     const auto time = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     const std::uint64_t seed = (time ^ (globalRoundCounter_ * 0x9E3779B97F4A7C15ull)) | 1ull;
 
     Loadout dummy;
-    room.game = std::make_unique<Game>(buildIndustrialMap(), values_, seed, dummy);
+    if (room.isPvp1v1) {
+        room.game = std::make_unique<Game>(buildKillhouseMap(), values_, seed, dummy);
+        room.game->enablePvp1v1(room.mirrorRandom);
+    } else {
+        room.game = std::make_unique<Game>(buildIndustrialMap(), values_, seed, dummy);
+        room.game->enableCoop(true);
+        room.game->setHardcore(room.hardcore);
+    }
     room.roundSeed = seed;
+    room.rematchVotesMask = 0;
     room.lockedThisWave.clear();
-    room.game->enableCoop(true);
-    room.game->setHardcore(room.hardcore);
     room.paused = false;
     room.pauseSeconds = 0.0f;
     room.endedManually = false;
@@ -501,7 +542,9 @@ void CoopServer::startNewRound(Room& room) {
         }
         room.game->addCoopPlayer(p, c.name, c.loadout, false);
     }
-    if (!accounts_) {
+    if (room.isPvp1v1) {
+        room.game->startPvpMatch();
+    } else if (!accounts_) {
         if (testOptions_.killstreaksReady) room.game->testMakeCoopFieldAndKillstreaksReady();
         if (testOptions_.testEnemies) room.game->testSetCoopTestEnemies();
     }
@@ -517,12 +560,15 @@ void CoopServer::startNewRound(Room& room) {
         rs.ownSlot = static_cast<std::int8_t>(p);
         rs.isSolo = room.isSolo;
         rs.hardcore = room.hardcore;
+        rs.isPvp1v1 = room.isPvp1v1;
+        rs.mirrorRandom = room.mirrorRandom;
         net_.sendTo(c.clientId, packRoundStart(rs), true);
+        if (room.isPvp1v1) sendImmediateSnapshot(room, p);
     }
     sendLobbyState(room);
     updateRoomList();
     std::printf("[Server] Room %s (%s): Round #%llu started (%d players, seed %llu)\n",
-                room.code.c_str(), room.isSolo ? "Solo" : "Coop",
+                room.code.c_str(), room.isPvp1v1 ? "PvP 1v1" : (room.isSolo ? "Solo" : "Coop"),
                 static_cast<unsigned long long>(globalRoundCounter_), room.playerCount(),
                 static_cast<unsigned long long>(seed));
     std::fflush(stdout);
@@ -537,6 +583,7 @@ void CoopServer::returnToLobby(Room& room) {
         }
     }
     room.inGame = false;
+    room.rematchVotesMask = 0;
     room.paused = false;
     room.pauseSeconds = 0.0f;
     room.endedManually = false;
@@ -571,17 +618,35 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             std::printf("[Server] Player '%s' (Room %s, Slot %d) disconnected\n", c.name.c_str(), room.code.c_str(), slot);
             std::fflush(stdout);
             if (room.inGame && room.game) {
-                if (room.game->state().waves.phase == WavePhase::Combat) {
-                    const PlayerState& sp = room.game->playerForSlot(slot);
-                    if (sp.dead || sp.downed || sp.bledOut) recordWaveLock(room, c);
+                if (room.isPvp1v1) {
+                    // Mid-match opponent disconnect cancels 1v1 (no win counted, earned kill XP kept).
+                    if (room.game->state().pvp.phase != PvpPhase::MatchEnd) {
+                        room.game->cancelPvpMatch();
+                    }
+                    bookRoundEndForPlayer(room, slot, false);
+                } else {
+                    if (room.game->state().waves.phase == WavePhase::Combat) {
+                        const PlayerState& sp = room.game->playerForSlot(slot);
+                        if (sp.dead || sp.downed || sp.bledOut) recordWaveLock(room, c);
+                    }
+                    bookRoundEndForPlayer(room, slot, false);
                 }
-                bookRoundEndForPlayer(room, slot, false);
             }
             c = ClientSlot{};
+            room.rematchVotesMask &= static_cast<std::uint8_t>(~(1u << slot));
             if (room.game) room.game->removeCoopPlayer(slot);
             if (room.playerCount() == 0 && room.inGame) {
                 returnToLobby(room);
             } else {
+                if (room.isPvp1v1 && room.inGame && room.game) {
+                    // Notify remaining player immediately of cancellation & book their earned XP.
+                    for (int q = 0; q < room.maxPlayers(); ++q) {
+                        if (room.clients[static_cast<std::size_t>(q)].occupied) {
+                            bookRoundEndForPlayer(room, q, true);
+                            sendImmediateSnapshot(room, q);
+                        }
+                    }
+                }
                 sendLobbyState(room);
             }
             cleanupRooms();
@@ -632,17 +697,53 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
         // Determine target room.
         Room* room = nullptr;
         if (!accounts_) {
-            room = rooms_.empty() ? createRoom(false, false) : rooms_.front().get();
+            if (h.wantPvp1v1) {
+                for (auto& r : rooms_) {
+                    if (r->isPvp1v1) {
+                        room = r.get();
+                        break;
+                    }
+                }
+                if (!room) {
+                    room = createRoom(false, false, true);
+                    if (room) room->code = "PVP1";
+                }
+            } else {
+                for (auto& r : rooms_) {
+                    if (!r->isPvp1v1) {
+                        room = r.get();
+                        break;
+                    }
+                }
+                if (!room) room = createRoom(false, false, false);
+            }
         } else if (ticketData.mode == GameModeRequest::Solo) {
-            room = createRoom(true, true);
+            room = createRoom(true, true, false);
             if (room) room->hardcore = ticketData.hardcore;
         } else if (ticketData.mode == GameModeRequest::CoopCreate) {
-            room = createRoom(false, ticketData.isPrivate);
+            room = createRoom(false, ticketData.isPrivate, false);
             if (room) room->hardcore = ticketData.hardcore;
+        } else if (ticketData.mode == GameModeRequest::Pvp1v1Create) {
+            room = createRoom(false, ticketData.isPrivate, true);
+            if (room) room->mirrorRandom = ticketData.mirrorRandom;
+        } else if (ticketData.mode == GameModeRequest::Pvp1v1Join) {
+            if (!ticketData.roomCode.empty()) {
+                room = findRoomByCode(ticketData.roomCode);
+                if (!room || !room->isPvp1v1) {
+                    w.accepted = false;
+                    w.reason = "1v1 PvP room '" + toUpperCase(ticketData.roomCode) + "' was not found.";
+                    net_.sendTo(msg.clientId, packWelcome(w), true);
+                    net_.disconnectClient(msg.clientId);
+                    return;
+                }
+            } else {
+                room = findOpenPvp1v1Room();
+                if (!room) room = createRoom(false, false, true);
+            }
         } else {
             if (!ticketData.roomCode.empty()) {
                 room = findRoomByCode(ticketData.roomCode);
-                if (!room) {
+                if (!room || room->isPvp1v1) {
                     w.accepted = false;
                     w.reason = "Room '" + toUpperCase(ticketData.roomCode) + "' was not found.";
                     net_.sendTo(msg.clientId, packWelcome(w), true);
@@ -651,13 +752,20 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 }
             } else {
                 room = findOpenCoopRoom();
-                if (!room) room = createRoom(false, false);
+                if (!room) room = createRoom(false, false, false);
             }
         }
 
         if (!room) {
             w.accepted = false;
             w.reason = "All game rooms on the server are currently full. Please wait a moment.";
+            net_.sendTo(msg.clientId, packWelcome(w), true);
+            net_.disconnectClient(msg.clientId);
+            return;
+        }
+        if (room->isPvp1v1 && room->inGame) {
+            w.accepted = false;
+            w.reason = "This 1v1 match is already in progress.";
             net_.sendTo(msg.clientId, packWelcome(w), true);
             net_.disconnectClient(msg.clientId);
             return;
@@ -707,11 +815,14 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
         w.withAccount = hasAccount;
         w.roomPrivate = room->isPrivate;
         w.roomCode = room->code;
+        w.isPvp1v1 = room->isPvp1v1;
+        w.mirrorRandom = room->mirrorRandom;
         net_.sendTo(msg.clientId, packWelcome(w), true);
         if (hasAccount) sendProgressSync(c, {}, false);
 
         std::printf("[Server] Player '%s' connected in room %s (%s, slot %d)\n",
-                    c.name.c_str(), room->code.c_str(), room->isSolo ? "Solo" : "Coop", slot);
+                    c.name.c_str(), room->code.c_str(),
+                    room->isPvp1v1 ? "PvP 1v1" : (room->isSolo ? "Solo" : "Coop"), slot);
         std::fflush(stdout);
 
         if (room->isSolo) {
@@ -828,12 +939,24 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 startNewRound(room);
                 return;
             }
-            if (a.backToLobby && !room.isSolo && room.game && room.game->state().waves.phase == WavePhase::End) {
+            // 1v1 PvP Rematch vote at MatchEnd: starts a fresh match as soon as both players vote.
+            if (a.rematchVote && room.isPvp1v1 && room.game &&
+                room.game->state().pvp.phase == PvpPhase::MatchEnd && slot >= 0 && slot < 2) {
+                room.rematchVotesMask |= static_cast<std::uint8_t>(1u << slot);
+                if (room.playerCount() == 2 && (room.rematchVotesMask & 0x03u) == 0x03u) {
+                    for (int p = 0; p < 2; ++p) bookRoundEndForPlayer(room, p, false);
+                    startNewRound(room);
+                } else {
+                    sendLobbyState(room);
+                }
+                return;
+            }
+            if (a.backToLobby && !room.isSolo && room.isRoundEnded()) {
                 returnToLobby(room);
             }
             return;
         }
-        if (a.setHardcore) {
+        if (a.setHardcore && !room.isPvp1v1) {
             int host = -1;
             for (int p = 0; p < room.maxPlayers(); ++p) {
                 if (room.clients[static_cast<std::size_t>(p)].occupied) {
@@ -848,13 +971,29 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             }
             return;
         }
+        if (a.setMirrorRandom && room.isPvp1v1) {
+            int host = -1;
+            for (int p = 0; p < room.maxPlayers(); ++p) {
+                if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                    host = p;
+                    break;
+                }
+            }
+            if (slot == host) {
+                room.mirrorRandom = a.mirrorRandom;
+                sendLobbyState(room);
+                updateRoomList();
+            }
+            return;
+        }
         c.ready = a.ready;
-        bool allReady = room.playerCount() > 0;
+        const int minStartPlayers = room.isPvp1v1 ? 2 : 1;
+        bool allReady = room.playerCount() >= minStartPlayers;
         for (int p = 0; p < room.maxPlayers(); ++p) {
             const ClientSlot& cs = room.clients[static_cast<std::size_t>(p)];
             if (cs.occupied && !cs.ready) allReady = false;
         }
-        if (a.start || allReady) {
+        if ((a.start && room.playerCount() >= minStartPlayers) || allReady) {
             startNewRound(room);
         } else {
             sendLobbyState(room);
@@ -950,6 +1089,9 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
     snap.sentries = base.sentries;
     snap.vex = base.vex;
     snap.hasFieldKs = !base.fieldKs.empty(); // v14: data itself comes in PacketFieldKsWorld
+    if (room.isPvp1v1) {
+        snap.pvp = room.game->pvpStateForPlayer(slot);
+    }
     if (sd.player->bledOut) {
         if (c.spectatorSlot >= 0 && c.spectatorSlot < MAX_COOP_PLAYERS && c.spectatorSlot != slot) {
             snap.spectator = room.game->spectatorStateForSlot(c.spectatorSlot);
@@ -1160,6 +1302,20 @@ void CoopServer::stepRoom(Room& room) {
     }
     room.game->stepCoop(inputs, active, lagTick, lagFrac);
     sendRoundData(room);
+
+    if (room.isPvp1v1) {
+        if (room.game->state().pvp.phase == PvpPhase::MatchEnd) {
+            for (int p = 0; p < room.maxPlayers(); ++p) {
+                if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                    bookRoundEndForPlayer(room, p, true);
+                }
+            }
+            if (room.endWaitTime == 0.0f) updateRoomList();
+            room.endWaitTime += static_cast<float>(TICK_DURATION);
+            if (room.endWaitTime >= 45.0f) returnToLobby(room);
+        }
+        return;
+    }
 
     // Checkpoint saving after each completed wave (against internet outages).
     const WaveState& wz = room.game->state().waves;

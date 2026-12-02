@@ -1,4 +1,4 @@
-// Binary packet serialization (Protocol v16, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
+// Binary packet serialization (Protocol v17, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
 #include "core/net.h"
 
 #include "core/net_bytes.h"
@@ -306,7 +306,13 @@ std::vector<std::uint8_t> packHello(const PacketHello& p) {
     w.text(p.name, 32);
     w.text(p.loadoutText, 1024);
     w.text(p.ticket, 128);
-    if (p.hasAppearance) writeAppearance(w, p.appearance); // v15, at end: older clients don't send the block
+    if (p.hasAppearance || p.wantPvp1v1) {
+        writeAppearance(w, p.appearance); // v15 (+7 B)
+        if (p.wantPvp1v1) {
+            w.b(p.hasAppearance); // v17 (only when requesting self-hosted 1v1 PvP)
+            w.b(p.wantPvp1v1);
+        }
+    }
     return w.buf;
 }
 
@@ -315,11 +321,15 @@ bool unpackHello(const std::uint8_t* data, std::size_t size, PacketHello& p) {
     p.ticket.clear();
     p.hasAppearance = false;
     p.appearance = NetAppearance{};
+    p.wantPvp1v1 = false;
     if (!r.u32(p.version) || !r.text(p.name, 32) || !r.text(p.loadoutText, 1024)) return false;
     if (r.pos < r.end && !r.text(p.ticket, 128)) return false;
     if (r.pos < r.end) {
         if (!readAppearance(r, p.appearance)) return false;
         p.hasAppearance = true;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.hasAppearance) || !r.b(p.wantPvp1v1)) return false;
     }
     return true;
 }
@@ -356,6 +366,9 @@ std::vector<std::uint8_t> packLobbyAction(const PacketLobbyAction& p) {
     w.b(p.endRound);
     w.b(p.setHardcore);
     w.b(p.hardcore);
+    w.b(p.setMirrorRandom);
+    w.b(p.mirrorRandom);
+    w.b(p.rematchVote);
     return w.buf;
 }
 
@@ -366,12 +379,18 @@ bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAc
     p.endRound = false;
     p.setHardcore = false;
     p.hardcore = false;
+    p.setMirrorRandom = false;
+    p.mirrorRandom = false;
+    p.rematchVote = false;
     if (!r.b(p.ready) || !r.b(p.start) || !r.b(p.backToLobby)) return false;
     if (r.pos < r.end) {
         if (!r.b(p.setPaused) || !r.b(p.paused) || !r.b(p.endRound)) return false;
     }
     if (r.pos < r.end) {
         if (!r.b(p.setHardcore) || !r.b(p.hardcore)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.setMirrorRandom) || !r.b(p.mirrorRandom) || !r.b(p.rematchVote)) return false;
     }
     return true;
 }
@@ -430,6 +449,8 @@ std::vector<std::uint8_t> packWelcome(const PacketWelcome& p) {
     w.b(p.withAccount);
     w.b(p.roomPrivate);
     w.text(p.roomCode, 16);
+    w.b(p.isPvp1v1);
+    w.b(p.mirrorRandom);
     return w.buf;
 }
 
@@ -439,9 +460,14 @@ bool unpackWelcome(const std::uint8_t* data, std::size_t size, PacketWelcome& p)
     p.withAccount = false;
     p.roomPrivate = false;
     p.roomCode.clear();
+    p.isPvp1v1 = false;
+    p.mirrorRandom = false;
     if (!r.b(p.accepted) || !r.i8(p.ownSlot) || !r.b(p.openMode) || !r.text(p.reason, 256)) return false;
     if (r.pos < r.end) {
         if (!r.b(p.isSolo) || !r.b(p.withAccount) || !r.b(p.roomPrivate) || !r.text(p.roomCode, 16)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom)) return false;
     }
     return true;
 }
@@ -464,6 +490,9 @@ std::vector<std::uint8_t> packLobbyState(const PacketLobbyState& p) {
     w.b(p.roomPrivate);
     w.text(p.roomCode, 16);
     w.b(p.hardcore);
+    w.b(p.isPvp1v1);
+    w.b(p.mirrorRandom);
+    w.u8(p.rematchVotesMask);
     return w.buf;
 }
 
@@ -472,6 +501,9 @@ bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbySta
     p.roomPrivate = false;
     p.roomCode.clear();
     p.hardcore = false;
+    p.isPvp1v1 = false;
+    p.mirrorRandom = false;
+    p.rematchVotesMask = 0;
     if (!r.b(p.inGame) || !r.b(p.openMode)) return false;
     for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
         LobbyPlayerInfo& s = p.players[static_cast<std::size_t>(i)];
@@ -488,6 +520,9 @@ bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbySta
     }
     if (r.pos < r.end) {
         if (!r.b(p.hardcore)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom) || !r.u8(p.rematchVotesMask)) return false;
     }
     return true;
 }
@@ -535,6 +570,8 @@ std::vector<std::uint8_t> packRoundStart(const PacketRoundStart& p) {
     w.i8(p.ownSlot);
     w.b(p.isSolo);
     w.b(p.hardcore);
+    w.b(p.isPvp1v1);
+    w.b(p.mirrorRandom);
     return w.buf;
 }
 
@@ -542,9 +579,14 @@ bool unpackRoundStart(const std::uint8_t* data, std::size_t size, PacketRoundSta
     Reader r(data, size, PacketKind::RoundStart);
     p.isSolo = false;
     p.hardcore = false;
+    p.isPvp1v1 = false;
+    p.mirrorRandom = false;
     if (!r.u64(p.seed) || !r.b(p.openMode) || !r.i8(p.ownSlot)) return false;
     if (r.pos < r.end && !r.b(p.isSolo)) return false;
     if (r.pos < r.end && !r.b(p.hardcore)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom)) return false;
+    }
     return true;
 }
 
@@ -576,13 +618,14 @@ struct SnapshotFlags {
     bool hasBossBlackout = false;
     bool hasVex = false;
     bool hasSentries = false;
+    bool hasPvp = false;
 };
 
 void writeSnapshotWaves(Writer& w, const PacketSnapshot& p, const SnapshotFlags& f) {
-    // WaveState (bits 3..4 of phase for boss blackout & active Commander VEX -> 0 extra bytes when inactive)
+    // WaveState (bits 3..6 of phase for boss blackout, VEX, FieldKsWorld, and PvP -> 0 extra bytes when inactive)
     w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.phase) & 0x07u) |
                                    (f.hasBossBlackout ? 8u : 0u) | (f.hasVex ? 16u : 0u) |
-                                   (p.hasFieldKs ? 32u : 0u)));
+                                   (p.hasFieldKs ? 32u : 0u) | (f.hasPvp ? 64u : 0u)));
     w.i16(static_cast<std::int16_t>(p.waves.wave));
     w.f(p.waves.remaining);
     w.i16(static_cast<std::int16_t>(p.waves.total));
@@ -684,6 +727,7 @@ bool readSnapshotWaves(Reader& r, PacketSnapshot& p, SnapshotFlags& f) {
     f.hasVex = (ph & 16u) != 0u;
     f.hasSentries = (wFlags & 128u) != 0u;
     p.hasFieldKs = (ph & 32u) != 0u; // v14
+    f.hasPvp = (ph & 64u) != 0u;     // v17
     p.waves.bossBlackoutRemaining = 0.0f;
     p.vex = VexState{};
     p.waves.wave = wave;
@@ -1512,6 +1556,68 @@ bool readSnapshotSpectator(Reader& r, SpectatorState& sp) {
     return true;
 }
 
+void writeSnapshotPvp(Writer& w, const PvpState& pvp) {
+    const bool hasBlip = pvp.enemyShotBlipTimer > 0.01f;
+    const std::uint8_t flags =
+        static_cast<std::uint8_t>((static_cast<std::uint8_t>(pvp.phase) & 0x07u) |
+                                  (pvp.mirrorRandom ? 8u : 0u) | (pvp.captureContested ? 16u : 0u) |
+                                  (pvp.sidesSwapped ? 32u : 0u) | (pvp.killerHeadshot ? 64u : 0u) |
+                                  (hasBlip ? 128u : 0u));
+    w.u8(flags);
+    w.u8(pvp.round);
+    w.u8(pvp.roundsToWin);
+    w.u8(pvp.score[0]);
+    w.u8(pvp.score[1]);
+    w.u8(pvp.deaths[0]);
+    w.u8(pvp.deaths[1]);
+    w.u16(packTenths16(pvp.timer));
+    w.u8(packNorm8(pvp.captureProgress));
+    w.i8(pvp.captureHolder);
+    w.i8(pvp.roundWinner);
+    w.i8(pvp.matchWinner);
+    w.u8(static_cast<std::uint8_t>(pvp.roundReason));
+    w.i8(pvp.killerSlot);
+    w.i8(pvp.killerWeapon);
+    w.u8(static_cast<std::uint8_t>(pvp.killerSource));
+    w.u16(packTenths16(pvp.killerRemainingHp));
+    if (hasBlip) {
+        w.u8(packTenths8(pvp.enemyShotBlipTimer));
+        w.i16(packAngle16(pvp.enemyShotBlipYaw));
+    }
+}
+
+bool readSnapshotPvp(Reader& r, PvpState& pvp, bool hasPvp) {
+    pvp = PvpState{};
+    if (!hasPvp) return true;
+    pvp.active = true;
+    std::uint8_t flags = 0, cap8 = 0, reason = 0, ksrc = 0;
+    std::uint16_t timer10 = 0, khp10 = 0;
+    if (!r.u8(flags) || !r.u8(pvp.round) || !r.u8(pvp.roundsToWin) || !r.u8(pvp.score[0]) || !r.u8(pvp.score[1]) ||
+        !r.u8(pvp.deaths[0]) || !r.u8(pvp.deaths[1]) || !r.u16(timer10) || !r.u8(cap8) ||
+        !r.i8(pvp.captureHolder) || !r.i8(pvp.roundWinner) || !r.i8(pvp.matchWinner) || !r.u8(reason) ||
+        !r.i8(pvp.killerSlot) || !r.i8(pvp.killerWeapon) || !r.u8(ksrc) || !r.u16(khp10)) {
+        return false;
+    }
+    pvp.phase = static_cast<PvpPhase>(flags & 0x07u);
+    pvp.mirrorRandom = (flags & 8u) != 0u;
+    pvp.captureContested = (flags & 16u) != 0u;
+    pvp.sidesSwapped = (flags & 32u) != 0u;
+    pvp.killerHeadshot = (flags & 64u) != 0u;
+    pvp.timer = unpackTenths16(timer10);
+    pvp.captureProgress = unpackNorm8(cap8);
+    pvp.roundReason = static_cast<PvpRoundReason>(reason);
+    pvp.killerSource = static_cast<KillSource>(ksrc);
+    pvp.killerRemainingHp = unpackTenths16(khp10);
+    if ((flags & 128u) != 0u) {
+        std::uint8_t bt8 = 0;
+        std::int16_t by16 = 0;
+        if (!r.u8(bt8) || !r.i16(by16)) return false;
+        pvp.enemyShotBlipTimer = unpackTenths8(bt8);
+        pvp.enemyShotBlipYaw = unpackAngle16(by16);
+    }
+    return true;
+}
+
 } // namespace
 
 std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p) {
@@ -1519,7 +1625,7 @@ std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p) {
     w.u32(p.serverTick);
     w.u32(p.ackedSeq);
 
-    const SnapshotFlags f{p.waves.bossBlackoutRemaining > 0.01f, p.vex.active, !p.sentries.empty()};
+    const SnapshotFlags f{p.waves.bossBlackoutRemaining > 0.01f, p.vex.active, !p.sentries.empty(), p.pvp.active};
     writeSnapshotWaves(w, p, f);
     // Own player (v9 compact: 0..1 fractions as u8, HP/armor/bleedout as u16*10 -> saves 37 B for MTU < 1350 B)
     writePlayerCompact(w, p.player);
@@ -1528,6 +1634,7 @@ std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p) {
     writeSnapshotEnemies(w, p.enemies);
     writeSnapshotWorldObjects(w, p);
     writeSnapshotBosses(w, p, f);
+    if (f.hasPvp) writeSnapshotPvp(w, p.pvp);
     writeSnapshotSpectator(w, p.spectator);
     return w.buf;
 }
@@ -1544,6 +1651,7 @@ bool unpackSnapshot(const std::uint8_t* data, std::size_t size, PacketSnapshot& 
     if (!readSnapshotEnemies(r, p.enemies)) return false;
     if (!readSnapshotWorldObjects(r, p)) return false;
     if (!readSnapshotBosses(r, p, f)) return false;
+    if (!readSnapshotPvp(r, p.pvp, f.hasPvp)) return false;
     return readSnapshotSpectator(r, p.spectator);
 }
 
@@ -1617,6 +1725,7 @@ std::vector<std::uint8_t> packEvent(const PacketEvents& p) {
         w.b(k.wallbang);
         w.text(k.playerName, 32);
         w.text(k.assistName, 32);
+        w.text(k.victimName, 32);
     }
 
     const std::uint8_t nXp = static_cast<std::uint8_t>(std::min<std::size_t>(p.xp.size(), 16));
@@ -1652,7 +1761,7 @@ std::vector<std::uint8_t> packEvent(const PacketEvents& p) {
         w.u8(static_cast<std::uint8_t>(f.enemy));
         w.u8(static_cast<std::uint8_t>(f.source));
         w.i8(static_cast<std::int8_t>(f.weapon));
-        w.u8(static_cast<std::uint8_t>((f.headshot ? 1u : 0u) | (f.hardcore ? 2u : 0u)));
+        w.u8(static_cast<std::uint8_t>((f.headshot ? 1u : 0u) | (f.hardcore ? 2u : 0u) | (f.pvp ? 4u : 0u)));
         w.i32(f.xp);
         w.i16(static_cast<std::int16_t>(f.wave));
         w.i16(static_cast<std::int16_t>(f.streak));
@@ -1697,7 +1806,7 @@ bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p) {
         std::uint8_t q = 0, en = 0;
         std::int8_t wep = -1;
         if (!r.u8(q) || !r.i8(wep) || !r.u8(en) || !r.b(k.headshot) || !r.b(k.wallbang) || !r.text(k.playerName, 32) ||
-            !r.text(k.assistName, 32)) {
+            !r.text(k.assistName, 32) || !r.text(k.victimName, 32)) {
             return false;
         }
         k.source = static_cast<KillSource>(q);
@@ -1759,6 +1868,7 @@ bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p) {
         }
         f.headshot = (kf & 1u) != 0;
         f.hardcore = (kf & 2u) != 0;
+        f.pvp = (kf & 4u) != 0;
         f.kind = static_cast<ProgressEvent::Kind>(type);
         f.enemy = static_cast<EnemyType>(en);
         f.source = static_cast<KillSource>(q);

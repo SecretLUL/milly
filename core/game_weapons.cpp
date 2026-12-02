@@ -88,7 +88,7 @@ WeaponState Game::fullWeapon(int slot) const {
                                                  : (w.underbarrel == UnderbarrelKind::Shotgun ? values_->underbarrelShotgun.magazine : 0);
     ws.fireMode = w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
     ws.muzzleFlashStrength = w.muzzleFlashFactor;
-    if (map_.waves) {
+    if (map_.waves || map_.pvp) {
         const AmmoValues& m = values_->ammo;
         if (isSpecialWeapon(w.weaponClass) || w.isProjectile) {
             ws.reserve = ws.reserveMax = w.magazine * w.reserveMags + perk_.reserveSpecialFor(w.weaponClass) +
@@ -828,7 +828,7 @@ Vec3 Game::traceBullet(Vec3 start, Vec3 dir, const BulletValues& k, float offset
         const float wallDist = wall.hit ? fromDist + wall.distance : SHOT_RANGE;
         int ffSlot = -1, ffPart = -1;
         float ffDist = SHOT_RANGE;
-        if (isFriendlyFireActive()) {
+        if (canPlayerHitOtherPlayers()) {
             const float dFf = rayHitsTeammate(from, dir, SHOT_RANGE - fromDist, activePlayer_, &ffSlot, &ffPart);
             if (ffSlot >= 0 && dFf >= 0.0f) ffDist = fromDist + dFf;
         }
@@ -857,15 +857,20 @@ Vec3 Game::traceBullet(Vec3 start, Vec3 dir, const BulletValues& k, float offset
             const BodyPartKind pt = static_cast<BodyPartKind>(ffPart);
             const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
             const bool body = pt == BodyPartKind::Chest || pt == BodyPartKind::Hips;
-            const float zone = head ? k.headFactor : (body ? k.bodyFactor : k.limbFactor);
-            float falloff = 1.0f;
-            if (ffDist >= k.rangeMin) falloff = k.damageMinFactor;
-            else if (ffDist > k.rangeFull) {
-                falloff = lerp(1.0f, k.damageMinFactor,
-                               (ffDist - k.rangeFull) / std::max(k.rangeMin - k.rangeFull, 0.01f));
-            }
             const Vec3 hitPos = start + dir * ffDist;
-            damageTeammateFriendlyFire(ffSlot, k.damage * zone * falloff * factor, start, hitPos, head);
+            if (pvpActive_) {
+                const float dmg = computePvpBulletDamage(k, ffPart, ffDist, factor);
+                damagePvpOpponent(ffSlot, dmg, start, hitPos, ffPart, HitKind::Bullet, throughWall);
+            } else {
+                const float zone = head ? k.headFactor : (body ? k.bodyFactor : k.limbFactor);
+                float falloff = 1.0f;
+                if (ffDist >= k.rangeMin) falloff = k.damageMinFactor;
+                else if (ffDist > k.rangeFull) {
+                    falloff = lerp(1.0f, k.damageMinFactor,
+                                   (ffDist - k.rangeFull) / std::max(k.rangeMin - k.rangeFull, 0.01f));
+                }
+                damageTeammateFriendlyFire(ffSlot, k.damage * zone * falloff * factor, start, hitPos, head);
+            }
             return hitPos;
         }
         if (bestSoldier >= 0 && bestDist < wallDist) {
@@ -1018,6 +1023,9 @@ void Game::fire(float offset) {
     if (w.isProjectile && w.projectileEffect == ProjectileEffect::Explosion) emit(EventKind::GrenadeLaunch, start, 1.0f, offset);
     else emit(w.suppressor ? EventKind::ShotSuppressed : EventKind::Shot, start, 1.0f, offset);
     sound(s.pos, values_->perception.hearRangeShot * w.loudness, true);
+    if (pvpActive_ && !w.suppressor && w.weaponClass != WeaponClass::Crossbow) {
+        notifyPvpUnsuppressedShot(activePlayer_, s.pos);
+    }
     ++s_.waves.shots;
     if (const int kind = static_cast<int>(w.weaponClass); kind >= 0 && kind < WEAPON_COUNTER_COUNT) {
         ++s_.hud.weapons[static_cast<std::size_t>(kind)].shots;

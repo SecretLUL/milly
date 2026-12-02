@@ -638,7 +638,8 @@ void AccountApiServer::processRequest(const std::string& method, const std::stri
             for (const OpenRoomInfo& r : gameServer_->openRooms()) {
                 lines += r.code + "|" + r.hostName + "|" + std::to_string(r.players) + "|" +
                          std::to_string(r.maxPlayers) + "|" + (r.inGame ? "1" : "0") + "|" +
-                         std::to_string(r.wave) + "|" + (r.hardcore ? "1" : "0") + "\n";
+                         std::to_string(r.wave) + "|" + (r.hardcore ? "1" : "0") + "|" +
+                         (r.isPvp1v1 ? "1" : "0") + "|" + (r.mirrorRandom ? "1" : "0") + "\n";
             }
         }
         *statusCode = 200;
@@ -656,16 +657,19 @@ void AccountApiServer::processRequest(const std::string& method, const std::stri
         GameModeRequest mode = GameModeRequest::Solo;
         if (modeText == "coop_create") mode = GameModeRequest::CoopCreate;
         else if (modeText == "coop_join") mode = GameModeRequest::CoopJoin;
+        else if (modeText == "pvp1v1_create") mode = GameModeRequest::Pvp1v1Create;
+        else if (modeText == "pvp1v1_join") mode = GameModeRequest::Pvp1v1Join;
         else if (modeText != "solo" && !modeText.empty()) {
             errorResponse(400, "Unknown game mode.");
             return;
         }
         const bool isPrivate = fields["private"] == "1" || fields["private"] == "true";
         const bool hardcore = fields["hardcore"] == "1" || fields["hardcore"] == "true";
+        const bool mirrorRandom = fields["mirror"] == "1" || fields["mirror"] == "true";
         const std::string code = fields["code"];
 
         std::string ticket, error;
-        if (!accounts_->createGameTicket(accountId, mode, isPrivate, code, &ticket, &error, hardcore)) {
+        if (!accounts_->createGameTicket(accountId, mode, isPrivate, code, &ticket, &error, hardcore, mirrorRandom)) {
             errorResponse(500, error);
             return;
         }

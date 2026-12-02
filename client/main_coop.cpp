@@ -32,12 +32,6 @@ void pollAccountResponses(AppState& a, double runtime) {
     if (accountClient.consumeProfileUpdated(&onlineP, &onlineB, &onlineName)) {
         a.switchToOnline(std::move(onlineP), std::move(onlineB), onlineName);
         a.menu->clearAccountPasswords();
-        // Persist server address entered in login window only after success.
-        const std::string activeApi = accountClient.apiUrl();
-        if (!activeApi.empty() && activeApi != a.settings.accountApi) {
-            a.settings.accountApi = activeApi;
-            a.saveSettingsNow();
-        }
         a.ui.message = Tw("Signed in as ") + onlineName;
         a.ui.messageColor = Color{150, 255, 150, 255};
         a.ui.messageUntil = runtime + 3.0;
@@ -78,8 +72,8 @@ void pollAccountResponses(AppState& a, double runtime) {
         if (ticketRes.success) {
             const Loadout lo = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
             const std::uint16_t targetPort =
-                ticketRes.udpPort > 0 ? ticketRes.udpPort : static_cast<std::uint16_t>(a.settings.coopPort);
-            a.coop->connect(a.settings.coopServer, targetPort, accountClient.username(), lo, ticketRes.ticket);
+                ticketRes.udpPort > 0 ? ticketRes.udpPort : static_cast<std::uint16_t>(OFFICIAL_SERVER_PORT);
+            a.coop->connect(OFFICIAL_SERVER_HOST, targetPort, accountClient.username(), lo, ticketRes.ticket);
         } else {
             a.online.soloStarting = false;
             a.ui.message = Tw(ticketRes.error);
@@ -125,19 +119,23 @@ void updateCoopNetwork(AppState& a, double runtime) {
     if (coop.consumeRoundStarted()) {
         a.online.soloStarting = false;
         a.online.soloPauseSent = false;
-        a.scene = Scene::Waves;
+        const bool isPvp = coop.isPvp1v1();
+        a.scene = isPvp ? Scene::Pvp1v1 : Scene::Waves;
         a.sceneName = nameOf(*a.scene);
         const Progress* coopLock = coop.allUnlocked() ? nullptr : a.lock;
-        const Loadout roundLoadout = effectiveLoadout(a.playerLoadout, *a.values, coopLock);
+        const Loadout baseLoadout = effectiveLoadout(a.playerLoadout, *a.values, coopLock);
+        const Loadout roundLoadout = isPvp ? Game::sanitizePvpLoadout(baseLoadout, *a.values) : baseLoadout;
         watchdogPhase("coop_world_load");
         setWatchdogLoadingMode(true);
-        a.world = std::make_unique<World>(Scene::Waves, coop.roundSeed(), a.values, roundLoadout);
+        a.world = std::make_unique<World>(*a.scene, coop.roundSeed(), a.values, roundLoadout);
         setWatchdogLoadingMode(false);
         if (a.world->game()) {
             a.world->game()->setDamageNumbers(a.settings.damageNumbers);
-            a.world->game()->setHardcore(coop.isHardcore());
+            if (!isPvp) a.world->game()->setHardcore(coop.isHardcore());
         }
         const bool hasFirstSnap = coop.applyFirstSnapshotImmediately(*a.world);
+        float snapY = 0.0f, snapP = 0.0f;
+        (void)coop.consumePvpLookSnap(snapY, snapP);
         a.toggle.clear();
         a.wb.loadout = roundLoadout;
         a.prev = a.world->state();
@@ -173,14 +171,17 @@ void updateCoopNetwork(AppState& a, double runtime) {
         const int startWave = a.world->state().game.waves.wave;
         a.ui.message = coop.isSolo()
                            ? Tw("Online Solo started (progress is saved on the server)")
-                           : ((hasFirstSnap && startWave >= 1)
-                                  ? Tf("coop.joined_a_running_match_wave", "Joined a running match (Wave {0})",
-                                       {std::to_string(startWave)})
-                                  : std::string(coop.allUnlocked() ? Tw("Co-op match started (everything unlocked)")
-                                                                   : Tw("Co-op match started")));
+                           : (isPvp
+                                  ? std::string(T("pvp.match_started", "1v1 Duel started · Killhouse"))
+                                  : ((hasFirstSnap && startWave >= 1)
+                                         ? Tf("coop.joined_a_running_match_wave", "Joined a running match (Wave {0})",
+                                              {std::to_string(startWave)})
+                                         : std::string(coop.allUnlocked() ? Tw("Co-op match started (everything unlocked)")
+                                                                          : Tw("Co-op match started"))));
         a.ui.messageColor = Color{130, 225, 255, 255};
         a.ui.messageUntil = runtime + 3.0;
-        a.log.line("%s round started (slot %d, seed %llu)", coop.isSolo() ? "Online-Solo" : "Co-op",
+        a.log.line("%s round started (slot %d, seed %llu)",
+                   coop.isSolo() ? "Online-Solo" : (isPvp ? "1v1 PvP" : "Co-op"),
                    coop.ownSlot(), static_cast<unsigned long long>(coop.roundSeed()));
     }
     if (coop.isInGame() && !coop.isSolo()) {
@@ -202,6 +203,7 @@ void updateCoopNetwork(AppState& a, double runtime) {
     }
     if (coop.consumeConnectionLost()) {
         const bool wasSolo = coop.isSolo() || a.online.soloStarting;
+        a.ui.coopConnectIsPvp = coop.isPvp1v1();
         a.online.soloStarting = false;
         a.online.soloPauseSent = false;
         if (!coop.allUnlocked() && !coop.withAccount()) a.finishRound("Co-op disconnected");

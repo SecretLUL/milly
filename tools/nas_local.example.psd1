@@ -6,8 +6,9 @@
     ShimIp         = ''
     Account        = 'my-user'
     StackDir       = '/opt/milly'
-    DefaultServer  = 'milly.example.com'
-    AccountApiUrl  = 'https://milly-api.example.com'
+    DefaultServer  = 'play.milly.ammarnashar.dev'
+    AccountApiUrl  = 'https://play.milly.ammarnashar.dev'
+    CaddyDomain    = ''
     Port           = 27015
     ApiPort        = 8770
     WebPort        = 8771

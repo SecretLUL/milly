@@ -546,9 +546,9 @@ int toolSignPackage(const std::string& dir, const std::string& secretFile, unsig
         std::printf("ERROR: Signing failed.\n");
         return 1;
     }
-    const std::string listFile = dir + "/package/manifest.txt", sigFile = dir + "/package/manifest.sig";
+    const std::string listFile = dir + "/paket/manifest.txt", sigFile = dir + "/paket/manifest.sig";
     if (!writeFileBytes(listFile, text.data(), text.size()) || !writeFileBytes(sigFile, sig.data(), sig.size())) {
-        std::printf("ERROR: Could not write package\\manifest.txt.\n");
+        std::printf("ERROR: Could not write paket\\manifest.txt.\n");
         return 1;
     }
     // Cross-check: read it back the same way server and client do.

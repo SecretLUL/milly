@@ -52,6 +52,7 @@ add_library(milly_game STATIC
   hud_bosses.cpp
   hud_ping.cpp
   industrial_world.cpp
+  killhouse_world.cpp
   account_client.cpp
   account_menu.cpp
   coop_client.cpp

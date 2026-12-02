@@ -224,7 +224,7 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
                 "workbench_switcher", "workbench_modify", "workbench_skins", "progress",
                 "settings", "settings_controls", "settings_display", "settings_audio",
                 "settings_hud", "settings_conflict", "settings_defaults", "return_menu",
-                "results", "results_coop", "coop", "coop_online", "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
+                "results", "results_coop", "coop", "coop_online", "pvp", "pvp_online", "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
                 "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
                 "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories"};
             bool bekannt = false;

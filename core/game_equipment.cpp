@@ -828,7 +828,7 @@ void Game::moveBolt(Grenade& g, bool& detonate) {
                     bestSoldier = -1;
                 }
             }
-            if (!g.fromEnemy && isFriendlyFireActive()) {
+            if (!g.fromEnemy && canPlayerHitOtherPlayers()) {
                 int ffSlot = -1, ffPart = -1;
                 const float d = rayHitsTeammate(g.pos, dir, nearest, g.owner, &ffSlot, &ffPart);
                 if (ffSlot >= 0 && d >= 0.0f && d < nearest) {
@@ -854,8 +854,16 @@ void Game::moveBolt(Grenade& g, bool& detonate) {
                         const BodyPartKind pt = static_cast<BodyPartKind>(bestTeammatePart);
                         const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
                         const bool body = pt == BodyPartKind::Chest || pt == BodyPartKind::Hips;
-                        const float zone = head ? g.headFactor : (body ? g.bodyFactor : g.limbFactor);
-                        damageTeammateFriendlyFire(bestTeammate, g.damage * zone, g.pos, hitPos, head);
+                        if (pvpActive_) {
+                            const PvpValues& pv = values_->pvp;
+                            const float dmg = head ? (pv.crossbowBodyDamage * pv.headFactorCap)
+                                                   : (body ? pv.crossbowBodyDamage : pv.crossbowLimbDamage);
+                            damagePvpOpponent(bestTeammate, dmg * pv.globalFactor, g.pos, hitPos, bestTeammatePart,
+                                              HitKind::Bullet, false);
+                        } else {
+                            const float zone = head ? g.headFactor : (body ? g.bodyFactor : g.limbFactor);
+                            damageTeammateFriendlyFire(bestTeammate, g.damage * zone, g.pos, hitPos, head);
+                        }
                     } else if (sentryHit >= 0) {
                         damageSentry(static_cast<std::size_t>(sentryHit), g.damage * g.armoredDamageFactor,
                                      hitPos, dir);
@@ -1296,7 +1304,8 @@ void Game::detonateGrenade(const Grenade& g) {
             explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, eg.radius, eg.damage, 1.0f, true);
         } else {
             const FragValues& fv = values_->frag;
-            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fv.radius, fv.damage, fv.selfDamageFactor);
+            const float fragDmg = pvpActive_ ? values_->pvp.fragDamage : fv.damage;
+            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fv.radius, fragDmg, fv.selfDamageFactor);
         }
         break;
     case GRENADE_FLASH:
@@ -1442,13 +1451,18 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
                 activePlayer_ = saved;
             }
         } else {
-            if (isFriendlyFireActive()) {
+            if (canPlayerHitOtherPlayers()) {
                 for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
                     if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
                     const Vec3 center = slots_[static_cast<std::size_t>(p)].player.pos + Vec3{0.0f, 0.9f, 0.0f};
                     float a = 0.0f;
                     if (hits(center, &a)) {
-                        damageTeammateFriendlyFire(p, damage * a, pos, center, false);
+                        if (pvpActive_) {
+                            damagePvpOpponent(p, damage * a, pos, center, static_cast<int>(BodyPartKind::Chest),
+                                              HitKind::Explosion, false);
+                        } else {
+                            damageTeammateFriendlyFire(p, damage * a, pos, center, false);
+                        }
                     }
                 }
             }
@@ -1514,7 +1528,7 @@ void Game::flashbang(Vec3 pos) {
         emit(EventKind::PlayerFlashed, eye(), std::clamp(1.4f - d / f.radius, 0.2f, 1.0f));
     };
     flashActivePlayer();
-    if (isFriendlyFireActive()) {
+    if (canPlayerHitOtherPlayers()) {
         const int thrower = activePlayer_;
         for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
             if (p == thrower || !isPlayerTargetable(p)) continue;
@@ -1562,7 +1576,7 @@ void Game::checkKnifeSlash() {
             damageSentry(static_cast<std::size_t>(sentryTarget), attack.damage, sPos, forward);
             return;
         }
-        if (isFriendlyFireActive()) {
+        if (canPlayerHitOtherPlayers()) {
             int ffTarget = -1;
             float bestP = attack.range + 0.45f;
             for (int pl = 0; pl < MAX_COOP_PLAYERS; ++pl) {
@@ -1578,7 +1592,20 @@ void Game::checkKnifeSlash() {
             if (ffTarget >= 0) {
                 const Vec3 tPos = slots_[static_cast<std::size_t>(ffTarget)].player.pos + Vec3{0.0f, 1.15f, 0.0f};
                 emit(EventKind::KnifeHit, tPos);
-                damageTeammateFriendlyFire(ffTarget, attack.damage, p.pos, tPos, false);
+                if (pvpActive_) {
+                    const PvpValues& pv = values_->pvp;
+                    const float targetYaw = slots_[static_cast<std::size_t>(ffTarget)].player.yaw;
+                    const float angle = std::fabs(angleDiff(targetYaw, yawTo(slots_[static_cast<std::size_t>(ffTarget)].player.pos, p.pos)));
+                    const bool fromBehind = angle > degToRad(k.backstabAngle);
+                    const bool heavy = (p.knifeStabKind == 3);
+                    const float dmg = heavy ? pv.knifeHeavyDamage
+                                            : (fromBehind ? pv.knifeBackstabDamage : pv.knifeFrontDamage);
+                    const SourceScope src(source_, {KillSource::Knife, -1});
+                    damagePvpOpponent(ffTarget, dmg, p.pos, tPos, static_cast<int>(BodyPartKind::Chest),
+                                      HitKind::Knife, false);
+                } else {
+                    damageTeammateFriendlyFire(ffTarget, attack.damage, p.pos, tPos, false);
+                }
             }
         }
         return;

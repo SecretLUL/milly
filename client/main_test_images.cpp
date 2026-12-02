@@ -245,6 +245,11 @@ void setupMenuTest(AppState& a) {
     }
     if (o.testImage == "coop" || o.testImage == "coop_online" || o.testImage == "lobby" || o.testImage == "coop_match") {
         a.ui.coopConnectOpen = true;
+        a.ui.coopConnectIsPvp = false;
+    }
+    if (o.testImage == "pvp" || o.testImage == "pvp_online") {
+        a.ui.coopConnectOpen = true;
+        a.ui.coopConnectIsPvp = true;
     }
     if (o.testImage == "workbench" || o.testImage == "loadout" ||
         o.testImage == "workbench_switcher" || o.testImage == "workbench_modify" || o.testImage == "workbench_skins") {
@@ -492,7 +497,7 @@ void saveMenuTestImages(AppState& a, const FrameContext& f) {
         if (o.testImage == "coop" || o.testImage == "lobby") {
             const ServerStatus ss = menu.coopServerStatus();
             a.log.line("Co-op tab: server %s:%d %s, ping %d ms, %d/%d players, server info: %s",
-                       a.settings.coopServer.c_str(), a.settings.coopPort,
+                       a.settings.activeCoopServer().c_str(), a.settings.activeCoopPort(),
                        ss.state == ServerStatus::State::Reachable
                            ? "reachable"
                            : (ss.state == ServerStatus::State::Unreachable ? "unreachable" : "querying"),

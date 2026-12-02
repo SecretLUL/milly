@@ -1051,6 +1051,63 @@ void readPerks(const toml::table& file, std::vector<PerkValues>& list, std::vect
     }
 }
 
+void readPvp(const toml::table& file, PvpValues& p, std::vector<std::string>& errors) {
+    const std::string f = FILES[7];
+    checkSections(file, f, {"general", "duel_1v1", "damage", "xp"}, errors);
+    if (file.contains("general")) {
+        Section s(file, f, "general", errors);
+        p.maxHealth = s.number("max_health", 10, 500);
+        p.autoHeal = s.optBool("auto_heal", false);
+        p.armorEnabled = s.optBool("armor_enabled", false);
+        p.killstreaksEnabled = s.optBool("killstreaks_enabled", false);
+        p.fieldEnabled = s.optBool("field_enabled", false);
+        p.lethalCount = s.integer("lethal_count", 0, 5);
+        p.tacticalCount = s.integer("tactical_count", 0, 5);
+        p.stimHeal = s.number("stim_heal", 0, 200);
+        p.compassShotDuration = s.number("compass_shot_duration", 0, 10);
+        p.nametagMaxDistance = s.number("nametag_max_distance", 5, 200);
+        s.checkUnknown();
+    }
+    if (file.contains("duel_1v1")) {
+        Section s(file, f, "duel_1v1", errors);
+        p.roundsToWin = s.integer("rounds_to_win", 1, 25);
+        p.freezeTime = s.number("freeze_time", 0.5, 15);
+        p.roundTime = s.number("round_time", 10, 300);
+        p.overtimeTime = s.number("overtime_time", 5, 120);
+        p.captureTime = s.number("capture_time", 0.5, 30);
+        p.roundEndTime = s.number("round_end_time", 0.5, 15);
+        p.matchEndTime = s.number("match_end_time", 1.0, 30);
+        p.mirrorSwapRounds = s.integer("mirror_swap_rounds", 1, 10);
+        s.checkUnknown();
+    }
+    if (file.contains("damage")) {
+        Section s(file, f, "damage", errors);
+        p.globalFactor = s.number("global_factor", 0.1, 5.0);
+        p.headFactorCap = s.number("head_factor_cap", 1.0, 5.0);
+        p.limbFactor = s.number("limb_factor", 0.1, 2.0);
+        p.sniperBodyDamage = s.number("sniper_body_damage", 10, 500);
+        p.sniperLimbDamage = s.number("sniper_limb_damage", 10, 500);
+        p.crossbowBodyDamage = s.number("crossbow_body_damage", 10, 500);
+        p.crossbowLimbDamage = s.number("crossbow_limb_damage", 10, 500);
+        p.shotgunPelletFactor = s.number("shotgun_pellet_factor", 0.1, 3.0);
+        p.fragDamage = s.number("frag_damage", 10, 500);
+        p.c4Damage = s.number("c4_damage", 10, 500);
+        p.molotovDpsFactor = s.number("molotov_dps_factor", 0.1, 5.0);
+        p.knifeFrontDamage = s.number("knife_front_damage", 10, 500);
+        p.knifeBackstabDamage = s.number("knife_backstab_damage", 10, 500);
+        p.knifeHeavyDamage = s.number("knife_heavy_damage", 10, 500);
+        s.checkUnknown();
+    }
+    if (file.contains("xp")) {
+        Section s(file, f, "xp", errors);
+        p.killXp = s.integer("kill_xp", 0, 50000);
+        p.headshotBonusXp = s.integer("headshot_bonus_xp", 0, 50000);
+        p.roundWinXp = s.integer("round_win_xp", 0, 50000);
+        p.matchWinXp = s.integer("match_win_xp", 0, 100000);
+        s.checkUnknown();
+    }
+}
+
 std::uint64_t computeChecksum(const std::string texts[FILE_COUNT]) {
     std::uint64_t h = 0xCBF29CE484222325ull;
     for (int i = 0; i < FILES_IN_CHECKSUM; ++i) {
@@ -1088,20 +1145,22 @@ long long modTimestamp(const std::string& file) {
 std::optional<Values> loadValuesFromText(const std::string& playerToml, const std::string& weaponsToml,
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml, const std::string* perksToml,
-                                         const std::string* progressToml) {
+                                         const std::string* progressToml, const std::string* pvpToml) {
     const std::string texts[FILE_COUNT] = {playerToml,
                                            weaponsToml,
                                            enemiesToml,
                                            attachmentsToml,
                                            wavesToml ? *wavesToml : std::string(),
                                            perksToml ? *perksToml : std::string(),
-                                           progressToml ? *progressToml : std::string()};
+                                           progressToml ? *progressToml : std::string(),
+                                           pvpToml ? *pvpToml : std::string()};
     Values values;
     std::vector<std::string> messages;
     for (int i = 0; i < FILE_COUNT; ++i) {
         if (i == 4 && !wavesToml) continue;
         if (i == 5 && !perksToml) continue;
         if (i == 6 && !progressToml) continue;
+        if (i == 7 && !pvpToml) continue;
         try {
             const toml::table file = toml::parse(texts[i]);
             if (i == 0) {
@@ -1114,6 +1173,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
             if (i == 4) readWaves(file, values, messages);
             if (i == 5) readPerks(file, values.perks, messages);
             if (i == 6) values_internal::readProgress(file, values, messages);
+            if (i == 7) readPvp(file, values.pvp, messages);
         } catch (const toml::parse_error& e) {
             std::ostringstream text;
             text << FILES[i] << ", line " << e.source().begin.line << ": File is unreadable ("
@@ -1136,7 +1196,7 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
         const std::string path = dir + "/" + FILES[i];
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            if (i >= 5) continue; // perks.toml and progress.toml are optional
+            if (i >= 5) continue; // perks.toml, progress.toml, and pvp.toml are optional
             if (error) *error = "Config file not found: " + path;
             return std::nullopt;
         }
@@ -1146,7 +1206,7 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
         texts[i] = content.str();
     }
     return loadValuesFromText(texts[0], texts[1], texts[2], texts[3], error, &texts[4], present[5] ? &texts[5] : nullptr,
-                              present[6] ? &texts[6] : nullptr);
+                              present[6] ? &texts[6] : nullptr, present[7] ? &texts[7] : nullptr);
 }
 
 ValuesWatcher::ValuesWatcher(std::string dir) : dir_(std::move(dir)) {

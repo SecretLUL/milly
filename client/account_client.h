@@ -70,7 +70,7 @@ public:
     void markNewSeenAsync(const std::vector<std::string>& keys);
     void fetchRooms();
     void requestGameTicket(GameModeRequest mode, bool isPrivate = false, const std::string& roomCode = {},
-                           bool hardcore = false);
+                           bool hardcore = false, bool mirrorRandom = false);
     void cancelTicket();
 
     Status status() const;

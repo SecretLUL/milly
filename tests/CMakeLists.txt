@@ -25,6 +25,7 @@ add_executable(milly_tests
   test_profile.cpp
   test_coop.cpp
   test_coop_extended.cpp
+  test_pvp.cpp
   test_ks_turret.cpp
   test_ks_juggernaut.cpp
   test_ks_airstrike.cpp

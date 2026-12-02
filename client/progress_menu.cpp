@@ -915,10 +915,10 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
 
     // --- Best stats: eight tiles in two rows ---
     drawText(d, boldFont(), titleSize, a.x, a.y + 2.0f * m, styleColor(s.muted), T("progress.best_stats", "BEST STATS"));
-    const float ky = std::round(a.y + 28.0f * m);
-    const float kl = std::round(8.0f * m);
+    const float ky = std::round(a.y + 24.0f * m);
+    const float kl = std::round(7.0f * m);
     const float kb = std::floor((width - 3.0f * kl) / 4.0f);
-    const float kh = std::round(112.0f * m);
+    const float kh = std::round(92.0f * m);
     {
         const int minutes = static_cast<int>(st.playtime / 60.0);
         const std::string playtimeStr = std::to_string(minutes / 60) + " h " + (minutes % 60 < 10 ? "0" : "") + std::to_string(minutes % 60) + " min";
@@ -958,8 +958,49 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
         }
     }
 
+    // --- Separate PvP 1v1 stats row (4 compact tiles) ---
+    const float pvpTitleY = std::round(ky + 2.0f * kh + kl + 14.0f * m);
+    const float pvpY = std::round(pvpTitleY + 24.0f * m);
+    const float pvpH = std::round(88.0f * m);
+    drawText(d, boldFont(), titleSize, a.x, pvpTitleY + 2.0f * m, styleColor(s.muted), T("pvp.stats_heading", "PVP 1V1 STATS"));
+    {
+        const ImU32 light = styleColor(s.text), accentCol = styleColor(s.accent);
+        const std::string wlVal = std::to_string(st.pvpWins) + " – " + std::to_string(st.pvpLosses);
+        const std::string winRateVal = st.pvpMatches > 0
+                                           ? std::to_string(static_cast<int>(std::lround(100.0 * st.pvpWins / st.pvpMatches))) + " %"
+                                           : std::string("–");
+        const std::string kdStr = st.pvpDeaths > 0
+                                      ? formatNumber(static_cast<float>(st.pvpKills) / static_cast<float>(st.pvpDeaths), 2)
+                                      : (st.pvpKills > 0 ? formatNumber(static_cast<float>(st.pvpKills), 2) : std::string("–"));
+        const std::string pvpKdVal = formatThousands(st.pvpKills) + " / " + formatThousands(st.pvpDeaths);
+        auto pvpPos = [&](int col) {
+            ImGui::SetCursorScreenPos(ImVec2(a.x + static_cast<float>(col) * (kb + kl), pvpY));
+        };
+        pvpPos(0);
+        menuTile("trophy_cup", wlVal, T("pvp.stats_wl", "1v1 Wins – Losses"), kb, pvpH, accentCol, st.pvpWins > 0);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", Tf("pvp.stats_matches_tip", "{0} completed 1v1 matches",
+                                       {formatThousands(st.pvpMatches)})
+                                        .c_str());
+        }
+        pvpPos(1);
+        menuTile("target", winRateVal, T("pvp.stats_winrate", "1v1 Win Rate"), kb, pvpH, light);
+        pvpPos(2);
+        menuTile("kill", pvpKdVal, T("pvp.stats_kills_deaths", "PvP Kills / Deaths"), kb, pvpH, light);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", Tf("pvp.stats_kd_tip", "K/D Ratio: {0}", {kdStr}).c_str());
+        }
+        pvpPos(3);
+        menuTile("headshot", kdStr, T("pvp.stats_kd_ratio", "PvP K/D Ratio"), kb, pvpH, accentCol);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", Tf("pvp.stats_hs_tip", "{0} PvP headshots",
+                                       {formatThousands(st.pvpHeadshots)})
+                                        .c_str());
+        }
+    }
+
     // --- Medal cabinet: all medals; earned ones colored with counter, unearned ones grayed out ---
-    const float my = std::round(ky + 2.0f * kh + kl + 24.0f * m);
+    const float my = std::round(pvpY + pvpH + 16.0f * m);
     int earned = 0;
     for (int i = 0; i < MEDAL_COUNT; ++i) earned += st.medals[static_cast<std::size_t>(i)] > 0 ? 1 : 0;
     drawText(d, boldFont(), titleSize, a.x, my + 2.0f * m, styleColor(s.muted), T("progress.medal_cabinet", "MEDAL CABINET"));
@@ -1116,7 +1157,7 @@ ProgressMenuResult Menu::drawProgress(const ProgressMenuData& data) {
     const float buttonH = std::round(40.0f * m);
     if (hasProgress) {
         d->AddText(s.regular, s.fontSize * 0.88f, ImVec2(ta.x + margin, std::round(buttonY + 0.5f * (buttonH - s.fontSize * 0.88f))), styleColor(s.muted),
-                   T("progress.xp_and_counters_are_only", "XP and counters are only earned in Wave Mode."));
+                   T("progress.xp_and_counters_are_only", "XP and counters are earned in Wave Mode and 1v1 PvP."));
     }
     const float backW = std::round(180.0f * m);
     ImGui::SetCursorScreenPos(ImVec2(tb.x - margin - backW, buttonY));

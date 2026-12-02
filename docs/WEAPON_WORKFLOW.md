@@ -29,7 +29,7 @@ Before writing the first line of C++:
 ---
 
 ### Step (b): Build Blockout (Rough Silhouette) & Compare Against Reference Overlay
-1. Create (or open) `client/weapons/<name>.cpp` (English filename, e.g. `assault_rifle.cpp` for weapon ID `sturmgewehr`) and build **only the main assemblies** first (receiver, stock, barrel, handguard, grip, magazine) using clean primitives.
+1. Create (or open) `client/weapons/<name>.cpp` (English filename, e.g. `assault_rifle.cpp` for weapon ID `assault_rifle`) and build **only the main assemblies** first (receiver, stock, barrel, handguard, grip, magazine) using clean primitives.
 2. **Use LEGO docking instead of blind coordinates** (see `client/weapons/builder.h`):
    - Every `WeaponBuilder` method returns a `PartBox` (`min`/`max`, `left()`, `right()`, `bottom()`, `top()`, `back()`, `front()`, `width()`, `height()`, `length()`, `center()`, `size()`).
    - Dock subsequent parts directly relative to prior parts (`DOCK_OVERLAP = 1 mm` prevents unintended air gaps):
@@ -38,10 +38,10 @@ Before writing the first line of C++:
      - `b.inFrontOf(base, ...)` / `b.behind(base, ...)`
      - `b.leftOf(base, ...)` / `b.rightOf(base, ...)`
      - `b.tubeInFrontOf(base, ...)`
-3. Build (`tools\build.bat release --ohne-linux --ohne-nas` or `./tools/build_linux.sh release`) and immediately run the **reference comparison**:
+3. Build (`tools\build.bat release --no-linux --no-nas` or `./tools/build_linux.sh release`) and immediately run the **reference comparison**:
    ```powershell
    python tools\weapon_check.py <weapon_id> --reference path\to\reference.png --output output\blockout_<weapon_id>
-   # Optional: --ref-spiegeln, --ref-schwelle <VALUE>, --ohne-ingame (fastest during blockout)
+   # Optional: --ref-spiegeln, --ref-threshold <VALUE>, --ohne-ingame (fastest during blockout)
    ```
 4. Inspect `pruefblatt_<weapon_id>.png`, `referenz_overlay.png`, and `referenz_diff.png`:
    - **Green** = match, **Red** = 3D model protrudes beyond reference, **Blue** = reference area missing from 3D model.
@@ -86,7 +86,7 @@ A new or reworked weapon is only complete when **all four** checks pass and have
    ```powershell
    python tools\weapon_check.py <weapon_id> --reference path\to\reference.png
    # Plus at least one skin/attachment check (e.g. Streak Energy + optic):
-   python tools\weapon_check.py <weapon_id> --build "optik=holo,kosmetik=tarn_serien_energie" --output output\weapon_check\<weapon_id>_skin
+   python tools\weapon_check.py <weapon_id> --build "optic=holo,cosmetic=camo_streak_energy" --output output\weapon_check\<weapon_id>_skin
    ```
    Inspect the generated `pruefblatt_<weapon_id>.png` (all 6 studio views, 1 cm grid, hand pose, ADS view, and reference diff) yourself and verify:
    - No floating parts, air gaps, or clipped edges

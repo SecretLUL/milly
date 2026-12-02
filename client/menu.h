@@ -61,6 +61,7 @@ struct CoopConnectResult {
     bool singleplayer = false;
     bool quit = false;
     bool changed = false;
+    bool openAccount = false;
     // Online rooms (when logged in)
     bool createRoom = false;
     bool privateRoom = false;
@@ -69,6 +70,8 @@ struct CoopConnectResult {
     bool refreshRooms = false;
     // Hardcore toggle when creating an online co-op room
     bool hardcore = false;
+    // Mirror Random Weapon (Gunfight) toggle when creating a 1v1 PvP room
+    bool mirrorRandom = false;
 };
 
 struct CoopOnlineData {
@@ -102,6 +105,8 @@ struct CoopLobbyResult {
     bool quit = false;
     // Toggle Hardcore mode in lobby (Host / Slot 0)
     bool toggleHardcore = false;
+    // Toggle Mirror Random Weapon (Gunfight) mode in 1v1 PvP lobby (Host / Slot 0)
+    bool toggleMirrorRandom = false;
 };
 
 struct SoundTestResult {
@@ -117,6 +122,7 @@ enum class MenuAction {
     None,
     Play,        // new round in Wave mode
     Coop,        // Co-op connection window
+    Pvp,         // 1v1 PvP connection window
     Workbench,
     Range,
     Sandbox,     // Firing range with everything unlocked, nothing saved
@@ -331,9 +337,21 @@ struct ResultsData {
     Appearance ownProfile;
     std::array<Appearance, MAX_COOP_PLAYERS> teamProfile;
     bool hardcore = false;
+    // 1v1 PvP match results
+    bool isPvp1v1 = false;
+    int pvpOwnScore = 0;
+    int pvpEnemyScore = 0;
+    int pvpDeaths = 0;
+    bool pvpWon = false;
+    bool pvpCancelled = false;
+    bool pvpMirrorRandom = false;
+    bool pvpOwnRematchVoted = false;
+    bool pvpEnemyRematchVoted = false;
+    bool pvpOpponentPresent = false;
+    std::string pvpOpponentName;
 };
 struct ResultsResult {
-    bool again = false, workbench = false, quit = false, returnToLobby = false;
+    bool again = false, workbench = false, quit = false, returnToLobby = false, rematch = false;
     bool levelSound = false; // an XP bar crossed a level in this frame (play sound)
 };
 
@@ -389,7 +407,7 @@ public:
 
     CoopConnectResult drawCoopConnect(Settings& settings, bool connecting, const std::string& status,
                                       const std::string& error, bool backToMainMenu,
-                                      const CoopOnlineData* online = nullptr);
+                                      const CoopOnlineData* online = nullptr, bool pvpMode = false);
     CoopLobbyResult drawCoopLobby(const CoopLobbyData& data);
     ServerStatus coopServerStatus() const { return coopServer_.shown; }
     SoundTestResult drawSoundTest(Audio& audio, Settings& settings, float currentReverb,

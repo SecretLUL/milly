@@ -185,6 +185,8 @@ void drawXpChain(const HudFrame& f) {
         case XpKind::LootDrop: what = T("coop_hud.loot_bonus", "LootDrop Bonus"); color = Color{220, 170, 255, 255}; break;
         case XpKind::HardcoreBonus: what = T("coop_hud.hardcore_bonus", "Hardcore Bonus"); color = Color{255, 115, 95, 255}; break;
         case XpKind::BossKill: what = T("bosses.boss_kill", "Boss Kill"); color = Color{255, 110, 75, 255}; break;
+        case XpKind::PvpRoundWin: what = T("pvp.xp_round_win", "Round Win"); color = Color{130, 235, 165, 255}; break;
+        case XpKind::PvpMatchWin: what = T("pvp.xp_match_win", "Match Victory"); color = f.yellow; break;
         case XpKind::Kill: break;
         }
         const std::string line = "+" + std::to_string(xp.points) + "  " + what;
@@ -683,6 +685,20 @@ void drawCompass(const HudFrame& f, float& top) {
                          withAlpha(Color{150, 26, 20, 215}, alpha));
         f.ico.drawCentered("gate", x, top + 0.5f * ch, 0.8f * th, withAlpha(WHITE_COL, alpha));
     }
+    // PvP unsuppressed enemy shot compass blip (flashes red for ~1.5 s; suppressors stay hidden).
+    if (f.s.pvp.active && f.s.pvp.enemyShotBlipTimer > 0.01f) {
+        const float maxDur = f.extras.values ? std::max(f.extras.values->pvp.compassShotDuration, 0.1f) : 1.5f;
+        const float alpha = std::clamp(f.s.pvp.enemyShotBlipTimer / std::min(maxDur, 0.45f), 0.0f, 1.0f);
+        // Convert world yaw (0 = +Z, +PI/2 = +X) to compass degrees (0 = -Z, 90 = +X).
+        const float shotDeg = std::atan2(std::sin(f.s.pvp.enemyShotBlipYaw), -std::cos(f.s.pvp.enemyShotBlipYaw)) * 180.0f / PI;
+        const float d = std::clamp(offset(shotDeg), -0.5f * degWidth, 0.5f * degWidth);
+        const float bx = f.cx + d / degWidth * cw;
+        const float by = top + 0.5f * ch;
+        const float r = 6.5f * f.m;
+        f.hud.drawCircleAA(Vector2{bx, by}, r * 1.45f, withAlpha(Color{255, 50, 42, 255}, 0.35f * alpha));
+        f.hud.drawCircleAA(Vector2{bx, by}, r, withAlpha(Color{255, 62, 52, 255}, 0.95f * alpha));
+        f.hud.drawCircleAA(Vector2{bx, by}, r * 0.45f, withAlpha(Color{255, 220, 210, 255}, alpha));
+    }
     top += ch + 12.0f * f.m;
 }
 
@@ -1061,8 +1077,9 @@ void drawKillFeed(const HudFrame& f) {
             k.playerName.empty()
                 ? std::string()
                 : (k.assistName.empty() ? (k.playerName + "  ") : (k.playerName + " + " + k.assistName + "  "));
-        const std::string enemy = enemyName(k.enemy, k.dummy);
-        const bool isBoss = !k.dummy && isBossEnemy(k.enemy);
+        const bool isPvpKill = !k.victimName.empty();
+        const std::string enemy = isPvpKill ? k.victimName : enemyName(k.enemy, k.dummy);
+        const bool isBoss = !isPvpKill && !k.dummy && isBossEnemy(k.enemy);
         const std::string bossTag = isBoss ? T("bosses.boss", "BOSS") : std::string();
         const float bossTagG = std::max(11.0f, std::round(0.68f * f.smallFont));
         const float bossTagW = isBoss ? (f.hud.textWidth(bossTag, bossTagG) + 10.0f * f.m) : 0.0f;
@@ -1074,8 +1091,9 @@ void drawKillFeed(const HudFrame& f) {
         if (k.headshot) total += ih + gap;
         if (k.wallbang) total += ih + gap;
         if (isBoss) total += bossTagW + 6.0f * f.m;
-        total += f.ico.width(enemyIcon(k.enemy, k.dummy), ih) + 6.0f * f.m + f.hud.textWidth(enemy, f.smallFont);
-        const Color bossAccent = enemyAccentColor(k.enemy);
+        total += (isPvpKill ? 0.0f : (f.ico.width(enemyIcon(k.enemy, k.dummy), ih) + 6.0f * f.m)) +
+                 f.hud.textWidth(enemy, f.smallFont);
+        const Color bossAccent = isPvpKill ? RED_COL : enemyAccentColor(k.enemy);
         float x = right - total + (1.0f - fadeIn) * 40.0f * f.m;
         DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, total + 20.0f * f.m, rh},
                          withAlpha(isBoss ? Color{18, 16, 22, 175} : Color{10, 14, 19, 135}, alpha));
@@ -1098,7 +1116,7 @@ void drawKillFeed(const HudFrame& f) {
             f.hud.text(bossTag, x + 5.0f * f.m, pillY + 2.0f * f.m, bossTagG, gf);
             x += bossTagW + 6.0f * f.m;
         }
-        x += f.ico.draw(enemyIcon(k.enemy, k.dummy), x, y + 0.5f * (rh - ih), ih, gf) + 6.0f * f.m;
+        if (!isPvpKill) x += f.ico.draw(enemyIcon(k.enemy, k.dummy), x, y + 0.5f * (rh - ih), ih, gf) + 6.0f * f.m;
         f.hud.text(enemy, x, ty, f.smallFont, gf);
         y += rh + 6.0f * f.m;
     }

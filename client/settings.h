@@ -37,6 +37,13 @@ inline constexpr int PERF_OFF = 0;
 inline constexpr int PERF_FPS = 1;
 inline constexpr int PERF_FULL = 2; // FPS + frame time + ping (in co-op)
 
+// Official public server (Always-Free OCI EU) + Co-op server mode selector.
+inline constexpr const char* OFFICIAL_SERVER_HOST = "play.milly.ammarnashar.dev";
+inline constexpr int OFFICIAL_SERVER_PORT = 27015;
+inline constexpr const char* OFFICIAL_ACCOUNT_API = "https://play.milly.ammarnashar.dev";
+inline constexpr int COOP_MODE_OFFICIAL = 0;
+inline constexpr int COOP_MODE_SELF_HOSTED = 1;
+
 // A saved co-op server favorite.
 struct CoopFavorite {
     std::string name;
@@ -111,6 +118,7 @@ struct Settings {
 
     // Co-op multiplayer & online account
     std::string playerName = "Player";
+    int coopServerMode = COOP_MODE_OFFICIAL;
     std::string coopServer = "127.0.0.1";
     int coopPort = 27015;
     std::string accountApi;
@@ -121,6 +129,10 @@ struct Settings {
 
     // Clamps all values to valid ranges.
     void clamp();
+
+    // Active Co-op endpoint based on coopServerMode (Official vs. Self-Hosted).
+    std::string activeCoopServer() const;
+    int activeCoopPort() const;
 
     // Per-zoom-level mouse sensitivity (0.10 to 3.00; default 1.00).
     float zoomFactor(float zoom) const;

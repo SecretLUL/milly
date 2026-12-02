@@ -93,9 +93,50 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
     }
 
     const bool hasProgress = d.values && d.before && d.after && d.values->progress.loaded;
-    const bool newBestWave = hasProgress && d.wave > 0 && d.wave > d.before->stats.bestWave;
-    styleHeading(T("results.match_over", "MATCH OVER"), 1.7f, true);
-    if (d.hardcore) {
+    const bool newBestWave = !d.isPvp1v1 && hasProgress && d.wave > 0 && d.wave > d.before->stats.bestWave;
+    if (d.isPvp1v1) {
+        const char* pvpHeadline = d.pvpCancelled ? T("pvp.results_cancelled", "MATCH CANCELLED")
+                                                 : (d.pvpWon ? T("pvp.results_victory", "VICTORY")
+                                                             : T("pvp.results_defeat", "DEFEAT"));
+        styleHeading(pvpHeadline, 1.7f, true);
+        const ImVec2 wp = ImGui::GetWindowPos();
+        const float headW = boldFont()->CalcTextSizeA(s.fontSize * 1.7f, 10000.0f, 0.0f, pvpHeadline).x;
+        const float bx = wp.x + 26.0f * m + headW + 22.0f * m;
+        const float by = wp.y + 22.0f * m;
+        const float bh = std::round(36.0f * m);
+        const std::string scorePill =
+            (d.ownName.empty() ? std::string(T("pvp.you", "YOU")) : d.ownName) + "  " +
+            std::to_string(d.pvpOwnScore) + " – " + std::to_string(d.pvpEnemyScore) + "  " +
+            (d.pvpOpponentName.empty() ? std::string(T("pvp.opponent", "OPPONENT")) : d.pvpOpponentName);
+        const float g = s.fontSize * 1.05f;
+        const ImVec2 ts = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, scorePill.c_str());
+        const float bw = ts.x + 28.0f * m;
+        const ImU32 pillBg = d.pvpCancelled ? IM_COL32(82, 54, 16, 225)
+                                            : (d.pvpWon ? IM_COL32(18, 86, 46, 225) : IM_COL32(128, 26, 24, 225));
+        const ImU32 pillBar = d.pvpCancelled ? IM_COL32(245, 178, 56, 255)
+                                             : (d.pvpWon ? IM_COL32(76, 232, 134, 255) : IM_COL32(245, 76, 66, 255));
+        zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), pillBg, 3.0f * m);
+        zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + std::round(4.0f * m), by + bh), pillBar);
+        zl->AddText(boldFont(), g, ImVec2(bx + 14.0f * m, by + 0.5f * (bh - g)), IM_COL32(245, 248, 252, 255),
+                    scorePill.c_str());
+        if (d.pvpMirrorRandom) {
+            const char* mt = T("pvp.mirror_badge", "MIRROR RANDOM WEAPON");
+            const float mg = s.fontSize * 0.82f;
+            const ImVec2 ms = boldFont()->CalcTextSizeA(mg, 10000.0f, 0.0f, mt);
+            const float mx = bx + bw + 12.0f * m;
+            zl->AddRectFilled(ImVec2(mx, by + 4.0f * m), ImVec2(mx + ms.x + 18.0f * m, by + bh - 4.0f * m),
+                              IM_COL32(34, 42, 54, 225), 3.0f * m);
+            zl->AddText(boldFont(), mg, ImVec2(mx + 9.0f * m, by + 0.5f * (bh - mg)), IM_COL32(255, 212, 92, 255), mt);
+        }
+        if (d.pvpCancelled) {
+            ImGui::TextColored(s.warning, "%s",
+                               T("pvp.results_cancelled_hint",
+                                 "Opponent left the match – no win or loss counted, earned kill XP kept."));
+        }
+    } else {
+        styleHeading(T("results.match_over", "MATCH OVER"), 1.7f, true);
+    }
+    if (d.hardcore && !d.isPvp1v1) {
         const ImVec2 wp = ImGui::GetWindowPos();
         const float g = s.fontSize * 0.96f;
         const float iconH = std::round(20.0f * m);
@@ -144,25 +185,49 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
         const ImU32 light = styleColor(s.text);
         const ImU32 accentCol = styleColor(s.accent);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-        menuTile("wave", std::to_string(d.wave), T("results.wave_reached", "Wave reached"), kb, kh, accentCol, newBestWave);
-        ImGui::SameLine();
-        menuTile("clock", timeBuf, T("results.time", "Time"), kb, kh, light);
-        ImGui::SameLine();
-        menuTile("kill", std::to_string(d.kills), T("results.kills", "Kills"), kb, kh, light);
-        ImGui::SameLine();
-        menuTile("headshot", std::to_string(d.headshots), T("results.headshots", "Headshots"), kb, kh, accentCol);
-        menuTile("target", accBuf, T("results.accuracy", "Accuracy"), kb, kh, light);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", Tf("results.of_shots_hit", "{0} of {1} shots hit",
-                                       {std::to_string(d.hits), std::to_string(d.shots)})
-                                        .c_str());
+        if (d.isPvp1v1) {
+            const std::string scoreStr = std::to_string(d.pvpOwnScore) + " – " + std::to_string(d.pvpEnemyScore);
+            const std::string kdStr = std::to_string(d.kills) + " / " + std::to_string(d.pvpDeaths);
+            menuTile("trophy_cup", scoreStr, T("pvp.results_score", "Final Score"), kb, kh, accentCol, d.pvpWon && !d.pvpCancelled);
+            ImGui::SameLine();
+            menuTile("kill", kdStr, T("pvp.results_kd", "Kills / Deaths"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("headshot", std::to_string(d.headshots), T("results.headshots", "Headshots"), kb, kh, accentCol);
+            ImGui::SameLine();
+            menuTile("clock", timeBuf, T("results.time", "Time"), kb, kh, light);
+            menuTile("target", accBuf, T("results.accuracy", "Accuracy"), kb, kh, light);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", Tf("results.of_shots_hit", "{0} of {1} shots hit",
+                                           {std::to_string(d.hits), std::to_string(d.shots)})
+                                            .c_str());
+            }
+            ImGui::SameLine();
+            menuTile("streak", std::to_string(d.bestStreak), T("results.longest_streak", "Longest Streak"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("explosion", formatThousands(d.damage), T("results.damage", "Damage"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("xp", formatThousands(d.xp), T("results.xp", "XP"), kb, kh, IM_COL32(150, 205, 255, 255));
+        } else {
+            menuTile("wave", std::to_string(d.wave), T("results.wave_reached", "Wave reached"), kb, kh, accentCol, newBestWave);
+            ImGui::SameLine();
+            menuTile("clock", timeBuf, T("results.time", "Time"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("kill", std::to_string(d.kills), T("results.kills", "Kills"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("headshot", std::to_string(d.headshots), T("results.headshots", "Headshots"), kb, kh, accentCol);
+            menuTile("target", accBuf, T("results.accuracy", "Accuracy"), kb, kh, light);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", Tf("results.of_shots_hit", "{0} of {1} shots hit",
+                                           {std::to_string(d.hits), std::to_string(d.shots)})
+                                            .c_str());
+            }
+            ImGui::SameLine();
+            menuTile("streak", std::to_string(d.bestStreak), T("results.longest_streak", "Longest Streak"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("explosion", formatThousands(d.damage), T("results.damage", "Damage"), kb, kh, light);
+            ImGui::SameLine();
+            menuTile("xp", formatThousands(d.xp), T("results.xp", "XP"), kb, kh, IM_COL32(150, 205, 255, 255));
         }
-        ImGui::SameLine();
-        menuTile("streak", std::to_string(d.bestStreak), T("results.longest_streak", "Longest Streak"), kb, kh, light);
-        ImGui::SameLine();
-        menuTile("explosion", formatThousands(d.damage), T("results.damage", "Damage"), kb, kh, light);
-        ImGui::SameLine();
-        menuTile("xp", formatThousands(d.xp), T("results.xp", "XP"), kb, kh, IM_COL32(150, 205, 255, 255));
         ImGui::PopStyleVar();
 
         // Medals from this match: badge with counter, name shown on hover.
@@ -332,7 +397,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
             ImGui::PopStyleVar();
         }
 
-        if (d.coop) {
+        if (d.coop && !d.isPvp1v1) {
             ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
             styleBold(T("results.team", "TEAM"), 0.9f, &s.muted);
             int teamRows = 1;
@@ -497,7 +562,21 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
     // ===================== Buttons =====================
     ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
     const ImVec2 btnSize(std::round(210.0f * m), std::round(46.0f * m));
-    if (d.coop) {
+    if (d.isPvp1v1) {
+        const bool canRematch = !d.pvpCancelled && d.pvpOpponentPresent;
+        const int votes = (d.pvpOwnRematchVoted ? 1 : 0) + (d.pvpEnemyRematchVoted ? 1 : 0);
+        const std::string rematchLabel =
+            d.pvpOwnRematchVoted
+                ? Tf("pvp.rematch_waiting", "REMATCH ({0}/2)", {std::to_string(votes)})
+                : (votes > 0
+                       ? Tf("pvp.rematch_accept", "REMATCH ({0}/2)", {std::to_string(votes)})
+                       : std::string(T("pvp.rematch", "REMATCH")));
+        ImGui::BeginDisabled(!canRematch || d.pvpOwnRematchVoted);
+        if (styleButton(rematchLabel.c_str(), btnSize, !d.pvpOwnRematchVoted && canRematch)) result.rematch = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, 12.0f * m);
+        if (styleButton(T("results.back_to_lobby", "Back to Lobby"), btnSize, !canRematch)) result.returnToLobby = true;
+    } else if (d.coop) {
         if (styleButton(T("results.back_to_lobby", "Back to Lobby"), btnSize, true)) result.returnToLobby = true;
     } else {
         if (styleButton(T("results.again", "Again"), btnSize, true)) result.again = true;

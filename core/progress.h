@@ -55,6 +55,13 @@ struct PlayerStats {
     std::array<int, ENEMY_TYPE_COUNT> bossWins{}; // times each boss was defeated
     int bestHardcoreWave = 0;              // best wave reached in Hardcore mode
     int revives = 0;                       // teammates revived
+    // --- Separate PvP stats (1v1 / FFA) ---
+    int pvpMatches = 0;
+    int pvpWins = 0;
+    int pvpLosses = 0;
+    int pvpKills = 0;
+    int pvpDeaths = 0;
+    int pvpHeadshots = 0;
 };
 
 struct Progress {

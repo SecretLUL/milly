@@ -2,7 +2,7 @@
 
 > English version: [README.md](../../README.md)
 
-> *A fast, engine-free native First-Person PvE Shooter written in C++20 (Solo & up to 10-player Co-op, GNU GPL-3.0).*
+> *Ein schneller, nativer First-Person-PvE- & PvP-Shooter in C++20 ohne Engine (Solo, Koop bis 10 Spieler & 1v1-PvP, GNU GPL-3.0).*
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue?style=flat-square)
 ![Lizenz](https://img.shields.io/badge/Lizenz-GNU%20GPL--3.0-orange?style=flat-square)
@@ -12,17 +12,18 @@
 
 ![Milly Hauptmenü](../images/hero_main_menu.webp)
 
-**Milly** ist ein schneller, nativer First-Person-PvE-Shooter komplett in **C++20 ohne fertige Spiel-Engine**. Rein, schnell ballern, Waffen aufleveln, neue Attachments montieren, mit Freunden bis zu 10 Spielern gegen immer härtere Wellen antreten und alle 10 Wellen **Kommandant VEX** bezwingen.
+**Milly** ist ein schneller, nativer First-Person-PvE- & PvP-Shooter komplett in **C++20 ohne fertige Spiel-Engine**. Rein, schnell ballern, Waffen aufleveln, neue Attachments montieren, mit Freunden bis zu 10 Spielern gegen immer härtere Wellen und **Kommandant VEX** antreten – oder im **1v1-PvP-Duell** in der Killhouse-Trainingshalle gegeneinander spielen.
 
 ---
 
-## Highlights (v1.0)
+## Highlights
 
 - **18 prozedurale 3D-Waffen:** Sturmgewehre, MPs, Schrotflinten, DMR, Scharfschützengewehr, LMG, Pistolen sowie Spezialwaffen (M32-Granatwerfer, RPG-7, Armbrust, M2-Flammenwerfer, M134-A2 Minigun) – jedes Modell aus Code gebaut.
 - **Taktische Werkbank & 41 Skins:** 12 Attachment-Slots mit spürbarem Gewichtssystem (Visiere inkl. Wärmebild durch Rauch, Schalldämpfer, Zweibein, Unterlauf-Werfer/-Schrot, Laser, Taschenlampe u. v. m.), 41 Tarnmuster und 5 Trophäen-Anhänger.
 - **8 reguläre Gegner, 4 Wellen-Bosse & Endboss VEX:** Kletternde Einheiten (286 NavMesh-Kletter-Links), Juggernaut, Pyromane, Phantom, Techniker samt Geschützen und der 5,5 m große **Kommandant VEX** mit 3 Phasen und zerstörbaren Modulen.
 - **5 Feldausrüstungen & 8 Killserien:** Munitions-/Plattenkiste, Sanitäter-Station, Spezial-Magazin, Notfall-Adrenalin sowie UAV, Stör-Impuls, Selbstschuss-Geschütz, Jäger-Drohnen, Mörser, Napalm, Kampf-Overdrive & Juggernaut-Anzug.
 - **Spieler-Profil & Koop bis 10 Spieler:** 15 Charakter-Skins, 12 Accessoires, 19 Profilbilder, 11 Banner, 2×5-Lobby, Ping-System (`[V]`), Last-Stand-Pistole, autoritäre Server-Konten und eigener dedizierter Server (`milly_server`).
+- **1v1-PvP-Duell (Killhouse):** First-to-7-Rundenduell in einer symmetrischen Indoor-Trainingshalle (`30 × 22 m`) mit durchschießbaren Sperrholz-Wänden, 60-s-Runden + 15-s-Gunfight-Overtime-Zone, optionalem **Spiegel-Zufallswaffe**-Modus (alle 2 Runden identische Zufalls-Kits), eigener PvP-Balance (`config/pvp.toml`), separaten PvP-Statistiken, Revanche-Abstimmung sowie Offiziellem Server & Self-Hosting.
 - **Deterministischer 60-Hz-Kern:** Sauber getrennt zwischen `core/` (ohne Grafik/Sound, bitgleich auf Windows & Linux) und `client/` (OpenGL 4.3, Dear ImGui, miniaudio).
 
 ---
@@ -62,7 +63,7 @@ Optional: **Docker Desktop** (für den Linux-Server-Bau & Linux-Tests) und **Pyt
 
 ```powershell
 # Schnellbau (nur Windows Client, Server & Tests):
-tools\build.bat release --ohne-linux
+tools\build.bat release --no-linux
 
 # Spiel starten:
 .\Milly.exe
@@ -92,13 +93,13 @@ sudo apt install build-essential cmake ninja-build git libgl-dev libx11-dev libx
 ./tools/package_linux.sh
 ```
 
-Weitere Bau-, Test- und Prüfbild-Befehle findest du in [`tools/DEVELOPER_REFERENCE.md`](../../tools/DEVELOPER_REFERENCE.md).
+Weitere Bau-, Test- und Prüfbild-Befehle findest du in [`docs/DEVELOPER_REFERENCE.md`](../DEVELOPER_REFERENCE.md).
 
 ---
 
-## Self-Hosting (Eigenen Koop-Server betreiben)
+## Self-Hosting (Eigenen Koop- & 1v1-PvP-Server betreiben)
 
-Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Server mit – du spielst direkt solo/offline oder hostest deinen eigenen `milly_server` für dich und deine Freunde.
+Standardmäßig verbindet sich Milly mit dem **offiziellen EU-Server** (`play.milly.ammarnashar.dev`), über den Online-Konten sowie öffentliche und private Koop- & 1v1-PvP-Räume laufen. Wenn du stattdessen solo/offline spielst oder deinen eigenen privaten Direkt-Server (`milly_server`, UDP `27015`, für Koop und 1v1-PvP mit lokalem Spielstand) hosten willst, stellst du im Koop- oder 1v1-PvP-Menü einfach das Dropdown **SERVER** auf **Self-Hosted** um:
 
 - **Docker-Einzeiler (NAS / Linux-VPS):** Fertiges Image unter [`ghcr.io/secretlul/milly-server:latest`](https://github.com/SecretLUL/milly/pkgs/container/milly-server) + fertige [`docker-compose.yml`](../../docker-compose.yml) (Updates per `docker compose pull && docker compose up -d`).
 - **KI-Setup-Assistent (`llms.txt`):** Link [`https://milly.ammarnashar.dev/de/llms.txt`](https://milly.ammarnashar.dev/de/llms.txt) in ChatGPT/Claude/Gemini einfügen und per Wizard Schritt für Schritt einrichten lassen.
@@ -111,15 +112,15 @@ Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Ser
 ```text
 ├── core/      Deterministischer 60-Hz-Spielkern (Windows & Linux bitgleich)
 ├── client/    OpenGL-4.3-Renderer, 3D-Waffenmodelle, Audio, HUD & ImGui-Menüs
-├── server/    Headless-Server (milly_server) für Windows & Linux
-├── config/    TOML-Konfigurationen für Waffen, Gegner, Wellen & Fortschritt (Live-Reload)
+├── server/    Headless-Server (milly_server) für Windows & Linux (Koop & 1v1-PvP)
+├── config/    TOML-Konfigurationen für Waffen, Gegner, Wellen, PvP & Fortschritt (Live-Reload)
 ├── assets/    Sounds (CC0/Eigenwerk), Schriften (SIL OFL), SVG-Symbole, Shader
-├── tests/     Umfangreiche doctest-Testsuite (Kern, Netz, Bosse, Waffen-Geometrie)
-├── docs/      Statische deutsche Landingpage (milly.ammarnashar.dev)
+├── tests/     Umfangreiche doctest-Testsuite (Kern, Netz, PvP, Bosse, Waffen-Geometrie)
+├── docs/      Dokumentation & statische Landingpage (milly.ammarnashar.dev)
 └── tools/     Build-, Installer-, Prüf- und Deploy-Skripte
 ```
 
-Hinweise zur Entwicklung und Code-Konventionen stehen in [`AGENTS.md`](../../AGENTS.md) und [`PLAN.md`](../../PLAN.md). Beiträge per Pull Request sind willkommen!
+Hinweise zur Entwicklung und Code-Konventionen stehen in [`AGENTS.md`](../../AGENTS.md) und [`docs/PLAN.md`](../PLAN.md). Beiträge per Pull Request sind willkommen!
 
 ---
 
@@ -128,4 +129,4 @@ Hinweise zur Entwicklung und Code-Konventionen stehen in [`AGENTS.md`](../../AGE
 Dieses Projekt steht unter der **GNU General Public License v3.0** ([`LICENSE`](../../LICENSE)).  
 Copyright © 2026 **Ammar Nashar (`SecretLUL`)**.
 
-Alle verwendeten Drittbibliotheken und freien Sound-/Schrift-/Shader-Quellen sind mit ihren Lizenzen in [`tools/TECH_NOTES.md`](../../tools/TECH_NOTES.md) und [`assets/LICENSES.md`](../../assets/LICENSES.md) aufgeführt.
+Alle verwendeten Drittbibliotheken und freien Sound-/Schrift-/Shader-Quellen sind mit ihren Lizenzen in [`docs/TECH_NOTES.md`](../TECH_NOTES.md) und [`docs/LICENSES.md`](../LICENSES.md) aufgeführt.

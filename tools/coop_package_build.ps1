@@ -56,9 +56,9 @@ port = $DefaultPort
 }
 
 $coopHint = if ($DefaultServer -ne '') {
-    "   For co-op, server $DefaultServer (port $DefaultPort) is preconfigured."
+    "   For co-op, Official Server ($DefaultServer`:$DefaultPort) is selected by default; switch to Self-Hosted in the Co-op dropdown for your own server."
 } else {
-    "   For co-op, enter a server address in the Co-op menu (e.g. 127.0.0.1:27015 or your own server per SELF_HOSTING.md)."
+    "   For co-op, Official Server is selected by default; switch to Self-Hosted in the Co-op dropdown for your own server (see docs/SELF_HOSTING.md)."
 }
 
 @"

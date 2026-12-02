@@ -46,16 +46,16 @@
 
 # Weapon build pipeline (geometry checker, 6-view studio sheet, 1-cm grid, SVG icon)
 .\build\release\bin\milly.exe --check-weapons all
-python tools\weapon_check.py sturmgewehr
-python tools\weapon_check.py sturmgewehr --build "optik=holo,kosmetik=tarn_serien_energie" --reference image.png
+python tools\weapon_check.py assault_rifle
+python tools\weapon_check.py assault_rifle --build "optic=holo,cosmetic=camo_streak_energy" --reference image.png
 python tools\weapon_check.py --grid-template image.png --length-cm 82
 python tools\icons_from_model.py <weapon_id>
 
-# Hidden, silent menu screenshot (e.g., workbench, main menu, progress, co-op, lobby)
-.\build\release\bin\milly.exe --hidden --mute --sandbox --test-image workbench --build "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --window 1920x1080 --resolution 1920x1080 --output output\test_workbench
+# Hidden, silent menu screenshot (e.g., workbench, main menu, progress, co-op, pvp_online, lobby)
+.\build\release\bin\milly.exe --hidden --mute --sandbox --test-image workbench --build "primary=assault_rifle;assault_rifle:cosmetic=camo_magma" --window 1920x1080 --resolution 1920x1080 --output output\test_workbench
 
 # Hidden, silent in-game screenshot (shooting range; Key I = bit 1048576, Key 2 = bit 262144)
-.\build\release\bin\milly.exe --hidden --mute --fast --sandbox --scene range --build "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --test-buttons 1048576 --screenshot-tick 45 --end-tick 46 --window 1920x1080 --resolution 1920x1080 --output output\test_inspect
+.\build\release\bin\milly.exe --hidden --mute --fast --sandbox --scene range --build "primary=assault_rifle;assault_rifle:cosmetic=camo_magma" --test-buttons 1048576 --screenshot-tick 45 --end-tick 46 --window 1920x1080 --resolution 1920x1080 --output output\test_inspect
 
 # Local co-op server for testing (omit --data to allow local test flags)
 .\build\release\bin\milly_server.exe --coop --port 27990 --coop-duration 30
@@ -70,8 +70,8 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 ```
 
 ### Common Test Flags
-- **Scenes & bots:** `--scene waves|range|trial`, `--create-recording FILE --seed N --ticks N`, `--replay FILE`, `--hidden --fast --mute`, `--screenshot-tick N --end-tick N`.
-- **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
+- **Scenes & bots:** `--scene waves|range|trial|pvp1v1` (`killhouse` alias for `pvp1v1`), `--create-recording FILE --seed N --ticks N`, `--replay FILE`, `--hidden --fast --mute`, `--screenshot-tick N --end-tick N`.
+- **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `pvp`, `pvp_online`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
 - **Special test flags:** `--test-enemies`, `--test-enemies-new`, `--test-scoreboard`, `--test-armor X`, `--test-smoke x,y,z`, `--test-camera`, `--test-look`, `--test-profile-yaw DEG` (rotate profile character preview, 180 = rear view), `--test-pos`, `--test-no-effects`, `--test-no-hud`, `--test-flow workbench_test|sandbox|range` (always with temporary copies for `--save`, `--builds`, `--settings`), `--today YYYY-MM-DD`.
 - **Server test flags (local only, without `--data`):** `--test-killstreaks-ready`, `--test-enemies`.
 - **Log check:** Verify output logs contain `Icons: none missing` and `Texts: none missing`.
@@ -84,10 +84,11 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 |---|---|
 | `core/` | Deterministic 60 Hz game simulation without graphics/audio (bit-identical on Windows & Linux) |
 | `client/` | Windowing, OpenGL renderer, 3D weapons (`client/weapons/*.cpp`), effects, audio (`miniaudio`), HUD & menus (`Dear ImGui`) |
-| `server/` | `milly_server` (headless co-op/online-solo server & load test) |
-| `config/` | Gameplay tuning TOMLs (`weapons`, `attachments`, `progress`, `enemies`, `player`, `perks`, `waves`) with live reload |
-| `assets/` | GLSL 330 shaders (`shader/`), sounds (`sounds/`), SVGs (`icons/`), fonts (`fonts/`), UI strings (`lang/en.toml`, `lang/de.toml`, `lang/de_terms.toml`), `LICENSES.md` |
+| `server/` | `milly_server` (headless co-op, 1v1 PvP & online-solo server + load test) |
+| `config/` | Gameplay tuning TOMLs (`weapons`, `attachments`, `progress`, `enemies`, `player`, `perks`, `waves`, `pvp`) with live reload |
+| `assets/` | GLSL 330 shaders (`shader/`), sounds (`sounds/`), SVGs (`icons/`), fonts (`fonts/`), UI strings (`lang/en.toml`, `lang/de.toml`, `lang/de_terms.toml`) |
+| `docs/` | Project documentation (`PLAN.md`, `SELF_HOSTING.md`, `DEVELOPER_REFERENCE.md`, `TECH_NOTES.md`, `WEAPON_WORKFLOW.md`, `LICENSES.md`), static landing page (`index.html`, `de/`), and `llms.txt` |
 | `tests/` | Automated `doctest` core test suite |
-| `tools/` | Test suite (`checks.ps1`), weapon workflow (`WEAPON_WORKFLOW.md`, `weapon_check.py`, `icons_from_model.py`), Docker/NAS/installer scripts, launcher helpers (`start/`) |
+| `tools/` | Test suite (`checks.ps1`), weapon checks (`weapon_check.py`, `icons_from_model.py`), Docker/NAS/installer scripts, launcher helpers (`start/`) |
 
 **Launchers for players:** `Milly.exe` / `Milly` in the project root (opens main menu without a console window); convenience scripts under `tools/start/` (`Start Game.bat`, `Start Shooting Range.bat`, `Start Sandbox.bat`, `Start Local Co-op Server.bat`, `Run Checks.bat`, `Start Stress Test.bat`).

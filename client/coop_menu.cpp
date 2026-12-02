@@ -249,7 +249,7 @@ void Menu::updateServerRow(ServerRow& row, const std::string& address, int port,
 // ---------------------------------------------------------------------------
 CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::string& status,
                                                   const std::string& fehler, bool zurueckZumHauptmenue,
-                                                  const CoopOnlineData* online) {
+                                                  const CoopOnlineData* online, bool pvpMode) {
     CoopConnectResult ergebnis;
     if (!ready_) return ergebnis;
     const Style& s = style();
@@ -264,7 +264,11 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         coopEditedAt_ = -1000.0; // query immediately on open
         coopRoomsQueriedAt_ = -1000.0;
     }
-    if (istOnline && !verbindet && !online->loadingRooms && jetzt - coopRoomsQueriedAt_ > 5.0) {
+    const bool isOfficial = e.coopServerMode == COOP_MODE_OFFICIAL;
+    const bool showOnlineRooms = istOnline && isOfficial;
+    const bool showSelfHostedPanel = !isOfficial;
+    const bool showRightPanel = showOnlineRooms || showSelfHostedPanel;
+    if (showOnlineRooms && !verbindet && !online->loadingRooms && jetzt - coopRoomsQueriedAt_ > 5.0) {
         coopRoomsQueriedAt_ = jetzt;
         ergebnis.refreshRooms = true;
     }
@@ -275,24 +279,28 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
     d->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(0.62f * bild.x, bild.y), dunkel, klar, klar, dunkel);
 
     // Keep queries up to date (never blocks: each query runs in its own thread).
-    updateServerRow(coopServer_, e.coopServer, e.coopPort, jetzt, coopEditedAt_ + 0.6);
-    for (std::size_t i = 0; i < coopFavorite_.size(); ++i) {
-        if (i < e.coopFavorites.size()) {
-            updateServerRow(coopFavorite_[i], e.coopFavorites[i].address, e.coopFavorites[i].port, jetzt, 0.0);
+    updateServerRow(coopServer_, e.activeCoopServer(), e.activeCoopPort(), jetzt, coopEditedAt_ + 0.6);
+    if (!isOfficial) {
+        for (std::size_t i = 0; i < coopFavorite_.size(); ++i) {
+            if (i < e.coopFavorites.size()) {
+                updateServerRow(coopFavorite_[i], e.coopFavorites[i].address, e.coopFavorites[i].port, jetzt, 0.0);
+            }
         }
     }
 
     const float links = std::round(0.062f * bild.x);
-    const float breite = std::round(std::min(600.0f * m, istOnline ? bild.x * 0.43f : 600.0f * m));
+    const float breite = std::round(std::min(600.0f * m, showRightPanel ? bild.x * 0.43f : 600.0f * m));
     zeichneUpdateBannerKoop(d, bild, links, m, verbindet);
     // --- Titel ---------------------------------------------------------------
     const float titelGroesse = std::round(76.0f * m);
     const float titelY = std::round(0.085f * bild.y);
-    d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text), T("coop.co_op", "CO-OP"));
+    d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text),
+               pvpMode ? T("pvp.title", "PVP · 1V1") : T("coop.co_op", "CO-OP"));
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), styleColor(s.accent));
     d->AddText(s.regular, std::round(21.0f * m), ImVec2(links, strichY + 14.0f * m), styleColor(s.muted),
-               T("coop.subtitle", "Up to ten players against the waves."));
+               pvpMode ? T("pvp.subtitle", "1v1 Duel in Killhouse · First to 7 rounds.")
+                       : T("coop.subtitle", "Up to ten players against the waves."));
 
     // --- Tafel mit Server und Status (erst der Inhalt, dann die Tafel dahinter) ------
     const float rand = std::round(22.0f * m);
@@ -304,72 +312,144 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
     ImGui::PushItemWidth(breite - 2.0f * rand);
     ImGui::BeginDisabled(verbindet);
 
-    const float portBreite = std::round(120.0f * m);
     const float abstand = ImGui::GetStyle().ItemSpacing.x;
-    beschriftung(T("coop.server_address", "SERVER ADDRESS"));
-    ImGui::SameLine(breite - 2.0f * rand - portBreite);
-    beschriftung(T("coop.port", "PORT"));
-    char serverBuf[128] = {};
-    std::snprintf(serverBuf, sizeof serverBuf, "%s", e.coopServer.c_str());
-    ImGui::SetNextItemWidth(breite - 2.0f * rand - portBreite - abstand);
-    if (ImGui::InputText("##server", serverBuf, sizeof serverBuf)) {
-        e.coopServer = serverBuf;
-        ergebnis.changed = true;
-        coopEditedAt_ = jetzt;
-    }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(portBreite);
-    if (ImGui::InputInt("##port", &e.coopPort, 0, 0)) {
-        e.coopPort = std::clamp(e.coopPort, 1, 65535);
-        ergebnis.changed = true;
-        coopEditedAt_ = jetzt;
-    }
-    ImGui::EndDisabled();
-
-    // Status des Servers im Adressfeld.
-    ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+    beschriftung(T("coop.server_mode", "SERVER"));
     {
-        const ImVec2 ort = ImGui::GetCursorScreenPos();
-        zeichneStatus(d, ort, beschreibe(coopServer_.shown), s.fontSize);
-        ImGui::Dummy(ImVec2(breite - 2.0f * rand, s.fontSize * 1.25f));
+        const char* modeItems[] = {
+            T("coop.official_server", "Official Server"),
+            T("coop.self_hosted", "Self-Hosted"),
+        };
+        int modeIdx = isOfficial ? 0 : 1;
+        ImGui::SetNextItemWidth(breite - 2.0f * rand);
+        if (ImGui::Combo("##server_mode", &modeIdx, modeItems, 2)) {
+            e.coopServerMode = modeIdx == 1 ? COOP_MODE_SELF_HOSTED : COOP_MODE_OFFICIAL;
+            ergebnis.changed = true;
+            coopEditedAt_ = -1000.0;
+        }
     }
-    if (verbindet && !status.empty()) ImGui::TextColored(s.warning, "%s", Tw(status).c_str());
-    if (!fehler.empty()) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + breite - 2.0f * rand);
-        ImGui::TextColored(s.bad, "%s", Tw(fehler).c_str());
-        ImGui::PopTextWrapPos();
-    }
-    ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+    ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
 
     const float knopfHoehe = std::round(46.0f * m);
-    if (!verbindet) {
-        if (styleButton(T("coop.connect", "CONNECT"), ImVec2(breite - 2.0f * rand, knopfHoehe), true)) ergebnis.connect = true;
-        // Als Favorit merken, mit eigenem Namen: nur, wenn dieser Server noch nicht in der Liste steht und Platz ist.
-        bool schonFavorit = false;
-        for (const CoopFavorite& f : e.coopFavorites) schonFavorit = schonFavorit || (f.address == e.coopServer && f.port == e.coopPort);
-        const bool voll = static_cast<int>(e.coopFavorites.size()) >= COOP_FAVORITES_MAX;
-        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
-        ImGui::BeginDisabled(schonFavorit || voll || e.coopServer.empty());
-        const float merkenBreite = std::round(230.0f * m);
-        const float feldHoehe = ImGui::GetFrameHeight();
-        ImGui::SetNextItemWidth(breite - 2.0f * rand - merkenBreite - abstand);
-        ImGui::InputTextWithHint("##favoritname", T("coop.name_for_the_favorite_e", "Name for the favorite (e.g. My Server)"), coopFavoriteName_,
-                                 sizeof coopFavoriteName_);
-        ImGui::SameLine();
-        if (styleButton(schonFavorit ? T("coop.is_favorite", "IS FAVORITE")
-                                   : (voll ? T("coop.favorites_full", "FAVORITES FULL") : T("coop.save_as_favorite", "SAVE AS FAVORITE")),
-                      ImVec2(merkenBreite, feldHoehe))) {
-            CoopFavorite f;
-            f.name = coopFavoriteName_[0] != '\0' ? std::string(coopFavoriteName_) : e.coopServer;
-            f.address = e.coopServer;
-            f.port = e.coopPort;
-            e.coopFavorites.push_back(f);
-            coopFavoriteName_[0] = '\0';
+    if (isOfficial) {
+        const ImVec2 cardA = ImGui::GetCursorScreenPos();
+        const float cardW = breite - 2.0f * rand;
+        const float cardH = std::round(64.0f * m);
+        const ImVec2 cardB(cardA.x + cardW, cardA.y + cardH);
+        d->AddRectFilled(cardA, cardB, styleColor(s.bg, 0.78f), 2.0f * m);
+        d->AddRectFilled(cardA, ImVec2(cardA.x + std::round(3.0f * m), cardB.y), styleColor(s.accent));
+        d->AddText(s.bold, s.fontSize * 1.05f, ImVec2(cardA.x + 14.0f * m, cardA.y + 8.0f * m),
+                   styleColor(s.text), T("coop.official_server_eu", "Official Server (EU)"));
+        zeichneStatus(d, ImVec2(cardA.x + 14.0f * m, cardA.y + 8.0f * m + s.fontSize * 1.25f),
+                      beschreibe(coopServer_.shown), s.fontSize * 0.92f);
+        ImGui::Dummy(ImVec2(cardW, cardH));
+        ImGui::EndDisabled();
+
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+        if (verbindet && !status.empty()) ImGui::TextColored(s.warning, "%s", Tw(status).c_str());
+        if (!fehler.empty()) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardW);
+            ImGui::TextColored(s.bad, "%s", Tw(fehler).c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+
+        if (!verbindet) {
+            if (istOnline) {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardW);
+                ImGui::PushFont(s.regular, s.fontSize * 0.84f);
+                ImGui::TextColored(s.muted, "%s",
+                                   T("coop.official_online_hint", "Signed in – create or join a room on the right."));
+                ImGui::PopFont();
+                ImGui::PopTextWrapPos();
+            } else {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardW);
+                ImGui::PushFont(s.regular, s.fontSize * 0.88f);
+                ImGui::TextColored(s.muted, "%s",
+                                   T("coop.official_login_hint", "Sign in to an online account to play on the official server, or switch to Self-Hosted above."));
+                ImGui::PopFont();
+                ImGui::PopTextWrapPos();
+                ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+                if (styleButton(T("account.log_in", "LOG IN"), ImVec2(cardW, knopfHoehe), true)) {
+                    ergebnis.openAccount = true;
+                }
+            }
+        } else {
+            if (styleButton(T("coop.cancel", "CANCEL"), ImVec2(std::round(0.5f * (cardW - abstand)), knopfHoehe))) ergebnis.cancel = true;
+        }
+    } else {
+        const float portBreite = std::round(120.0f * m);
+        beschriftung(T("coop.server_address", "SERVER ADDRESS"));
+        ImGui::SameLine(breite - 2.0f * rand - portBreite);
+        beschriftung(T("coop.port", "PORT"));
+        char serverBuf[128] = {};
+        std::snprintf(serverBuf, sizeof serverBuf, "%s", e.coopServer.c_str());
+        ImGui::SetNextItemWidth(breite - 2.0f * rand - portBreite - abstand);
+        if (ImGui::InputText("##server", serverBuf, sizeof serverBuf)) {
+            e.coopServer = serverBuf;
             ergebnis.changed = true;
+            coopEditedAt_ = jetzt;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(portBreite);
+        if (ImGui::InputInt("##port", &e.coopPort, 0, 0)) {
+            e.coopPort = std::clamp(e.coopPort, 1, 65535);
+            ergebnis.changed = true;
+            coopEditedAt_ = jetzt;
         }
         ImGui::EndDisabled();
-    } else {
-        if (styleButton(T("coop.cancel", "CANCEL"), ImVec2(std::round(0.5f * (breite - 2.0f * rand - abstand)), knopfHoehe))) ergebnis.cancel = true;
+
+        // Status des Servers im Adressfeld.
+        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+        {
+            const ImVec2 ort = ImGui::GetCursorScreenPos();
+            zeichneStatus(d, ort, beschreibe(coopServer_.shown), s.fontSize);
+            ImGui::Dummy(ImVec2(breite - 2.0f * rand, s.fontSize * 1.25f));
+        }
+        if (verbindet && !status.empty()) ImGui::TextColored(s.warning, "%s", Tw(status).c_str());
+        if (!fehler.empty()) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + breite - 2.0f * rand);
+            ImGui::TextColored(s.bad, "%s", Tw(fehler).c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+
+        if (!verbindet) {
+            ImGui::BeginDisabled(e.coopServer.empty());
+            if (styleButton(T("coop.test_connection", "TEST CONNECTION"), ImVec2(breite - 2.0f * rand, knopfHoehe), false)) {
+                const std::uint16_t p = static_cast<std::uint16_t>(std::clamp(e.coopPort, 1, 65535));
+                coopServer_.shown = ServerStatus{};
+                coopServer_.shown.state = ServerStatus::State::Querying;
+                coopServer_.query.start(e.coopServer, p);
+                coopServer_.queriedAt = jetzt;
+            }
+            ImGui::EndDisabled();
+            // Als Favorit merken, mit eigenem Namen: nur, wenn dieser Server noch nicht in der Liste steht und Platz ist.
+            bool schonFavorit = false;
+            for (const CoopFavorite& f : e.coopFavorites) schonFavorit = schonFavorit || (f.address == e.coopServer && f.port == e.coopPort);
+            const bool voll = static_cast<int>(e.coopFavorites.size()) >= COOP_FAVORITES_MAX;
+            ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+            ImGui::BeginDisabled(schonFavorit || voll || e.coopServer.empty());
+            const float merkenBreite = std::round(230.0f * m);
+            const float feldHoehe = ImGui::GetFrameHeight();
+            ImGui::SetNextItemWidth(breite - 2.0f * rand - merkenBreite - abstand);
+            ImGui::InputTextWithHint("##favoritname", T("coop.name_for_the_favorite_e", "Name for the favorite (e.g. My Server)"), coopFavoriteName_,
+                                     sizeof coopFavoriteName_);
+            ImGui::SameLine();
+            if (styleButton(schonFavorit ? T("coop.is_favorite", "IS FAVORITE")
+                                       : (voll ? T("coop.favorites_full", "FAVORITES FULL") : T("coop.save_as_favorite", "SAVE AS FAVORITE")),
+                          ImVec2(merkenBreite, feldHoehe))) {
+                CoopFavorite f;
+                f.name = coopFavoriteName_[0] != '\0' ? std::string(coopFavoriteName_) : e.coopServer;
+                f.address = e.coopServer;
+                f.port = e.coopPort;
+                e.coopFavorites.push_back(f);
+                coopFavoriteName_[0] = '\0';
+                ergebnis.changed = true;
+            }
+            ImGui::EndDisabled();
+        } else {
+            if (styleButton(T("coop.cancel", "CANCEL"), ImVec2(std::round(0.5f * (breite - 2.0f * rand - abstand)), knopfHoehe))) ergebnis.cancel = true;
+        }
     }
     ImGui::PopItemWidth();
     ImGui::EndGroup();
@@ -378,69 +458,71 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
     stylePanel(d, tafelA, tafelB, 0.90f);
     d->ChannelsMerge();
 
-    // --- Favoriten -----------------------------------------------------------------
+    // --- Favoriten (nur Self-Hosted) -------------------------------------------
     float y = tafelB.y + std::round(26.0f * m);
-    d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(links, y), styleColor(s.muted),
-               e.coopFavorites.empty() ? T("coop.favorites_none_saved_yet", "FAVORITES  ·  none saved yet") : T("coop.favorites", "FAVORITES"));
-    y += std::round(26.0f * m);
-    const float zeilenHoehe = std::round(54.0f * m);
-    int loeschen = -1;
-    ImGui::BeginDisabled(verbindet);
-    for (int i = 0; i < static_cast<int>(e.coopFavorites.size()) && i < COOP_FAVORITES_MAX; ++i) {
-        CoopFavorite& f = e.coopFavorites[static_cast<std::size_t>(i)];
-        ImGui::PushID(i);
-        const ImVec2 a(links, y);
-        const ImVec2 b(links + breite, y + zeilenHoehe - 4.0f * m);
-        const float knopfX = b.x - std::round(40.0f * m);
-        ImGui::SetCursorScreenPos(a);
-        const bool gewaehlt = f.address == e.coopServer && f.port == e.coopPort;
-        const bool klick = ImGui::InvisibleButton("zeile", ImVec2(knopfX - a.x - 4.0f * m, b.y - a.y));
-        const bool ueber = ImGui::IsItemHovered();
-        const float t = styleSmooth(ImGui::GetItemID(), ueber ? 1.0f : 0.0f);
-        d->AddRectFilled(a, b, styleColor(s.bg, 0.78f + 0.12f * t));
-        d->AddRectFilled(a, ImVec2(a.x + std::round(3.0f * m), b.y), styleColor(gewaehlt ? s.accent : s.line, gewaehlt ? 1.0f : 0.4f + 0.6f * t));
-        const float tx = a.x + std::round(16.0f * m);
-        d->AddText(s.bold, s.fontSize, ImVec2(tx, a.y + 5.0f * m), styleColor(gewaehlt ? s.accent : s.text), f.name.c_str());
-        const std::string adresse = f.address + ":" + std::to_string(f.port);
-        if (f.name != f.address) {
-            d->AddText(s.regular, s.fontSize * 0.82f, ImVec2(tx, a.y + 5.0f * m + s.fontSize * 1.08f), styleColor(s.muted), adresse.c_str());
+    if (!isOfficial) {
+        d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(links, y), styleColor(s.muted),
+                   e.coopFavorites.empty() ? T("coop.favorites_none_saved_yet", "FAVORITES  ·  none saved yet") : T("coop.favorites", "FAVORITES"));
+        y += std::round(26.0f * m);
+        const float zeilenHoehe = std::round(54.0f * m);
+        int loeschen = -1;
+        ImGui::BeginDisabled(verbindet);
+        for (int i = 0; i < static_cast<int>(e.coopFavorites.size()) && i < COOP_FAVORITES_MAX; ++i) {
+            CoopFavorite& f = e.coopFavorites[static_cast<std::size_t>(i)];
+            ImGui::PushID(i);
+            const ImVec2 a(links, y);
+            const ImVec2 b(links + breite, y + zeilenHoehe - 4.0f * m);
+            const float knopfX = b.x - std::round(40.0f * m);
+            ImGui::SetCursorScreenPos(a);
+            const bool gewaehlt = f.address == e.coopServer && f.port == e.coopPort;
+            const bool klick = ImGui::InvisibleButton("zeile", ImVec2(knopfX - a.x - 4.0f * m, b.y - a.y));
+            const bool ueber = ImGui::IsItemHovered();
+            const float t = styleSmooth(ImGui::GetItemID(), ueber ? 1.0f : 0.0f);
+            d->AddRectFilled(a, b, styleColor(s.bg, 0.78f + 0.12f * t));
+            d->AddRectFilled(a, ImVec2(a.x + std::round(3.0f * m), b.y), styleColor(gewaehlt ? s.accent : s.line, gewaehlt ? 1.0f : 0.4f + 0.6f * t));
+            const float tx = a.x + std::round(16.0f * m);
+            d->AddText(s.bold, s.fontSize, ImVec2(tx, a.y + 5.0f * m), styleColor(gewaehlt ? s.accent : s.text), f.name.c_str());
+            const std::string adresse = f.address + ":" + std::to_string(f.port);
+            if (f.name != f.address) {
+                d->AddText(s.regular, s.fontSize * 0.82f, ImVec2(tx, a.y + 5.0f * m + s.fontSize * 1.08f), styleColor(s.muted), adresse.c_str());
+            }
+            const StatusText st = beschreibe(coopFavorite_[static_cast<std::size_t>(i)].shown);
+            const float sb = statusBreite(st, s.fontSize * 0.9f);
+            ImGui::PushClipRect(ImVec2(tx + 180.0f * m, a.y), ImVec2(knopfX - 6.0f * m, b.y), true);
+            zeichneStatus(d, ImVec2(std::max(knopfX - 12.0f * m - sb, tx + 180.0f * m), a.y + 0.5f * (b.y - a.y - s.fontSize * 0.9f) - 1.0f), st,
+                          s.fontSize * 0.9f);
+            ImGui::PopClipRect();
+            if (klick) {
+                e.coopServer = f.address;
+                e.coopPort = f.port;
+                ergebnis.changed = true;
+                coopEditedAt_ = -1000.0;
+            }
+            // Kleines Kreuz: den Favoriten entfernen.
+            ImGui::SetCursorScreenPos(ImVec2(knopfX, a.y));
+            const bool weg = ImGui::InvisibleButton("weg", ImVec2(b.x - knopfX, b.y - a.y));
+            const float tw = styleSmooth(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
+            const ImVec2 mitte(0.5f * (knopfX + b.x), 0.5f * (a.y + b.y));
+            const float k = std::round(6.0f * m);
+            const ImU32 kreuz = styleColor(tw > 0.5f ? s.bad : s.muted, 0.55f + 0.45f * tw);
+            d->AddLine(ImVec2(mitte.x - k, mitte.y - k), ImVec2(mitte.x + k, mitte.y + k), kreuz, std::max(1.5f, 2.0f * m));
+            d->AddLine(ImVec2(mitte.x - k, mitte.y + k), ImVec2(mitte.x + k, mitte.y - k), kreuz, std::max(1.5f, 2.0f * m));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("coop.remove_favorite", "Remove favorite"));
+            if (weg) loeschen = i;
+            ImGui::PopID();
+            y += zeilenHoehe;
         }
-        const StatusText st = beschreibe(coopFavorite_[static_cast<std::size_t>(i)].shown);
-        const float sb = statusBreite(st, s.fontSize * 0.9f);
-        ImGui::PushClipRect(ImVec2(tx + 180.0f * m, a.y), ImVec2(knopfX - 6.0f * m, b.y), true);
-        zeichneStatus(d, ImVec2(std::max(knopfX - 12.0f * m - sb, tx + 180.0f * m), a.y + 0.5f * (b.y - a.y - s.fontSize * 0.9f) - 1.0f), st,
-                      s.fontSize * 0.9f);
-        ImGui::PopClipRect();
-        if (klick) {
-            e.coopServer = f.address;
-            e.coopPort = f.port;
+        ImGui::EndDisabled();
+        if (loeschen >= 0) {
+            e.coopFavorites.erase(e.coopFavorites.begin() + loeschen);
+            // Queries shift up with the list (otherwise the deleted server's status would briefly appear on the next one).
+            for (auto& row : coopFavorite_) row.shown = ServerStatus{};
             ergebnis.changed = true;
-            coopEditedAt_ = -1000.0;
         }
-        // Kleines Kreuz: den Favoriten entfernen.
-        ImGui::SetCursorScreenPos(ImVec2(knopfX, a.y));
-        const bool weg = ImGui::InvisibleButton("weg", ImVec2(b.x - knopfX, b.y - a.y));
-        const float tw = styleSmooth(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
-        const ImVec2 mitte(0.5f * (knopfX + b.x), 0.5f * (a.y + b.y));
-        const float k = std::round(6.0f * m);
-        const ImU32 kreuz = styleColor(tw > 0.5f ? s.bad : s.muted, 0.55f + 0.45f * tw);
-        d->AddLine(ImVec2(mitte.x - k, mitte.y - k), ImVec2(mitte.x + k, mitte.y + k), kreuz, std::max(1.5f, 2.0f * m));
-        d->AddLine(ImVec2(mitte.x - k, mitte.y + k), ImVec2(mitte.x + k, mitte.y - k), kreuz, std::max(1.5f, 2.0f * m));
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("coop.remove_favorite", "Remove favorite"));
-        if (weg) loeschen = i;
-        ImGui::PopID();
-        y += zeilenHoehe;
-    }
-    ImGui::EndDisabled();
-    if (loeschen >= 0) {
-        e.coopFavorites.erase(e.coopFavorites.begin() + loeschen);
-        // Queries shift up with the list (otherwise the deleted server's status would briefly appear on the next one).
-        for (auto& row : coopFavorite_) row.shown = ServerStatus{};
-        ergebnis.changed = true;
     }
 
-    // --- Online rooms on the right (only when loggedIn, M6) -----------------------------------
-    if (istOnline) {
+    // --- Online rooms on the right (only when loggedIn & Official mode, M6) -------------------
+    if (showOnlineRooms) {
         const float rLinks = links + breite + std::round(32.0f * m);
         const float rBreite = std::max(std::round(340.0f * m), bild.x - links - rLinks);
         const ImVec2 rA(rLinks, tafelA.y);
@@ -450,7 +532,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         ImGui::BeginGroup();
         ImGui::BeginDisabled(verbindet);
 
-        styleHeading(T("coop.online_rooms", "ONLINE ROOMS"), 1.12f);
+        styleHeading(pvpMode ? T("pvp.online_rooms", "1V1 DUEL ROOMS") : T("coop.online_rooms", "ONLINE ROOMS"), 1.12f);
         ImGui::PushFont(s.regular, s.fontSize * 0.85f);
         ImGui::TextColored(s.muted, "%s",
                            Tf("coop.signed_in_as_server_save", "Signed in as {0} · server save active", {online->username}).c_str());
@@ -460,15 +542,27 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         const float innenR = rBreite - 2.0f * rand;
         const float knopfH = std::round(44.0f * m);
         static bool s_koopRaumHardcore = false;
-        if (styleButton(T("coop.create_new_co_op_room", "CREATE NEW CO-OP ROOM"), ImVec2(innenR, knopfH), true)) {
+        static bool s_pvpRaumMirror = false;
+        if (styleButton(pvpMode ? T("pvp.create_room", "CREATE NEW 1V1 ROOM")
+                                : T("coop.create_new_co_op_room", "CREATE NEW CO-OP ROOM"),
+                        ImVec2(innenR, knopfH), true)) {
             ergebnis.createRoom = true;
             ergebnis.privateRoom = coopRoomPrivate_;
-            ergebnis.hardcore = s_koopRaumHardcore;
+            ergebnis.hardcore = pvpMode ? false : s_koopRaumHardcore;
+            ergebnis.mirrorRandom = pvpMode ? s_pvpRaumMirror : false;
         }
         ImGui::Checkbox(T("coop.private_room_4_character_code", "Private room (4-character code only)"), &coopRoomPrivate_);
-        const std::string hcCheck = std::string(T("hardcore.hardcore_mode", "Hardcore Mode")) + " (" + T("hardcore.k_200_xp", "+200 % XP") + ")";
-        ImGui::Checkbox(hcCheck.c_str(), &s_koopRaumHardcore);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
+        if (pvpMode) {
+            ImGui::Checkbox(T("pvp.mirror_checkbox", "Mirror Random Weapon (same random kit every 2 rounds)"), &s_pvpRaumMirror);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", T("pvp.mirror_tooltip",
+                                          "Gunfight-style mode: every 2 rounds both players receive the exact same random primary, pistol, grenades, and attachments (no perks)."));
+            }
+        } else {
+            const std::string hcCheck = std::string(T("hardcore.hardcore_mode", "Hardcore Mode")) + " (" + T("hardcore.k_200_xp", "+200 % XP") + ")";
+            ImGui::Checkbox(hcCheck.c_str(), &s_koopRaumHardcore);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
+        }
         ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
 
         beschriftung(T("coop.join_with_room_code", "JOIN WITH ROOM CODE"));
@@ -485,7 +579,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         ImGui::EndDisabled();
 
         ImGui::Dummy(ImVec2(0.0f, 14.0f * m));
-        beschriftung(T("coop.open_rooms", "OPEN ROOMS"));
+        beschriftung(pvpMode ? T("pvp.open_rooms", "OPEN 1V1 ROOMS") : T("coop.open_rooms", "OPEN ROOMS"));
         ImGui::SameLine(innenR - std::round(130.0f * m));
         if (styleButton(online->loadingRooms ? T("coop.loading", "LOADING …") : T("coop.reload", "RELOAD"),
                       ImVec2(std::round(130.0f * m), std::round(28.0f * m)))) {
@@ -494,11 +588,19 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         }
         ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
 
-        if (online->rooms.empty()) {
-            ImGui::TextColored(s.muted, "%s", T("coop.no_open_rooms_right_now", "No open rooms right now – just create a new one."));
+        std::vector<const OpenRoomInfo*> filteredRooms;
+        filteredRooms.reserve(online->rooms.size());
+        for (const OpenRoomInfo& r : online->rooms) {
+            if (r.isPvp1v1 == pvpMode) filteredRooms.push_back(&r);
+        }
+
+        if (filteredRooms.empty()) {
+            ImGui::TextColored(s.muted, "%s",
+                               pvpMode ? T("pvp.no_open_rooms", "No open 1v1 rooms right now – create a new duel above.")
+                                       : T("coop.no_open_rooms_right_now", "No open rooms right now – just create a new one."));
         } else {
             const float zeileH = std::round(50.0f * m);
-            const std::size_t anzahlRaeume = std::min<std::size_t>(online->rooms.size(), static_cast<std::size_t>(MAX_COOP_ROOMS));
+            const std::size_t anzahlRaeume = std::min<std::size_t>(filteredRooms.size(), static_cast<std::size_t>(MAX_COOP_ROOMS));
             const bool scrollen = anzahlRaeume > 5;
             if (scrollen) {
                 const float verfuegbarH = std::max(std::round(220.0f * m), bild.y - ImGui::GetCursorScreenPos().y - rand - std::round(24.0f * m));
@@ -508,8 +610,8 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float zeilenB = scrollen ? std::max(innenR - std::round(14.0f * m), std::round(240.0f * m)) : innenR;
             for (std::size_t i = 0; i < anzahlRaeume; ++i) {
-                const OpenRoomInfo& r = online->rooms[i];
-                const bool voll = r.players >= r.maxPlayers;
+                const OpenRoomInfo& r = *filteredRooms[i];
+                const bool voll = r.players >= r.maxPlayers || (pvpMode && r.inGame);
                 ImGui::PushID(static_cast<int>(i));
                 const ImVec2 za = ImGui::GetCursorScreenPos();
                 const ImVec2 zb(za.x + zeilenB, za.y + zeileH - 4.0f * m);
@@ -519,7 +621,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
                 const float tx = za.x + std::round(12.0f * m);
                 const std::string titel = r.hostName + "  [" + r.code + "]";
                 dl->AddText(s.bold, s.fontSize * 0.96f, ImVec2(tx, za.y + 4.0f * m), styleColor(s.text), titel.c_str());
-                if (r.hardcore) {
+                if (r.hardcore && !pvpMode) {
                     const ImVec2 titelMass = s.bold->CalcTextSizeA(s.fontSize * 0.96f, 10000.0f, 0.0f, titel.c_str());
                     const char* hcTag = T("coop.hardcore", "HARDCORE");
                     const float hcG = s.fontSize * 0.72f;
@@ -528,14 +630,25 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
                     const ImVec2 hb(ha.x + hcMass.x + 10.0f * m, ha.y + hcG + 4.0f * m);
                     dl->AddRectFilled(ha, hb, IM_COL32(198, 42, 34, 238), 3.0f * m);
                     dl->AddText(s.bold, hcG, ImVec2(ha.x + 5.0f * m, ha.y + 2.0f * m), IM_COL32(255, 240, 236, 255), hcTag);
+                } else if (pvpMode && r.mirrorRandom) {
+                    const ImVec2 titelMass = s.bold->CalcTextSizeA(s.fontSize * 0.96f, 10000.0f, 0.0f, titel.c_str());
+                    const char* mTag = T("pvp.mirror_short", "MIRROR");
+                    const float mg = s.fontSize * 0.72f;
+                    const ImVec2 mMass = s.bold->CalcTextSizeA(mg, 10000.0f, 0.0f, mTag);
+                    const ImVec2 ha(tx + titelMass.x + 8.0f * m, za.y + 5.0f * m);
+                    const ImVec2 hb(ha.x + mMass.x + 10.0f * m, ha.y + mg + 4.0f * m);
+                    dl->AddRectFilled(ha, hb, IM_COL32(175, 126, 24, 235), 3.0f * m);
+                    dl->AddText(s.bold, mg, ImVec2(ha.x + 5.0f * m, ha.y + 2.0f * m), IM_COL32(255, 248, 224, 255), mTag);
                 }
                 const std::string spStr = std::to_string(r.players);
                 const std::string maxStr = std::to_string(r.maxPlayers);
                 const std::string info =
                     r.inGame
-                        ? (r.wave > 0
-                               ? Tf("coop.players_running_wave", "{0}/{1} players  ·  Running · Wave {2}", {spStr, maxStr, std::to_string(r.wave)})
-                               : Tf("coop.players_running_preparation", "{0}/{1} players  ·  Running · Preparation", {spStr, maxStr}))
+                        ? (pvpMode
+                               ? Tf("pvp.room_in_duel", "{0}/{1} players  ·  Duel in progress", {spStr, maxStr})
+                               : (r.wave > 0
+                                      ? Tf("coop.players_running_wave", "{0}/{1} players  ·  Running · Wave {2}", {spStr, maxStr, std::to_string(r.wave)})
+                                      : Tf("coop.players_running_preparation", "{0}/{1} players  ·  Running · Preparation", {spStr, maxStr})))
                         : Tf("coop.players_in_lobby", "{0}/{1} players  ·  in lobby", {spStr, maxStr});
                 dl->AddText(s.regular, s.fontSize * 0.82f, ImVec2(tx, za.y + 4.0f * m + s.fontSize * 1.05f),
                             styleColor(r.inGame && !voll ? s.accentLight : s.muted), info.c_str());
@@ -544,7 +657,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
                 ImGui::SetCursorScreenPos(ImVec2(zb.x - jb - 8.0f * m, za.y + 0.5f * ((zb.y - za.y) - jh)));
                 ImGui::BeginDisabled(voll);
                 const char* knopfText =
-                    voll ? T("coop.full", "FULL")
+                    voll ? (pvpMode && r.inGame ? T("pvp.in_match", "IN MATCH") : T("coop.full", "FULL"))
                          : (r.inGame ? T("coop.join_late", "JOIN LATE") : T("coop.join", "JOIN"));
                 if (styleButton(knopfText, ImVec2(jb, jh), true)) {
                     ergebnis.joinRoom = true;
@@ -559,6 +672,85 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
             }
             if (scrollen) ImGui::EndChild();
         }
+
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        const ImVec2 rB(rA.x + rBreite, ImGui::GetItemRectMax().y + rand);
+        d->ChannelsSetCurrent(0);
+        stylePanel(d, rA, rB, 0.90f);
+        d->ChannelsMerge();
+    } else if (showSelfHostedPanel) {
+        const float rLinks = links + breite + std::round(32.0f * m);
+        const float rBreite = std::max(std::round(340.0f * m), bild.x - links - rLinks);
+        const ImVec2 rA(rLinks, tafelA.y);
+        d->ChannelsSplit(2);
+        d->ChannelsSetCurrent(1);
+        ImGui::SetCursorScreenPos(ImVec2(rA.x + rand, rA.y + rand));
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(verbindet);
+
+        styleHeading(pvpMode ? T("pvp.self_hosted_lobby", "SELF-HOSTED 1V1 LOBBY")
+                             : T("coop.self_hosted_lobby", "SELF-HOSTED LOBBY"), 1.12f);
+        ImGui::PushFont(s.regular, s.fontSize * 0.85f);
+        const char* subLabel =
+            pvpMode
+                ? ((coopServer_.shown.state == ServerStatus::State::Reachable && coopServer_.shown.openMode)
+                       ? T("pvp.self_hosted_subtitle_open", "Direct UDP 1v1 duel · all unlocked")
+                       : T("pvp.self_hosted_subtitle", "Direct UDP 1v1 duel · local save"))
+                : ((coopServer_.shown.state == ServerStatus::State::Reachable && coopServer_.shown.openMode)
+                       ? T("coop.self_hosted_subtitle_open", "Direct UDP co-op · all unlocked")
+                       : T("coop.self_hosted_subtitle", "Direct UDP co-op · local save"));
+        ImGui::TextColored(s.muted, "%s", subLabel);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
+
+        const float innenR = rBreite - 2.0f * rand;
+        const ImVec2 cardA = ImGui::GetCursorScreenPos();
+        const float cardH = std::round(64.0f * m);
+        const ImVec2 cardB(cardA.x + innenR, cardA.y + cardH);
+        d->AddRectFilled(cardA, cardB, styleColor(s.bg, 0.80f), 2.0f * m);
+        ImVec4 stripeColor = s.line;
+        if (coopServer_.shown.state == ServerStatus::State::Reachable) {
+            const bool warn = coopServer_.shown.hasInfo &&
+                              (coopServer_.shown.version != NET_PROTOCOL_VERSION ||
+                               coopServer_.shown.players >= coopServer_.shown.maxPlayers);
+            stripeColor = warn ? s.warning : s.good;
+        } else if (coopServer_.shown.state == ServerStatus::State::Unreachable) {
+            stripeColor = s.bad;
+        }
+        d->AddRectFilled(cardA, ImVec2(cardA.x + std::round(3.0f * m), cardB.y), styleColor(stripeColor));
+        const std::string hostTitle =
+            e.coopServer.empty() ? std::string(T("coop.no_server_entered", "No server entered"))
+                                 : (e.coopServer + ":" + std::to_string(e.coopPort));
+        d->PushClipRect(ImVec2(cardA.x + 14.0f * m, cardA.y), ImVec2(cardB.x - 10.0f * m, cardB.y), true);
+        d->AddText(s.bold, s.fontSize * 1.02f, ImVec2(cardA.x + 14.0f * m, cardA.y + 8.0f * m),
+                   styleColor(s.text), hostTitle.c_str());
+        zeichneStatus(d, ImVec2(cardA.x + 14.0f * m, cardA.y + 8.0f * m + s.fontSize * 1.25f),
+                      beschreibe(coopServer_.shown), s.fontSize * 0.90f);
+        d->PopClipRect();
+        ImGui::Dummy(ImVec2(innenR, cardH));
+        ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
+
+        const float knopfH = std::round(44.0f * m);
+        const char* joinLabel =
+            pvpMode
+                ? T("pvp.join_self_hosted", "JOIN 1V1 LOBBY")
+                : ((coopServer_.shown.state == ServerStatus::State::Reachable && coopServer_.shown.hasInfo && coopServer_.shown.inGame)
+                       ? T("coop.join_running_match", "JOIN RUNNING MATCH")
+                       : T("coop.join_lobby", "JOIN LOBBY"));
+        ImGui::BeginDisabled(e.coopServer.empty());
+        if (styleButton(joinLabel, ImVec2(innenR, knopfH), true)) ergebnis.connect = true;
+        ImGui::EndDisabled();
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + innenR);
+        ImGui::PushFont(s.regular, s.fontSize * 0.84f);
+        ImGui::TextColored(s.muted, "%s",
+                           pvpMode
+                               ? T("pvp.self_hosted_hint", "Joins the 1v1 PvP lobby on the self-hosted server on the left (same milly_server binary, UDP). Uses your local save data – no online account required.")
+                               : T("coop.self_hosted_hint", "Joins the lobby on the self-hosted server on the left (UDP). Uses your local save data – no online account required."));
+        ImGui::PopFont();
+        ImGui::PopTextWrapPos();
 
         ImGui::EndDisabled();
         ImGui::EndGroup();
@@ -613,8 +805,10 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
 
     const float links = std::round(0.062f * bild.x);
     zeichneUpdateBannerKoop(d, bild, links, m, false);
+    const bool isPvp = lobby.isPvp1v1;
+    const int maxSlots = isPvp ? 2 : MAX_COOP_PLAYERS;
     int belegt = 0, readyZahl = 0, hostPlatz = -1;
-    for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+    for (int i = 0; i < maxSlots; ++i) {
         const LobbyPlayerInfo& info = lobby.players[static_cast<std::size_t>(i)];
         if (info.occupied && hostPlatz < 0) hostPlatz = i;
         belegt += info.occupied ? 1 : 0;
@@ -624,24 +818,37 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
     // --- Titel ---------------------------------------------------------------
     const float titelGroesse = std::round(76.0f * m);
     const float titelY = std::round(0.085f * bild.y);
-    d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text), T("coop.lobby", "LOBBY"));
+    d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text),
+               isPvp ? T("pvp.lobby_title", "1V1 LOBBY") : T("coop.lobby", "LOBBY"));
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), styleColor(s.accent));
-    const std::string codeZusatz = (!lobby.roomCode.empty() && lobby.roomCode != "LOKAL")
+    const std::string codeZusatz = (!lobby.roomCode.empty() && lobby.roomCode != "LOKAL" && lobby.roomCode != "PVP1")
                                        ? (std::string(Tw("Room code: ")) + lobby.roomCode + (lobby.roomPrivate ? Tw(" (Private)  ·  ") : Tw("  ·  ")))
                                        : std::string();
     const std::string unter =
         codeZusatz +
         (lobby.openMode
              ? Tf("coop.of_players_ready_all_unlocked", "{0} of {1} players  ·  {2} ready  ·  all unlocked, nothing is saved",
-                  {std::to_string(belegt), std::to_string(MAX_COOP_PLAYERS), std::to_string(readyZahl)})
+                  {std::to_string(belegt), std::to_string(maxSlots), std::to_string(readyZahl)})
              : Tf("coop.of_players_ready_each_with", "{0} of {1} players  ·  {2} ready  ·  each with their own save data",
-                  {std::to_string(belegt), std::to_string(MAX_COOP_PLAYERS), std::to_string(readyZahl)}));
+                  {std::to_string(belegt), std::to_string(maxSlots), std::to_string(readyZahl)}));
     d->AddText(s.regular, std::round(21.0f * m), ImVec2(links, strichY + 14.0f * m), styleColor(s.muted), unter.c_str());
 
-    // Hardcore notice visible for all players in the lobby
+    // Hardcore / Mirror Random Weapon notice visible for all players in the lobby
     float knopfStartY = std::round(strichY + 70.0f * m);
-    if (lobby.hardcore) {
+    if (isPvp && lobby.mirrorRandom) {
+        const float badgeY = strichY + 46.0f * m;
+        const float badgeH = std::round(30.0f * m);
+        const char* mrHinweis = T("pvp.lobby_mirror_banner", "Mirror Random Weapon active · Same random kit every 2 rounds (no perks)");
+        const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.90f, 10000.0f, 0.0f, mrHinweis);
+        const ImVec2 ba(links, badgeY);
+        const ImVec2 bb(links + tm.x + 28.0f * m, badgeY + badgeH);
+        d->AddRectFilled(ba, bb, IM_COL32(110, 78, 16, 225), 3.0f * m);
+        d->AddRectFilled(ba, ImVec2(ba.x + std::round(4.0f * m), bb.y), IM_COL32(250, 198, 66, 255));
+        d->AddText(s.bold, s.fontSize * 0.90f, ImVec2(ba.x + 14.0f * m, ba.y + 0.5f * (badgeH - s.fontSize * 0.90f)),
+                   IM_COL32(255, 244, 215, 255), mrHinweis);
+        knopfStartY = std::round(badgeY + badgeH + 20.0f * m);
+    } else if (!isPvp && lobby.hardcore) {
         const float badgeY = strichY + 46.0f * m;
         const float badgeH = std::round(30.0f * m);
         const char* hcHinweis = T("hardcore.hardcore_mode_active_friendly_fire", "Hardcore Mode active · Friendly Fire ON · +200 % XP");
@@ -663,22 +870,43 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
     const float breite = std::round(520.0f * m);
     if (styleMenuRow(daten.ready ? T("coop.not_ready", "NOT READY") : T("coop.ready", "READY"),
-                       T("coop.once_everyone_is_ready_the", "Once everyone is ready, the match begins"), breite, !daten.ready)) {
+                       isPvp ? T("pvp.lobby_ready_hint", "Once both duelists are ready, the 1v1 match begins")
+                             : T("coop.once_everyone_is_ready_the", "Once everyone is ready, the match begins"),
+                       breite, !daten.ready)) {
         ergebnis.toggleReady = true;
     }
+    const bool pvpNeedsOpponent = isPvp && belegt < 2;
+    ImGui::BeginDisabled(pvpNeedsOpponent);
     if (styleMenuRow(T("coop.start_now", "START NOW"),
-                       T("coop.starts_immediately_even_if_not", "Starts immediately, even if not everyone is ready"), breite)) {
+                       pvpNeedsOpponent ? T("pvp.waiting_for_opponent", "Waiting for a second player (2 players required)")
+                                        : T("coop.starts_immediately_even_if_not", "Starts immediately, even if not everyone is ready"),
+                       breite)) {
         ergebnis.start = true;
     }
+    ImGui::EndDisabled();
     if (hostPlatz >= 0 && daten.ownSlot == hostPlatz) {
-        const std::string hcLabel = lobby.hardcore ? std::string(T("hardcore.hardcore_on", "HARDCORE: ON"))
-                                                   : std::string(T("hardcore.off", "HARDCORE: OFF"));
-        if (styleMenuRow(hcLabel.c_str(),
-                           T("hardcore.half_hp_armor_no_regen", "Half HP & Armor · No Regen · Friendly Fire · Minimal HUD · +200 % XP"),
-                           breite, lobby.hardcore)) {
-            ergebnis.toggleHardcore = true;
+        if (isPvp) {
+            const std::string mrLabel = lobby.mirrorRandom ? std::string(T("pvp.mirror_on", "MIRROR RANDOM WEAPON: ON"))
+                                                           : std::string(T("pvp.mirror_off", "MIRROR RANDOM WEAPON: OFF"));
+            if (styleMenuRow(mrLabel.c_str(),
+                               T("pvp.mirror_row_hint", "Every 2 rounds both players receive the exact same random weapon kit"),
+                               breite, lobby.mirrorRandom)) {
+                ergebnis.toggleMirrorRandom = true;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", T("pvp.mirror_tooltip",
+                                          "Gunfight-style mode: every 2 rounds both players receive the exact same random primary, pistol, grenades, and attachments (no perks)."));
+            }
+        } else {
+            const std::string hcLabel = lobby.hardcore ? std::string(T("hardcore.hardcore_on", "HARDCORE: ON"))
+                                                       : std::string(T("hardcore.off", "HARDCORE: OFF"));
+            if (styleMenuRow(hcLabel.c_str(),
+                               T("hardcore.half_hp_armor_no_regen", "Half HP & Armor · No Regen · Friendly Fire · Minimal HUD · +200 % XP"),
+                               breite, lobby.hardcore)) {
+                ergebnis.toggleHardcore = true;
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
     }
     if (styleMenuRow(T("main_menu.workbench", "WORKBENCH"), T("coop.workbench_hint", "Modify weapons and choose loadout (B)"), breite)) {
         ergebnis.workbench = true;
@@ -695,7 +923,7 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
     ImGui::PopStyleVar();
     ImGui::EndGroup();
 
-    // --- Clean 10-player squad list on the right (2x5 3D characters stay clear in the center) ---
+    // --- Clean squad / duelist list on the right (3D characters stay clear in the center) ---
     {
         const float listeB = std::round(std::clamp(0.24f * bild.x, 320.0f * m, 430.0f * m));
         const float listeX = std::round(bild.x - 0.042f * bild.x - listeB);
@@ -705,7 +933,7 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
         const float zeileFreiH = std::round(30.0f * m);
         const float luecke = std::round(5.0f * m);
         float gesamtH = kopfH + 14.0f * m;
-        for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        for (int i = 0; i < maxSlots; ++i) {
             gesamtH += (lobby.players[static_cast<std::size_t>(i)].occupied ? zeileBelegtH : zeileFreiH) + luecke;
         }
         gesamtH += 8.0f * m;
@@ -716,7 +944,7 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
         const float zFreiH = std::max(std::round(zeileFreiH * skalaH), std::round(22.0f * m));
         const float zLuecke = std::max(std::round(luecke * skalaH), std::round(3.0f * m));
         float echtH = kopfH + 14.0f * m;
-        for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        for (int i = 0; i < maxSlots; ++i) {
             echtH += (lobby.players[static_cast<std::size_t>(i)].occupied ? zBelH : zFreiH) + zLuecke;
         }
         echtH += 6.0f * m;
@@ -726,8 +954,11 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
         stylePanel(d, pa, pb, 0.86f, false);
         d->AddRectFilled(pa, ImVec2(pb.x, pa.y + std::round(3.0f * m)), styleColor(s.accent));
 
-        const std::string kopfLinks = Tf("coop.squad", "SQUAD  ({0}/{1})",
-                                         {std::to_string(belegt), std::to_string(MAX_COOP_PLAYERS)});
+        const std::string kopfLinks = isPvp
+                                          ? Tf("pvp.duelists_header", "DUELISTS  ({0}/{1})",
+                                               {std::to_string(belegt), std::to_string(maxSlots)})
+                                          : Tf("coop.squad", "SQUAD  ({0}/{1})",
+                                               {std::to_string(belegt), std::to_string(maxSlots)});
         const std::string kopfRechts = Tf("coop.ready_2", "{0} ready", {std::to_string(readyZahl)});
         const float kg = s.fontSize * 0.96f;
         d->AddText(s.bold, kg, ImVec2(pa.x + 14.0f * m, pa.y + 13.0f * m), styleColor(s.text), kopfLinks.c_str());
@@ -738,7 +969,7 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
                    IM_COL32(255, 255, 255, 26), 1.0f);
 
         float ry = pa.y + kopfH + 10.0f * m;
-        for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        for (int i = 0; i < maxSlots; ++i) {
             const LobbyPlayerInfo& info = lobby.players[static_cast<std::size_t>(i)];
             const float zh = info.occupied ? zBelH : zFreiH;
             const ImVec2 za(pa.x + 12.0f * m, ry);

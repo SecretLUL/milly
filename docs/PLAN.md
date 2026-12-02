@@ -1,7 +1,7 @@
 # Milly – Design & Development Plan
 
-> **Single Source of Truth** · Updated: 2026-12-02 · Working title "Milly" (❓ may change) · **Protocol v16** (on `main`)
-> Contributor, workflow, and testing rules live in [`AGENTS.md`](AGENTS.md); build/test commands in [`tools/DEVELOPER_REFERENCE.md`](tools/DEVELOPER_REFERENCE.md); build environment, stack & known technical pitfalls in [`tools/TECH_NOTES.md`](tools/TECH_NOTES.md).
+> **Single Source of Truth** · Updated: 2026-12-02 · Working title "Milly" (❓ may change) · **Protocol v17** (on `main`)
+> Contributor, workflow, and testing rules live in [`AGENTS.md`](../AGENTS.md); build/test commands in [`docs/DEVELOPER_REFERENCE.md`](DEVELOPER_REFERENCE.md); build environment, stack & known technical pitfalls in [`docs/TECH_NOTES.md`](TECH_NOTES.md).
 
 **Legend:** ✅ **Decided** (confirmed by Ammar) · 💡 **Proposal** (confirm with Ammar before merging to `main`) · ❓ **Open** (clarify before dependent implementation). Initial balancing numbers in `config/*.toml` are chosen by the implementing developer/agent and presented for tuning.
 
@@ -13,7 +13,7 @@
   - **Weapons & Workbench:** **17 playable weapons** (AR, SMG, Shotgun, DMR, Sniper, LMG, Pistols, Special Weapons incl. M32 GL, RPG-7, Crossbow, M2 Flamethrower) + **M134-A2 Minigun** (**18/18** passing the 3D geometry checker), **41 procedural skins**, **5 trophy charms**, 12 attachment slots with a weight system, **4-view workbench** (Loadout Dashboard, Weapon Switcher, Tactical Blueprint, 2×6 Skins & Charms Dock), and hardened **weapon build pipeline**.
   - **Gameplay, Bosses & Events:** Wave survival on the Industrial Site map, Shooting Range & Wave Sandbox (`B` Workbench, `F4` Sandbox Menu), Hardcore mode, special waves (Blackout with 8 light drones, Ambush, Juggernaut Assault), mini-contracts (HVT, Supply Crate), loot drops, **enemy climbing** (286 off-mesh links), **8 regular enemy types** + **4 wave bosses** (Juggernaut, Pyro, Phantom, Technician) + **BIG BOSS Commander VEX** (every 10 waves, 5.5 m, 3 phases, 4 destructible modules, 2-wave victory buff).
   - **Equipment & Killstreaks:** Lethal (`[G]`: Frag, Molotov, C4 + `[H]`, Claymore), Tactical (`[Q]`: Flash, Smoke, Stim), **5 field upgrades** (`[C]`, cooldown + kill/revive bonus: Ammo Box, Armor Plate Box, Medic Station, Special Magazine with real reload animation, Emergency Adrenaline), **8 killstreaks** freely assignable to `[5]/[6]/[7]` (UAV, Jammer Pulse, Sentry Turret with 2-step placement mode, Hunter-Killer Drone Swarm, Mortar Strike with green target laser, Napalm Strike, Combat Overdrive, Juggernaut Suit with M134 Minigun). *Killstreak rule:* every multiple of the kill requirement readies the slot again (no stacking), killstreak kills do not count toward the streak, activating grants no XP.
-  - **Co-op, Online, Profile & Stability:** **Co-op up to 10 players** (2×5 lobby, dynamic 2-column HUD, majority vote for Wave Risk, first-person spectating, Ping system `[V]`, Last-Stand pistol), **Protocol v16** (33 medals with Bronze/Silver/Gold tiers, player level cap 100, player profile with 15 skins, 12 accessories, 19 profile pictures, 11 banners, skin-matched first-person arms; worst-case snapshot `< 1,350 B MTU`), authoritative online accounts & signed self-updater (`Milly.exe`), **native Linux client** (X11/OpenGL, libcurl, CI build & portable tarball), **AMD OpenGL freeze fix** (VBO orphaning, `glFenceSync`, minimized guard, default Borderless Window) & **Freeze Watchdog**.
+  - **Co-op, 1v1 PvP, Online, Profile & Stability:** **Co-op up to 10 players** (2×5 lobby, dynamic 2-column HUD, majority vote for Wave Risk, first-person spectating, Ping system `[V]`, Last-Stand pistol), **1v1 PvP Duel** on the symmetrical indoor **Killhouse / Training Hall** map (`30 × 22 m`, `config/pvp.toml` live reload, First to 7, 60 s + 15 s Gunfight Overtime tiebreaker zone, optional 2-round **Mirror Random Weapon**, CoD/Arena TTK, banned explosive/fire specials, 1+1 grenades & +40 HP Stim, compass unsuppressed shot blips, red opponent glow & aim-only nametag, "Killed by" card, Rematch voting, separate PvP stats, Official Server & Self-Hosted `PVP1` room), **Protocol v17** (33 medals with Bronze/Silver/Gold tiers, player level cap 100, player profile with 15 skins, 12 accessories, 19 profile pictures, 11 banners, skin-matched first-person arms; worst-case snapshot `< 1,350 B MTU`, 1v1 PvP snapshot `336 B`), authoritative online accounts & signed self-updater (`Milly.exe`), **native Linux client** (X11/OpenGL, libcurl, CI build & portable tarball), **AMD OpenGL freeze fix** (VBO orphaning, `glFenceSync`, minimized guard, default Borderless Window) & **Freeze Watchdog**.
   - **Codebase Refactoring & English Migration:** Structure & readability refactoring merged (`PR #3`: split large core/client/renderer/audio/HUD files, consolidated `AppState`/`FrameContext`/`PlayerInternal`, Linux `-Wall -Wextra` clean). Game UI (`en.toml`), website (`docs/`), public docs (`README.md`, `SELF_HOSTING.md`, `llms.txt`), folder/file names, configs/tools/shaders (Stage 1 & 2), and the entire C++ codebase & test suite (Stage 3) migrated to English.
 - **Known Open Minor Items:** None currently.
 - **Archive (older milestones & logs):** Completed historical milestones and logs through 2026-11-29 are archived in the private repository `SecretLUL/milly-archiv`.
@@ -23,7 +23,7 @@
 ## 2. Game Design (Confirmed Core Rules)
 
 ### Vision & Technical Guardrails
-- ✅ **Fast native PvE military shooter** (C++20 without an engine), modern setting (special ops vs. fictional mercenary army), **low-poly style** (all 3D models built procedurally in code).
+- ✅ **Fast native PvE & PvP military shooter** (C++20 without an engine), modern setting (special ops vs. fictional mercenary army + competitive PvP arenas), **low-poly style** (all 3D models built procedurally in code).
 - ✅ **Free passion project** (open source, non-commercial, not a clone of any existing game).
 - ✅ **Core pitch:** Jump in, shoot fast, level up weapons, bolt on new attachments, go again.
 - ✅ **Smoothness & performance:** Raw mouse input, flexible FPS cap (30–500 / Unlimited), VSync, FOV up to 140°, 4 graphics presets + individual toggles. Target: ≥ 165 FPS 1% lows on high-end hardware (1440p) and ≥ 60 FPS on lower-end PCs.
@@ -36,7 +36,7 @@
 - ✅ **Loadout:** Primary (`1`), Secondary (`2`, pistol or special weapon), optional 3rd slot (`3`) via **Gunsmith** perk, Knife (`F`), Lethal (`G`), Tactical (`Q`), Field Upgrade (`C`), 3 fixed perk slots (Mobility / Equipment / Survival) & 3 killstreaks (`5`/`6`/`7`).
 
 ### Weapons, Attachments, Enemies, Progression & Maps
-- ✅ **Weapons & naming:** Real weapon names exist solely in `config/*.toml` (easy to change before any release). New weapons require a **reference image** & the **4-step workflow** (`tools/WEAPON_WORKFLOW.md`).
+- ✅ **Weapons & naming:** Real weapon names exist solely in `config/*.toml` (easy to change before any release). New weapons require a **reference image** & the **4-step workflow** (`docs/WEAPON_WORKFLOW.md`).
 - ✅ **Attachments:** All slots can be equipped simultaneously; a **weight system** slows ADS/movement as the natural trade-off. Every part provides ≥ 1 tangible benefit, is visible in 3D, live-reloads from `config/attachments.toml`, and is covered by automated tests. Behavioral attachments: suppressor (quieter + distinct sound), thermal optic (sees through smoke), bipod (mounts on ledges/ground), underbarrel launcher/shotgun, laser (visible to enemies), flashlight (blinds up close), special ammo, fire-mode conversion, conversion kits.
 - ✅ **Enemy principles:** Rigid body parts (procedurally animated, per-part hitboxes, ragdoll on death). New enemy weapons should generally be equippable by players too. **Enemy grenades never damage enemies.**
 - ✅ **Progression (3 pillars, no Prestige):** Weapon levels (attachments), Player level up to 100 (gameplay unlocks through 55, veteran cosmetics through 100), Challenges (camos, trophy charms, daily & weekly tasks). Online saves are server-authoritative.
@@ -46,23 +46,25 @@
 
 ## 3. Open Expansion Plans
 
-### 3.1 Phase 3 – PvP Modes: 1v1 & FFA *(✅ fully designed 2026-11-28 – not yet implemented)*
+### 3.1 Phase 3 – PvP Modes: 1v1 & FFA *(1v1 ✅ completed 2026-12-02; FFA planned)*
 
-All numbers are initial tuning values in `config/`:
+All numbers are initial tuning values in `config/pvp.toml`:
 
-- **✅ Mode 1 – 1v1 (Round Duel):**
-  - **Flow:** **First to 7 rounds**, **1 life/round**, **side swap every round**, **60 s round timer** with a **center tiebreaker zone** (raised platform) to prevent camping.
-  - **Map – "Killhouse / Training Hall" (~30 × 22 m):** Symmetrical tactical 3-lane hall with wooden crates, firing slits, mantle ledges, and raised center platform.
-  - **Special rules:** **No auto-heal**, **no killstreaks & no field upgrades**. Optional lobby toggle **"Mirror Random Weapon"** (Gunfight style).
-- **✅ Mode 2 – FFA (Free-for-All):**
+- **✅ Mode 1 – 1v1 (Round Duel):** *(✅ implemented 2026-12-02)*
+  - **Flow:** **First to 7 rounds**, **1 life/round**, **side swap every round**, **3 s start freeze countdown**, **~3 s round-end display** ("Killed by" card + score), **60 s round timer** → **15 s Overtime** with **center tiebreaker zone** (3 s uncontested hold wins; contested pauses; after 15 s more remaining HP wins, tie = draw/no point). Fixed loadout during match (change in 1v1 lobby before start or rematch).
+  - **Map – "Killhouse / Training Hall" (~30 × 22 m):** Closed indoor tactical 3-lane training hall (steel-truss roof, bright industrial overhead lights, penetrable plywood/OSB dividers, wooden crates, sandbags, firing slits, mantle ledges, raised center platform, subtle blue/orange spawn accents). Accessible only in 1v1 matches (CLI-loadable for dev testing).
+  - **Special rules:** **No auto-heal**, **no killstreaks & no field upgrades**, **1 lethal + 1 tactical/round** (*Grenade Belt* has no extra spam), **Stim allowed (+40 HP one-time heal)**, **unsuppressed shots flash ~1.5 s on compass** (suppressors stay hidden).
+  - **Optional lobby toggle "Mirror Random Weapon" (Gunfight):** Every **2 rounds**, both players receive the exact same random kit (random primary + random pistol + random lethal/tactical + identical random attachments, no perks) from the entire allowed weapon pool (including weapons not yet unlocked).
+- **✅ Mode 2 – FFA (Free-for-All):** *(after 1v1)*
   - **Flow:** **Up to 8 players**, **First to 25 kills** (or **8 minutes**), fast **2 s respawn** at the safest point away from opponents.
   - **Map – "Cargo Terminal / Harbor Depot" (~60 × 50 m):** Open freight yard with shipping containers, 2-story control house, loading ramp, catwalks, climb routes, and **open sky** (for mortar strikes) – tuned for SMG, AR, shotgun & sniper.
   - **Special rules:** **Auto-heal** (after 4 s), **1.5 s spawn protection** (ends on firing), **killstreaks** (with PvP-adjusted kill costs), and **Ammo Box** (`[C]`) enabled.
 - **✅ Shared PvP Rules (1v1 & FFA):**
-  - **100 HP, no armor plates** (plate perks have no effect in PvP).
-  - **Classic gunplay:** Bring your own workbench loadout (weapons, attachments, skins, charms). **RPG-7, M32 GL, and Claymores disabled**; standard weapons, grenades (Frag, Molotov, C4, Flash, Smoke, Stim) & perks allowed.
+  - **100 HP, no armor plates** (plate/revive/loot perks have no effect in PvP).
+  - **CoD/Arena TTK (`config/pvp.toml`):** Separate PvP damage/headshot scaling (AR/SMG ~3–5 hits, headshot cap ~1.55×; Sniper/Crossbow 1-hit head & torso, limb survives). **Knife:** 1-hit only on backstab or heavy stab (~65 dmg front quick stab).
+  - **Classic gunplay:** Bring your own workbench loadout (weapons, attachments, skins, charms). **RPG-7, M32 GL, M2 Flamethrower, Underbarrel GL, and Claymores disabled** (safe automatic fallbacks in PvP); standard weapons, grenades (Frag, Molotov, C4, Flash, Smoke, Stim) & perks allowed.
   - **Visibility & feedback:** Opponents have clear **red accents/glow strips**; **red nametag only when aiming directly at them** (never through walls/smoke); **"Killed by" card** (name, weapon, remaining HP).
-  - **Lobby & progression:** Dedicated PvP section in the Play menu on the server (`1v1` / `FFA`, **public** or **private with room code**), **Rematch button**, **no AI bots**. Full weapon/player XP & general camos + match-win bonus (`+500 XP`) + **separate PvP stats** (wins, K/D).
+  - **Lobby, Disconnect & Progression (Protocol v17):** Dedicated **PVP** entry in the Play menu (`Official Server` public/private 1v1 rooms with 4-char code + `Self-Hosted` LAN/server support), **Rematch button**, **no AI bots**. Mid-match opponent disconnect cancels the match (no win counted, earned kill XP kept). Full weapon/player XP & general camos + PvP XP tuning (`+200 XP/kill`, `+50 HS`, `+100 round win`, `+500 match win`) + **separate PvP stats** (wins, losses, matches, kills, deaths, K/D) in both public and private rooms.
 
 ### 3.2 Additional Open Features & Technical Items
 
@@ -71,11 +73,11 @@ All numbers are initial tuning values in `config/`:
 - **✅ Second PvE Mode "Missions"** *(later, once core expansions are complete)*: Short objective-based operations (eliminate HVT, secure object, extract).
 - **✅ Additional PvE Maps** *(at the very end)*: Subway/Parking Garage, Container Harbor/Cargo Ship, Snow Outpost.
 
-### 3.3 Public GitHub Release & Self-Hosting *(✅ completed 2026-11-30)*
+### 3.3 Official Server & Self-Hosting *(✅ completed 2026-12-02)*
 
-- **✅ Principle – Self-hosting instead of a hardcoded central live server:** Public repo/release ships with no hardcoded production server. Players play locally or host `milly_server` themselves (own PC, NAS, or VPS).
-- **✅ Beginner-friendly self-hosting guide:** Step-by-step instructions in [`SELF_HOSTING.md`](SELF_HOSTING.md) for (1) Windows PC (LAN / port forwarding / Tailscale/ZeroTier), (2) NAS (`docker-compose`, UDP 27015 + optional account API), and (3) Linux VPS (build, firewall, HTTPS reverse proxy).
-- **✅ Decoupling, license & release v1.0:** Server defaults changed to `127.0.0.1:27015` / empty, private server config moved to `.gitignore` (`tools/nas_local.psd1`), fresh public repo `SecretLUL/milly` under **GNU GPL-3.0** (`Ammar Nashar (SecretLUL)`), old private repo archived as `SecretLUL/milly-archiv`, Windows installer `Milly_Setup.exe` (Inno Setup 6), landing page under `docs/`.
+- **✅ Official Always-Free OCI Server + Self-Hosted Dropdown:** Public client defaults to the official EU server (`play.milly.ammarnashar.dev`: co-op UDP `27015`, HTTPS account API, signed auto-updater & diagnostics). Online accounts always authenticate against the official server, while the Co-op menu provides an **Official Server** (non-editable default) / **Self-Hosted** dropdown for running private co-op lobbies (`milly_server` on own PC, NAS, or VPS).
+- **✅ Beginner-friendly self-hosting guide:** Step-by-step instructions in [`docs/SELF_HOSTING.md`](SELF_HOSTING.md) for (1) NAS/VPS via Docker (`docker-compose`, UDP 27015), (2) Windows PC (LAN / port forwarding / Tailscale/ZeroTier), and (3) Linux VPS without Docker (build & firewall).
+- **✅ Public GitHub release & license:** Fresh public repo `SecretLUL/milly` under **GNU GPL-3.0** (`Ammar Nashar (SecretLUL)`), private deploy credentials kept out of Git (`tools/nas_local.psd1`), Windows installer `Milly_Setup.exe` (Inno Setup 6), landing page under `docs/`.
 
 ---
 
@@ -112,6 +114,8 @@ All numbers are initial tuning values in `config/`:
 
 > **Rule:** Keep new entries short (1–2 lines: date, `✅` decision, brief rationale). Older logs through 2026-11-29 live in `SecretLUL/milly-archiv`.
 
+- **2026-12-02: ✅ 1v1 PvP finalized (Protocol v17, `config/pvp.toml`):** CoD/Arena TTK, banned RPG/M32/Flamethrower/UBGL/Claymore, 1+1 grenades & +40 HP Stim, 60s + 15s Gunfight overtime capture, 2-round Mirror Random Weapon, indoor Killhouse, compass unsuppressed shot blips, disconnect cancels match, full XP/stats in public & private rooms.
+- **2026-12-02: ✅ Official OCI Always-Free server (`play.milly.ammarnashar.dev`) + Self-Hosted Co-op dropdown:** Online accounts fixed to the official HTTPS API; Co-op menu defaults to non-editable Official Server with a dropdown option for Self-Hosted lobbies.
 - **2026-12-01: ✅ English-only development, German strictly for German players:** Hard cut to English across all developer docs, tooling, CI, diagnostics, configs, and codebase; `assets/lang/de.toml`, `docs/de/`, and optional German installer language remain for German-speaking players.
 - **2026-11-30: ✅ English as default game language, German optional in settings:** Game UI, website, and public documentation translated to English; German remains selectable in Settings → Display → Language.
 - **2026-11-30: ✅ Workbench modification: Weapon Stats Card instead of Practice Bar:** 6 bars matching the switcher (new: Handling) with green/red hover preview + "Also" lines; `[1]`/button expands details column while weapon shifts left and parts stay swappable.

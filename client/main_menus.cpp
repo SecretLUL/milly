@@ -30,53 +30,6 @@ namespace milly::main_internal {
 
 namespace {
 
-std::string extractHostLower(std::string s) {
-    const std::size_t scheme = s.find("://");
-    if (scheme != std::string::npos) s.erase(0, scheme + 3);
-    const std::size_t path = s.find('/');
-    if (path != std::string::npos) s.resize(path);
-    if (!s.empty() && s.front() == '[') {
-        const std::size_t close = s.find(']');
-        if (close != std::string::npos) s = s.substr(1, close - 1);
-    } else {
-        const std::size_t colon = s.find(':');
-        if (colon != std::string::npos) s.resize(colon);
-    }
-    while (!s.empty() && s.back() == '.') s.pop_back();
-    for (char& c : s) {
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
-    return s;
-}
-
-bool isIpOrLocalhost(const std::string& host) {
-    if (host.empty() || host == "localhost" || host.find(':') != std::string::npos) return true;
-    for (char c : host) {
-        if ((c < '0' || c > '9') && c != '.') return false;
-    }
-    return true;
-}
-
-std::string parentDomain(const std::string& host) {
-    const std::size_t dot = host.find('.');
-    if (dot == std::string::npos) return {};
-    const std::string rest = host.substr(dot + 1);
-    return rest.find('.') != std::string::npos ? rest : std::string{};
-}
-
-bool serverMatchesAccountApi(const std::string& coopServer, const std::string& accountApi) {
-    const std::string sHost = extractHostLower(coopServer);
-    const std::string aHost = extractHostLower(accountApi);
-    if (sHost.empty() || aHost.empty()) return false;
-    if (sHost == aHost) return true;
-    if (isIpOrLocalhost(sHost) || isIpOrLocalhost(aHost)) return false;
-    const std::string sParent = parentDomain(sHost);
-    const std::string aParent = parentDomain(aHost);
-    if (!sParent.empty() && sParent == aHost) return true;
-    if (!aParent.empty() && aParent == sHost) return true;
-    return !sParent.empty() && sParent == aParent;
-}
-
 void openProgressMenu(AppState& a) {
     if (a.progressOn) refreshChallenges(a.progress, *a.values, a.today());
     a.ui.progressOpen = true;
@@ -124,11 +77,10 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
         ad.accountName = a.accountClient->username();
         ad.statusText = Tw(a.accountClient->statusText());
         ad.error = Tw(a.accountClient->error());
-        ad.apiUrl = a.settings.accountApi;
+        ad.apiUrl = OFFICIAL_ACCOUNT_API;
         const AccountMenuResult ar = a.menu->drawAccount(ad);
-        // Address from the dialog applies; saved only after successful login (pollAccountResponses).
-        if (ar.login) a.accountClient->login(ar.apiUrl, ar.name, ar.password);
-        if (ar.registerAccount) a.accountClient->registerAccount(ar.apiUrl, ar.name, ar.password);
+        if (ar.login) a.accountClient->login(OFFICIAL_ACCOUNT_API, ar.name, ar.password);
+        if (ar.registerAccount) a.accountClient->registerAccount(OFFICIAL_ACCOUNT_API, ar.name, ar.password);
         if (ar.logout) {
             a.accountClient->logout();
             a.switchToOffline();
@@ -238,6 +190,13 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
         break;
     case MenuAction::Coop:
         a.ui.coopConnectOpen = true;
+        a.ui.coopConnectIsPvp = false;
+        if (a.online.active) a.accountClient->fetchRooms();
+        if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
+        break;
+    case MenuAction::Pvp:
+        a.ui.coopConnectOpen = true;
+        a.ui.coopConnectIsPvp = true;
         if (a.online.active) a.accountClient->fetchRooms();
         if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
         break;
@@ -262,7 +221,18 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
     const WaveState& pw = a.world->state().game.waves;
     pd.roundRunning = *a.scene == Scene::Waves && pw.phase != WavePhase::End && pw.phase != WavePhase::Off;
     pd.sandbox = a.sandbox && *a.scene == Scene::Waves && !f.coopInGame;
-    if (*a.scene == Scene::Waves) {
+    if (*a.scene == Scene::Pvp1v1) {
+        pd.location = T("pvp.pause_location", "1v1 Duel · Killhouse");
+        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOKAL" && a.coop->roomCode() != "PVP1") {
+            pd.location += Tw("  ·  Room ") + a.coop->roomCode();
+        }
+        const PvpState& pp = a.world->state().game.pvp;
+        if (pp.active) {
+            const int os = std::clamp<int>(a.coop->ownSlot(), 0, 1);
+            pd.location += "  ·  " + std::to_string(pp.score[static_cast<std::size_t>(os)]) + " - " +
+                           std::to_string(pp.score[static_cast<std::size_t>(1 - os)]);
+        }
+    } else if (*a.scene == Scene::Waves) {
         pd.location = f.coopInGame ? (a.coop->isSolo() ? "Online-Solo" : "Co-op")
                                    : (a.sandbox ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
         if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOCAL" && a.coop->roomCode() != "SOLO") {
@@ -469,32 +439,76 @@ void drawCoopConnectMenu(AppState& a, FrameContext& f) {
         full.inGame = true;
         full.wave = 7;
         onlineData.rooms = {openRoom, running, full};
+    } else if (a.o.testImage == "pvp_online") {
+        onlineData.loggedIn = true;
+        onlineData.username = "Ammar";
+        OpenRoomInfo r1;
+        r1.code = "D7Q4";
+        r1.hostName = "Lukas";
+        r1.players = 1;
+        r1.maxPlayers = 2;
+        r1.isPvp1v1 = true;
+        OpenRoomInfo r2;
+        r2.code = "M2K9";
+        r2.hostName = "Mila";
+        r2.players = 1;
+        r2.maxPlayers = 2;
+        r2.isPvp1v1 = true;
+        r2.mirrorRandom = true;
+        OpenRoomInfo r3;
+        r3.code = "X8V1";
+        r3.hostName = "Sven";
+        r3.players = 2;
+        r3.maxPlayers = 2;
+        r3.inGame = true;
+        r3.isPvp1v1 = true;
+        onlineData.rooms = {r1, r2, r3};
     }
+    const bool pvpMode = a.ui.coopConnectIsPvp;
     const bool connectingNow = a.coop->phase() == CoopClient::Phase::Connecting || a.accountClient->isTicketPending();
     const std::string statusDisplay = a.accountClient->isTicketPending() ? Tw("Get Game Ticket …") : Tw(a.coop->statusText());
     const CoopConnectResult cr = a.menu->drawCoopConnect(
-        a.settings, connectingNow, statusDisplay, Tw(a.coop->error()), a.ui.inMainMenu, &onlineData);
+        a.settings, connectingNow, statusDisplay, Tw(a.coop->error()), a.ui.inMainMenu, &onlineData, pvpMode);
     if (cr.changed) a.saveSettingsNow();
+    if (cr.openAccount) {
+        a.ui.coopConnectOpen = false;
+        a.online.accountOpen = true;
+        a.online.accountAtStartup = false;
+        a.accountClient->clearError();
+        return;
+    }
     if (cr.refreshRooms && a.online.active) a.accountClient->fetchRooms();
     if (cr.createRoom && a.online.active) {
         a.settings.clamp();
         a.saveSettingsNow();
-        a.accountClient->requestGameTicket(GameModeRequest::CoopCreate, cr.privateRoom, {}, cr.hardcore);
+        if (pvpMode) {
+            a.accountClient->requestGameTicket(GameModeRequest::Pvp1v1Create, cr.privateRoom, {}, false, cr.mirrorRandom);
+        } else {
+            a.accountClient->requestGameTicket(GameModeRequest::CoopCreate, cr.privateRoom, {}, cr.hardcore);
+        }
     }
     if (cr.joinRoom && a.online.active) {
         a.settings.clamp();
         a.saveSettingsNow();
-        a.accountClient->requestGameTicket(GameModeRequest::CoopJoin, false, cr.roomCode);
+        a.accountClient->requestGameTicket(pvpMode ? GameModeRequest::Pvp1v1Join : GameModeRequest::CoopJoin,
+                                           false, cr.roomCode);
     }
     if (cr.connect) {
         a.settings.clamp();
         a.saveSettingsNow();
-        if (a.online.active && serverMatchesAccountApi(a.settings.coopServer, a.settings.accountApi)) {
-            a.accountClient->requestGameTicket(GameModeRequest::CoopJoin);
+        if (a.settings.coopServerMode == COOP_MODE_OFFICIAL) {
+            if (a.online.active) {
+                a.accountClient->requestGameTicket(pvpMode ? GameModeRequest::Pvp1v1Join : GameModeRequest::CoopJoin);
+            } else {
+                a.ui.coopConnectOpen = false;
+                a.online.accountOpen = true;
+                a.online.accountAtStartup = false;
+                a.accountClient->clearError();
+            }
         } else {
             const Loadout lo = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
             a.coop->connect(a.settings.coopServer, static_cast<std::uint16_t>(a.settings.coopPort),
-                            a.settings.playerName, lo);
+                            a.settings.playerName, lo, {}, pvpMode);
         }
     }
     if (cr.cancel) {
@@ -534,6 +548,7 @@ void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
     const CoopLobbyResult lr = a.menu->drawCoopLobby(ld);
     if (lr.toggleReady) a.coop->setReady(!a.coop->isReady());
     if (lr.toggleHardcore) a.coop->sendHardcore(!a.coop->lobby().hardcore);
+    if (lr.toggleMirrorRandom) a.coop->sendMirrorRandom(!a.coop->isMirrorRandom());
     if (lr.start) a.coop->startRound();
     if (a.test.testCoopRound && !a.test.testCoopStarted) {
         // Test "coop_round": as soon as a second player is in the lobby, start the round.
@@ -562,6 +577,7 @@ void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
     if (lr.progress) openProgressMenu(a);
     if (lr.settings) openSettingsMenu(a);
     if (lr.disconnect) {
+        a.ui.coopConnectIsPvp = a.coop->isPvp1v1();
         a.coop->disconnect();
         a.ui.coopConnectOpen = true;
         if (a.o.mainMenu && !a.ui.inMainMenu) a.sceneSwitch = 4;
@@ -610,6 +626,27 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
     data.ownSpecialistKills = gs.hud.specialistKills;
     data.ownDamageTaken = static_cast<int>(gs.hud.damageTaken + 0.5f);
     data.hardcore = gs.waves.hardcore;
+    if (gs.pvp.active) {
+        data.isPvp1v1 = true;
+        const int ownSlot = std::clamp<int>(a.coop->ownSlot(), 0, 1);
+        const int enemySlot = 1 - ownSlot;
+        data.pvpOwnScore = gs.pvp.score[static_cast<std::size_t>(ownSlot)];
+        data.pvpEnemyScore = gs.pvp.score[static_cast<std::size_t>(enemySlot)];
+        data.pvpDeaths = gs.pvp.deaths[static_cast<std::size_t>(ownSlot)];
+        data.pvpWon = gs.pvp.matchWinner == ownSlot;
+        data.pvpCancelled = gs.pvp.roundReason == PvpRoundReason::Cancelled;
+        data.pvpMirrorRandom = gs.pvp.mirrorRandom;
+        const std::uint16_t voteMask = a.coop->rematchVotesMask();
+        data.pvpOwnRematchVoted = (voteMask & static_cast<std::uint16_t>(1u << ownSlot)) != 0;
+        data.pvpEnemyRematchVoted = (voteMask & static_cast<std::uint16_t>(1u << enemySlot)) != 0;
+        for (const TeammateState& tm : gs.teammates) {
+            if (tm.active) {
+                data.pvpOpponentPresent = true;
+                data.pvpOpponentName = tm.name;
+                break;
+            }
+        }
+    }
     if (a.o.testResults) {
         // Sample round for test screenshot (matches sample XP below).
         data.wave = 7;
@@ -675,6 +712,9 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
     if (data.after) data.goals = nextGoals(*data.after, *a.values, 2);
     const ResultsResult result = a.menu->drawResults(data);
     if (result.levelSound && a.audioOn && a.live) a.audio->play(SoundId::LevelUp);
+    if (result.rematch && f.realCoopInGame && gs.pvp.active) {
+        a.coop->voteRematch();
+    }
     if (result.returnToLobby && f.realCoopInGame) {
         a.coop->returnToLobby();
     }

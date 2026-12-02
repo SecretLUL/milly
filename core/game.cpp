@@ -25,7 +25,7 @@ Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, Bu
     : Game(std::move(map), std::move(values), seed, loadoutWith(build)) {}
 
 Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, const Loadout& loadout)
-    : map_(std::move(map)), values_(std::move(values)), loadout_(loadout), rng_(seed) {
+    : map_(std::move(map)), values_(std::move(values)), loadout_(loadout), rng_(seed), pvpSeed_(seed) {
     sanitize(loadout_, *values_);
     computeWeapons();
     physics_.buildMap(map_.blocks);
@@ -300,8 +300,9 @@ void Game::movePlayer(const Input& in) {
     PlayerState& p = s_.player;
     p.yaw = in.yaw;
     p.pitch = std::clamp(in.pitch, -MAX_PITCH, MAX_PITCH);
-    const float hpFactor = s_.waves.hardcore ? values_->hardcore.playerHpFactor : 1.0f;
-    p.healthMax = std::max(w.maxHealth * hpFactor, 1.0f);
+    const float baseMaxHp = (pvpActive_ || map_.pvp) ? values_->pvp.maxHealth : w.maxHealth;
+    const float hpFactor = (!pvpActive_ && !map_.pvp && s_.waves.hardcore) ? values_->hardcore.playerHpFactor : 1.0f;
+    p.healthMax = std::max(baseMaxHp * hpFactor, 1.0f);
     p.health = std::min(p.health, p.healthMax);
     if (map_.waves) {
         const ArmorValues& a = values_->armor;
@@ -364,6 +365,7 @@ void Game::movePlayer(const Input& in) {
     // (except under active wave risk "No Regen" or in Hardcore mode).
     p_.withoutHit += DT;
     const bool regenBlocked =
+        (pvpActive_ && !values_->pvp.autoHeal) ||
         (map_.waves && s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen) ||
         (s_.waves.hardcore && values_->hardcore.noRegen);
     if (!regenBlocked && p_.withoutHit >= w.regenDelay * perk_.regenFactor && p.health < p.healthMax) {
@@ -692,8 +694,8 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         p_.ePlateLock = false;
         p_.sprintShotBuffer = 0.0f;
         p_.breathWant = false;
-        // Co-op with at least 2 players: player goes down and can be revived.
-        if (coopActive_ && coopPlayerCount() >= 2) {
+        // Co-op with at least 2 players: player goes down and can be revived (never in PvP).
+        if (coopActive_ && !pvpActive_ && coopPlayerCount() >= 2) {
             p.downed = true;
             p.bleedoutRemaining = COOP_BLEEDOUT_DURATION;
             p.reviveProgress = 0.0f;

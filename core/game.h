@@ -159,6 +159,17 @@ public:
     // --- Co-op mode (up to 10 players) ---
     void enableCoop(bool noCorpsePhysics = true);
     bool isCoop() const { return coopActive_; }
+    // --- PvP 1v1 Duel mode (Phase 3) ---
+    void enablePvp1v1(bool mirrorRandom = false);
+    bool isPvp() const { return pvpActive_; }
+    bool isPvpMirror() const { return s_.pvp.mirrorRandom; }
+    void startPvpMatch();
+    void cancelPvpMatch();
+    PvpState pvpStateForPlayer(int slot) const;
+    Loadout generatePvpMirrorLoadout(int roundNum) const;
+    void teleportCoopPlayer(int slot, Vec3 pos, float yaw);
+    static bool isPvpBannedWeapon(WeaponClass wc);
+    static Loadout sanitizePvpLoadout(const Loadout& loadout, const Values& values);
     // Adds a player at slot 0..9 (asSpectator = true only for anti-exploit lock in the same wave).
     bool addCoopPlayer(int slot, const std::string& name, const Loadout& loadout, bool asSpectator = false);
     void removeCoopPlayer(int slot);
@@ -514,6 +525,8 @@ private:
         // Hardcore friendly fire
         bool downedByFriendlyFire = false;
         float ffWarnCooldown = 0.0f;
+        float enemyShotBlipTimer = 0.0f;
+        float enemyShotBlipYaw = 0.0f;
     };
 
     // Co-op: historical snapshot of enemy & teammate positions for lag compensation.
@@ -859,6 +872,18 @@ private:
     void endDownedPistol();
     bool isDownedActionable() const;
 
+    // --- game_pvp.cpp ---
+    bool canPlayerHitOtherPlayers() const { return isFriendlyFireActive() || pvpActive_; }
+    void startPvpRound(int roundNum);
+    void finishPvpRound(int winnerSlot, PvpRoundReason reason);
+    void updatePvpTick();
+    void updatePvpFireZones();
+    float computePvpBulletDamage(const BulletValues& k, int part, float dist, float wallFactor) const;
+    void damagePvpOpponent(int targetSlot, float damage, Vec3 fromPos, Vec3 hitPos, int part, HitKind hitKind,
+                           bool throughWall = false);
+    void notifyPvpUnsuppressedShot(int shooterSlot, Vec3 shotPos);
+    void checkPvpRoundElimination();
+
     Map map_;
     std::shared_ptr<const Values> values_;
     Loadout loadout_;
@@ -899,8 +924,10 @@ private:
     bool hitWasFull_ = false;
     bool shotUnderbarrel_ = false;
 
-    // --- Co-op ---
+    // --- Co-op & PvP ---
     bool coopActive_ = false;
+    bool pvpActive_ = false;
+    std::uint64_t pvpSeed_ = 1;
     bool endRoundManually_ = false;
     bool noCorpsePhysics_ = false;
     int activePlayer_ = 0;

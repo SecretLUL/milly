@@ -6,14 +6,15 @@
 
 ## 1. Projekt-Überblick
 
-- **Name:** Milly (nativer First-Person-PvE-Shooter in C++20 ohne Engine; Solo & Koop bis 10 Spieler)
+- **Name:** Milly (nativer First-Person-PvE- & PvP-Shooter in C++20 ohne Engine; Solo, Koop bis 10 Spieler & 1v1-PvP-Duelle)
 - **Lizenz:** GNU GPL-3.0
-- **Aktuelle Version / Netz-Protokoll:** `v1.0` / Protokoll `v15`
-- **Windows-Client:** `Milly_Setup.exe` (Windows 10/11 64-Bit, OpenGL 4.3, keine Admin-Rechte nötig; enthält alle Laufzeit-DLLs)
-- **Dedizierter Linux-/Docker-Server:** `ghcr.io/secretlul/milly-server:latest` (ebenfalls getaggt als `:v1.0`, Plattform `linux/amd64`)
-- **Netzwerk-Ports:**
-  - `27015/udp` — Pflicht für das Koop-Spiel (**UDP**, ENet! Kein TCP!)
-  - `8770/tcp` — Optional für die Konto- & Spielstand-API (nur nötig bei `MILLY_ACCOUNT_MODE=1`; der Client akzeptiert dafür **ausschließlich HTTPS**!)
+- **Aktuelles Netz-Protokoll:** `v17`
+- **Windows-Client:** `Milly_Setup.exe` (Windows 10/11 64-Bit, OpenGL 4.3, keine Admin-Rechte nötig; enthält alle Laufzeit-DLLs & signierten Auto-Updater)
+- **Linux-Client:** `Milly-Linux-x86_64.tar.gz` (x86_64, X11/XWayland, OpenGL 4.3, `libcurl`)
+- **Dedizierter Linux-/Docker-Server:** `ghcr.io/secretlul/milly-server:latest` (Plattform `linux/amd64`)
+- **Offizieller Server vs. Self-Hosting:** Standardmäßig verbindet sich der Client mit dem offiziellen EU-Server (`play.milly.ammarnashar.dev`), und Online-Konten laufen immer über den offiziellen Server. Selbst gehostete Server laufen im **Direkt-Modus über UDP (Koop & 1v1-PvP)**, wobei jeder Spieler seinen lokalen Spielstand nutzt (kein Konto-Login, kein TCP-Port und kein HTTPS-Zertifikat nötig).
+- **Netzwerk-Port:**
+  - `27015/udp` — Pflicht für Koop und 1v1-PvP (**UDP**, ENet! Kein TCP!)
 
 ---
 
@@ -31,10 +32,10 @@ Wenn ein Mensch dir diesen Link oder Text gibt und Hilfe beim Einrichten oder Ho
      A) Im selben WLAN/LAN zu Hause
      B) Über Tailscale / ZeroTier (kostenloses virtuelles LAN – **kein** Router-Port nötig, ideal für Freunde übers Internet)
      C) Öffentlich übers Internet (Router-Portfreigabe oder eigene Domain)
-   - **Frage 3 – Welcher Spielmodus für die Server-Speicherung?**
-     A) **Einfacher Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen lokalen Spielstand, **kein** Konto-Login, **kein** HTTPS-Zertifikat nötig. Optional: *Sandkasten-Modus (`--unlock-all`), bei dem direkt alle Waffen & Aufsätze freigeschaltet sind?*
-     B) **Online-Konten (`MILLY_ACCOUNT_MODE=1`):** Zentrale Spieler-Konten und Spielstände auf dem Server *(erfordert zwingend eine Domain mit gültigem HTTPS-Zertifikat vor Port `8770`!)*.
-3. **Prüfe nach jeder Antwort kurz**, ob noch ein Detail fehlt (z. B. Router-Portfreigabe nur UDP `27015`, Client-SmartScreen-Hinweis), und erkläre am Schluss immer **wie sich Freunde im Spiel verbinden**.
+   - **Frage 3 – Normaler Fortschritt oder Sandkasten-Modus?**
+     A) **Normaler Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen eigenen lokalen Spielstand.
+     B) **Sandkasten-Koop (`MILLY_UNLOCK_ALL=1` / `--unlock-all`):** Alle Waffen, Aufsätze und Perks sind für alle auf dem Server sofort freigeschaltet.
+3. **Prüfe nach jeder Antwort kurz**, ob noch ein Detail fehlt (z. B. Router-Portfreigabe nur UDP `27015`, Client-SmartScreen-Hinweis), und erkläre am Schluss immer **wie sich Freunde im Spiel verbinden** (inkl. Umstellen des Dropdowns **SERVER** von **Offizieller Server** auf **Self-Hosted**).
 
 ---
 
@@ -73,69 +74,47 @@ docker compose up -d
 ```bash
 docker compose pull && docker compose up -d
 ```
-*(Profi-Tipp: Wer verhindern will, dass ein automatisches Watchtower-/Pull-Update das Netz-Protokoll vor seinen Freunden hochzieht, pinnt `image: ghcr.io/secretlul/milly-server:v1.0` fest und wechselt erst beim gemeinsamen Update auf die nächste Versionsnummer.)*
+*(Profi-Tipp: Wer verhindern will, dass ein automatisches Watchtower-/Pull-Update das Netz-Protokoll vor seinen Freunden hochzieht, pinnt `image: ghcr.io/secretlul/milly-server:v2.0.0` fest und wechselt erst beim gemeinsamen Update auf die nächste Versionsnummer.)*
 
-**Online-Konten aktivieren (zusätzliche Umgebungsvariablen & Volume für Profis mit HTTPS-Proxy):**
-```yaml
-    environment:
-      - TZ=Europe/Berlin
-      - MILLY_PORT=27015
-      - MILLY_ACCOUNT_MODE=1
-      - MILLY_API_PORT=8770
-      - MILLY_API_HOST=0.0.0.0
-    volumes:
-      - ./data:/app/data
-    ports:
-      - "27015:27015/udp"
-      - "127.0.0.1:8770:8770/tcp"
-```
-Alle unterstützten Umgebungsvariablen des Images:
+Unterstützte Umgebungsvariablen für Self-Hosting:
 - `MILLY_PORT` (Standard: `27015`)
 - `MILLY_CONFIG` (Standard: `/app/config`)
-- `MILLY_ACCOUNT_MODE` (`0` = Direkt-Koop, `1` = Online-Konten + API + Multi-Raum)
-- `MILLY_DATA` (Standard: `/app/data`, speichert Konten & autoritäre Spielstände)
-- `MILLY_API_PORT` (Standard: `8770`)
-- `MILLY_API_HOST` (Standard: `0.0.0.0`)
 - `MILLY_UNLOCK_ALL` (`0` oder `1` → setzt `--unlock-all`)
 - `MILLY_EXTRA_ARGS` (optionale weitere CLI-Flags)
 
 ### B) Windows-PC ohne Docker (einfach für einen Spieleabend)
-1. Milly selbst bauen (`tools\build.bat release --ohne-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
+1. Milly selbst bauen (`tools\build.bat release --no-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell starten (im Verzeichnis mit `config\`):
    ```powershell
    .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optional `--unlock-all` anhängen, oder für Online-Konten `--data .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
+   *(Optional `--unlock-all` anhängen.)*
 3. In der Windows-Firewall eingehend **UDP Port 27015** erlauben (TCP reicht nicht!).
 
-### C) Linux-VPS HTTPS-Reverse-Proxy für Online-Konten (Beispiel Caddy)
-Der Client spricht Konto-APIs ausschließlich über **HTTPS** an (keine unverschlüsselte IP/HTTP-URL!). Beispiel-`Caddyfile`:
-```caddyfile
-milly-api.deinedomain.de {
-    reverse_proxy 127.0.0.1:8770
-}
+### C) Linux-VPS ohne Docker (selbst kompilieren)
+Auf Debian 12+ / Ubuntu 22.04+ (GCC ≥ 12 erforderlich):
+```bash
+sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3
+git clone https://github.com/SecretLUL/milly.git
+cd milly
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON
+cmake --build build/linux --target milly_server
+sudo ufw allow 27015/udp
+./build/linux/bin/milly_server --coop --port 27015 --config ./config
 ```
-Fürs eigentliche Spiel bleibt direkt auf dem Server **UDP Port `27015`** offen (`sudo ufw allow 27015/udp`).
 
 ### D) Wie sich Freunde auf Windows verbinden (Client-Setup)
 1. Installer **`Milly_Setup.exe`** von https://milly.ammarnashar.dev (oder GitHub Releases) laden und ausführen.
 2. **SmartScreen-Hinweis:** Falls Windows *„Der Computer wurde durch Windows geschützt“* zeigt → **„Weitere Informationen“** → **„Trotzdem ausführen“** (das Projekt hat kein kostenpflichtiges Code-Signing-Zertifikat).
-3. **Verbinden (Direkt-Koop):** Im Spiel `SPIELEN` → `KOOP BEITRETEN` → IP/Domain des Hosts + Port `27015` eingeben → Optional als Favorit speichern.
-4. **Verbinden (mit Online-Konto-Server):** In `settings.toml` im Installationsordner (`%LOCALAPPDATA%\Programs\Milly\settings.toml`) eintragen:
-   ```toml
-   koop_server = "milly.deinedomain.de"
-   koop_port = 27015
-   konto_api = "https://milly-api.deinedomain.de"
-   ```
+3. **Verbinden (Self-Hosted Koop oder 1v1-PvP):** Im Spiel **SPIELEN** → **KOOP BEITRETEN** (oder **PVP · 1V1 DUELL**) → oben das Dropdown **SERVER** von **Offizieller Server** auf **Self-Hosted** umstellen → IP/Domain des Hosts + Port `27015` eingeben → optional als Favorit speichern.
 
 ---
 
 ## 4. Häufige Stolpersteine (Checkliste für Troubleshooting)
 
 - **„Server nicht erreichbar“ obwohl der Port im Router freigegeben wurde:** Fast immer wurde versehentlich **TCP** statt **UDP** für Port `27015` freigegeben (oder die Windows-Firewall blockiert eingehendes UDP). Alternativ: DS-Lite / CGNAT beim Internetanbieter → dann löst **Tailscale** oder **ZeroTier** das Problem sofort ohne Portfreigabe.
-- **Konto-Anmeldung schlägt fehl:** `konto_api` im Client erfordert echtes **HTTPS** mit gültigem Zertifikat (z. B. Let's Encrypt über Caddy oder Nginx Proxy Manager); direktes `http://...:8770` funktioniert absichtlich nicht.
-- **„Andere Spielversion (Netz v…)“:** Client und Server müssen dasselbe Netzwerk-Protokoll sprechen (aktuell `v15`). Server und Client auf den gleichen Release-Stand (`v1.0` / `:latest`) aktualisieren.
-- **Schreibfehler im Ordner `/app/data` unter Docker:** Der Container läuft als `UID:GID 1000:1000`. Falls du `./data:/app/data` einbindest, muss der Host-Ordner für UID `1000` schreibbar sein (`chown -R 1000:1000 ./data`).
+- **Freunde landen auf dem offiziellen Server statt auf deinem:** Im Koop- oder 1v1-PvP-Menü muss das Dropdown **SERVER** vor dem Verbinden von **Offizieller Server** auf **Self-Hosted** umgestellt werden.
+- **„Andere Spielversion (Netz v…)“:** Client und Server müssen dasselbe Netzwerk-Protokoll sprechen (aktuell `v17`). Server und Client auf den gleichen Release-Stand (`:latest` / passender Release-Tag) aktualisieren.
 
 ---
 
@@ -145,5 +124,5 @@ Fürs eigentliche Spiel bleibt direkt auf dem Server **UDP Port `27015`** offen 
 - GitHub-Repository: https://github.com/SecretLUL/milly
 - Aktuelle Releases (`Milly_Setup.exe`): https://github.com/SecretLUL/milly/releases/latest
 - Fertige `docker-compose.yml`: https://github.com/SecretLUL/milly/blob/main/docker-compose.yml
-- Ausführliche Self-Hosting-Doku: https://github.com/SecretLUL/milly/blob/main/SELF_HOSTING.md
+- Ausführliche Self-Hosting-Doku: https://github.com/SecretLUL/milly/blob/main/docs/de/SELF_HOSTING.md
 - Container-Image: `ghcr.io/secretlul/milly-server:latest`

@@ -6,6 +6,7 @@
 #include "client/scene_frame.h"
 #include "client/text.h"
 #include "core/math.h"
+#include "core/world.h"
 
 #include <algorithm>
 #include <array>
@@ -406,7 +407,281 @@ std::vector<ScoreboardRow> collectScoreboardRows(const HudFrame& f) {
 
 } // namespace
 
+// PvP Enemy Nametag: shown in red ONLY when aiming directly at the opponent,
+// within nametagMaxDistance, and NEVER through walls or smoke clouds.
+void drawPvpEnemyNametag(const HudFrame& f) {
+    if (f.s.player.dead) return;
+    const float maxDist = f.extras.values ? f.extras.values->pvp.nametagMaxDistance : 40.0f;
+    const Vec3 lookDir = lookDirection(f.camera.yaw, f.camera.pitch);
+    const float aspect = static_cast<float>(f.width) / std::max(static_cast<float>(f.height), 1.0f);
+
+    for (const TeammateState& op : f.s.teammates) {
+        if (!op.active || op.dead || op.bledOut) continue;
+        const Vec3 torso = op.pos + Vec3{0.0f, lerp(1.15f, 0.72f, smoothstep(op.crouchRatio)), 0.0f};
+        const Vec3 toOp = torso - f.camera.eye;
+        const float dist = length(toOp);
+        if (dist < 0.4f || dist > maxDist) continue;
+        const Vec3 dir = toOp * (1.0f / dist);
+        // Must be aiming almost directly at the opponent (~5.5 deg cone, tighter at long range).
+        const float cosThresh = std::cos(degToRad(5.5f));
+        if (dot(lookDir, dir) < cosThresh) continue;
+
+        // Line-of-sight check against all map blocks (never through walls!).
+        bool blocked = false;
+        if (f.extras.world) {
+            for (const Block& b : f.extras.world->blocks()) {
+                if (b.kind == BlockKind::Marker) continue;
+                const float hitD = rayHitsBox(f.camera.eye, dir, b.modelMatrix());
+                if (hitD >= 0.0f && hitD < dist - 0.15f) {
+                    blocked = true;
+                    break;
+                }
+            }
+        }
+        if (blocked) continue;
+
+        // Smoke cloud occlusion check (never through smoke!).
+        for (const SmokeCloud& sm : f.s.smoke) {
+            if (sm.radius <= 0.1f) continue;
+            const Vec3 sc = sm.pos + Vec3{0.0f, 1.1f, 0.0f};
+            const float along = std::clamp(dot(sc - f.camera.eye, dir), 0.0f, dist);
+            const Vec3 closest = f.camera.eye + dir * along;
+            if (length(sc - closest) < sm.radius * 0.92f) {
+                blocked = true;
+                break;
+            }
+        }
+        if (blocked) continue;
+
+        const Vec3 headPos = op.pos + Vec3{0.0f, lerp(2.05f, 1.38f, smoothstep(op.crouchRatio)), 0.0f};
+        float px = 0.0f, py = 0.0f;
+        if (!projectPoint(f.camera, aspect, headPos, &px, &py)) continue;
+        const float sx = px * static_cast<float>(f.width);
+        const float sy = py * static_cast<float>(f.height);
+        const float g = f.smallFont * 0.92f;
+        const float tw = f.hud.textWidth(op.name, g);
+        DrawRectangleRec(Rectangle{sx - 0.5f * tw - 7.0f * f.m, sy - g - 5.0f * f.m, tw + 14.0f * f.m, g + 8.0f * f.m},
+                         Color{28, 8, 8, 185});
+        DrawRectangleRec(Rectangle{sx - 0.5f * tw - 7.0f * f.m, sy - g - 5.0f * f.m, std::max(2.0f, 3.0f * f.m), g + 8.0f * f.m},
+                         RED_COL);
+        f.hud.text(op.name, sx - 0.5f * tw, sy - g - 1.0f * f.m, g, Color{255, 92, 82, 255});
+    }
+}
+
+// 1v1 PvP HUD: top score & timer bar, Freeze countdown, Overtime capture bar, RoundEnd & "Killed by" card.
+void drawPvpHud(const HudFrame& f) {
+    const PvpState& pvp = f.s.pvp;
+    if (!pvp.active) return;
+
+    const int ownSlot = std::clamp<int>(f.extras.ownSlot, 0, 1);
+    const int enemySlot = 1 - ownSlot;
+    const int ownScore = pvp.score[static_cast<std::size_t>(ownSlot)];
+    const int enemyScore = pvp.score[static_cast<std::size_t>(enemySlot)];
+    const std::string ownName = f.extras.ownName.empty() ? std::string(T("pvp.you", "YOU")) : f.extras.ownName;
+    std::string enemyName = T("pvp.opponent", "OPPONENT");
+    for (const TeammateState& tm : f.s.teammates) {
+        if (tm.active && !tm.name.empty()) {
+            enemyName = tm.name;
+            break;
+        }
+    }
+
+    // --- 1. Top-center 1v1 Scoreboard & Timer bar (below compass) ---
+    const float barY = f.margin + 36.0f * f.m;
+    const float barW = 470.0f * f.m;
+    const float barH = 44.0f * f.m;
+    const float bx = f.cx - 0.5f * barW;
+    DrawRectangleRec(Rectangle{bx, barY, barW, barH}, Color{10, 14, 20, 210});
+    DrawRectangleLinesEx(Rectangle{bx, barY, barW, barH}, std::max(1.0f, f.m), Color{255, 255, 255, 34});
+    // Left (You = cyan) and right (Enemy = red) accent caps
+    DrawRectangleRec(Rectangle{bx, barY, std::max(3.0f, 4.0f * f.m), barH}, Color{70, 210, 255, 240});
+    DrawRectangleRec(Rectangle{bx + barW - std::max(3.0f, 4.0f * f.m), barY, std::max(3.0f, 4.0f * f.m), barH}, RED_COL);
+
+    // Center timer pill
+    const float midW = 114.0f * f.m;
+    const float mx = f.cx - 0.5f * midW;
+    const bool isOt = pvp.phase == PvpPhase::Overtime;
+    const Color midBg = isOt ? Color{140, 28, 22, 235} : Color{20, 26, 36, 235};
+    DrawRectangleRec(Rectangle{mx, barY, midW, barH}, midBg);
+    const int totalSec = std::max(0, static_cast<int>(std::ceil(pvp.timer)));
+    char tbuf[24];
+    std::snprintf(tbuf, sizeof tbuf, "%d:%02d", totalSec / 60, totalSec % 60);
+    const std::string timerStr = pvp.phase == PvpPhase::Freeze
+                                     ? std::to_string(std::max(1, totalSec))
+                                     : std::string(tbuf);
+    const float tg = f.mediumFont * 0.88f;
+    f.hud.text(timerStr, f.cx - 0.5f * f.hud.textWidth(timerStr, tg), barY + 4.0f * f.m, tg,
+               isOt ? f.yellow : WHITE_COL);
+    const std::string subStr = isOt ? std::string(T("pvp.overtime_short", "OVERTIME"))
+                                    : Tf("pvp.round_short", "R{0} · FT{1}",
+                                         {std::to_string(pvp.round), std::to_string(pvp.roundsToWin)});
+    const float sg = f.smallFont * 0.64f;
+    f.hud.text(subStr, f.cx - 0.5f * f.hud.textWidth(subStr, sg), barY + barH - sg - 4.0f * f.m, sg,
+               isOt ? Color{255, 220, 175, 245} : Color{180, 195, 210, 210});
+
+    // Own score + name (left side)
+    const float scoreG = f.mediumFont * 1.05f;
+    const std::string ownS = std::to_string(ownScore);
+    f.hud.text(ownS, mx - f.hud.textWidth(ownS, scoreG) - 14.0f * f.m, barY + 0.5f * (barH - scoreG), scoreG,
+               Color{95, 220, 255, 255});
+    const float nameG = f.smallFont * 0.86f;
+    BeginScissorMode(static_cast<int>(bx + 10.0f * f.m), static_cast<int>(barY),
+                     static_cast<int>(std::max(10.0f, mx - bx - 52.0f * f.m)), static_cast<int>(barH));
+    f.hud.text(ownName, bx + 12.0f * f.m, barY + 0.5f * (barH - nameG), nameG, WHITE_COL);
+    EndScissorMode();
+
+    // Enemy score + name (right side)
+    const std::string enS = std::to_string(enemyScore);
+    f.hud.text(enS, mx + midW + 14.0f * f.m, barY + 0.5f * (barH - scoreG), scoreG, RED_COL);
+    const float enNameW = f.hud.textWidth(enemyName, nameG);
+    const float enMaxW = std::max(10.0f, (bx + barW) - (mx + midW) - 52.0f * f.m);
+    BeginScissorMode(static_cast<int>(mx + midW + 42.0f * f.m), static_cast<int>(barY),
+                     static_cast<int>(enMaxW), static_cast<int>(barH));
+    f.hud.text(enemyName, bx + barW - 12.0f * f.m - std::min(enNameW, enMaxW), barY + 0.5f * (barH - nameG),
+               nameG, Color{255, 195, 190, 255});
+    EndScissorMode();
+
+    // Optional Mirror Random badge beneath top bar
+    float subTop = barY + barH + 8.0f * f.m;
+    if (pvp.mirrorRandom) {
+        const std::string mb = T("pvp.mirror_badge", "MIRROR RANDOM WEAPON");
+        const float mg = f.smallFont * 0.70f;
+        const float mw = f.hud.textWidth(mb, mg) + 18.0f * f.m;
+        const float mh = mg + 8.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * mw, subTop, mw, mh}, Color{20, 26, 36, 185});
+        f.hud.text(mb, f.cx - 0.5f * f.hud.textWidth(mb, mg), subTop + 4.0f * f.m, mg, f.yellow);
+        subTop += mh + 6.0f * f.m;
+    }
+
+    // --- 2. Overtime Tiebreaker Capture Bar ---
+    if (pvp.phase == PvpPhase::Overtime) {
+        const float pulse = 0.72f + 0.28f * std::sin(static_cast<float>(f.gameTime) * 7.5f);
+        const std::string otTitle = pvp.captureContested
+                                        ? std::string(T("pvp.zone_contested", "CENTER ZONE CONTESTED"))
+                                        : (pvp.captureHolder == ownSlot
+                                               ? std::string(T("pvp.zone_capturing", "CAPTURING CENTER ZONE ..."))
+                                               : (pvp.captureHolder == enemySlot
+                                                      ? std::string(T("pvp.zone_enemy_capturing", "OPPONENT CAPTURING CENTER ZONE!"))
+                                                      : std::string(T("pvp.zone_open", "OVERTIME · CAPTURE CENTER PLATFORM"))));
+        const Color otCol = pvp.captureContested
+                                ? f.yellow
+                                : (pvp.captureHolder == ownSlot
+                                       ? Color{70, 225, 255, 255}
+                                       : (pvp.captureHolder == enemySlot ? RED_COL : f.yellow));
+        const float otg = f.smallFont * 0.90f;
+        const float bw = 340.0f * f.m;
+        const float bh = 10.0f * f.m;
+        const float boxW = std::max(bw + 28.0f * f.m, f.hud.textWidth(otTitle, otg) + 28.0f * f.m);
+        const float boxH = otg + bh + 22.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * boxW, subTop, boxW, boxH}, Color{14, 16, 22, 215});
+        DrawRectangleLinesEx(Rectangle{f.cx - 0.5f * boxW, subTop, boxW, boxH}, std::max(1.2f, 1.5f * f.m),
+                             withAlpha(otCol, pulse));
+        f.hud.text(otTitle, f.cx - 0.5f * f.hud.textWidth(otTitle, otg), subTop + 6.0f * f.m, otg, otCol);
+        const float capY = subTop + otg + 12.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, capY, bw, bh}, Color{0, 0, 0, 175});
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, capY, bw * std::clamp(pvp.captureProgress, 0.0f, 1.0f), bh}, otCol);
+    }
+
+    // --- 3. Freeze-time Pre-round Countdown Banner ---
+    if (pvp.phase == PvpPhase::Freeze) {
+        const std::string title = Tf("pvp.round_banner", "ROUND {0}", {std::to_string(pvp.round)});
+        const bool isNorth = (pvp.sidesSwapped ? (1 - ownSlot) : ownSlot) == 0;
+        const std::string sideText = isNorth ? std::string(T("pvp.side_north", "NORTH SPAWN · BLUE SIDE"))
+                                             : std::string(T("pvp.side_south", "SOUTH SPAWN · ORANGE SIDE"));
+        const int cd = std::max(1, static_cast<int>(std::ceil(pvp.timer)));
+        const std::string cdText = Tf("pvp.get_ready", "GET READY · {0}", {std::to_string(cd)});
+
+        const float y0 = 0.24f * static_cast<float>(f.height);
+        const float bw = 420.0f * f.m;
+        const float bh = 122.0f * f.m;
+        const Color sideCol = isNorth ? Color{68, 172, 255, 255} : Color{248, 152, 58, 255};
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, y0, bw, bh}, Color{10, 14, 20, 215});
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, y0, bw, std::max(3.0f, 4.0f * f.m)}, sideCol);
+        f.hud.text(title, f.cx - 0.5f * f.hud.textWidth(title, f.largeFont * 0.86f), y0 + 14.0f * f.m,
+                   f.largeFont * 0.86f, WHITE_COL);
+        f.hud.text(sideText, f.cx - 0.5f * f.hud.textWidth(sideText, f.smallFont * 0.86f), y0 + 68.0f * f.m,
+                   f.smallFont * 0.86f, sideCol);
+        f.hud.text(cdText, f.cx - 0.5f * f.hud.textWidth(cdText, f.smallFont * 0.96f), y0 + 92.0f * f.m,
+                   f.smallFont * 0.96f, f.yellow);
+    }
+
+    // --- 4. Round End Banner + "Killed by" Card ---
+    if (pvp.phase == PvpPhase::RoundEnd) {
+        const bool won = pvp.roundWinner == ownSlot;
+        const bool draw = pvp.roundWinner < 0;
+        const std::string headline = draw ? std::string(T("pvp.round_draw", "ROUND DRAW"))
+                                          : (won ? std::string(T("pvp.round_won", "ROUND WON"))
+                                                 : std::string(T("pvp.round_lost", "ROUND LOST")));
+        const Color headCol = draw ? f.yellow : (won ? Color{110, 240, 145, 255} : RED_COL);
+        std::string reasonStr;
+        switch (pvp.roundReason) {
+        case PvpRoundReason::Elimination: reasonStr = T("pvp.reason_elimination", "Elimination"); break;
+        case PvpRoundReason::ZoneCapture: reasonStr = T("pvp.reason_zone", "Center Zone Captured"); break;
+        case PvpRoundReason::HealthAdvantage: reasonStr = T("pvp.reason_hp", "Higher Remaining Health"); break;
+        case PvpRoundReason::Draw: reasonStr = T("pvp.reason_draw", "Equal Health – No Point"); break;
+        default: break;
+        }
+        const float y0 = 0.22f * static_cast<float>(f.height);
+        const float bw = 420.0f * f.m;
+        const float bh = 96.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, y0, bw, bh}, Color{10, 14, 20, 222});
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, y0, bw, std::max(3.0f, 4.0f * f.m)}, headCol);
+        f.hud.text(headline, f.cx - 0.5f * f.hud.textWidth(headline, f.largeFont * 0.85f), y0 + 14.0f * f.m,
+                   f.largeFont * 0.85f, headCol);
+        if (!reasonStr.empty()) {
+            f.hud.text(reasonStr, f.cx - 0.5f * f.hud.textWidth(reasonStr, f.smallFont * 0.92f), y0 + 64.0f * f.m,
+                       f.smallFont * 0.92f, WHITE_COL);
+        }
+
+        // "Killed by" card when you were eliminated by the opponent
+        if (f.s.player.dead && pvp.killerSlot == enemySlot) {
+            const float cy0 = 0.62f * static_cast<float>(f.height);
+            const float cw = 420.0f * f.m;
+            const float ch = 104.0f * f.m;
+            const float cx0 = f.cx - 0.5f * cw;
+            DrawRectangleRec(Rectangle{cx0, cy0, cw, ch}, Color{16, 12, 14, 232});
+            DrawRectangleRec(Rectangle{cx0, cy0, std::max(4.0f, 5.0f * f.m), ch}, RED_COL);
+            DrawRectangleLinesEx(Rectangle{cx0, cy0, cw, ch}, std::max(1.0f, f.m), Color{255, 72, 62, 120});
+
+            const std::string kbLbl = T("pvp.killed_by", "KILLED BY");
+            f.hud.text(kbLbl, cx0 + 16.0f * f.m, cy0 + 10.0f * f.m, f.smallFont * 0.74f, Color{255, 130, 120, 230});
+            f.hud.text(enemyName, cx0 + 16.0f * f.m, cy0 + 28.0f * f.m, f.mediumFont * 0.90f, WHITE_COL);
+
+            std::string wepName = T("pvp.weapon_other", "Equipment");
+            if (pvp.killerSource == KillSource::Weapon && pvp.killerWeapon >= 0 && pvp.killerWeapon < WEAPON_COUNT &&
+                f.extras.values) {
+                wepName = f.extras.values->baseWeapon(static_cast<WeaponClass>(pvp.killerWeapon)).name;
+            } else if (pvp.killerSource == KillSource::Knife) {
+                wepName = T("pvp.weapon_knife", "Combat Knife");
+            } else if (pvp.killerSource == KillSource::Grenade) {
+                wepName = T("pvp.weapon_grenade", "Grenade");
+            }
+            if (pvp.killerHeadshot) wepName += std::string("  ·  ") + T("pvp.headshot_tag", "HEADSHOT");
+            f.hud.text(wepName, cx0 + 16.0f * f.m, cy0 + 62.0f * f.m, f.smallFont * 0.82f,
+                       pvp.killerHeadshot ? f.yellow : Color{210, 215, 225, 230});
+
+            // Opponent remaining HP bar on the right side of the card
+            const float hpMax = f.extras.values ? std::max(f.extras.values->pvp.maxHealth, 1.0f) : 100.0f;
+            const int hpInt = std::max(0, static_cast<int>(std::ceil(pvp.killerRemainingHp)));
+            const std::string hpTxt = Tf("pvp.remaining_hp", "{0} HP", {std::to_string(hpInt)});
+            const float hbw = 116.0f * f.m;
+            const float hbx = cx0 + cw - hbw - 16.0f * f.m;
+            f.hud.text(hpTxt, hbx + hbw - f.hud.textWidth(hpTxt, f.smallFont * 0.90f), cy0 + 28.0f * f.m,
+                       f.smallFont * 0.90f, Color{255, 115, 105, 255});
+            DrawRectangleRec(Rectangle{hbx, cy0 + 58.0f * f.m, hbw, 8.0f * f.m}, Color{0, 0, 0, 180});
+            DrawRectangleRec(Rectangle{hbx, cy0 + 58.0f * f.m, hbw * std::clamp(pvp.killerRemainingHp / hpMax, 0.0f, 1.0f),
+                                       8.0f * f.m},
+                             RED_COL);
+        }
+    }
+}
+
 void drawHudCoop(const HudFrame& f) {
+    if (f.s.pvp.active) {
+        drawPvpEnemyNametag(f);
+        drawPvpHud(f);
+        return;
+    }
     if (!f.extras.coopActive) return;
     drawTeammateMarkers(f);
     drawTeamStatus(f);
@@ -431,12 +706,16 @@ void drawHudScoreboard(const HudFrame& f) {
     DrawRectangleRec(Rectangle{tx, ty, boardW, std::max(3.0f, 4.0f * f.m)}, f.accent);
     DrawRectangleLinesEx(Rectangle{tx, ty, boardW, boardH}, std::max(1.0f, f.m), Color{255, 255, 255, 34});
 
+    const bool isPvp = f.s.pvp.active;
     const int sec = static_cast<int>(ws.time);
-    const bool hasRoomCode = coop && !f.extras.roomCode.empty() && f.extras.roomCode != "LOKAL" && f.extras.roomCode != "SOLO";
-    const std::string title = coop ? (hasRoomCode ? (Tw("CO-OP  ·  ROOM ") + f.extras.roomCode) : Tw("CO-OP"))
-                                   : (ws.phase != WavePhase::Off ? Tw("WAVE MODE") : Tw("SHOOTING RANGE"));
+    const bool hasRoomCode = coop && !f.extras.roomCode.empty() && f.extras.roomCode != "LOKAL" && f.extras.roomCode != "SOLO" && f.extras.roomCode != "PVP1";
+    const std::string title = isPvp
+                                  ? (hasRoomCode ? (std::string(T("pvp.scoreboard_title", "1V1 DUEL · KILLHOUSE")) + "  ·  " + f.extras.roomCode)
+                                                 : std::string(T("pvp.scoreboard_title", "1V1 DUEL · KILLHOUSE")))
+                                  : (coop ? (hasRoomCode ? (Tw("CO-OP  ·  ROOM ") + f.extras.roomCode) : Tw("CO-OP"))
+                                          : (ws.phase != WavePhase::Off ? Tw("WAVE MODE") : Tw("SHOOTING RANGE")));
     f.hud.text(title, tx + 24.0f * f.m, ty + 18.0f * f.m, f.mediumFont, f.yellow);
-    if (f.hc) {
+    if (f.hc && !isPvp) {
         const float bx = tx + 24.0f * f.m + f.hud.textWidth(title, f.mediumFont) + 16.0f * f.m;
         const float by = ty + 19.0f * f.m;
         const float bg = 0.82f * f.smallFont;
@@ -452,7 +731,16 @@ void drawHudScoreboard(const HudFrame& f) {
         const float iconW = f.ico.draw("hardcore", bx + 9.0f * f.m, by + 0.5f * (bh - bsh), bsh, Color{255, 220, 210, 255});
         f.hud.text(hcBadge, bx + 9.0f * f.m + iconW + 6.0f * f.m, by + 0.5f * (bh - bg), bg, Color{255, 238, 230, 255});
     }
-    if (ws.phase != WavePhase::Off) {
+    if (isPvp) {
+        const int ownSlot = std::clamp<int>(f.extras.ownSlot, 0, 1);
+        const std::string scoreMeta =
+            std::to_string(f.s.pvp.score[static_cast<std::size_t>(ownSlot)]) + " - " +
+            std::to_string(f.s.pvp.score[static_cast<std::size_t>(1 - ownSlot)]) + "   ·   " +
+            Tf("pvp.round_short", "R{0} · FT{1}",
+               {std::to_string(f.s.pvp.round), std::to_string(f.s.pvp.roundsToWin)});
+        const float mw = f.hud.textWidth(scoreMeta, f.smallFont);
+        f.hud.text(scoreMeta, tx + boardW - 24.0f * f.m - mw, ty + 24.0f * f.m, f.smallFont, WHITE_COL);
+    } else if (ws.phase != WavePhase::Off) {
         // Top-right: wave, enemies, and time as icons with numbers.
         const float sh = std::round(1.05f * f.smallFont);
         float x = tx + boardW - 24.0f * f.m;

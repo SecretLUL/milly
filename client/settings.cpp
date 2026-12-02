@@ -268,8 +268,17 @@ void Settings::clamp() {
         if (f.name.empty()) f.name = f.address;
     }
     if (playerName.size() > 24) playerName.resize(24);
+    coopServerMode = std::clamp(coopServerMode, COOP_MODE_OFFICIAL, COOP_MODE_SELF_HOSTED);
     if (coopServer.empty()) coopServer = "127.0.0.1";
     coopPort = std::clamp(coopPort, 1, 65535);
+}
+
+std::string Settings::activeCoopServer() const {
+    return coopServerMode == COOP_MODE_OFFICIAL ? std::string(OFFICIAL_SERVER_HOST) : coopServer;
+}
+
+int Settings::activeCoopPort() const {
+    return coopServerMode == COOP_MODE_OFFICIAL ? OFFICIAL_SERVER_PORT : coopPort;
 }
 
 namespace {
@@ -348,7 +357,7 @@ Settings loadSettings(const std::string& file) {
             }
         }
         // --- Video ---
-        else if (name == "window_mode") {
+        else if (name == "window_mode" || name == "fenster_modus") {
             if (text == "fullscreen" || text == "0") s.windowMode = WINDOW_FULLSCREEN;
             else if (text == "borderless" || text == "1") s.windowMode = WINDOW_BORDERLESS;
             else if (text == "window" || text == "2") s.windowMode = WINDOW_WINDOWED;
@@ -396,9 +405,9 @@ Settings loadSettings(const std::string& file) {
         else if (name == "volume_menu") s.menuVolume = num;
         else if (name == "mute_in_background") s.muteInBackground = value == "true";
         else if (name == "subtitles") s.subtitles = value == "true";
-        else if (name == "audio_device") s.audioDevice = text;
+        else if (name == "audio_device" || name == "ton_geraet") s.audioDevice = text;
         // --- Display ---
-        else if (name == "crosshair_shape") {
+        else if (name == "crosshair_shape" || name == "fadenkreuz_form") {
             if (text == "cross" || text == "0") s.crosshairShape = CROSSHAIR_CROSS;
             else if (text == "dot" || text == "1") s.crosshairShape = CROSSHAIR_DOT;
             else if (text == "t_shape" || text == "tform" || text == "2") s.crosshairShape = CROSSHAIR_T_SHAPE;
@@ -424,12 +433,15 @@ Settings loadSettings(const std::string& file) {
         // --- Appearance & Co-op ---
         else if (name == "font") s.font = static_cast<int>(num);
         else if (name == "accent") s.accent = static_cast<int>(num);
-        else if (name == "language") s.language = text;
+        else if (name == "language" || name == "sprache") s.language = text;
         // Offline has no custom player name (always default "Player"); online names come from the account server.
         else if (name == "player_name") { /* intentionally ignored */ }
-        else if (name == "coop_server") s.coopServer = text;
+        else if (name == "coop_server_mode") {
+            s.coopServerMode = (text == "self_hosted" || text == "1") ? COOP_MODE_SELF_HOSTED : COOP_MODE_OFFICIAL;
+        }
+        else if (name == "coop_server" || name == "koop_server") s.coopServer = text;
         else if (name == "coop_port") s.coopPort = static_cast<int>(num);
-        else if (name == "account_api") s.accountApi = text;
+        else if (name == "account_api" || name == "konto_api") s.accountApi = text;
         else if (name == "diagnostics_reports") s.diagnosticsReports = value == "true";
         else if (name == "coop_favorites") {
             // File explicitly lists favorites: use its list (even if empty) instead of defaults.
@@ -512,7 +524,7 @@ bool saveSettings(const Settings& s, const std::string& file) {
     }
 
     out << "\n# --- Video ---\n";
-    out << "fenster_modus = \"" << windowText << "\"   # fullscreen, borderless, window\n";
+    out << "window_mode = \"" << windowText << "\"   # fullscreen, borderless, window\n";
     out << "resolution_width = " << s.resolutionWidth << "       # 0 = monitor resolution\n";
     out << "resolution_height = " << s.resolutionHeight << "\n";
     out << "fov = " << s.fov << "              # horizontal, in degrees (90 to 140)\n";
@@ -536,10 +548,10 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "volume_menu = " << s.menuVolume << "     # Menu clicks, announcements, level-up (0 to 1)\n";
     out << "mute_in_background = " << (s.muteInBackground ? "true" : "false") << " # Mute when alt-tabbed\n";
     out << "subtitles = " << (s.subtitles ? "true" : "false") << "         # Subtitles for boss voice lines\n";
-    out << "ton_geraet = \"" << sanitizeText(s.audioDevice) << "\"\n";
+    out << "audio_device = \"" << sanitizeText(s.audioDevice) << "\"\n";
 
     out << "\n# --- Display ---\n";
-    out << "fadenkreuz_form = \"" << crosshairText << "\"   # cross, dot, t_shape, circle\n";
+    out << "crosshair_shape = \"" << crosshairText << "\"   # cross, dot, t_shape, circle\n";
     out << "crosshair_color = " << s.crosshairColor << "        # 0 to 11\n";
     out << "crosshair_size = " << s.crosshairSize << "      # 0.5 to 2.0\n";
     out << "crosshair_gap = " << s.crosshairGap << "       # 0.0 to 2.5\n";
@@ -560,10 +572,11 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "\n# --- Appearance & Co-op ---\n";
     out << "font = " << s.font << "                # Font: 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch\n";
     out << "accent = " << s.accent << "                 # Menu accent color: 0 = Amber, 1 = Ice Blue, 2 = Signal Red\n";
-    out << "sprache = \"" << (s.language == "de" ? "de" : "en") << "\"             # Language: en = English, de = German\n";
-    out << "koop_server = \"" << sanitizeText(s.coopServer) << "\"\n";
+    out << "language = \"" << (s.language == "de" ? "de" : "en") << "\"             # Language: en = English, de = German\n";
+    out << "coop_server_mode = \"" << (s.coopServerMode == COOP_MODE_SELF_HOSTED ? "self_hosted" : "official") << "\"   # official, self_hosted\n";
+    out << "coop_server = \"" << sanitizeText(s.coopServer) << "\"\n";
     out << "coop_port = " << s.coopPort << "\n";
-    out << "konto_api = \"" << sanitizeText(s.accountApi) << "\"\n";
+    out << "account_api = \"" << sanitizeText(s.accountApi) << "\"\n";
     out << "diagnostics_reports = " << (s.diagnosticsReports ? "true" : "false") << " # Send anonymous crash & freeze reports\n";
     // Co-op tab favorites: "Name;Address;Port". Characters that would break the format are stripped.
     out << "coop_favorites = " << s.coopFavorites.size() << "\n";

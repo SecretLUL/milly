@@ -6,6 +6,7 @@
 #include "client/color.h"
 
 #include "client/industrial_world.h"
+#include "client/killhouse_world.h"
 #include "client/scene_extras.h"
 #include "client/scene_frame_internal.h"
 #include "client/weapon_model.h"
@@ -517,6 +518,13 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     if (world.scene() == Scene::Waves) {
         addIndustrialWorld(world.blocks(), frame.world, backdropNoShadow);
         addHallDust(frame.soft, frame.effects.thermal);
+    } else if (world.scene() == Scene::Pvp1v1) {
+        addKillhouseWorld(world.blocks(), frame.world, backdropNoShadow);
+        const bool otActive = s.pvp.active && s.pvp.phase == PvpPhase::Overtime;
+        const bool enemyHolding = otActive && s.pvp.captureHolder >= 0 &&
+                                  !s.teammates.empty() && s.teammates.front().slot == s.pvp.captureHolder;
+        addKillhouseZoneVisual(backdropNoShadow, s.waves.time, otActive, s.pvp.captureProgress,
+                               s.pvp.captureContested, enemyHolding);
     } else {
         for (const Block& block : world.blocks()) {
             const bool smooth = block.kind == BlockKind::Marker || block.kind == BlockKind::Target;
@@ -869,6 +877,10 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         refineEnemyPose(pose, pseudo, mot);
         PlayerVisuals look; // without values: default look
         if (const Values* w = world.values()) look = playerVisualsFrom(*w, teammateAppearance(*w, live, m.slot));
+        if (s.pvp.active) {
+            // PvP enemy visibility: override friendly cyan band with bright tactical red glow!
+            look.band = 0xFF2E26;
+        }
         Vec3 laserSource;
         bool laserOnRail = false;
         for (const FigurePart& part : pose) {
@@ -910,6 +922,19 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
             // Player profile: skin and accessories of this teammate (tinted red when downed; the bright friendly band
             // remains on every skin and hat).
             addPlayerPart(frame.world, vfxNoShadow, part.world, part.kind, look, m.downed, s.waves.time);
+            // PvP opponent glow strips: crisp red tactical lights on chest & shoulders for instant readability.
+            if (s.pvp.active && part.kind == BodyPartKind::Chest) {
+                vfxNoShadow.push_back(makeInstance(
+                    part.world * translation({0.0f, 0.24f, 0.53f}) * scaling({0.72f, 0.10f, 0.08f}),
+                    0xFF332A, InstanceKind::Emissive));
+                vfxNoShadow.push_back(makeInstance(
+                    part.world * translation({0.0f, 0.24f, -0.53f}) * scaling({0.72f, 0.10f, 0.08f}),
+                    0xFF332A, InstanceKind::Emissive));
+            } else if (s.pvp.active && (part.kind == BodyPartKind::UpperArmLeft || part.kind == BodyPartKind::UpperArmRight)) {
+                vfxNoShadow.push_back(makeInstance(
+                    part.world * translation({0.0f, 0.28f, 0.0f}) * scaling({1.14f, 0.16f, 1.14f}),
+                    0xFF332A, InstanceKind::Emissive));
+            }
         }
         if (m.laserOn && !m.downed && !m.knifeEquipped) {
             addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);

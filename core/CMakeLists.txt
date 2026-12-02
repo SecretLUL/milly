@@ -64,6 +64,7 @@ add_library(milly_core STATIC
   progress_trophies.cpp
   map.cpp
   map_industrial.cpp
+  map_killhouse.cpp
   account.cpp
   account_api.cpp
   coop_server.cpp
@@ -84,6 +85,7 @@ add_library(milly_core STATIC
   game_enemies.cpp
   game_enemies_specialists.cpp
   game_coop.cpp
+  game_pvp.cpp
   game_ks_turret.cpp
   game_ks_juggernaut.cpp
   game_ks_airstrike.cpp

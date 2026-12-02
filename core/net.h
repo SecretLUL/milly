@@ -41,7 +41,10 @@ namespace milly {
 //      fixed numbers) in Hello and per player in LobbyState (instead of reserved byte), new packet AppearanceUpdate.
 //      Snapshot remains unchanged: teammate appearance in-round comes from the last LobbyState.
 // v16 (30.11.2026): 33 medals (instead of 10), compactly encoded in snapshot (only entries > 0 as u8-ID + u16-count).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 16;
+// v17 (02.12.2026): 1v1 PvP Duel mode (Killhouse): room mode & mirror toggle in Hello/Welcome/Lobby/RoundStart,
+//      rematch vote in LobbyAction/LobbyState, compact PvpState block in Snapshot (bit 6 of phase; 0 extra bytes in PvE),
+//      KillFeed victimName and ProgressEvent pvp flag.
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 17;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;
@@ -81,6 +84,7 @@ struct PacketHello {
     // (hasAppearance == false), server uses saved appearance with accounts, otherwise default.
     bool hasAppearance = false;
     NetAppearance appearance;
+    bool wantPvp1v1 = false; // v17: self-hosted (no ticket) join/create 1v1 PvP room
 };
 
 struct PacketLobbyAction {
@@ -92,6 +96,9 @@ struct PacketLobbyAction {
     bool endRound = false;     // M6: "End round" -> server books & saves immediately
     bool setHardcore = false;  // v9: toggle Hardcore mode in lobby (host / slot 0)
     bool hardcore = false;
+    bool setMirrorRandom = false; // v17: toggle Mirror Random Weapon in 1v1 lobby (host / slot 0)
+    bool mirrorRandom = false;
+    bool rematchVote = false;     // v17: vote for instant rematch at 1v1 match end
 };
 
 struct ClientInputEntry {
@@ -121,6 +128,8 @@ struct PacketWelcome {
     bool roomPrivate = false;
     std::string roomCode;
     std::string reason;
+    bool isPvp1v1 = false;     // v17: 1v1 PvP room
+    bool mirrorRandom = false; // v17: Mirror Random Weapon enabled
 };
 
 struct LobbyPlayerInfo {
@@ -152,6 +161,9 @@ struct PacketLobbyState {
     bool hardcore = false; // v9: lobby Hardcore mode
     std::string roomCode;
     std::array<LobbyPlayerInfo, MAX_COOP_PLAYERS> players{};
+    bool isPvp1v1 = false;             // v17: 1v1 PvP room
+    bool mirrorRandom = false;         // v17: Mirror Random Weapon toggle
+    std::uint8_t rematchVotesMask = 0; // v17: bit i = slot i voted for rematch
 };
 
 struct PacketRoundStart {
@@ -159,7 +171,9 @@ struct PacketRoundStart {
     bool openMode = false;
     std::int8_t ownSlot = 0;
     bool isSolo = false;
-    bool hardcore = false; // v9: Hardcore mode of the started round
+    bool hardcore = false;     // v9: Hardcore mode of the started round
+    bool isPvp1v1 = false;     // v17: 1v1 PvP duel on Killhouse
+    bool mirrorRandom = false; // v17: Mirror Random Weapon active
 };
 
 // M6: Authoritative save state & notifications from server (read-only on client).
@@ -211,6 +225,7 @@ struct PacketSnapshot {
     VexState vex;                      // Phase 2 BIG BOSS: Commander VEX (only when vex.active)
     SpectatorState spectator;          // only set when receiver is bled out and spectating
     bool hasFieldKs = false;           // v14: a FieldKsWorld block is active (arrives in FieldKsWorld packet)
+    PvpState pvp;                      // v17: 1v1 PvP state (0 extra bytes in PvE when !pvp.active)
 };
 
 // v14 (Skeleton 29.11.2026): world-wide state of new field equipment & killstreaks. Dedicated packet so
@@ -355,6 +370,8 @@ struct OpenRoomInfo {
     bool inGame = false;
     int wave = 0;
     bool hardcore = false;
+    bool isPvp1v1 = false;     // v17: 1v1 PvP room
+    bool mirrorRandom = false; // v17: Mirror Random Weapon enabled
 };
 
 // --- Status query without joining (M5d, step 14.5) ---------------------------

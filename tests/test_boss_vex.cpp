@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 3);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 16); // v16: 33 medals (compact encoding)
+    CHECK(NET_PROTOCOL_VERSION == 17); // v16: 33 medals (compact encoding)
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");

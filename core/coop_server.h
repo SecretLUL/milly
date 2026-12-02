@@ -89,8 +89,11 @@ private:
     struct Room {
         std::string code;
         bool isSolo = false;
+        bool isPvp1v1 = false;
         bool isPrivate = false;
         bool hardcore = false;
+        bool mirrorRandom = false;
+        std::uint8_t rematchVotesMask = 0;
         bool paused = false;
         float pauseSeconds = 0.0f;
         std::array<ClientSlot, MAX_COOP_PLAYERS> clients{};
@@ -109,7 +112,7 @@ private:
         int ticksAfterEnd = 0;
 
         int playerCount() const;
-        int maxPlayers() const { return isSolo ? 1 : MAX_COOP_PLAYERS; }
+        int maxPlayers() const { return isSolo ? 1 : (isPvp1v1 ? 2 : MAX_COOP_PLAYERS); }
         int freeSlot() const;
         int findSlotForClient(int clientId) const;
         bool isRoundEnded() const;
@@ -118,7 +121,8 @@ private:
     bool findClient(int clientId, std::size_t* roomIdx, int* slot) const;
     Room* findRoomByCode(const std::string& code);
     Room* findOpenCoopRoom();
-    Room* createRoom(bool isSolo, bool isPrivate);
+    Room* findOpenPvp1v1Room();
+    Room* createRoom(bool isSolo, bool isPrivate, bool isPvp1v1 = false);
     std::string generateRoomCode() const;
     void disconnectDuplicateAccount(const std::string& accountId);
     void updateRoomList();

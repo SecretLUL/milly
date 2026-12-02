@@ -27,11 +27,12 @@ enum class Scene {
     Game,      // the feel prototype: test map, movement, weapon, soldiers (M1)
     Range,     // firing range to try out attachments (M2); same rules as Game
     Waves,     // wave mode on the industrial site (M3); same rules as Game
+    Pvp1v1,    // 1v1 PvP duel in the indoor Killhouse training hall (Phase 3)
 };
 
 // Scenes with game rules (movement, weapon, enemies, or dummies).
 inline bool hasGameRules(Scene scene) {
-    return scene == Scene::Game || scene == Scene::Range || scene == Scene::Waves;
+    return scene == Scene::Game || scene == Scene::Range || scene == Scene::Waves || scene == Scene::Pvp1v1;
 }
 
 std::optional<Scene> sceneFromName(const std::string& name);

@@ -51,5 +51,5 @@
 
 ### Determinism, Networking & Linux
 - **Linux client & server build:** Natively on Linux via `./tools/build_linux.sh release` (GCC ≥ 12, X11, OpenGL 4.3, optional `libcurl`). On Windows, `tools\build.bat linux` builds the Linux server & core tests inside Docker (`milly-linux`, Debian 12).
-- **Snapshot budget:** Keep ENet snapshots strictly under **1,350 bytes MTU** (including 10-player boss worst case).
-- **Config validation:** Always validate new fields in `config/*.toml` inside `core/values.cpp` (`validateSections`).
+- **Snapshot budget:** Keep ENet snapshots strictly under **1,350 bytes MTU** (including 10-player boss worst case; 1v1 PvP adds `0 B` overhead to PvE snapshots and measures ~336 B in 1v1).
+- **Config validation & checksum isolation:** Always validate new fields in `config/*.toml` inside `core/values.cpp` (`validateSections`). `core/values_internal.h` keeps `FILES_IN_CHECKSUM = 6` while `FILE_COUNT = 8` so `waves.toml` and `pvp.toml` live-reload cleanly without altering PvE recording checksums.

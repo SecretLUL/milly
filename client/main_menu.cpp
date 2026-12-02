@@ -274,7 +274,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
     // Main list and the "Play" page (Ammar, 24.11.2026: Solo, Co-op, Shooting Range, and Sandbox in one place).
     // None = spacer; Resume = open "Play" or return to the main list.
     const Entry mainList[] = {
-        {T("main_menu.play", "PLAY"), T("main_menu.play_hint", "Solo, Co-op, Shooting Range or Sandbox"), MenuAction::Resume, true},
+        {T("main_menu.play", "PLAY"), T("main_menu.play_hint", "Solo, Co-op, PvP 1v1, Shooting Range or Sandbox"), MenuAction::Resume, true},
         {T("main_menu.workbench", "WORKBENCH"), T("main_menu.workbench_hint", "Modify weapons and choose your Loadout"), MenuAction::Workbench, false},
         {T("main_menu.progress", "PROGRESSION"), T("main_menu.progress_hint", "Level, Camo, Challenges and Stats"), MenuAction::Progress, false},
         {T("main_menu.settings", "SETTINGS"), T("main_menu.settings_hint", "Controls, Display and Audio"), MenuAction::Settings, false},
@@ -287,6 +287,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
                      : T("main_menu.solo_offline_hint", "Local offline Wave Mode (your own local save)"),
          MenuAction::Play, true},
         {T("main_menu.join_coop", "JOIN CO-OP"), T("main_menu.join_coop_hint", "Up to ten players against the waves"), MenuAction::Coop, false},
+        {T("pvp.menu_entry", "PVP · 1V1 DUEL"), T("pvp.menu_hint", "1v1 duel in Killhouse (Official & Self-Hosted)"), MenuAction::Pvp, false},
         {T("main_menu.shooting_range", "SHOOTING RANGE"), T("main_menu.try_out_weapons_and_parts", "Try out weapons and parts at your own pace"), MenuAction::Range, false},
         {T("main_menu.sandbox", "SANDBOX"), T("main_menu.wave_match_with_everything_unlocked", "Wave Match with everything unlocked, Workbench anytime & experiment menu"), MenuAction::Sandbox, false},
         {nullptr, nullptr, MenuAction::None, false},
@@ -349,7 +350,10 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
     ImGui::BeginDisabled(locked);
     bool switchPage = false;
-    for (const Entry& e : (onPlayPage ? playList : mainList)) {
+    const Entry* entries = onPlayPage ? playList : mainList;
+    const std::size_t entryCount = onPlayPage ? std::size(playList) : std::size(mainList);
+    for (std::size_t idx = 0; idx < entryCount; ++idx) {
+        const Entry& e = entries[idx];
         if (!e.text) {
             ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
             continue;

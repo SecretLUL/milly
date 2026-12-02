@@ -69,6 +69,11 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             }
             a.coop->setSpectatorSlot(spectatorTargetSlot);
             a.coop->stepInGame(*a.world, input);
+            float snapY = 0.0f, snapP = 0.0f;
+            if (a.coop->consumePvpLookSnap(snapY, snapP)) {
+                a.liveYaw = snapY;
+                a.livePitch = snapP;
+            }
         } else if (a.test.vexRun.active && a.world->game() && !a.test.vexRun.effect.empty()) {
             const TestVexRun& testVexRun = a.test.vexRun;
             Game& vexGame = *a.world->game();

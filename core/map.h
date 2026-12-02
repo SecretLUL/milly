@@ -80,6 +80,11 @@ struct Map {
     std::vector<Vec3> entrances;
     // Explosive barrels (center of bottom face).
     std::vector<Vec3> barrels;
+
+    // --- PvP Mode ---
+    bool pvp = false;
+    std::vector<Vec3> pvpSpawns;
+    std::vector<float> pvpSpawnYaws;
 };
 
 // Gray test map: ~60 x 60 m with crates, ramp, stairs, climbable walls,
@@ -128,10 +133,27 @@ inline constexpr Vec3 ON_CONTAINERS{34.5f, CATWALK_HEIGHT, -26.0f};
 inline constexpr Vec3 ON_RAMP{-40.0f, 1.2f, 34.0f};
 } // namespace industrial
 
+// Killhouse / Training Hall (1v1 PvP): ~30 x 22 m closed indoor 3-lane hall with
+// plywood dividers, firing slits, crates, mantle ledges, and raised center tiebreaker platform.
+Map buildKillhouseMap();
+
+namespace killhouse {
+inline constexpr float HALF_X = 11.0f;           // 22 m wide (X in [-11, +11])
+inline constexpr float HALF_Z = 15.0f;           // 30 m long (Z in [-15, +15])
+inline constexpr float CEILING_Y = 6.6f;         // indoor hall roof height
+inline constexpr Vec3 SPAWN_NORTH{0.0f, 0.0f, -12.8f}; // Blue side, facing +Z
+inline constexpr float SPAWN_NORTH_YAW = 0.0f;
+inline constexpr Vec3 SPAWN_SOUTH{0.0f, 0.0f, 12.8f};  // Orange side, facing -Z
+inline constexpr float SPAWN_SOUTH_YAW = PI;
+inline constexpr float ZONE_HALF_X = 2.2f;       // raised center tiebreaker platform
+inline constexpr float ZONE_HALF_Z = 2.2f;
+inline constexpr float ZONE_FLOOR_Y = 1.05f;
+} // namespace killhouse
+
 // Empty flat area with minimal obstacles (for automated tests).
 Map buildEmptyMap();
 
-// Builds map for a scene: "game" = test map, "range" = shooting range, "waves" = industrial.
+// Builds map for a scene: "game" = test map, "range" = shooting range, "waves" = industrial, "pvp1v1" = killhouse.
 Map buildMap(const std::string& scene);
 
 } // namespace milly

@@ -1,5 +1,5 @@
 // Workbench View 2: Weapon Switcher (after clicking "SWITCH" in the Loadout main menu).
-//   Header: <- BACK TO LOADOUT, slot title, text-only categories (no icons!), BACK [B]
+//   Header: <- BACK TO LOADOUT, slot title, text-only categories (no icons!), BACK [ESC]
 //   Left:   Scrollable weapon cards (silhouette, name, level, attachment count, IN LOADOUT, NEW, lock)
 //   Right:  Free 3D preview in spotlight + compact comparison card (6 overview bars + TTK/hits/magazine)
 //           + EQUIP / EQUIP & MODIFY (no Modify button for locked weapons)
@@ -80,7 +80,7 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
     }
     const WeaponCategory activeCat = static_cast<WeaponCategory>(ctx.switcherCategory);
 
-    // ===================== 1. HEADER (Back + Title + text-only categories + BACK [B]) =====================
+    // ===================== 1. HEADER (Back + Title + text-only categories + BACK [ESC]) =====================
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(B, headerH));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -120,11 +120,11 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
         const float titelX = randX + backB + std::round(22.0f * m);
         dl->AddText(fontBold(), titelG, ImVec2(titelX, std::round(0.5f * (headerH - titelGr.y))), BRIGHT_COL, titelTxt);
 
-        // Right: BACK [B]
-        const float zurueckB = std::round(154.0f * m);
+        // Right: BACK [ESC]
+        const float zurueckB = std::round(166.0f * m);
         const float zurueckX = B - randX - zurueckB;
         ImGui::SetCursorScreenPos(ImVec2(zurueckX, ky));
-        if (drawPillButton("##wechsler_schliessen", T("workbench.back_b", "BACK [B]"),
+        if (drawPillButton("##wechsler_schliessen", T("workbench.back_esc", "BACK [ESC]"),
                              ImVec2(zurueckB, knopfH), false, true, false, nullptr, nullptr, 0.88f)) {
             ctx.result.close = true;
         }

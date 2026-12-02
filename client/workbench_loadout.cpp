@@ -1,6 +1,6 @@
 // View 1 of the Workbench: Loadout Main Menu (always the start page of the Workbench).
 // Bento dashboard over the darkened 3D workshop:
-//   Header:   WORKBENCH · LOADOUT, Level/XP (or Sandbox), 5 Loadout Presets, Shooting Range, BACK [B]
+//   Header:   WORKBENCH · LOADOUT, Level/XP (or Sandbox), 5 Loadout Presets, Shooting Range, BACK [ESC]
 //   Column 1: Weapons (Primary, Secondary, Special with Gunsmith badge/hint)
 //   Column 2: Equipment (Lethal [G], Tactical [Q], Field Equipment [C])
 //   Column 3: Perks (3 slots: Tempo, Equipment, Survival with direct 1-line effect & click-switch)
@@ -226,8 +226,8 @@ void drawLoadoutKeyActions(WorkbenchContext& ctx, float W, float marginX, float 
     const float m = ctx.m;
     const float knopfH = std::round(42.0f * m);
     const float knopfGap = std::round(10.0f * m);
-    const char* zurueckTxt = T("workbench.back_b", "BACK [B]");
-    const float zurueckB = std::round(156.0f * m);
+    const char* zurueckTxt = T("workbench.back_esc", "BACK [ESC]");
+    const float zurueckB = std::round(166.0f * m);
     float rx = W - marginX - zurueckB;
 
     ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));

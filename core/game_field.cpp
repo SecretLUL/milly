@@ -52,6 +52,7 @@ void Game::rechargeFieldBySeconds(float seconds) {
 }
 
 void Game::handleFieldEquipment(const Input& e) {
+    if (pvpActive_ && !values_->pvp.fieldEnabled) return;
     PlayerState& s = s_.player;
     const FieldUpgradeValues& fw = values_->field;
 
@@ -156,7 +157,8 @@ void Game::handleStim(const Input& e) {
     if (!newlyPressed(e.buttons, p_.prevButtons, BTN_TACTICAL)) return;
 
     --s.tacticalGrenades;
-    s.health = std::min(s.health + sw.heal, s.healthMax);
+    const float healAmt = pvpActive_ ? values_->pvp.stimHeal : sw.heal;
+    s.health = std::min(s.health + healAmt, s.healthMax);
     s.stimRemaining = sw.speedDuration;
     s.stimRatio = 1.0f;
     p_.equipmentCooldown = std::min(sw.useDuration, 0.45f);
@@ -288,10 +290,11 @@ void Game::detonateAllC4(int playerSlot) {
     emit(EventKind::C4Detonate, eye());
     const SourceScope source(source_, {KillSource::Grenade, -1});
     const C4Values& c4 = values_->c4;
+    const float c4Dmg = pvpActive_ ? values_->pvp.c4Damage : c4.damage;
     const int killsBefore = s_.hud.kills;
     for (const Vec3& pos : positions) {
         const std::size_t evStart = events_.size();
-        explode(pos + Vec3{0.0f, 0.14f, 0.0f}, c4.radius, c4.damage, c4.selfDamageFactor, false, 0.0f, 0.0f,
+        explode(pos + Vec3{0.0f, 0.14f, 0.0f}, c4.radius, c4Dmg, c4.selfDamageFactor, false, 0.0f, 0.0f,
                 c4.armorFactor, 1.0f, false);
         for (std::size_t k = evStart; k < events_.size(); ++k) {
             if (events_[k].kind == EventKind::Explosion) {
@@ -355,13 +358,19 @@ void Game::moveFireZones() {
                     std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f && horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
                     damagePlayer(tickDamage * mw.selfDamageFactor, ff.pos);
                 }
-                if (isFriendlyFireActive()) {
+                if (canPlayerHitOtherPlayers()) {
                     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
                         if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
                         const Vec3 pPos = slots_[static_cast<std::size_t>(p)].player.pos;
                         if (std::fabs(pPos.y - ff.pos.y) <= 1.6f && horizontalDistance(pPos, ff.pos) <= ff.radius) {
-                            damageTeammateFriendlyFire(p, tickDamage * mw.selfDamageFactor, ff.pos,
-                                                       pPos + Vec3{0.0f, 0.9f, 0.0f}, false);
+                            if (pvpActive_) {
+                                damagePvpOpponent(p, tickDamage * values_->pvp.molotovDpsFactor, ff.pos,
+                                                  pPos + Vec3{0.0f, 0.9f, 0.0f},
+                                                  static_cast<int>(BodyPartKind::Chest), HitKind::Burn, false);
+                            } else {
+                                damageTeammateFriendlyFire(p, tickDamage * mw.selfDamageFactor, ff.pos,
+                                                           pPos + Vec3{0.0f, 0.9f, 0.0f}, false);
+                            }
                         }
                     }
                 }

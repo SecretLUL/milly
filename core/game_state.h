@@ -257,18 +257,19 @@ MedalTier medalTier(Medal m);
 const char* streakName(int kills);
 
 struct ProgressEvent {
-    enum class Kind : std::uint8_t { Kill, Wave, Checkpoint, Streak, Medal, TeamBonus, BossWin, Revive };
+    enum class Kind : std::uint8_t { Kill, Wave, Checkpoint, Streak, Medal, TeamBonus, BossWin, Revive, PvpDeath, PvpMatchEnd };
     Kind kind = Kind::Kill;
     EnemyType enemy = EnemyType::Soldier;
     KillSource source = KillSource::Other;
     int weapon = -1;     // WeaponClass as int (only when source == Weapon)
     bool headshot = false;   // headshot kill
     int xp = 0;          // kill XP (with headshot bonus) or bonus XP
-    int wave = 0;        // for Kind::Wave: this wave has started
+    int wave = 0;        // for Kind::Wave: this wave has started; for PvpMatchEnd: 1 = win, 0 = loss
     int streak = 0;      // for Kind::Streak: consecutive kills
     Medal medal = Medal::Collateral;
     std::int8_t player = 0; // co-op: player slot (-1 = all)
     bool hardcore = false;  // achieved in hardcore mode (for trophies)
+    bool pvp = false;       // achieved in PvP (counts toward separate PvP stats, full XP/camos)
 };
 
 struct SoldierState {
@@ -579,6 +580,8 @@ enum class XpKind : std::uint8_t {
     LootDrop,
     HardcoreBonus,
     BossKill,
+    PvpRoundWin,
+    PvpMatchWin,
 };
 
 struct XpPopup {
@@ -602,6 +605,7 @@ struct KillFeedEntry {
     float age = 0.0f;
     std::string playerName; // empty in solo
     std::string assistName; // co-op: assisting player name (empty if none)
+    std::string victimName; // PvP: defeated opponent's name (empty in PvE)
 };
 
 // A streak (Double Kill ...) or medal currently displayed.
@@ -786,6 +790,52 @@ struct FieldKsWorld {
 static_assert(MAX_MEDIC_STATIONS >= static_cast<std::size_t>(MAX_COOP_PLAYERS), "one station per player");
 static_assert(MAX_PLAYER_SENTRIES >= static_cast<std::size_t>(MAX_COOP_PLAYERS), "one sentry per player");
 
+// 1v1 PvP Duel state (active in Scene::Pvp1v1; 0 extra bytes in PvE snapshots).
+enum class PvpPhase : std::uint8_t {
+    Off = 0,
+    Freeze = 1,   // pre-round spawn countdown (look/switch only)
+    Combat = 2,   // 60 s round timer
+    Overtime = 3, // 15 s tiebreaker capture on raised center platform
+    RoundEnd = 4, // ~3 s round-end display ("Killed by" card + score)
+    MatchEnd = 5, // First to 7 reached, or cancelled on opponent disconnect
+};
+
+enum class PvpRoundReason : std::uint8_t {
+    None = 0,
+    Elimination = 1,
+    ZoneCapture = 2,
+    HealthAdvantage = 3,
+    Draw = 4,
+    Cancelled = 5,
+};
+
+struct PvpState {
+    bool active = false;
+    bool mirrorRandom = false;
+    PvpPhase phase = PvpPhase::Off;
+    std::uint8_t round = 1;
+    std::uint8_t roundsToWin = 7;
+    std::array<std::uint8_t, 2> score{};
+    std::array<std::uint8_t, 2> deaths{};
+    float timer = 0.0f;
+    float captureProgress = 0.0f;
+    std::int8_t captureHolder = -1;
+    bool captureContested = false;
+    std::int8_t roundWinner = -1;
+    std::int8_t matchWinner = -1;
+    PvpRoundReason roundReason = PvpRoundReason::None;
+    bool sidesSwapped = false;
+    // "Killed by" card data
+    std::int8_t killerSlot = -1;
+    std::int8_t killerWeapon = -1; // WeaponClass as int (-1 if knife/grenade/other)
+    KillSource killerSource = KillSource::Other;
+    float killerRemainingHp = 0.0f;
+    bool killerHeadshot = false;
+    // Per-player unsuppressed opponent shot compass blip
+    float enemyShotBlipTimer = 0.0f;
+    float enemyShotBlipYaw = 0.0f;
+};
+
 struct GameState {
     PlayerState player;
     WeaponState weapon;          // weapon in hand
@@ -819,6 +869,7 @@ struct GameState {
     VexState vex;                         // Phase 2 BIG BOSS: Commander VEX
     SpectatorState spectator;             // 1st-person spectator view in co-op (empty when inactive)
     FieldKsWorld fieldKs;                 // stations, napalm, player sentries, drones, etc.
+    PvpState pvp;                         // 1v1 PvP duel state (inactive in PvE)
 };
 
 inline bool isBlackoutActive(const GameState& s) {

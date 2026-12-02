@@ -213,7 +213,7 @@ function ErmittlePlanMatrix {
         $liste.Add('     - config\enemies.toml: Abschnitt [kommandant_vex]')
         $liste.Add('     - config\waves.toml: Abschnitt [boss_welle]')
         $liste.Add('     - assets\icons\enemy_vex.svg: gueltiges <svg>')
-        $liste.Add('     - assets\lang\de.toml + assets\LICENSES.md: VEX-Texte & Lizenzdatei vorhanden')
+        $liste.Add('     - assets\lang\de.toml + docs\LICENSES.md: VEX-Texte & Lizenzdatei vorhanden')
         $liste.Add('  2. Kern-Tests (F1-F11):')
         $liste.Add('     - build\release\bin\milly_tests.exe -sf="*Phase-2-Boss VEX*" (passed > 0, failed == 0)')
         $liste.Add('  3. Sandbox-Spawn-Smoke (F1, F3, F11):')
@@ -341,7 +341,7 @@ try {
                 $wellenToml = LeseUtf8 (Join-Path $wurzel 'config\waves.toml')
                 $deToml = LeseUtf8 (Join-Path $wurzel 'assets\lang\de.toml')
                 $svgPfad = Join-Path $wurzel 'assets\icons\enemy_vex.svg'
-                $lizenzenPfad = Join-Path $wurzel 'assets\LICENSES.md'
+                $lizenzenPfad = Join-Path $wurzel 'docs\LICENSES.md'
 
                 $hatGegner = ($gegnerToml -match '(?m)^\[kommandant_vex\]')
                 $hatWellen = ($wellenToml -match '(?m)^\[boss_welle\]')
@@ -352,7 +352,7 @@ try {
                 Melde 'T1: config\enemies.toml enthaelt [kommandant_vex]' $hatGegner ''
                 Melde 'T1: config\waves.toml enthaelt [boss_welle]' $hatWellen ''
                 Melde 'T1: assets\icons\enemy_vex.svg vorhanden und gueltiges SVG' $hatSvg ''
-                Melde 'T1: assets\lang\de.toml VEX-Texte & assets\LICENSES.md vorhanden' ($hatDe -and $hatLizenzen) ''
+                Melde 'T1: assets\lang\de.toml VEX-Texte & docs\LICENSES.md vorhanden' ($hatDe -and $hatLizenzen) ''
 
                 $t1Kern = StarteExe $tests @('-sf=*Phase-2-Boss VEX*')
                 SchreibeUtf8 (Join-Path $aus 't1_vex_tests.txt') @($t1Kern.Text)

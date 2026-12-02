@@ -196,6 +196,7 @@ struct UiState {
     bool sandboxMenuOpen = false;
     bool resultsOpen = false;
     bool coopConnectOpen = false;
+    bool coopConnectIsPvp = false;
     bool roundManuallyEnded = false;
 
     std::string message;

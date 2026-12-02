@@ -489,6 +489,15 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
             s.spectator.weaponSlots[static_cast<std::size_t>(s.spectator.activeWeapon)] = s.spectator.weapon;
         }
     }
+    if (a.pvp.active && b.pvp.active && a.pvp.phase == b.pvp.phase && a.pvp.round == b.pvp.round) {
+        s.pvp.timer = lerp(a.pvp.timer, b.pvp.timer, t);
+        if (a.pvp.captureHolder == b.pvp.captureHolder) {
+            s.pvp.captureProgress = lerp(a.pvp.captureProgress, b.pvp.captureProgress, t);
+        }
+        if (b.pvp.enemyShotBlipTimer <= a.pvp.enemyShotBlipTimer) {
+            s.pvp.enemyShotBlipTimer = lerp(a.pvp.enemyShotBlipTimer, b.pvp.enemyShotBlipTimer, t);
+        }
+    }
     return s;
 }
 

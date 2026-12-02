@@ -2,12 +2,12 @@
 # Quick start: docker compose up -d
 # Update:      docker compose pull && docker compose up -d
 #
-# Detailed guide (including HTTPS for online accounts): SELF_HOSTING.md
+# Detailed guide: docs/SELF_HOSTING.md
 # AI setup assistant: https://milly.ammarnashar.dev/llms.txt
 
 services:
   milly-server:
-    # For production setups, optionally pin a version tag, e.g. :v1.3.0 (so a protocol bump does not lock out players)
+    # For production setups, optionally pin a version tag, e.g. :v2.0.0 (so a protocol bump does not lock out players)
     image: ghcr.io/secretlul/milly-server:latest
     container_name: milly-server
     restart: unless-stopped
@@ -19,15 +19,9 @@ services:
       - MILLY_PORT=27015
       # Optional: sandbox mode without unlock grind (all weapons, attachments, and perks unlocked)
       # - MILLY_UNLOCK_ALL=1
-      # Optional: enable online accounts + multi-room + HTTP API (requires HTTPS reverse proxy!)
-      # - MILLY_ACCOUNT_MODE=1
-      # - MILLY_API_PORT=8770
     ports:
       - "27015:27015/udp"
-      # Bind the account API to localhost ONLY and expose it via an HTTPS reverse proxy (e.g. Caddy/Nginx):
-      # - "127.0.0.1:8770:8770/tcp"
-    # Optional for online accounts (MILLY_ACCOUNT_MODE=1) or custom config files:
+    # Optional for custom config files:
     # volumes:
-    #   - ./data:/app/data
     #   - ./config:/app/config:ro
     mem_limit: 512m

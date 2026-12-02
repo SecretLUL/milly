@@ -43,9 +43,11 @@ bool isPasswordValid(const std::string& password, std::string* error = nullptr);
 
 // --- One-time ticket for UDP join (no password/long-lived token over UDP) ----
 enum class GameModeRequest : std::uint8_t {
-    Solo = 0,       // private online solo room (start immediately, Esc pauses)
-    CoopCreate = 1, // create new co-op room (public or private)
-    CoopJoin = 2,   // join existing co-op room (by room code or first open)
+    Solo = 0,          // private online solo room (start immediately, Esc pauses)
+    CoopCreate = 1,    // create new co-op room (public or private)
+    CoopJoin = 2,      // join existing co-op room (by room code or first open)
+    Pvp1v1Create = 3,  // v17: create new 1v1 PvP room (public or private)
+    Pvp1v1Join = 4,    // v17: join existing 1v1 PvP room (by room code or first open)
 };
 
 struct GameTicketData {
@@ -55,6 +57,7 @@ struct GameTicketData {
     bool isPrivate = false;
     std::string roomCode;
     bool hardcore = false;
+    bool mirrorRandom = false; // v17: 1v1 Mirror Random Weapon toggle
 };
 
 struct AccountProfile {
@@ -119,7 +122,7 @@ public:
     // Generates a short-lived (60 s) one-time ticket for UDP join.
     bool createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
                           const std::string& roomCode, std::string* ticket, std::string* error = nullptr,
-                          bool hardcore = false);
+                          bool hardcore = false, bool mirrorRandom = false);
 
     // Redeems a one-time ticket exactly once and deletes it immediately.
     bool redeemGameTicket(const std::string& ticket, GameTicketData* data);

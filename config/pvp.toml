@@ -1,0 +1,45 @@
+# PvP tuning values (live-reloaded on save). Distances in meters, times in seconds.
+
+[general]
+max_health            = 100.0
+auto_heal             = false
+armor_enabled         = false
+killstreaks_enabled   = false
+field_enabled         = false
+lethal_count          = 1
+tactical_count        = 1
+stim_heal             = 40.0
+compass_shot_duration = 1.5
+nametag_max_distance  = 40.0
+
+[duel_1v1]
+rounds_to_win      = 7
+freeze_time        = 3.0
+round_time         = 60.0
+overtime_time      = 15.0
+capture_time       = 3.0
+round_end_time     = 3.0
+match_end_time     = 6.0
+mirror_swap_rounds = 2
+
+[damage]
+global_factor         = 1.0
+head_factor_cap       = 1.55
+limb_factor           = 0.85
+sniper_body_damage    = 105.0
+sniper_limb_damage    = 78.0
+crossbow_body_damage  = 105.0
+crossbow_limb_damage  = 75.0
+shotgun_pellet_factor = 0.72
+frag_damage           = 115.0
+c4_damage             = 130.0
+molotov_dps_factor    = 0.85
+knife_front_damage    = 65.0
+knife_backstab_damage = 120.0
+knife_heavy_damage    = 120.0
+
+[xp]
+kill_xp           = 200
+headshot_bonus_xp = 50
+round_win_xp      = 100
+match_win_xp      = 500

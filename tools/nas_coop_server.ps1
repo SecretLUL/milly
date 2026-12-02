@@ -51,7 +51,8 @@ $StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
 $Port = IntOrConfig $Port $nasKonfig 'Port' 27015
 $ApiPort = IntOrConfig $ApiPort $nasKonfig 'ApiPort' 8770
 $WebPort = IntOrConfig $WebPort $nasKonfig 'WebPort' 8771
-$ApiBindIp = if ($ShimIp -ne '') { $ShimIp } else { '127.0.0.1' }
+$CaddyDomain = ValueOrConfig '' $nasKonfig 'CaddyDomain' ''
+$ApiBindIp = if ($CaddyDomain -ne '') { '127.0.0.1' } elseif ($ShimIp -ne '') { $ShimIp } else { '127.0.0.1' }
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: NAS-Zugangsdaten fehlen. Bitte tools\nas_local.example.psd1 nach tools\nas_local.psd1 kopieren und ausfuellen.' -ForegroundColor Red
     exit 2
@@ -65,6 +66,22 @@ $sshOptionen = @('-i', $Schluessel, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout
 $scpOptionen = @('-O') + $sshOptionen
 
 function Schritt([string]$text) { Write-Host "=== $text ===" }
+
+function Invoke-RemoteBash([string]$script, [switch]$CaptureOutput) {
+    $clean = $script -replace "`r", ""
+    $localSh = Join-Path $aus 'remote_step.sh'
+    [System.IO.File]::WriteAllText($localSh, $clean, [System.Text.UTF8Encoding]::new($false))
+    $remoteSh = "/tmp/milly_step_${PID}.sh"
+    & scp @scpOptionen $localSh "${ziel}:${remoteSh}" | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    if ($CaptureOutput) {
+        $out = & ssh @sshOptionen $ziel "bash $remoteSh; rc=`$?; rm -f $remoteSh; exit `$rc" 2>&1
+        return $out
+    } else {
+        & ssh @sshOptionen $ziel "bash $remoteSh; rc=`$?; rm -f $remoteSh; exit `$rc"
+        return $null
+    }
+}
 
 function LeseLokalesProtokoll([string]$wurzelPfad) {
     $netzH = Join-Path $wurzelPfad 'core\net.h'
@@ -122,14 +139,16 @@ if [ -z "`$PROTO" ]; then
         RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/health', timeout=4).read().decode())" 2>/dev/null || true)
     fi
     if [ -n "`$RESP" ]; then
-        PROTO=`$(printf '%s' "`$RESP" | sed -n 's/.*"protokoll"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        PROTO=`$(printf '%s' "`$RESP" | sed -n 's/.*"protocol"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        if [ -z "`$PROTO" ]; then
+            PROTO=`$(printf '%s' "`$RESP" | sed -n 's/.*"protokoll"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        fi
     fi
 fi
 echo "HAT_UPDATE=`$HAT_UPDATE"
 echo "NAS_PROTO=`$PROTO"
 "@
-    $protoSkript = $protoSkript -replace "`r`n", "`n"
-    $protoAusgabe = $protoSkript | & ssh @sshOptionen $ziel 'bash -s' 2>&1
+    $protoAusgabe = Invoke-RemoteBash $protoSkript -CaptureOutput
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'FEHLER: SSH-Verbindung zum NAS fuer die Protokoll-Pruefung fehlgeschlagen.'
         $protoAusgabe | ForEach-Object { Write-Host $_ }
@@ -167,54 +186,110 @@ echo "NAS_PROTO=`$PROTO"
     }
 }
 
-# --- 1. Linux-Server bauen (und optional Linux-Tests laufen lassen) -----------
+# --- 1. Linux-Server bauen (ARM64 nativ auf Zielserver, x86_64 im Docker-Container) ---
+$remoteMeta = ((& ssh @sshOptionen $ziel 'uname -m; id -u; id -g' 2>$null) | Out-String).Trim() -split "`r?`n"
+$remoteArch = if ($remoteMeta.Count -ge 1) { $remoteMeta[0].Trim() } else { '' }
+$remoteUidGid = if ($remoteMeta.Count -ge 3 -and $remoteMeta[1].Trim() -match '^\d+$' -and $remoteMeta[2].Trim() -match '^\d+$') { "$($remoteMeta[1].Trim()):$($remoteMeta[2].Trim())" } else { '1000:10' }
+$isArm64 = $remoteArch -in @('aarch64', 'arm64')
+$dockerBaseImage = if ($isArm64) { 'ubuntu:24.04' } else { 'debian:bookworm-slim' }
+$remoteBuilt = $false
+
 if (-not $NurDeploy) {
-    if ($NoTests) {
-        Schritt 'milly_server fuer Linux bauen (Docker, Debian 12, ohne Tests)'
+    if ($isArm64) {
+        if ($NoTests) {
+            Schritt "milly_server nativ auf Zielserver ($remoteArch) bauen (ohne Tests)"
+        } else {
+            Schritt "milly_server nativ auf Zielserver ($remoteArch) bauen & Kern-Tests pruefen"
+        }
+        $srcTar = Join-Path $aus 'milly_server_src.tar.gz'
+        if (Test-Path $srcTar) { Remove-Item -Force $srcTar }
+        & tar -czf $srcTar -C $wurzel CMakeLists.txt core server tests config client
+        if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Packen der Server-Quellen.'; exit 1 }
+        & scp @scpOptionen $srcTar "${ziel}:/tmp/milly_server_src.tar.gz"
+        if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Kopieren der Server-Quellen.'; exit 1 }
+        $buildTarget = if ($NoTests) { 'milly_server' } else { '' }
+        $runTestsCmd = if ($NoTests) { 'true' } else { "$StackOrdner/build/bin/milly_tests" }
+        $remoteBuildSh = @"
+set -eu
+mkdir -p "$StackOrdner/src_staging" "$StackOrdner/build"
+rm -rf "$StackOrdner/src_staging"/*
+tar --no-same-permissions --no-same-owner -xzf /tmp/milly_server_src.tar.gz -C "$StackOrdner/src_staging"
+rm -f /tmp/milly_server_src.tar.gz
+rm -rf "$StackOrdner/src_old"
+if [ -d "$StackOrdner/src" ]; then mv "$StackOrdner/src" "$StackOrdner/src_old"; fi
+mv "$StackOrdner/src_staging" "$StackOrdner/src"
+rm -rf "$StackOrdner/src_old"
+cmake -S "$StackOrdner/src" -B "$StackOrdner/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/tmp/milly_cmake.log 2>&1 || { cat /tmp/milly_cmake.log; exit 1; }
+if [ -n "$buildTarget" ]; then
+    cmake --build "$StackOrdner/build" --target "$buildTarget"
+else
+    cmake --build "$StackOrdner/build"
+fi
+$runTestsCmd
+cp "$StackOrdner/build/bin/milly_server" "$StackOrdner/remote_milly_server"
+ldd "$StackOrdner/remote_milly_server"
+"@
+        Invoke-RemoteBash $remoteBuildSh
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'FEHLER: Nativ-Build oder Tests auf ARM64-Server fehlgeschlagen.'
+            exit 1
+        }
+        $remoteBuilt = $true
     } else {
-        Schritt 'milly_server fuer Linux bauen & Kern-Tests pruefen (Docker, Debian 12)'
-    }
-    docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-        $dd = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-        if (Test-Path $dd) {
-            Write-Host 'Docker laeuft nicht - starte Docker Desktop und warte ...'
-            Start-Process $dd
-            for ($i = 0; $i -lt 45; $i++) {
-                docker info *> $null
-                if ($LASTEXITCODE -eq 0) { break }
-                Start-Sleep -Seconds 2
+        if ($NoTests) {
+            Schritt 'milly_server fuer Linux bauen (Docker, Debian 12, ohne Tests)'
+        } else {
+            Schritt 'milly_server fuer Linux bauen & Kern-Tests pruefen (Docker, Debian 12)'
+        }
+        docker info *> $null
+        if ($LASTEXITCODE -ne 0) {
+            $dd = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+            if (Test-Path $dd) {
+                Write-Host 'Docker laeuft nicht - starte Docker Desktop und warte ...'
+                Start-Process $dd
+                for ($i = 0; $i -lt 45; $i++) {
+                    docker info *> $null
+                    if ($LASTEXITCODE -eq 0) { break }
+                    Start-Sleep -Seconds 2
+                }
             }
         }
+        docker info *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'FEHLER: Docker laeuft nicht. Bitte Docker Desktop starten.'
+            exit 2
+        }
+        docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
+        if ($NoTests) {
+            $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                      'cmake --build /build --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+        } else {
+            $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                      'cmake --build /build && /build/bin/milly_tests && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+        }
+        docker run --rm -v "${wurzel}:/src:ro" -v milly-linux-build:/build -v "${aus}:/aus" milly-linux sh -c $befehl
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $aus 'milly_server'))) {
+            Write-Host 'FEHLER: Linux-Build oder Linux-Tests fehlgeschlagen.'
+            exit 1
+        }
     }
-    docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host 'FEHLER: Docker laeuft nicht. Bitte Docker Desktop starten.'
-        exit 2
-    }
-    docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
-    if ($NoTests) {
-        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
-    } else {
-        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau && /build/bin/milly_tests && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
-    }
-    docker run --rm -v "${wurzel}:/src:ro" -v milly-linux-build:/build -v "${aus}:/aus" milly-linux sh -c $befehl
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $aus 'milly_server'))) {
-        Write-Host 'FEHLER: Linux-Build oder Linux-Tests fehlgeschlagen.'
-        exit 1
-    }
+} elseif ($isArm64) {
+    $remoteBuilt = $true
 }
 
 # --- 2. In Staging-Ordner auf das NAS kopieren (Live-BuildNumber bleibt bis Tausch unberuehrt) ---
-Schritt "NAS-Staging vorbereiten ($ziel, $StackOrdner/deploy_staging)"
-& ssh @sshOptionen $ziel "mkdir -p $StackOrdner/werte $StackOrdner/update $StackOrdner/daten && rm -rf $StackOrdner/deploy_staging && mkdir -p $StackOrdner/deploy_staging/werte"
-if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: SSH-Verbindung zum NAS fehlgeschlagen.'; exit 2 }
+Schritt "Server-Staging vorbereiten ($ziel, $StackOrdner/deploy_staging)"
+& ssh @sshOptionen $ziel "mkdir -p $StackOrdner/werte $StackOrdner/update $StackOrdner/daten $StackOrdner/caddy_data $StackOrdner/caddy_config && rm -rf $StackOrdner/deploy_staging && mkdir -p $StackOrdner/deploy_staging/werte"
+if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: SSH-Verbindung zum Server fehlgeschlagen.'; exit 2 }
 
-Schritt 'milly_server und Werte-Dateien in Staging auf das NAS kopieren'
-& scp @scpOptionen (Join-Path $aus 'milly_server') "${ziel}:${StackOrdner}/deploy_staging/milly_server"
-if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Kopieren von milly_server.'; exit 1 }
+Schritt 'milly_server und Werte-Dateien in Staging kopieren'
+if ($remoteBuilt) {
+    & ssh @sshOptionen $ziel "test -f $StackOrdner/remote_milly_server && cp -p $StackOrdner/remote_milly_server $StackOrdner/deploy_staging/milly_server"
+    if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Bereitstellen von remote_milly_server.'; exit 1 }
+} else {
+    & scp @scpOptionen (Join-Path $aus 'milly_server') "${ziel}:${StackOrdner}/deploy_staging/milly_server"
+    if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Kopieren von milly_server.'; exit 1 }
+}
 foreach ($datei in (Get-ChildItem (Join-Path $wurzel 'config') -Filter '*.toml')) {
     & scp @scpOptionen $datei.FullName "${ziel}:${StackOrdner}/deploy_staging/werte/$($datei.Name)"
     if ($LASTEXITCODE -ne 0) { Write-Host "FEHLER beim Kopieren von $($datei.Name)."; exit 1 }
@@ -259,15 +334,77 @@ if ($mitWeb) {
 $extraArgs = if ($AllesFrei) { '--unlock-all' } else { '' }
 $mitUpdateFlag = if ($UpdateOrdner -ne '') { '1' } else { '0' }
 $udpPortListe = New-Object System.Collections.Generic.List[string]
-$udpPortListe.Add("      - `"${Nas}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
-if ($TailscaleIp -ne '' -and $TailscaleIp -ne $Nas) {
-    $udpPortListe.Add("      - `"${TailscaleIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
-}
-if ($ShimIp -ne '' -and $ShimIp -ne $Nas -and $ShimIp -ne $TailscaleIp) {
-    $udpPortListe.Add("      - `"${ShimIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
+if ($CaddyDomain -ne '') {
+    $udpPortListe.Add("      - `"0.0.0.0:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
+} else {
+    $udpPortListe.Add("      - `"${Nas}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
+    if ($TailscaleIp -ne '' -and $TailscaleIp -ne $Nas) {
+        $udpPortListe.Add("      - `"${TailscaleIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
+    }
+    if ($ShimIp -ne '' -and $ShimIp -ne $Nas -and $ShimIp -ne $TailscaleIp) {
+        $udpPortListe.Add("      - `"${ShimIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
+    }
 }
 $serverPortsBlock = ($udpPortListe.ToArray() -join "`n") + "`n      - `"${ApiBindIp}:`${MILLY_API_PORT:-8770}:`${MILLY_API_PORT:-8770}/tcp`""
-Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($AllesFrei) { ', --unlock-all' }))"
+$caddyBlock = if ($CaddyDomain -ne '') {
+    @"
+  caddy:
+    image: caddy:2-alpine
+    container_name: milly-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+      - ./caddy_config:/config
+    depends_on:
+      - milly-server
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+"@
+} else {
+    @"
+  milly-web:
+    image: nginxinc/nginx-unprivileged:stable-alpine-slim
+    container_name: milly-web
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${ApiBindIp}:`${MILLY_WEB_PORT:-8771}:8080/tcp"
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+"@
+}
+$caddyfileWrite = if ($CaddyDomain -ne '') {
+    @"
+cat > "$StackOrdner/Caddyfile" << 'EOF'
+$CaddyDomain {
+    reverse_proxy milly-server:$ApiPort
+}
+EOF
+"@
+} else { '' }
+Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($CaddyDomain -ne '') { ", Caddy TLS $CaddyDomain" })$(if ($AllesFrei) { ', --unlock-all' }))"
 $composeSkript = @"
 set -u
 cd "$StackOrdner" || { echo "FEHLER: Stack-Ordner fehlt: $StackOrdner"; exit 1; }
@@ -290,7 +427,7 @@ if [ -d "$StackOrdner/werte" ]; then
     mkdir -p "`$BACKUP_DIR/werte"
     cp -p "$StackOrdner"/werte/*.toml "`$BACKUP_DIR/werte/" 2>/dev/null || true
 fi
-for f in entrypoint.sh Dockerfile .env docker-compose.yaml update_protokoll.txt nginx.conf; do
+for f in entrypoint.sh Dockerfile .env docker-compose.yaml update_protokoll.txt nginx.conf Caddyfile; do
     if [ -f "$StackOrdner/`$f" ]; then
         cp -p "$StackOrdner/`$f" "`$BACKUP_DIR/`$f"
     fi
@@ -327,7 +464,7 @@ rollback_und_abbruch() {
             cp -p "`$BACKUP_DIR"/werte/*.toml "$StackOrdner/werte/" 2>/dev/null || true
             rm -rf "$StackOrdner/werte_kaputt"
         fi
-        for f in entrypoint.sh Dockerfile .env docker-compose.yaml update_protokoll.txt nginx.conf; do
+        for f in entrypoint.sh Dockerfile .env docker-compose.yaml update_protokoll.txt nginx.conf Caddyfile; do
             if [ -f "`$BACKUP_DIR/`$f" ]; then
                 cp -p "`$BACKUP_DIR/`$f" "$StackOrdner/`$f" || true
             fi
@@ -369,7 +506,7 @@ pruefe_api_gesund() {
         *'"ok":true'*)
             if [ -n "`$ERWARTETES_PROTOKOLL" ]; then
                 case "`$RESP" in
-                    *'"protokoll":'"`$ERWARTETES_PROTOKOLL"*) return 0 ;;
+                    *'"protocol":'"`$ERWARTETES_PROTOKOLL"*|*'"protokoll":'"`$ERWARTETES_PROTOKOLL"*) return 0 ;;
                     *) echo "API meldete unerwartete Antwort: `$RESP"; return 1 ;;
                 esac
             fi
@@ -428,12 +565,12 @@ exec "`$@"
 EOF
 
 cat > "$StackOrdner/Dockerfile" << 'EOF'
-FROM debian:bookworm-slim
+FROM $dockerBaseImage
 WORKDIR /app
 COPY milly_server /app/milly_server
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/milly_server /app/entrypoint.sh
-USER 1000:10
+USER $remoteUidGid
 ENTRYPOINT ["/app/entrypoint.sh"]
 EOF
 
@@ -444,16 +581,17 @@ MILLY_WEB_PORT=$WebPort
 MILLY_EXTRA_ARGS=$extraArgs
 EOF
 
+$caddyfileWrite
+
 cat > "$StackOrdner/docker-compose.yaml" << 'EOF'
 # Milly Online-Server (UDP 27015 + Konto-API TCP 8770): parallele Solo- & Koop-Raeume,
 # autoritaerer Spielstand-Speicher (/app/daten) und Selbst-Updater.
-# Konto-API & Landingpage (milly-web) laufen lokal gebunden hinter einem optionalen Reverse Proxy.
 services:
   milly-server:
     build: .
     image: local/milly-server:latest
     container_name: milly-server
-    user: "1000:10"
+    user: "$remoteUidGid"
     restart: unless-stopped
     read_only: true
     security_opt:
@@ -476,28 +614,7 @@ $serverPortsBlock
         max-size: "10m"
         max-file: "3"
 
-  milly-web:
-    image: nginxinc/nginx-unprivileged:stable-alpine-slim
-    container_name: milly-web
-    restart: unless-stopped
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    tmpfs:
-      - /tmp:size=16m
-      - /var/cache/nginx:size=32m
-      - /var/run:size=8m
-    volumes:
-      - ./web:/usr/share/nginx/html:ro
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    ports:
-      - "${ApiBindIp}:`${MILLY_WEB_PORT:-8771}:8080/tcp"
-    mem_limit: 64m
-    logging:
-      driver: json-file
-      options:
-        max-size: "5m"
-        max-file: "3"
+$caddyBlock
 EOF
 
 if ! docker compose up -d --build --force-recreate; then
@@ -533,8 +650,7 @@ fi
 docker compose ps
 docker compose logs --tail 20
 "@
-$composeSkript = $composeSkript -replace "`r`n", "`n"
-$composeSkript | & ssh @sshOptionen $ziel 'bash -s'
+Invoke-RemoteBash $composeSkript
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'FEHLER: Deploy oder Health-Check auf dem NAS ist fehlgeschlagen (automatischer Rollback wurde ausgefuehrt).' -ForegroundColor Red
     exit 1

@@ -349,7 +349,7 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
 
     // Anonymous crash & freeze diagnostics (test runs never upload unless --diagnostics-url is explicitly set).
     const bool diagUploadActive = !o.noDiagnosticsUpload && (!o.diagnosticsUrl.empty() || (a.realPlay && a.settings.diagnosticsReports));
-    const std::string diagApiUrl = !o.diagnosticsUrl.empty() ? o.diagnosticsUrl : a.settings.accountApi;
+    const std::string diagApiUrl = !o.diagnosticsUrl.empty() ? o.diagnosticsUrl : std::string(OFFICIAL_ACCOUNT_API);
     {
         DiagnosticsConfig dc;
         dc.reportDir = (o.testCrash || o.testFreeze) ? a.output : "output";
@@ -742,7 +742,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
     a.ui.profileYaw = o.testProfileYaw * (PI / 180.0f);
     a.currentReverb = o.testReverb >= 0.0f ? o.testReverb : 0.05f;
     if (o.testMenu && a.live) {
-        a.ui.inMainMenu = a.ui.debugOn = true;
+        a.ui.settingsOpen = a.ui.debugOn = true;
         EnableCursor();
     }
     if (o.testSoundTest && a.live) {
@@ -831,7 +831,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         a.online.accountOpen = true;
         a.online.accountAtStartup = true;
     } else if (a.ui.inMainMenu && a.realPlay) {
-        if (a.accountClient->startAutoLogin(a.settings.accountApi)) {
+        if (a.accountClient->startAutoLogin(OFFICIAL_ACCOUNT_API)) {
             a.online.autoLoginActive = true;
         } else {
             a.online.accountOpen = true;
@@ -873,6 +873,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
     a.coop = std::make_unique<CoopClient>();
     a.ui.coopConnectOpen = o.coop && a.live;
     if (!o.coopName.empty()) a.settings.playerName = o.coopName;
+    if (!o.coopServer.empty() || o.coopPort > 0) a.settings.coopServerMode = COOP_MODE_SELF_HOSTED;
     if (!o.coopServer.empty()) a.settings.coopServer = o.coopServer;
     if (o.coopPort > 0) a.settings.coopPort = o.coopPort;
     a.settings.clamp();
@@ -913,7 +914,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         if (focus) a.hadFocus = true;
         if (a.hadFocus && a.focusPrev && !focus) {
             const bool coopRunning = a.coop->phase() != CoopClient::Phase::Off && !a.coop->isSolo();
-            const bool otherOpen = a.ui.inMainMenu || a.ui.soundTestOpen || a.ui.progressOpen || a.wb.open ||
+            const bool otherOpen = a.ui.settingsOpen || a.ui.soundTestOpen || a.ui.progressOpen || a.wb.open ||
                                    a.ui.resultsOpen || a.ui.inMainMenu || a.ui.pauseOpen || a.ui.sandboxMenuOpen ||
                                    a.ui.coopConnectOpen || a.online.accountOpen || coopRunning;
             if (!otherOpen) {
@@ -931,19 +932,23 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         const bool escMenus = a.live && a.isGame && !o.escQuits;
         if (a.ui.soundTestOpen) {
             a.ui.soundTestOpen = false;
-            a.ui.inMainMenu = true;
+            a.ui.settingsOpen = true;
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
         } else if (!escMenus) {
             a.done = true;
             a.aborted = !a.live;
         } else if (a.menu->isPromptOpen()) {
             // Prompt closes itself (Esc = Cancel).
-        } else if (a.ui.inMainMenu) {
+        } else if (a.ui.settingsOpen) {
             if (!a.menu->settingsCapturesEsc()) f.closeMenu = true;
         } else if (a.ui.progressOpen) {
             f.closeProgress = true;
         } else if (a.wb.open) {
-            if (!a.menu->workbenchHandleEsc()) f.closeWorkbench = true;
+            if (a.menu->workbenchHandleEsc()) {
+                if (a.audioOn) a.audio->play(SoundId::MenuClick);
+            } else {
+                f.closeWorkbench = true;
+            }
         } else if (a.ui.sandboxMenuOpen) {
             a.ui.sandboxMenuOpen = false;
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
@@ -964,7 +969,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     if (IsKeyPressed(KEY_F3)) a.ui.debugOn = !a.ui.debugOn;
     // Sandbox menu (key F4)
     if (a.live && a.sandbox && a.isGame && *a.scene == Scene::Waves && !f.coopInGame &&
-        !a.ui.inMainMenu && !a.ui.inMainMenu && !a.ui.soundTestOpen && !a.ui.pauseOpen && !a.ui.progressOpen &&
+        !a.ui.inMainMenu && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.pauseOpen && !a.ui.progressOpen &&
         !a.wb.open && !a.ui.resultsOpen && !f.coopOverlay && !a.online.accountOpen &&
         IsKeyPressed(KEY_F4)) {
         a.ui.sandboxMenuOpen = !a.ui.sandboxMenuOpen;
@@ -974,17 +979,15 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     const bool workbenchAllowed =
         a.sandbox || a.coop->phase() == CoopClient::Phase::Lobby || phase == WavePhase::Off ||
         phase == WavePhase::Prep || phase == WavePhase::End;
-    // Workbench key (default B)
-    if (a.live && a.isGame && !a.ui.inMainMenu && !a.ui.soundTestOpen && !a.ui.pauseOpen && !a.ui.progressOpen &&
-        a.ui.workbenchAfterGlide < 0 &&
-        (a.wb.open || lobbyNow || (!a.ui.coopConnectOpen && !a.ui.inMainMenu)) &&
+    // Workbench key (default B) — opens Workbench (closing/going back uses Esc).
+    if (a.live && a.isGame && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.pauseOpen &&
+        !a.ui.progressOpen && a.ui.workbenchAfterGlide < 0 &&
+        (lobbyNow || (!a.ui.coopConnectOpen && !a.ui.inMainMenu)) &&
         a.coop->phase() != CoopClient::Phase::Connecting &&
         isKeyCodePressed(a.settings.keys[static_cast<std::size_t>(KeyAction::Workbench)])) {
-        if (!a.wb.open && a.wb.rangeTest.active && *a.scene == Scene::Range && !a.ui.inMainMenu) {
+        if (a.wb.rangeTest.active && *a.scene == Scene::Range && !a.ui.inMainMenu) {
             a.wb.rangeTest.back = true;
             a.sceneSwitch = 4;
-        } else if (a.wb.open) {
-            f.closeWorkbench = true;
         } else if (!workbenchAllowed) {
             a.ui.message = Tw("The Workbench is only available before Wave 1 and after the match.");
             a.ui.messageColor = Color{255, 222, 110, 255};
@@ -1009,17 +1012,17 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     }
     // Settings key (default F1)
     if (a.live && !a.wb.open && a.ui.workbenchAfterGlide < 0 &&
-        (!a.ui.inMainMenu || lobbyNow || a.ui.inMainMenu || a.ui.soundTestOpen) &&
+        (!a.ui.inMainMenu || lobbyNow || a.ui.settingsOpen || a.ui.soundTestOpen) &&
         !a.ui.pauseOpen && !a.ui.progressOpen && !a.menu->settingsCapturesEsc() &&
         isKeyCodePressed(a.settings.keys[static_cast<std::size_t>(KeyAction::Settings)])) {
         if (a.ui.soundTestOpen) {
             a.ui.soundTestOpen = false;
             f.closeMenu = true;
-            a.ui.inMainMenu = true;
-        } else if (a.ui.inMainMenu) {
+            a.ui.settingsOpen = true;
+        } else if (a.ui.settingsOpen) {
             f.closeMenu = true;
         } else {
-            a.ui.inMainMenu = true;
+            a.ui.settingsOpen = true;
             if (a.audioDevices.empty()) a.audioDevices = Audio::outputDevices();
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
             a.log.line("Settings menu opened (tick %llu)", static_cast<unsigned long long>(a.world->state().tick));
@@ -1028,15 +1031,25 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
 
     // Results screen after death in wave mode
     if (o.testResults && a.menuOn && a.isGame && !a.ui.resultsOpen && !a.test.resultsImageSaved &&
-        !a.wb.open && !a.ui.inMainMenu) {
+        !a.wb.open && !a.ui.settingsOpen) {
         a.ui.resultsOpen = true;
     }
-    if (a.live && a.isGame && !f.coopOverlay && !a.ui.inMainMenu && !a.ui.pauseOpen && phase == WavePhase::End &&
-        !a.ui.resultsOpen && !a.wb.open && !a.ui.inMainMenu &&
-        (f.coopInGame || a.world->state().game.player.restartRemaining <= 0.0f)) {
+    const bool pvpMatchEnded = a.world->state().game.pvp.active &&
+                               a.world->state().game.pvp.phase == PvpPhase::MatchEnd;
+    if (a.live && a.isGame && !f.coopOverlay && !a.ui.inMainMenu && !a.ui.pauseOpen &&
+        (phase == WavePhase::End || pvpMatchEnded) &&
+        !a.ui.resultsOpen && !a.wb.open && !a.ui.settingsOpen &&
+        (f.coopInGame || pvpMatchEnded || a.world->state().game.player.restartRemaining <= 0.0f)) {
         a.ui.resultsOpen = true;
-        a.log.line("Round over: Wave %d, %d Kills (tick %llu)", a.world->state().game.waves.wave,
-                   a.world->state().game.hud.kills, static_cast<unsigned long long>(a.world->state().tick));
+        if (pvpMatchEnded) {
+            a.log.line("1v1 PvP match over: %d-%d, %d Kills (tick %llu)",
+                       static_cast<int>(a.world->state().game.pvp.score[0]),
+                       static_cast<int>(a.world->state().game.pvp.score[1]),
+                       a.world->state().game.hud.kills, static_cast<unsigned long long>(a.world->state().tick));
+        } else {
+            a.log.line("Round over: Wave %d, %d Kills (tick %llu)", a.world->state().game.waves.wave,
+                       a.world->state().game.hud.kills, static_cast<unsigned long long>(a.world->state().tick));
+        }
     }
 
     if (o.testCrash && f.runtime > 0.5) {
@@ -1051,7 +1064,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     }
     // Online Solo: real pause on the server while pause/settings/progress/workbench is open.
     if (f.coopInGame && a.coop->isSolo()) {
-        const bool wantPause = a.ui.pauseOpen || a.ui.inMainMenu || a.ui.soundTestOpen || a.ui.progressOpen || a.wb.open;
+        const bool wantPause = a.ui.pauseOpen || a.ui.settingsOpen || a.ui.soundTestOpen || a.ui.progressOpen || a.wb.open;
         if (wantPause != a.online.soloPauseSent) {
             a.online.soloPauseSent = wantPause;
             a.coop->setSoloPause(wantPause);
@@ -1368,7 +1381,7 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
 
     if (!f.staticOnly && !a.ui.debugOn && a.settings.perfOverlay > PERF_OFF &&
         (!a.test.menuTest || a.o.settingsSet) &&
-        !(a.wb.open && !a.ui.inMainMenu && !a.ui.progressOpen && !a.ui.soundTestOpen && a.menu->workbenchUiHidden())) {
+        !(a.wb.open && !a.ui.settingsOpen && !a.ui.progressOpen && !a.ui.soundTestOpen && a.menu->workbenchUiHidden())) {
         a.hud->drawPerf(a.settings.perfOverlay, a.stats.fpsDisplay, a.stats.frameMs, f.coopInGame,
                         a.coop->pingMs(), accentRgb(a.settings.accent), GetScreenHeight(), 0.0f);
     }
@@ -1420,8 +1433,8 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
 }
 
 void closeOverlaysAndSwitchScene(AppState& a, const FrameContext& f) {
-    if (a.ui.inMainMenu && (f.closeMenu || f.quitRequested || a.done)) {
-        a.ui.inMainMenu = false;
+    if (a.ui.settingsOpen && (f.closeMenu || f.quitRequested || a.done)) {
+        a.ui.settingsOpen = false;
         a.menu->clearSettingsState();
         a.saveSettingsNow();
         a.log.line("Settings menu closed, settings saved: %s", a.o.settingsFile.c_str());
@@ -1737,8 +1750,7 @@ int run(int argc, char** argv) {
         return 2;
     }
     if (options->task == Options::Task::SendDiagnostics) {
-        const Settings def;
-        const std::string api = options->diagnosticsUrl.empty() ? def.accountApi : options->diagnosticsUrl;
+        const std::string api = options->diagnosticsUrl.empty() ? std::string(OFFICIAL_ACCOUNT_API) : options->diagnosticsUrl;
         return sendPendingDiagnosticsSync(options->diagnosticsDir, api) ? 0 : 1;
     }
     // Crash report: written to output\.

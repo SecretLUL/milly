@@ -66,6 +66,8 @@ std::vector<OpenRoomInfo> parseRoomsText(const std::string& text) {
         info.inGame = teile[4] == "1";
         info.wave = std::atoi(teile[5].c_str());
         if (teile.size() >= 7) info.hardcore = teile[6] == "1";
+        if (teile.size() >= 8) info.isPvp1v1 = teile[7] == "1";
+        if (teile.size() >= 9) info.mirrorRandom = teile[8] == "1";
         liste.push_back(std::move(info));
     }
     return liste;
@@ -623,7 +625,8 @@ void AccountClient::fetchRooms() {
     }).detach();
 }
 
-void AccountClient::requestGameTicket(GameModeRequest mode, bool isPrivate, const std::string& roomCode, bool hardcore) {
+void AccountClient::requestGameTicket(GameModeRequest mode, bool isPrivate, const std::string& roomCode,
+                                      bool hardcore, bool mirrorRandom) {
     std::string url, tok;
     std::uint64_t gen = 0;
     {
@@ -635,12 +638,15 @@ void AccountClient::requestGameTicket(GameModeRequest mode, bool isPrivate, cons
         core_->ticketResult = TicketResult{};
         gen = ++core_->ticketGeneration;
     }
-    const char* modeStr = mode == GameModeRequest::CoopCreate
-                               ? "coop_create"
-                               : (mode == GameModeRequest::CoopJoin ? "coop_join" : "solo");
+    const char* modeStr = "solo";
+    if (mode == GameModeRequest::CoopCreate) modeStr = "coop_create";
+    else if (mode == GameModeRequest::CoopJoin) modeStr = "coop_join";
+    else if (mode == GameModeRequest::Pvp1v1Create) modeStr = "pvp1v1_create";
+    else if (mode == GameModeRequest::Pvp1v1Join) modeStr = "pvp1v1_join";
     const std::string body = "{\"mode\":\"" + std::string(modeStr) + "\",\"private\":\"" +
                              std::string(isPrivate ? "1" : "0") + "\",\"hardcore\":\"" +
-                             std::string(hardcore ? "1" : "0") + "\",\"code\":\"" + jsonEscape(roomCode) + "\"}";
+                             std::string(hardcore ? "1" : "0") + "\",\"mirror\":\"" +
+                             std::string(mirrorRandom ? "1" : "0") + "\",\"code\":\"" + jsonEscape(roomCode) + "\"}";
     auto k = core_;
     std::thread([k, url, tok, body, mode, gen]() {
         const HttpResponse resp = httpRequest(url, "POST", "/api/ticket", body, tok);

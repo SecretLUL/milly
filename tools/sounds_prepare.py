@@ -2,7 +2,7 @@
 
 Quelle sind die Rohdaten im Ordner `downloads\\` (nicht in Git). Das Ergebnis
 landet in `assets\\sounds\\`. Herkunft und Lizenz jeder Datei stehen in
-`assets\\LICENSES.md`.
+`docs\\LICENSES.md`.
 
 Was das Skript tut:
   * Schüsse (M5c): Alle Waffen werden nach dem L115A3-Schichtverfahren aus

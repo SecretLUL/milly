@@ -24,7 +24,7 @@ public:
     ~CoopClient() { disconnect(); }
 
     bool connect(const std::string& address, std::uint16_t port, const std::string& name, const Loadout& loadout,
-                 const std::string& ticket = {});
+                 const std::string& ticket = {}, bool wantPvp1v1 = false);
     void disconnect();
 
     void sendLoadout(const Loadout& loadout);
@@ -33,6 +33,8 @@ public:
     void setAppearance(const NetAppearance& appearance);
     void setReady(bool ready);
     void sendHardcore(bool hardcore);
+    void sendMirrorRandom(bool mirrorRandom);
+    void voteRematch();
     void startRound();
     void returnToLobby();
     void setSoloPause(bool paused);
@@ -71,6 +73,10 @@ public:
     int pingMs() const { return net_.pingMs(); }
     bool isReady() const { return ready_; }
     bool isHardcore() const { return hardcore_; }
+    bool isPvp1v1() const { return isPvp1v1_; }
+    bool isMirrorRandom() const { return mirrorRandom_; }
+    std::uint8_t rematchVotesMask() const { return lobby_.rematchVotesMask; }
+    bool consumePvpLookSnap(float& yawOut, float& pitchOut);
     const std::string& error() const { return error_; }
     const std::string& statusText() const { return statusText_; }
     const PacketLobbyState& lobby() const { return lobby_; }
@@ -115,11 +121,17 @@ private:
     int ownSlot_ = -1;
     bool allUnlocked_ = false;
     bool isSolo_ = false;
+    bool isPvp1v1_ = false;
+    bool wantPvp1v1_ = false;
+    bool mirrorRandom_ = false;
     bool withAccount_ = false;
     bool isRoomPrivate_ = false;
     std::string roomCode_;
     bool ready_ = false;
     bool hardcore_ = false;
+    bool pvpLookSnapPending_ = false;
+    float pvpLookSnapYaw_ = 0.0f;
+    float pvpLookSnapPitch_ = 0.0f;
     std::uint64_t roundSeed_ = 1;
     PacketLobbyState lobby_;
     std::deque<PacketProgressSync> progressSyncQueue_;

@@ -72,13 +72,14 @@ bool isLocallyPredictedEvent(EventKind kind) {
 } // namespace
 
 bool CoopClient::connect(const std::string& address, std::uint16_t port, const std::string& name, const Loadout& loadout,
-                          const std::string& ticket) {
+                          const std::string& ticket, bool wantPvp1v1) {
     disconnect();
     address_ = address;
     port_ = port;
     name_ = name.empty() ? "Player" : name;
     loadoutText_ = toTextEquipped(loadout); // only equipped weapons: stays short enough for packets
     ticket_ = ticket;
+    wantPvp1v1_ = wantPvp1v1;
     error_.clear();
     statusText_ = "Connecting to " + address + ":" + std::to_string(port) + " ...";
     std::string f;
@@ -98,6 +99,10 @@ void CoopClient::disconnect() {
     ownSlot_ = -1;
     allUnlocked_ = false;
     isSolo_ = false;
+    isPvp1v1_ = false;
+    wantPvp1v1_ = false;
+    mirrorRandom_ = false;
+    pvpLookSnapPending_ = false;
     withAccount_ = false;
     isRoomPrivate_ = false;
     roomCode_.clear();
@@ -157,6 +162,32 @@ void CoopClient::sendHardcore(bool hardcore) {
         a.hardcore = hardcore;
         net_.send(packLobbyAction(a), true);
     }
+}
+
+void CoopClient::sendMirrorRandom(bool mirrorRandom) {
+    if (phase_ == Phase::Lobby && isPvp1v1_) {
+        PacketLobbyAction a;
+        a.ready = ready_;
+        a.setMirrorRandom = true;
+        a.mirrorRandom = mirrorRandom;
+        net_.send(packLobbyAction(a), true);
+    }
+}
+
+void CoopClient::voteRematch() {
+    if (phase_ == Phase::InGame && isPvp1v1_) {
+        PacketLobbyAction a;
+        a.rematchVote = true;
+        net_.send(packLobbyAction(a), true);
+    }
+}
+
+bool CoopClient::consumePvpLookSnap(float& yawOut, float& pitchOut) {
+    if (!pvpLookSnapPending_) return false;
+    pvpLookSnapPending_ = false;
+    yawOut = pvpLookSnapYaw_;
+    pitchOut = pvpLookSnapPitch_;
+    return true;
 }
 
 void CoopClient::startRound() {
@@ -250,8 +281,11 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
                                (s.player.rentalWeaponSlot != snap.player.rentalWeaponSlot) ||
                                (s.player.rentalWeaponSeed != snap.player.rentalWeaponSeed);
     const bool downedChanged = (s.player.downed != snap.player.downed) || rentalChanged;
+    const bool pvpRoundChanged =
+        snap.pvp.active && (!hasSnapshot_ || s.pvp.round != snap.pvp.round ||
+                            (s.pvp.phase != PvpPhase::Freeze && snap.pvp.phase == PvpPhase::Freeze));
     const bool respawned =
-        !hasSnapshot_ || (s.player.bledOut && !snap.player.bledOut) ||
+        !hasSnapshot_ || pvpRoundChanged || (s.player.bledOut && !snap.player.bledOut) ||
         (s.player.downed && !snap.player.downed) || (s.player.dead && !snap.player.dead);
     hasSnapshot_ = true;
 
@@ -268,12 +302,19 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     const Vec3 errorPos = snap.player.pos - (seqFound ? rememberedPos : s.player.pos);
     const float dist = length(errorPos);
     if (respawned || snap.player.bledOut || dist > 1.8f) {
-        // Large jump / respawn / first snapshot: set directly and clear history.
+        // Large jump / respawn / first snapshot / 1v1 side swap: set directly and clear history.
         s.player.pos = snap.player.pos;
         s.player.vel = snap.player.vel;
         s.player.moving = snap.player.moving;
         game->physics().teleportCharacter(snap.player.pos);
         for (auto& vp : prediction_) vp = PredictionPoint{};
+        if (pvpRoundChanged) {
+            s.player.yaw = snap.player.yaw;
+            s.player.pitch = snap.player.pitch;
+            pvpLookSnapYaw_ = snap.player.yaw;
+            pvpLookSnapPitch_ = snap.player.pitch;
+            pvpLookSnapPending_ = true;
+        }
     } else if (dist > 0.08f) {
         // Smooth correction toward server + shift entire stored prediction history,
         // so the same error is never corrected twice (no rubberbanding!).
@@ -349,7 +390,9 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     const bool shotAcked =
         lastShotSeq_ == 0 ||
         static_cast<std::int32_t>(snap.ackedSeq - lastShotSeq_) >= 0;
-    const bool phaseChanged = (s.waves.phase != snap.waves.phase) || respawned || downedChanged;
+    const bool phaseChanged =
+        (s.waves.phase != snap.waves.phase) || (s.pvp.phase != snap.pvp.phase) || pvpRoundChanged || respawned ||
+        downedChanged;
     if (phaseChanged || weaponActionAcked) {
         s.player.knifeEquipped = snap.player.knifeEquipped;
         s.player.mortarAiming = snap.player.mortarAiming;
@@ -486,6 +529,7 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     s.mortarTargets = snap.mortarTargets;
     s.sentries = snap.sentries;
     s.vex = snap.vex;
+    s.pvp = snap.pvp;
     s.spectator = snap.spectator;
     // v14: world block arrives in its own packet; snapshot indicates whether it is currently active.
     if (snap.hasFieldKs) {
@@ -554,6 +598,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
             h.ticket = ticket_;
             h.hasAppearance = true;
             h.appearance = appearance_;
+            h.wantPvp1v1 = wantPvp1v1_;
             net_.send(packHello(h), true);
         } else if (msg.kind == NetClient::Message::Kind::Disconnected) {
             const bool warVerbunden = phase_ == Phase::Lobby || phase_ == Phase::InGame;
@@ -582,12 +627,14 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 ownSlot_ = w.ownSlot;
                 allUnlocked_ = w.openMode;
                 isSolo_ = w.isSolo;
+                isPvp1v1_ = w.isPvp1v1;
+                mirrorRandom_ = w.mirrorRandom;
                 withAccount_ = w.withAccount;
                 isRoomPrivate_ = w.roomPrivate;
                 roomCode_ = w.roomCode;
                 ready_ = false;
                 phase_ = Phase::Lobby;
-                statusText_ = isSolo_ ? "Starte Solo-Runde …" : "In der Lobby";
+                statusText_ = isSolo_ ? "Starte Solo-Runde …" : (isPvp1v1_ ? "In der 1v1-Lobby" : "In der Lobby");
             } else if (msg.packetKind == PacketKind::LobbyState) {
                 PacketLobbyState lz;
                 if (!unpackLobbyState(msg.data.data(), msg.data.size(), lz)) continue;
@@ -607,6 +654,8 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 allUnlocked_ = lz.openMode;
                 isRoomPrivate_ = lz.roomPrivate;
                 hardcore_ = lz.hardcore;
+                isPvp1v1_ = lz.isPvp1v1;
+                mirrorRandom_ = lz.mirrorRandom;
                 if (!lz.roomCode.empty()) roomCode_ = lz.roomCode;
                 if (ownSlot_ >= 0 && ownSlot_ < MAX_COOP_PLAYERS) {
                     ready_ = lz.players[static_cast<std::size_t>(ownSlot_)].ready;
@@ -632,6 +681,8 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 ownSlot_ = rs.ownSlot;
                 isSolo_ = rs.isSolo;
                 hardcore_ = rs.hardcore;
+                isPvp1v1_ = rs.isPvp1v1;
+                mirrorRandom_ = rs.mirrorRandom;
                 phase_ = Phase::InGame;
                 hasSnapshot_ = false;
                 newSnapshotArrived_ = false;

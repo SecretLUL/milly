@@ -513,10 +513,10 @@ float drawWeaponHeader(WorkbenchContext& ctx) {
             tabX += tb + tabGap;
         }
 
-        // Right: [H] Hide UI | Shooting Range | BACK [B]
+        // Right: [H] Hide UI | Shooting Range | BACK [ESC]
         const float gapR = std::round(10.0f * m);
-        const char* backLabel = T("workbench.back_b", "BACK [B]");
-        const float backBtnW = std::round(142.0f * m);
+        const char* backLabel = T("workbench.back_esc", "BACK [ESC]");
+        const float backBtnW = std::round(162.0f * m);
         const char* rangeLabel = T("workbench.shooting_range", "Shooting Range");
         const bool showRange = ctx.data.testButton || (!ctx.data.fromMainMenu && !ctx.data.inRange);
         const float rangeBtnW = showRange ? std::round(138.0f * m) : 0.0f;
