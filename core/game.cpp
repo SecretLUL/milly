@@ -75,8 +75,21 @@ void Game::emitImpact(EventKind type, Vec3 pos, Vec3 normal, Vec3 dir, float str
     events_.back().direction = dir;
 }
 
+const Build& Game::buildAtSlot(int slot) const {
+    const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+    const int idx = std::clamp(slot, 0, n - 1);
+    if (p_.downedBackupPistolActive && idx == 1) {
+        static const Build EMPTY_BUILD{};
+        return EMPTY_BUILD;
+    }
+    if (p_.loanWeaponActive && idx == std::clamp(p_.rentalWeaponSlot, 0, n - 1)) {
+        return p_.loanWeaponBuild;
+    }
+    return loadout_.buildOf(weapons_[static_cast<std::size_t>(idx)].weaponClass);
+}
+
 const Build& Game::build() const {
-    return loadout_.buildOf(weapon_.weaponClass);
+    return buildAtSlot(s_.activeWeapon);
 }
 
 // Computes all loadout weapons (base weapon + attachments) and tracks whether the 3rd slot is active.
@@ -122,9 +135,40 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         oldPv.crouchHeight != newPv.crouchHeight) {
         physics_.createCharacter({newPv.radius, newPv.standHeight, newPv.crouchHeight}, s_.player.pos);
     }
-    // Recompute weapons with new values; builds remain intact.
+    // Recompute weapons with new values; builds (including any active rental weapon) remain intact.
     sanitize(loadout_, *values_);
     computeWeapons();
+    if (p_.loanWeaponActive) {
+        const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+        const int lp = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
+        WeaponValues savedW = computeWeapon(*values_, loadout_.buildOf(p_.savedLoanKind), p_.savedLoanKind);
+        savedW.reloadTime *= perk_.reloadFactor;
+        savedW.reloadEmpty *= perk_.reloadFactor;
+        savedW.sprintToFire *= perk_.sprintToFireFactor;
+        p_.savedLoanWeapon = savedW;
+
+        sanitize(p_.loanWeaponBuild, *values_, p_.loanWeaponKind);
+        WeaponValues loanW = computeWeapon(*values_, p_.loanWeaponBuild, p_.loanWeaponKind);
+        loanW.reloadTime *= perk_.reloadFactor;
+        loanW.reloadEmpty *= perk_.reloadFactor;
+        loanW.sprintToFire *= perk_.sprintToFireFactor;
+        if (p_.downedBackupPistolActive && lp == 1) {
+            p_.savedSecondaryWeapon = loanW;
+        } else {
+            weapons_[static_cast<std::size_t>(lp)] = loanW;
+        }
+    }
+    if (p_.downedBackupPistolActive) {
+        if (!p_.loanWeaponActive || std::clamp(p_.rentalWeaponSlot, 0, MAX_WEAPON_SLOTS - 1) != 1) {
+            p_.savedSecondaryWeapon = weapons_[1];
+        }
+        WeaponValues glock = computeWeapon(*values_, Build{}, WeaponClass::Pistol);
+        glock.reloadTime *= perk_.reloadFactor;
+        glock.reloadEmpty *= perk_.reloadFactor;
+        glock.sprintToFire *= perk_.sprintToFireFactor;
+        weapons_[1] = glock;
+    }
+    weapon_ = weapons_[static_cast<std::size_t>(std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1))];
     for (int slot = 0; slot < MAX_WEAPON_SLOTS; ++slot) {
         WeaponState& ws = s_.weaponSlots[static_cast<std::size_t>(slot)];
         const WeaponValues& wv = weapons_[static_cast<std::size_t>(slot)];
@@ -135,6 +179,17 @@ void Game::setValues(std::shared_ptr<const Values> values) {
             const int delta = newFull.reserveMax - ws.reserveMax;
             ws.reserveMax = newFull.reserveMax;
             if (ws.reserve >= 0) ws.reserve = std::clamp(ws.reserve + (delta > 0 ? delta : 0), 0, ws.reserveMax);
+        }
+        ws.underbarrelKind = newFull.underbarrelKind;
+        ws.underbarrelMag = newFull.underbarrelMag;
+        ws.underbarrelAmmo = std::min(ws.underbarrelAmmo, ws.underbarrelMag);
+        if (newFull.underbarrelReserveMax >= 0) {
+            const int ubDelta = newFull.underbarrelReserveMax - ws.underbarrelReserveMax;
+            ws.underbarrelReserveMax = newFull.underbarrelReserveMax;
+            if (ws.underbarrelReserve >= 0) {
+                ws.underbarrelReserve =
+                    std::clamp(ws.underbarrelReserve + (ubDelta > 0 ? ubDelta : 0), 0, ws.underbarrelReserveMax);
+            }
         }
     }
     const int actSlot = std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
@@ -148,8 +203,15 @@ void Game::setValues(std::shared_ptr<const Values> values) {
             s_.weapon.reserve = std::clamp(s_.weapon.reserve + (delta > 0 ? delta : 0), 0, s_.weapon.reserveMax);
         }
     }
+    s_.weapon.underbarrelKind = static_cast<int>(weapon_.underbarrel);
     s_.weapon.underbarrelMag = underbarrelMag();
     s_.weapon.underbarrelAmmo = std::min(s_.weapon.underbarrelAmmo, s_.weapon.underbarrelMag);
+    if (actFull.underbarrelReserveMax >= 0) {
+        s_.weapon.underbarrelReserveMax = actFull.underbarrelReserveMax;
+        if (s_.weapon.underbarrelReserve >= 0) {
+            s_.weapon.underbarrelReserve = std::min(s_.weapon.underbarrelReserve, s_.weapon.underbarrelReserveMax);
+        }
+    }
     syncWeaponState();
 }
 
@@ -724,6 +786,17 @@ void Game::restart() {
     physics_.setCrouched(false);
     physics_.teleportCharacter(p.pos);
 
+    p_.loanWeaponActive = false;
+    p_.rentalWeaponSlot = 0;
+    p_.savedLoanReloadCounter = 0;
+    p_.loanWeaponSeed = 0;
+    p_.loanWeaponBuild = Build{};
+    p_.loanWeaponEmptyTimer = 0.0f;
+    p_.loanWeaponWave = 0;
+    p_.downedBackupPistolActive = false;
+    p_.weaponBeforeDown = 0;
+    computeWeapons();
+
     const int shotsSoFar = s_.weapon.shotNumber; // counter persists across death
     s_.weapon = WeaponState{};
     s_.weapon.shotNumber = shotsSoFar;
@@ -744,10 +817,6 @@ void Game::restart() {
     p_.sprintShotBuffer = 0.0f;
     p_.breathWant = false;
     p_.knifeAltHand = false;
-    p_.loanWeaponActive = false;
-    p_.hasLoanTargetBuild = false;
-    p_.loanWeaponEmptyTimer = 0.0f;
-    p_.loanWeaponWave = 0;
     s_.hud.damage.clear();
     s_.hud.damageFlash = 0.0f;
     // After death, streak and headshot streak reset (M5a).

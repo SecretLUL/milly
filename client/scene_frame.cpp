@@ -87,6 +87,25 @@ Build computeTeammateBuild(const Values& values, int slot, int activeClass, bool
     return Build{};
 }
 
+bool spectatorActiveIsDownedBackup(const Values& values, const SpectatorState& sp, const PacketLobbyState* lobby) {
+    if (!sp.player.downed || sp.activeWeapon != 1 ||
+        sp.weapon.weaponClass != static_cast<int>(WeaponClass::Pistol)) {
+        return false;
+    }
+    const bool looksStockGlock = (sp.weapon.magazine == values.pistol.magazine &&
+                                  sp.weapon.underbarrelKind == 0 && sp.weapon.fireMode == FIRE_MODE_SEMI);
+    if (sp.player.hasRentalWeapon && sp.player.rentalWeaponSeed != 0u && sp.player.rentalWeaponSlot == 1) {
+        return looksStockGlock;
+    }
+    if (lobby && sp.slot >= 0 && sp.slot < MAX_COOP_PLAYERS) {
+        const LobbyPlayerInfo& info = lobby->players[static_cast<std::size_t>(sp.slot)];
+        if (info.occupied && !info.loadoutText.empty()) {
+            return !isPistol(loadoutFromText(info.loadoutText).secondary);
+        }
+    }
+    return false;
+}
+
 // A thin, glowing box from a to b.
 void beam(std::vector<Instance>& instances, Vec3 a, Vec3 b, float thickness, unsigned int color) {
     const Vec3 d = b - a;
@@ -1278,11 +1297,15 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         sView.weapon = s.spectator.weapon;
         sView.view = s.spectator.view;
         const PlayerState& sp = s.spectator.player;
+        const bool isDownedBackup = spectatorActiveIsDownedBackup(*values, s.spectator, live.coopLobby);
         const bool activeIsLoaner =
-            sp.hasRentalWeapon && sp.rentalWeaponSeed != 0u && static_cast<int>(sp.rentalWeaponSlot) == s.spectator.activeWeapon;
+            !isDownedBackup && sp.hasRentalWeapon && sp.rentalWeaponSeed != 0u &&
+            static_cast<int>(sp.rentalWeaponSlot) == s.spectator.activeWeapon;
         const Build spectatorBuild =
-            computeTeammateBuild(*values, s.spectator.slot, s.spectator.weapon.weaponClass, activeIsLoaner, sp.rentalWeaponSeed,
-                                 live.coopLobby);
+            isDownedBackup
+                ? Build{}
+                : computeTeammateBuild(*values, s.spectator.slot, s.spectator.weapon.weaponClass, activeIsLoaner,
+                                       sp.rentalWeaponSeed, live.coopLobby);
         const WeaponValues spectatorW = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
         drawFirstPersonView(sView, s, &spectatorW, &spectatorBuild, spectatorOpticImage);
     } else if (spectatorTarget && live.spectatorFirstPerson) {
@@ -1394,8 +1417,14 @@ WeaponValues computeTeammateWeapon(const Values& values, const TeammateState& m,
 WeaponValues computeSpectatorWeapon(const Values& values, const SpectatorState& sp, const PacketLobbyState* lobby) {
     const WeaponClass weaponClass = static_cast<WeaponClass>(std::clamp(sp.weapon.weaponClass, 0, WEAPON_COUNT - 1));
     const PlayerState& p = sp.player;
-    const bool isLoaner = p.hasRentalWeapon && p.rentalWeaponSeed != 0u && static_cast<int>(p.rentalWeaponSlot) == sp.activeWeapon;
-    const Build build = computeTeammateBuild(values, sp.slot, sp.weapon.weaponClass, isLoaner, p.rentalWeaponSeed, lobby);
+    const bool isDownedBackup = spectatorActiveIsDownedBackup(values, sp, lobby);
+    const bool isLoaner =
+        !isDownedBackup && p.hasRentalWeapon && p.rentalWeaponSeed != 0u &&
+        static_cast<int>(p.rentalWeaponSlot) == sp.activeWeapon;
+    const Build build = isDownedBackup
+                            ? Build{}
+                            : computeTeammateBuild(values, sp.slot, sp.weapon.weaponClass, isLoaner, p.rentalWeaponSeed,
+                                                   lobby);
     return computeWeapon(values, build, weaponClass);
 }
 

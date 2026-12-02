@@ -485,11 +485,13 @@ bool Game::pickUpLootItem(std::size_t index) {
         break;
     }
     case LOOT_RENTAL_WEAPON: {
+        if (s.ksJuggernaut.suitActive) return false;
         const int wkIdx = std::clamp(item.weapon, 0, WEAPON_COUNT - 1);
         const WeaponClass wk = static_cast<WeaponClass>(wkIdx);
         const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
         const int prevActive = std::clamp(s_.activeWeapon, 0, n - 1);
         const int oldShotNum = s_.weapon.shotNumber;
+        p_.reloadCounterSlot[static_cast<std::size_t>(prevActive)] = p_.reloadCounter;
         syncWeaponState();
 
         int targetSlot = prevActive;
@@ -497,23 +499,39 @@ bool Game::pickUpLootItem(std::size_t index) {
             p_.savedLoanWeapon = weapons_[static_cast<std::size_t>(prevActive)];
             p_.savedLoanState = s_.weaponSlots[static_cast<std::size_t>(prevActive)];
             p_.savedLoanKind = weapons_[static_cast<std::size_t>(prevActive)].weaponClass;
-            p_.savedLoanBuild = loadout_.buildOf(p_.savedLoanKind);
+            p_.savedLoanReloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(prevActive)];
             p_.loanWeaponActive = true;
             p_.rentalWeaponSlot = prevActive;
         } else {
             targetSlot = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
-            if (p_.hasLoanTargetBuild) {
-                loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
-                p_.hasLoanTargetBuild = false;
-            }
-            if (s_.activeWeapon != targetSlot) {
+            if (prevActive != targetSlot) {
+                WeaponState& prevWs = s_.weaponSlots[static_cast<std::size_t>(prevActive)];
+                prevWs.laserOn = false;
+                prevWs.reloading = false;
+                prevWs.reloadRatio = 0.0f;
+                prevWs.reloadTime = 0.0f;
+                prevWs.chamberRatio = 0.0f;
+                prevWs.underbarrelActive = false;
+                prevWs.muzzleFlash = 0.0f;
+                prevWs.pumpRatio = 0.0f;
+                prevWs.bipodDeployed = false;
+                prevWs.bipodRatio = 0.0f;
                 s_.activeWeapon = targetSlot;
             }
         }
-        if (wk != p_.savedLoanKind) {
-            p_.hasLoanTargetBuild = true;
-            p_.loanTargetKind = wk;
-            p_.savedLoanTargetBuild = loadout_.buildOf(wk);
+        if (p_.fieldExtra.smLoadSlot == targetSlot) {
+            p_.fieldExtra.smLoadingSpecial = false;
+            p_.fieldExtra.smLoadSlot = -1;
+            p_.fieldExtra.smLoadKind = -1;
+        }
+        if (p_.fieldExtra.smSlot == targetSlot) {
+            p_.fieldExtra.smSlot = -1;
+            p_.fieldExtra.smKind = -1;
+            p_.fieldExtra.smRounds = 0;
+            p_.fieldExtra.smMagsRemaining = 0;
+            p_.fieldExtra.smLastAmmo = 0;
+            p_.fieldExtra.smRefill = false;
+            s.fieldExtra.specialMagRounds = 0;
         }
         p_.loanWeaponEmptyTimer = 0.0f;
         p_.loanWeaponWave = (s_.waves.phase == WavePhase::Break || s_.waves.phase == WavePhase::Prep)
@@ -521,20 +539,31 @@ bool Game::pickUpLootItem(std::size_t index) {
                                 : s_.waves.wave;
 
         const Build loanBuild = generateRentalWeaponBuild(*values_, wk, item.seed);
+        p_.loanWeaponKind = wk;
+        p_.loanWeaponSeed = item.seed;
+        p_.loanWeaponBuild = loanBuild;
         WeaponValues loanWeapon = computeWeapon(*values_, loanBuild, wk);
         loanWeapon.reloadTime *= perk_.reloadFactor;
         loanWeapon.reloadEmpty *= perk_.reloadFactor;
         loanWeapon.sprintToFire *= perk_.sprintToFireFactor;
 
-        loadout_.buildOf(wk) = loanBuild;
         weapons_[static_cast<std::size_t>(targetSlot)] = loanWeapon;
         weapon_ = loanWeapon;
         s_.weaponSlots[static_cast<std::size_t>(targetSlot)] = fullWeapon(targetSlot);
         s_.weaponSlots[static_cast<std::size_t>(targetSlot)].shotNumber = oldShotNum;
         s_.weapon = s_.weaponSlots[static_cast<std::size_t>(targetSlot)];
+        p_.reloadCounter = 0;
+        p_.reloadCounterSlot[static_cast<std::size_t>(targetSlot)] = 0;
         p_.reloadRem = 0.0f;
+        p_.reloadDuration = 1.0f;
+        p_.reloadUnderbarrel = false;
+        p_.reloadWithChambered = false;
+        p_.shellsLoaded = 0;
+        p_.underbarrelTimer = 0.0f;
         s_.weapon.reloading = false;
         s_.weapon.reloadRatio = 0.0f;
+        s_.weapon.reloadTime = 0.0f;
+        s_.weapon.chamberRatio = 0.0f;
         s_.weapon.underbarrelActive = false;
         p_.switchTarget = -1;
         p_.switchTime = 0.0f;
@@ -547,6 +576,9 @@ bool Game::pickUpLootItem(std::size_t index) {
         p_.shotTimer = 0.0f;
         p_.shotQueued = 0;
         p_.shotInBurst = 0;
+        p_.sprintShotBuffer = 0.0f;
+        p_.breathWant = false;
+        s.holdingBreath = false;
         s.adsRatio = 0.0f;
         s.knifeEquipped = false;
         s.knifeStabKind = 0;
@@ -584,6 +616,8 @@ void Game::returnLoanWeapon() {
         s_.player.hasRentalWeapon = false;
         s_.player.rentalWeaponSlot = 255;
         s_.player.rentalWeaponSeed = 0;
+        p_.loanWeaponSeed = 0;
+        p_.loanWeaponBuild = Build{};
         p_.loanWeaponEmptyTimer = 0.0f;
         return;
     }
@@ -592,13 +626,22 @@ void Game::returnLoanWeapon() {
     const int slot = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
     const int oldShotNum = s_.weapon.shotNumber;
 
-    if (p_.hasLoanTargetBuild) {
-        loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
-        p_.hasLoanTargetBuild = false;
+    if (p_.fieldExtra.smLoadSlot == slot) {
+        p_.fieldExtra.smLoadingSpecial = false;
+        p_.fieldExtra.smLoadSlot = -1;
+        p_.fieldExtra.smLoadKind = -1;
     }
-    loadout_.buildOf(p_.savedLoanKind) = p_.savedLoanBuild;
+    if (p_.fieldExtra.smSlot == slot) {
+        p_.fieldExtra.smSlot = -1;
+        p_.fieldExtra.smKind = -1;
+        p_.fieldExtra.smRounds = 0;
+        p_.fieldExtra.smMagsRemaining = 0;
+        p_.fieldExtra.smLastAmmo = 0;
+        p_.fieldExtra.smRefill = false;
+        s_.player.fieldExtra.specialMagRounds = 0;
+    }
 
-    WeaponValues origWeapon = computeWeapon(*values_, p_.savedLoanBuild, p_.savedLoanKind);
+    WeaponValues origWeapon = computeWeapon(*values_, loadout_.buildOf(p_.savedLoanKind), p_.savedLoanKind);
     origWeapon.reloadTime *= perk_.reloadFactor;
     origWeapon.reloadEmpty *= perk_.reloadFactor;
     origWeapon.sprintToFire *= perk_.sprintToFireFactor;
@@ -608,13 +651,22 @@ void Game::returnLoanWeapon() {
         weapons_[static_cast<std::size_t>(slot)] = origWeapon;
         origS = fullWeapon(slot);
     } else {
-        origS.ammo = std::max(origS.ammo, origS.magazine);
+        origS.magazine = origWeapon.magazine;
+        origS.ammo = std::clamp(std::max(origS.ammo, origS.magazine), 0,
+                                origWeapon.magazine + (origWeapon.openBolt ? 0 : 1));
         origS.reloading = false;
         origS.reloadRatio = 0.0f;
+        origS.reloadTime = 0.0f;
+        origS.chamberRatio = 0.0f;
         origS.underbarrelActive = false;
         origS.pumpRatio = 0.0f;
+        origS.laserOn = false;
+        origS.bipodDeployed = false;
+        origS.bipodRatio = 0.0f;
+        origS.muzzleFlash = 0.0f;
     }
     origS.shotNumber = oldShotNum;
+    p_.reloadCounterSlot[static_cast<std::size_t>(slot)] = p_.savedLoanReloadCounter;
 
     if (p_.downedBackupPistolActive && slot == 1) {
         p_.savedSecondaryWeapon = origWeapon;
@@ -625,9 +677,17 @@ void Game::returnLoanWeapon() {
         if (s_.activeWeapon == slot) {
             weapon_ = origWeapon;
             s_.weapon = origS;
+            p_.reloadCounter = p_.savedLoanReloadCounter;
             p_.reloadRem = 0.0f;
+            p_.reloadDuration = 1.0f;
+            p_.reloadUnderbarrel = false;
+            p_.reloadWithChambered = false;
+            p_.shellsLoaded = 0;
+            p_.underbarrelTimer = 0.0f;
             s_.weapon.reloading = false;
             s_.weapon.reloadRatio = 0.0f;
+            s_.weapon.reloadTime = 0.0f;
+            s_.weapon.chamberRatio = 0.0f;
             s_.weapon.underbarrelActive = false;
             p_.switchTarget = -1;
             p_.switchTime = 0.0f;
@@ -640,12 +700,18 @@ void Game::returnLoanWeapon() {
             p_.shotTimer = 0.0f;
             p_.shotQueued = 0;
             p_.shotInBurst = 0;
+            p_.sprintShotBuffer = 0.0f;
+            p_.breathWant = false;
+            s_.player.holdingBreath = false;
             s_.player.adsRatio = 0.0f;
         }
     }
 
     p_.loanWeaponActive = false;
     p_.rentalWeaponSlot = 0;
+    p_.savedLoanReloadCounter = 0;
+    p_.loanWeaponSeed = 0;
+    p_.loanWeaponBuild = Build{};
     p_.loanWeaponEmptyTimer = 0.0f;
     p_.loanWeaponWave = 0;
     s_.player.hasRentalWeapon = false;
@@ -918,6 +984,7 @@ void Game::handleKillstreaks(const Input& e) {
             if (std::fabs(l.pos.y - s.pos.y) > 1.8f) continue;
             const float d = horizontalDistance(l.pos, s.pos);
             if (l.kind == LOOT_RENTAL_WEAPON) {
+                if (s.ksJuggernaut.suitActive) continue;
                 if (d < bestLoanDist) {
                     bestLoanDist = d;
                     bestLoan = static_cast<int>(i);

@@ -154,9 +154,14 @@ void Game::setLoadout(const Loadout& loadout) {
     sanitize(loadout_, *values_);
     s_.activeWeapon = 0;
     p_.loanWeaponActive = false;
-    p_.hasLoanTargetBuild = false;
+    p_.rentalWeaponSlot = 0;
+    p_.savedLoanReloadCounter = 0;
+    p_.loanWeaponSeed = 0;
+    p_.loanWeaponBuild = Build{};
     p_.loanWeaponEmptyTimer = 0.0f;
     p_.loanWeaponWave = 0;
+    p_.downedBackupPistolActive = false;
+    p_.weaponBeforeDown = 0;
     s_.player.hasRentalWeapon = false;
     s_.player.rentalWeaponSlot = 255;
     s_.player.rentalWeaponSeed = 0;

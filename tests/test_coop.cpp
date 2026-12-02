@@ -1522,6 +1522,175 @@ TEST_CASE("Co-op client: syncClientWeapon syncs rental weapon and restores origi
     CHECK(clientGame.loadout().buildOf(WeaponClass::Smg).in(Slot::Optic) == "red_dot");
 }
 
+TEST_CASE("Co-op client: syncClientWeapon handles duplicate M4A1 rental weapon, slot changes, and downed backup Glock") {
+    using namespace milly;
+    auto values = testValues();
+
+    Loadout lo;
+    lo.primary = WeaponClass::AssaultRifle;
+    lo.secondary = WeaponClass::Pistol;
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Optic) = "holo";
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Cosmetic) = "camo_gold";
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Magazine) = "mag_compact"; // 20 rounds
+    lo.buildOf(WeaponClass::Pistol).in(Slot::Optic) = "red_dot";
+    const Build ownM4Build = lo.buildOf(WeaponClass::AssaultRifle);
+    const Build ownPistolBuild = lo.buildOf(WeaponClass::Pistol);
+    const WeaponValues ownM4W = computeWeapon(*values, ownM4Build, WeaponClass::AssaultRifle);
+
+    std::uint32_t rentalSeed = 42424u;
+    for (std::uint32_t s = 100u; s < 5000u; ++s) {
+        const Build b = generateRentalWeaponBuild(*values, WeaponClass::AssaultRifle, s);
+        const WeaponValues w = computeWeapon(*values, b, WeaponClass::AssaultRifle);
+        if (w.magazine != ownM4W.magazine && b.in(Slot::Optic) != "holo") {
+            rentalSeed = s;
+            break;
+        }
+    }
+    const Build expectedRentalM4 = generateRentalWeaponBuild(*values, WeaponClass::AssaultRifle, rentalSeed);
+    const WeaponValues expectedRentalW = computeWeapon(*values, expectedRentalM4, WeaponClass::AssaultRifle);
+
+    Game clientGame(buildIndustrialMap(), values, 92, lo);
+
+    // 1. Server reports Rental M4A1 in Slot 1 while Own M4A1 remains in Slot 0.
+    auto slots = clientGame.state().weaponSlots;
+    slots[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    slots[0].magazine = ownM4W.magazine;
+    slots[0].ammo = ownM4W.magazine;
+    slots[1].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    slots[1].magazine = expectedRentalW.magazine;
+    slots[1].ammo = expectedRentalW.magazine;
+    clientGame.syncClientWeapon(1, slots[1], slots, 2, 1, rentalSeed);
+
+    CHECK(clientGame.state().player.hasRentalWeapon);
+    CHECK(clientGame.state().player.rentalWeaponSlot == 1);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::AssaultRifle);
+    CHECK(clientGame.weapon().magazine == expectedRentalW.magazine);
+    CHECK(clientGame.build() == expectedRentalM4);
+    CHECK(clientGame.buildAtSlot(0) == ownM4Build);
+    CHECK(clientGame.buildAtSlot(1) == expectedRentalM4);
+    CHECK(clientGame.loadout().buildOf(WeaponClass::AssaultRifle) == ownM4Build);
+
+    // 2. Switch to Slot 0 (Own M4A1) -> must render and compute with Own M4A1 build, NOT Rental M4A1!
+    clientGame.syncClientWeapon(0, slots[0], slots, 2, 1, rentalSeed);
+    CHECK(clientGame.state().activeWeapon == 0);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::AssaultRifle);
+    CHECK(clientGame.weapon().magazine == ownM4W.magazine);
+    CHECK(clientGame.build() == ownM4Build);
+
+    // 3. Player goes downed while Rental M4A1 is in Slot 1 -> Server temporarily swaps Slot 1 to stock Last-Stand Glock.
+    //    Client must NOT treat that stock Glock as a legendary rental pistol!
+    auto slotsDowned = slots;
+    slotsDowned[1].weaponClass = static_cast<int>(WeaponClass::Pistol);
+    slotsDowned[1].magazine = values->pistol.magazine;
+    slotsDowned[1].ammo = values->pistol.magazine;
+    slotsDowned[1].underbarrelKind = 0;
+    slotsDowned[1].fireMode = FIRE_MODE_SEMI;
+    clientGame.mutableState().player.downed = true;
+    clientGame.syncClientWeapon(1, slotsDowned[1], slotsDowned, 2, 1, rentalSeed);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::Pistol);
+    CHECK(clientGame.weapon().magazine == values->pistol.magazine);
+    CHECK(clientGame.build().empty());
+
+    // 4. Revived -> Slot 1 back to Rental M4A1 cleanly.
+    clientGame.mutableState().player.downed = false;
+    clientGame.syncClientWeapon(1, slots[1], slots, 2, 1, rentalSeed);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::AssaultRifle);
+    CHECK(clientGame.weapon().magazine == expectedRentalW.magazine);
+    CHECK(clientGame.build() == expectedRentalM4);
+
+    // 5. Dropped intermediate packet: rental slot moves directly from Slot 1 to Slot 0 (new seed) while Slot 1 is back to Pistol.
+    const std::uint32_t seed2 = rentalSeed + 17u;
+    const Build expectedRental2 = generateRentalWeaponBuild(*values, WeaponClass::AssaultRifle, seed2);
+    auto slotsMoved = clientGame.state().weaponSlots;
+    slotsMoved[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    slotsMoved[1].weaponClass = static_cast<int>(WeaponClass::Pistol);
+    clientGame.syncClientWeapon(0, slotsMoved[0], slotsMoved, 2, 0, seed2);
+    CHECK(clientGame.buildAtSlot(0) == expectedRental2);
+    CHECK(clientGame.buildAtSlot(1) == ownPistolBuild);
+    CHECK(clientGame.weaponAtSlot(1).weaponClass == WeaponClass::Pistol);
+
+    // 6. Rental returned -> Slot 0 cleanly restored to Own M4A1 with exact build & stats!
+    auto slotsRestored = slotsMoved;
+    slotsRestored[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    slotsRestored[0].magazine = ownM4W.magazine;
+    clientGame.syncClientWeapon(0, slotsRestored[0], slotsRestored, 2, 255, 0);
+    CHECK_FALSE(clientGame.state().player.hasRentalWeapon);
+    CHECK(clientGame.build() == ownM4Build);
+    CHECK(clientGame.weapon().magazine == ownM4W.magazine);
+
+    // 7. Server-side co-op teammate visibility: downed teammate with Rental M4A1 in Slot 1 must NOT report
+    //    hasRentalWeapon=true while firing the Last-Stand backup Glock.
+    auto srvValues = std::make_shared<Values>(*values);
+    srvValues->handGrenade.fragCount = 5;
+    srvValues->frag.selfDamageFactor = 1.5f;
+    Game serverGame(buildIndustrialMap(), srvValues, 93, lo);
+    serverGame.enableCoop(true);
+    serverGame.stopWaves();
+    REQUIRE(serverGame.addCoopPlayer(0, "Alpha", lo));
+    REQUIRE(serverGame.addCoopPlayer(1, "Bravo", lo));
+    const std::array<bool, MAX_COOP_PLAYERS> active2{true, true, false, false};
+    std::array<Input, MAX_COOP_PLAYERS> in2{};
+    // Switch Bravo (slot 1) to secondary slot (Pistol) and pick up Rental M4A1 into slot 1.
+    in2[1].buttons = BTN_WEAPON_2;
+    serverGame.stepCoop(in2, active2);
+    in2[1].buttons = 0;
+    for (int t = 0; t < 45; ++t) serverGame.stepCoop(in2, active2);
+    LootDrop drop;
+    drop.kind = LOOT_RENTAL_WEAPON;
+    drop.rarity = LootRarity::Legendary;
+    drop.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+    drop.seed = rentalSeed;
+    drop.pos = serverGame.stateForPlayer(1).player.pos + Vec3{0.5f, 0.0f, 0.0f};
+    serverGame.mutableState().loot.push_back(drop);
+    in2[1].buttons = BTN_PLATE;
+    serverGame.stepCoop(in2, active2);
+    in2[1].buttons = 0;
+    serverGame.stepCoop(in2, active2);
+    {
+        const GameState alphaView = serverGame.stateForPlayer(0);
+        REQUIRE(alphaView.teammates.size() == 1);
+        CHECK(alphaView.teammates[0].hasRentalWeapon);
+        CHECK(alphaView.teammates[0].rentalWeaponSeed == rentalSeed);
+    }
+    // Switch Bravo to Slot 0 (Own M4A1) -> Alpha must see hasRentalWeapon=false (Own M4A1, NOT rental)!
+    in2[1].buttons = BTN_WEAPON_1;
+    serverGame.stepCoop(in2, active2);
+    in2[1].buttons = 0;
+    for (int t = 0; t < 50; ++t) serverGame.stepCoop(in2, active2);
+    {
+        const GameState alphaView = serverGame.stateForPlayer(0);
+        REQUIRE(alphaView.teammates.size() == 1);
+        CHECK(alphaView.teammates[0].activeWeaponKind == static_cast<int>(WeaponClass::AssaultRifle));
+        CHECK_FALSE(alphaView.teammates[0].hasRentalWeapon);
+        CHECK(alphaView.teammates[0].rentalWeaponSeed == 0u);
+    }
+    // Switch Bravo back to Slot 1 (Rental M4A1) and down Bravo by cooking frag grenades ->
+    // Alpha must see Bravo downed with backup Glock and hasRentalWeapon=false!
+    in2[1].buttons = BTN_WEAPON_2;
+    serverGame.stepCoop(in2, active2);
+    in2[1].buttons = 0;
+    for (int t = 0; t < 50; ++t) serverGame.stepCoop(in2, active2);
+    for (int attempt = 0; attempt < 4 && !serverGame.stateForPlayer(1).player.downed; ++attempt) {
+        in2[1].buttons = BTN_GRENADE;
+        for (int t = 0; t < 240 && !serverGame.stateForPlayer(1).player.downed; ++t) {
+            serverGame.stepCoop(in2, active2);
+        }
+        in2[1].buttons = 0;
+        for (int t = 0; t < 10 && !serverGame.stateForPlayer(1).player.downed; ++t) {
+            serverGame.stepCoop(in2, active2);
+        }
+    }
+    REQUIRE(serverGame.stateForPlayer(1).player.downed);
+    {
+        const GameState alphaView = serverGame.stateForPlayer(0);
+        REQUIRE(alphaView.teammates.size() == 1);
+        CHECK(alphaView.teammates[0].downed);
+        CHECK(alphaView.teammates[0].activeWeaponKind == static_cast<int>(WeaponClass::Pistol));
+        CHECK_FALSE(alphaView.teammates[0].hasRentalWeapon);
+        CHECK(alphaView.teammates[0].rentalWeaponSeed == 0u);
+    }
+}
+
 TEST_CASE("Co-op teammates: armor plates and spare plates are synced accurately in state and snapshot") {
     using namespace milly;
     auto values = testValues();
