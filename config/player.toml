@@ -155,13 +155,14 @@ mortar_salvos          = 5
 mortar_duration           = 1.6
 mortar_warning      = 0.50
 mortar_spread        = 5.2
-mortar_damage         = 240.0
+mortar_damage         = 340.0
 mortar_radius          = 6.5
 overdrive_kills         = 13
 overdrive_duration         = 15.0
 overdrive_damage_factor   = 1.25
 overdrive_speed_factor     = 1.20
 overdrive_fire_rate_factor = 1.25
+overdrive_reload_factor    = 0.75
 
 
 [field_medic]
@@ -184,7 +185,7 @@ invulnerable  = 1.5
 self_revive_duration = 0.6
 
 [ks_jammer_pulse]
-kills              = 6
+kills              = 8
 warning_time         = 2.0
 stun_duration         = 1.5
 debuff_duration       = 15.0
@@ -193,7 +194,7 @@ speed_factor       = 0.70
 boss_factor        = 0.5
 
 [ks_napalm]
-kills                  = 10
+kills                  = 11
 length                 = 22.0
 width                 = 6.0
 duration                  = 12.0
@@ -203,7 +204,7 @@ target_range        = 120.0
 player_damage_factor = 0.0
 
 [ks_sentry]
-kills         = 7
+kills         = 10
 duration         = 45.0
 ammo        = 120
 damage       = 26.0
@@ -211,16 +212,16 @@ fire_rate     = 600
 range    = 35.0
 turn_speed = 240.0
 spread      = 1.6
-hp            = 400.0
+hp            = 450.0
 deploy_time   = 1.2
 deploy_distance    = 1.5
-enemy_hit_near  = 0.7
-enemy_hit_far = 0.35
+enemy_hit_near  = 0.55
+enemy_hit_far = 0.25
 enemy_range   = 35.0
 
 [ks_drones]
-kills          = 8
-count         = 3
+kills          = 14
+count         = 5
 speed          = 14.0
 blast_radius  = 4.5
 blast_damage = 420.0
@@ -237,11 +238,11 @@ prio_group    = 2.0
 
 [ks_juggernaut]
 kills           = 15
-ammo        = 300
+ammo        = 450
 damage         = 30.0
-fire_rate       = 1100
+fire_rate       = 1400
 spinup_time     = 0.45
-spread        = 2.4
+spread        = 1.3
 bonus_armor = 750.0
 speed_factor    = 0.80
 damage_factor  = 0.6

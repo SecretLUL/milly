@@ -100,9 +100,14 @@ TEST_CASE("KS Turret: IDs, values, and net block of Sentry and Hunter Drones") {
     CHECK(killstreakFromId(killstreakId(KillstreakKind::PlayerSentry)) == KillstreakKind::PlayerSentry);
     CHECK(killstreakFromId(killstreakId(KillstreakKind::HunterDrones)) == KillstreakKind::HunterDrones);
     const auto values = loadTestValues();
+    CHECK(values->killstreaks.sentry.kills == 10);
     CHECK(values->killstreaks.sentry.ammo == 120);
     CHECK(values->killstreaks.sentry.duration == doctest::Approx(45.0f));
-    CHECK(values->killstreaks.drones.count == 3);
+    CHECK(values->killstreaks.sentry.hp == doctest::Approx(450.0f));
+    CHECK(values->killstreaks.sentry.enemyHitClose == doctest::Approx(0.55f));
+    CHECK(values->killstreaks.sentry.enemyHitDistant == doctest::Approx(0.25f));
+    CHECK(values->killstreaks.drones.kills == 14);
+    CHECK(values->killstreaks.drones.count == 5);
     CHECK(values->killstreaks.drones.flightHeight > 0.6f);
     CHECK(values->killstreaks.drones.flightHeight < 2.0f); // Doors are 2.3 m tall
 
@@ -198,7 +203,7 @@ TEST_CASE("KS Turret: Sentry stands in front of player, shoots only at enemies a
     CHECK(game.state().fieldKs.turret.sentries[0].ammo == values->killstreaks.sentry.ammo - shots);
 }
 
-TEST_CASE("KS Turret: Sentry ends after 120 shots or after 45 s") {
+TEST_CASE("KS Turret: Sentry ends after full ammo or full active duration") {
     SUBCASE("120 shots") {
         Values w = *loadTestValues();
         w.killstreaks.sentry.hp = 100000.0f; // only ammo should end it
@@ -213,7 +218,9 @@ TEST_CASE("KS Turret: Sentry ends after 120 shots or after 45 s") {
         REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
         int shots = 0, empty = 0, broken = 0;
         int ticks = 0;
-        for (; ticks < seconds(44.0f) && !game.state().fieldKs.turret.sentries.empty(); ++ticks) {
+        for (; ticks < seconds(values->killstreaks.sentry.duration - 1.0f) &&
+               !game.state().fieldKs.turret.sentries.empty();
+             ++ticks) {
             // Always an enemy in front of the turret
             bool alive = false;
             for (const SoldierState& g : game.state().soldiers) alive = alive || g.alive;
@@ -229,11 +236,11 @@ TEST_CASE("KS Turret: Sentry ends after 120 shots or after 45 s") {
         }
         MESSAGE("Turret empty after " << ticks / 60.0f << " s");
         CHECK(game.state().fieldKs.turret.sentries.empty());
-        CHECK(shots == 120);
+        CHECK(shots == values->killstreaks.sentry.ammo);
         CHECK(empty == 1);
         CHECK(broken == 0);
     }
-    SUBCASE("45 s") {
+    SUBCASE("45 s active duration") {
         const auto values = loadTestValues();
         Game game(openWaveMapTurret(), values, 6, loadoutTurret());
         game.setInvulnerable(true);
@@ -248,7 +255,7 @@ TEST_CASE("KS Turret: Sentry ends after 120 shots or after 45 s") {
             empty += countEv(game, EventKind::PlayerSentryDestroyed);
         }
         REQUIRE(game.state().fieldKs.turret.sentries.size() == 1); // shortly before, it is still working
-        CHECK(game.state().fieldKs.turret.sentries[0].ammo == 120); // no enemy, no shot
+        CHECK(game.state().fieldKs.turret.sentries[0].ammo == values->killstreaks.sentry.ammo); // no enemy, no shot
         for (int t = 0; t < seconds(1.0f); ++t) {
             game.step({});
             empty += countEv(game, EventKind::PlayerSentryDestroyed, 2);
@@ -356,7 +363,7 @@ TEST_CASE("KS Turret: Hunter Drones pick different targets by priority (HVT, Sni
     std::vector<std::uint16_t> order;
     int launches = 0;
     launches += countEv(game, EventKind::HunterDroneLaunch);
-    for (int t = 0; t < seconds(1.4f); ++t) {
+    for (int t = 0; t < seconds(2.2f); ++t) {
         game.step({});
         launches += countEv(game, EventKind::HunterDroneLaunch);
         for (const HunterDrone& d : game.state().fieldKs.turret.drones) {
@@ -364,15 +371,18 @@ TEST_CASE("KS Turret: Hunter Drones pick different targets by priority (HVT, Sni
             if (d.targetEnemy >= 0 && !firstTarget.count(d.id)) firstTarget[d.id] = d.targetEnemy;
         }
     }
-    CHECK(launches == 3);
-    REQUIRE(order.size() == 3);
-    REQUIRE(firstTarget.size() == 3);
+    CHECK(launches == values->killstreaks.drones.count);
+    REQUIRE(order.size() == static_cast<std::size_t>(values->killstreaks.drones.count));
+    REQUIRE(firstTarget.size() >= 4u);
     CHECK(firstTarget[order[0]] == hvt);
     CHECK(firstTarget[order[1]] == sniper);
     CHECK(firstTarget[order[2]] == grenadier);
+    CHECK(firstTarget[order[3]] == boss);
 
-    // Without HVT: Sniper, Grenadier, then Boss (Juggernaut) before the close normal soldier.
-    Game game2(openWaveMapTurret(), values, 22, loadoutTurret());
+    // Without HVT (with 3 drones): Sniper, Grenadier, then Boss (Juggernaut) before the close normal soldier.
+    Values w3 = *values;
+    w3.killstreaks.drones.count = 3;
+    Game game2(openWaveMapTurret(), std::make_shared<const Values>(w3), 22, loadoutTurret());
     game2.setInvulnerable(true);
     game2.setEnemiesStandStill(true);
     game2.stopWaves();
@@ -913,12 +923,12 @@ TEST_CASE("KS Turret: Hunter Drones need line of sight to detonate (wall blocks)
         CHECK(game.state().soldiers[static_cast<std::size_t>(g)].alive);
     }
 
-    SUBCASE("Airspace with < 3 free slots does not consume the 8-kill streak") {
+    SUBCASE("Airspace with fewer free slots than swarm size does not consume the streak") {
         Game game(openWaveMapTurret(), values, 62, loadoutTurret());
         game.setInvulnerable(true);
         game.stopWaves();
-        // 13 of 15 slots occupied -> only 2 free (< 3 required)
-        for (std::size_t i = 0; i < MAX_HUNTER_DRONES - 2; ++i) {
+        const std::size_t prefill = MAX_HUNTER_DRONES - static_cast<std::size_t>(std::max(values->killstreaks.drones.count - 1, 1));
+        for (std::size_t i = 0; i < prefill; ++i) {
             HunterDrone d;
             d.id = static_cast<std::uint16_t>(1000 + i);
             d.owner = 0;
@@ -930,7 +940,7 @@ TEST_CASE("KS Turret: Hunter Drones need line of sight to detonate (wall blocks)
         pressKey(game, BTN_STREAK_2);
         CHECK((game.state().player.streakReadyMask & 2u) != 0u); // not consumed
         CHECK(game.state().player.ksTurret.hint == KS_TURRET_HINT_AIRSPACE_FULL);
-        CHECK(game.state().fieldKs.turret.drones.size() == MAX_HUNTER_DRONES - 2);
+        CHECK(game.state().fieldKs.turret.drones.size() == prefill);
     }
 }
 
@@ -974,4 +984,262 @@ TEST_CASE("KS Turret: placement mode (Ammar #9) - ready without ring, cancel con
     CHECK(client.state().player.ksTurret.previewClear);
     client.stepClientPrediction({BTN_AIM, 0.0f, 0.0f});
     CHECK_FALSE(client.state().player.ksTurret.sentryPreview);
+}
+
+TEST_CASE("KS Turret (#3): Sentry laser strictly follows turret yaw/pitch while turning, never snaps to target") {
+    Values w = *loadTestValues();
+    w.killstreaks.sentry.turnSpeed = 90.0f; // slow enough to clearly observe multi-tick rotation
+    const auto values = std::make_shared<const Values>(w);
+    Game game(openWaveMapTurret(), values, 71, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f); // sentry deployed facing +Z (yaw = 0)
+    makeReady(game, 0);
+    deploySentryTest(game);
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    // Let sentry finish unfolding facing +Z.
+    for (int t = 0; t < seconds(w.killstreaks.sentry.deployTime + 0.1f); ++t) game.step({});
+    REQUIRE(game.state().fieldKs.turret.sentries[0].deployFraction >= 0.99f);
+
+    // Spawn an enemy 180 degrees behind the turret (-Z).
+    const int rear = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, -14.0f}, 0.0f);
+    REQUIRE(rear >= 0);
+    blindEnemy(game, rear);
+
+    // Advance until the sentry locks onto the rear enemy.
+    bool sawTurning = false;
+    bool alignedAtEnd = false;
+    float prevAngleToTarget = PI + 1.0f;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game.step({});
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        const PlayerSentry& se = game.state().fieldKs.turret.sentries[0];
+        if (se.targetEnemy != rear) continue;
+
+        const PlayerSentryLaser laser = computePlayerSentryLaser(se, w.killstreaks.sentry.range);
+        REQUIRE(laser.active);
+        const Vec3 barrelDir = lookDirection(se.yaw, se.pitch);
+        // Laser direction must ALWAYS match barrel orientation (never bent/snapped toward target).
+        CHECK(dot(laser.dir, barrelDir) == doctest::Approx(1.0f).epsilon(1.0e-4f));
+
+        const Vec3 targetChest =
+            game.state().soldiers[static_cast<std::size_t>(rear)].figure.pos + Vec3{0.0f, 1.15f, 0.0f};
+        const Vec3 toTarget = normalized(targetChest - laser.start);
+        const float angleToTarget = std::acos(std::clamp(dot(laser.dir, toTarget), -1.0f, 1.0f));
+        if (!sawTurning) {
+            // Immediately after lock-on, turret is still facing nearly +Z, so laser must NOT point at -Z yet.
+            CHECK(angleToTarget > degToRad(120.0f));
+            sawTurning = true;
+        } else {
+            CHECK(angleToTarget <= prevAngleToTarget + 0.02f);
+        }
+        prevAngleToTarget = angleToTarget;
+        if (angleToTarget < degToRad(5.0f)) {
+            alignedAtEnd = true;
+            break;
+        }
+    }
+    CHECK(sawTurning);
+    CHECK(alignedAtEnd);
+}
+
+TEST_CASE("Killstreak tuning (#5, #6): Mortar & Sentry interpolation and Combat Overdrive fast reload") {
+    SUBCASE("GameState::lerp smoothly interpolates mortar remaining time and player sentry yaw/pitch") {
+        GameState a, b;
+        MortarTarget ma;
+        ma.pos = {10.0f, 0.0f, -5.0f};
+        ma.remaining = 0.50f;
+        ma.duration = 1.60f;
+        ma.radius = 6.5f;
+        ma.owner = 0;
+        MortarTarget mb = ma;
+        mb.remaining = 0.40f;
+        a.mortarTargets.push_back(ma);
+        b.mortarTargets.push_back(mb);
+
+        PlayerSentry sa;
+        sa.id = 4;
+        sa.yaw = 0.0f;
+        sa.pitch = 0.0f;
+        sa.remaining = 40.0f;
+        PlayerSentry sb = sa;
+        sb.yaw = 0.8f;
+        sb.pitch = 0.2f;
+        sb.remaining = 39.0f;
+        a.fieldKs.turret.sentries.push_back(sa);
+        b.fieldKs.turret.sentries.push_back(sb);
+
+        const GameState mid = lerp(a, b, 0.5f);
+        REQUIRE(mid.mortarTargets.size() == 1);
+        CHECK(mid.mortarTargets[0].remaining == doctest::Approx(0.45f));
+        REQUIRE(mid.fieldKs.turret.sentries.size() == 1);
+        CHECK(mid.fieldKs.turret.sentries[0].yaw == doctest::Approx(0.4f));
+        CHECK(mid.fieldKs.turret.sentries[0].pitch == doctest::Approx(0.1f));
+        CHECK(mid.fieldKs.turret.sentries[0].remaining == doctest::Approx(39.5f));
+    }
+
+    SUBCASE("Combat Overdrive grants a 25% faster reload speed bonus") {
+        const auto values = loadTestValues();
+        CHECK(values->killstreaks.overdriveReloadFactor == doctest::Approx(0.75f));
+        Loadout lo;
+        lo.killstreaks = {KillstreakKind::Overdrive, KillstreakKind::Uav, KillstreakKind::MortarStrike};
+
+        auto measureReloadTicks = [&](bool withOverdrive) {
+            Game game(openWaveMapTurret(), values, 79, lo);
+            game.setInvulnerable(true);
+            game.stopWaves();
+            game.step({});
+            // Fire 1 round so we can reload.
+            game.step({BTN_FIRE, 0.0f, 0.0f});
+            game.step({});
+            REQUIRE(game.state().weapon.ammo < game.state().weapon.magazine);
+            if (withOverdrive) {
+                makeReady(game, 0);
+                pressKey(game, BTN_STREAK_1);
+                REQUIRE(game.state().player.overdriveRemaining > 10.0f);
+            }
+            game.step({BTN_RELOAD, 0.0f, 0.0f});
+            REQUIRE(game.state().weapon.reloading);
+            int ticks = 0;
+            while (game.state().weapon.reloading && ticks < seconds(10.0f)) {
+                game.step({});
+                ++ticks;
+            }
+            CHECK_FALSE(game.state().weapon.reloading);
+            CHECK(game.state().weapon.ammo >= game.state().weapon.magazine);
+            return ticks;
+        };
+
+        const int normalTicks = measureReloadTicks(false);
+        const int overdriveTicks = measureReloadTicks(true);
+        MESSAGE("Reload ticks: normal=" << normalTicks << ", overdrive=" << overdriveTicks);
+        // Overdrive reload_factor = 0.75 -> ~25% faster reload.
+        CHECK(static_cast<float>(overdriveTicks) ==
+              doctest::Approx(static_cast<float>(normalTicks) * values->killstreaks.overdriveReloadFactor).epsilon(0.05));
+    }
+}
+
+TEST_CASE("KS Turret (#10): Enemies detect, navigate to, and damage sentries while prioritizing nearby players") {
+    SUBCASE("Hidden player: enemy spots sentry, navigates closer, damages and destroys it with hit feedback") {
+        Values w = *loadTestValues();
+        w.killstreaks.sentry.damage = 0.0f; // let enemy live to attack sentry
+        w.killstreaks.sentry.hp = 140.0f;
+        w.killstreaks.sentry.ammo = 5000;
+        const auto values = std::make_shared<const Values>(w);
+        Map m = openWaveMapTurret();
+        // Solid wall hiding player at z = -12 from enemy at z = 24, while sentry stands in the open at z = 1.5.
+        m.blocks.push_back(wallBlock({0.0f, 2.0f, -6.0f}, {16.0f, 4.0f, 0.6f}));
+        Game game(m, values, 73, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        game.teleportPlayer({0.0f, 0.0f, -12.0f}, 0.0f); // hide player behind wall
+
+        // Spawn Soldier far out at z = 28 (outside normal combat hold distance, facing sentry).
+        const int soldier = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 28.0f}, PI);
+        REQUIRE(soldier >= 0);
+        const float startDist = horizontalDistance(game.state().soldiers[static_cast<std::size_t>(soldier)].figure.pos,
+                                                   game.state().fieldKs.turret.sentries[0].pos);
+        float minDist = startDist;
+        int hitSounds = 0, destroyed = 0;
+        for (int t = 0; t < seconds(25.0f) && destroyed == 0; ++t) {
+            game.step({});
+            hitSounds += countEv(game, EventKind::ShieldHit);
+            destroyed += countEv(game, EventKind::PlayerSentryDestroyed, 1);
+            if (!game.state().fieldKs.turret.sentries.empty()) {
+                minDist = std::min(minDist,
+                                   horizontalDistance(game.state().soldiers[static_cast<std::size_t>(soldier)].figure.pos,
+                                                      game.state().fieldKs.turret.sentries[0].pos));
+            }
+        }
+        CHECK(minDist < startDist - 3.0f); // enemy navigated closer to the sentry
+        CHECK(hitSounds > 0);              // crisp metallic hit feedback emitted
+        CHECK(destroyed == 1);
+        CHECK(game.state().fieldKs.turret.sentries.empty());
+    }
+
+    SUBCASE("Melee Infiltrator closes in and slashes sentry with knife") {
+        Values w = *loadTestValues();
+        w.killstreaks.sentry.damage = 0.0f;
+        w.killstreaks.sentry.ammo = 5000;
+        const auto values = std::make_shared<const Values>(w);
+        Map m = openWaveMapTurret();
+        m.blocks.push_back(wallBlock({0.0f, 2.0f, -6.0f}, {16.0f, 4.0f, 0.6f}));
+        Game game(m, values, 74, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        const float startHp = game.state().fieldKs.turret.sentries[0].health;
+        game.teleportPlayer({0.0f, 0.0f, -12.0f}, 0.0f);
+
+        const int infil = game.spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 6.0f}, PI);
+        REQUIRE(infil >= 0);
+        int knifeHits = 0;
+        for (int t = 0; t < seconds(6.0f); ++t) {
+            game.step({});
+            knifeHits += countEv(game, EventKind::EnemyKnife, 1);
+        }
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        CHECK(knifeHits >= 1);
+        CHECK(game.state().fieldKs.turret.sentries[0].health < startHp);
+    }
+
+    SUBCASE("Bomber charges sentry and damages it with explosion") {
+        Values w = *loadTestValues();
+        w.killstreaks.sentry.damage = 0.0f;
+        w.killstreaks.sentry.ammo = 5000;
+        const auto values = std::make_shared<const Values>(w);
+        Map m = openWaveMapTurret();
+        m.blocks.push_back(wallBlock({0.0f, 2.0f, -6.0f}, {16.0f, 4.0f, 0.6f}));
+        Game game(m, values, 75, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        const float startHp = game.state().fieldKs.turret.sentries[0].health;
+        game.teleportPlayer({0.0f, 0.0f, -12.0f}, 0.0f);
+
+        const int bomber = game.spawnEnemy(EnemyType::Bomber, {0.0f, 0.0f, 7.5f}, PI);
+        REQUIRE(bomber >= 0);
+        for (int t = 0; t < seconds(5.0f); ++t) game.step({});
+        CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(bomber)].alive);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1); // 450 HP survives a single Bomber blast!
+        CHECK(game.state().fieldKs.turret.sentries[0].health < startHp - 80.0f);
+    }
+
+    SUBCASE("Priority: enemy does NOT ignore a nearby visible player right in front of them") {
+        Values w = *loadTestValues();
+        w.killstreaks.sentry.damage = 0.0f;
+        w.killstreaks.sentry.ammo = 5000;
+        const auto values = std::make_shared<const Values>(w);
+        Game game(openWaveMapTurret(), values, 76, loadoutTurret());
+        game.setEnemiesStandStill(true);
+        game.stopWaves();
+        // Place sentry at (0, 0, 1.5), player steps forward to (0, 0, 7.0), enemy spawns right in front of player at (0, 0, 12.0).
+        // Distance enemy->player = 5.0 m, enemy->sentry = 10.5 m.
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        const float sentryHp0 = game.state().fieldKs.turret.sentries[0].health;
+        game.teleportPlayer({0.0f, 0.0f, 7.0f}, 0.0f);
+        const float playerPool0 = game.state().player.health + game.state().player.armor;
+
+        const int soldier = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 12.0f}, PI);
+        REQUIRE(soldier >= 0);
+        for (int t = 0; t < seconds(6.0f); ++t) game.step({});
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        // Enemy must focus the nearby player (5 m) instead of shooting past them at the sentry (10.5 m).
+        CHECK(game.state().player.health + game.state().player.armor < playerPool0);
+        CHECK(game.state().fieldKs.turret.sentries[0].health == doctest::Approx(sentryHp0));
+    }
 }

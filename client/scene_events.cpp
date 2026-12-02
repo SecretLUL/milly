@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace milly {
@@ -26,6 +28,74 @@ constexpr std::array<Vec3, 8> EMERGENCY_LIGHT_POSITIONS = {{
     {-34.0f, 4.5f, -7.2f},  // Office entrance
     {0.0f, 4.5f, 4.0f},     // Yard floodlight
 }};
+
+// Smooth render-FPS countdown for incoming mortar shells.
+// In solo, GameState::lerp already interpolates remaining between 60 Hz ticks; in co-op,
+// PacketSnapshot quantizes remaining to 0.1 s (10 Hz). Tracking elapsed render time per target
+// keeps shell descent and exhaust trails smooth at native render FPS in both modes.
+struct MortarView {
+    float rawRem = 0.0f;
+    float smoothRem = 0.0f;
+    double lastTime = 0.0;
+};
+
+std::uint64_t mortarViewKey(const MortarTarget& mz) {
+    const auto qx = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::lround(mz.pos.x * 20.0f)) & 0xFFFFF);
+    const auto qz = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::lround(mz.pos.z * 20.0f)) & 0xFFFFF);
+    const auto qy = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::lround(mz.pos.y * 10.0f)) & 0xFFF);
+    const auto ow = static_cast<std::uint64_t>(static_cast<std::uint8_t>(mz.owner));
+    return (ow << 52) | (qy << 40) | (qx << 20) | qz;
+}
+
+std::unordered_map<std::uint64_t, MortarView>& mortarViewMap() {
+    static std::unordered_map<std::uint64_t, MortarView> map;
+    return map;
+}
+
+float smoothMortarRemaining(const MortarTarget& mz, double gameTime) {
+    auto& map = mortarViewMap();
+    const std::uint64_t key = mortarViewKey(mz);
+    auto it = map.find(key);
+    if (it == map.end() || gameTime < it->second.lastTime || gameTime - it->second.lastTime > 0.5 ||
+        mz.remaining > it->second.rawRem + 0.12f) {
+        map[key] = MortarView{mz.remaining, mz.remaining, gameTime};
+        return mz.remaining;
+    }
+    MortarView& v = it->second;
+    const float dt = static_cast<float>(std::clamp(gameTime - v.lastTime, 0.0, 0.1));
+    v.lastTime = gameTime;
+    // Advance smoothly at native render FPS.
+    v.smoothRem = std::max(v.smoothRem - dt, 0.0f);
+    if (std::fabs(mz.remaining - v.rawRem) > 1.0e-5f) {
+        v.rawRem = mz.remaining;
+        if (std::fabs(v.smoothRem - mz.remaining) > 0.16f) {
+            v.smoothRem = mz.remaining;
+        } else {
+            // Softly pull toward authoritative remaining without stepping backwards or jumping.
+            v.smoothRem = lerp(v.smoothRem, mz.remaining, 0.30f);
+        }
+    } else if (v.smoothRem < mz.remaining - 0.11f) {
+        // Clamp drift during packet stalls so the shell never lands before server impact.
+        v.smoothRem = mz.remaining - 0.11f;
+    }
+    return std::max(v.smoothRem, 0.0f);
+}
+
+void cleanupMortarViews(const std::vector<MortarTarget>& targets, double gameTime) {
+    auto& map = mortarViewMap();
+    if (map.size() < 24) return;
+    for (auto it = map.begin(); it != map.end();) {
+        bool active = false;
+        for (const MortarTarget& mz : targets) {
+            if (mortarViewKey(mz) == it->first) {
+                active = true;
+                break;
+            }
+        }
+        if (!active && gameTime - it->second.lastTime > 1.0) it = map.erase(it);
+        else ++it;
+    }
+}
 
 unsigned int lootColor(const LootDrop& b) {
     if (b.kind == LOOT_RENTAL_WEAPON || b.rarity == LootRarity::Legendary) return 0xFFC824; // Gold
@@ -433,7 +503,8 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
 
     for (const MortarTarget& mz : s.mortarTargets) {
         if (mz.remaining <= 0.0f) continue;
-        const float progress = 1.0f - std::clamp(mz.remaining / std::max(mz.duration, 0.1f), 0.0f, 1.0f);
+        const float rem = smoothMortarRemaining(mz, gameTime);
+        const float progress = 1.0f - std::clamp(rem / std::max(mz.duration, 0.1f), 0.0f, 1.0f);
         const float freq = 6.0f + progress * 14.0f;
         const float pulse = 0.55f + 0.45f * std::sin(t * freq);
         // Friendly player mortars (without Hardcore FF) in warm amber-orange, VEX/danger mortars in warning red.
@@ -466,20 +537,32 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
             }
         }
 
-        // Incoming glowing mortar shell in fast dive (last 0.55 s)
-        if (mz.remaining < 0.55f) {
-            const float h = mz.remaining * 92.0f;
+        // Incoming glowing mortar rocket in smooth render-FPS dive (last 0.65 s)
+        if (rem < 0.65f) {
+            const float h = rem * 92.0f;
             const Vec3 shellPos = mz.pos + Vec3{0.0f, h, 0.0f};
-            frame.world.push_back(makeInstance(translation(shellPos) * scaling({0.24f, 0.78f, 0.24f}), 0x35393E,
+            frame.world.push_back(makeInstance(translation(shellPos) * scaling({0.24f, 0.82f, 0.24f}), 0x35393E,
                                                InstanceKind::Normal, Shape::Cylinder));
-            shadowless.push_back(makeInstance(translation(shellPos + Vec3{0.0f, 2.00f, 0.0f}) *
-                                                  scaling({0.16f, 3.80f, 0.16f}),
+            shadowless.push_back(makeInstance(translation(shellPos + Vec3{0.0f, 2.20f, 0.0f}) *
+                                                  scaling({0.16f, 4.20f, 0.16f}),
                                               0xFFAA30, InstanceKind::Emissive, Shape::Cylinder));
-            shadowless.push_back(makeInstance(translation(shellPos + Vec3{0.0f, 1.15f, 0.0f}) *
-                                                  scaling({0.10f, 1.90f, 0.10f}),
+            shadowless.push_back(makeInstance(translation(shellPos + Vec3{0.0f, 1.20f, 0.0f}) *
+                                                  scaling({0.10f, 2.10f, 0.10f}),
                                               0xFFF2B8, InstanceKind::Emissive, Shape::Cylinder));
+            if (!frame.effects.thermal) {
+                const float exhaustRgb[3] = {0.72f, 0.66f, 0.60f};
+                for (int k = 0; k < 3; ++k) {
+                    const float dy = 2.8f + static_cast<float>(k) * 2.1f;
+                    const float r = 0.26f + static_cast<float>(k) * 0.16f;
+                    frame.soft.push_back(makeSoftParticle(
+                        translation(shellPos + Vec3{0.0f, dy, 0.0f}) * scaling({r * 2.0f, r * 2.4f, r * 2.0f}),
+                        exhaustRgb, 0.42f * (1.0f - 0.22f * static_cast<float>(k)), 0.55f, 0.35f, 0.75f,
+                        t * 6.0f + static_cast<float>(k)));
+                }
+            }
         }
     }
+    cleanupMortarViews(s.mortarTargets, gameTime);
 }
 
 void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) {

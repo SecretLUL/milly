@@ -67,7 +67,9 @@ TEST_CASE("KS Juggernaut: ID, values, net block (firing bit), and Minigun specia
     CHECK(killstreakFromId(killstreakId(KillstreakKind::JuggernautSuit)) == KillstreakKind::JuggernautSuit);
     const auto values = loadTestValues();
     const JuggernautSuitValues& j = values->killstreaks.juggernaut;
-    CHECK(j.ammo == 300);        // Ammar #37: "a bit more ammo and armor"
+    CHECK(j.ammo == 450);
+    CHECK(j.fireRate == doctest::Approx(1400.0f));
+    CHECK(j.spread == doctest::Approx(1.3f));
     CHECK(j.bonusArmor == doctest::Approx(750.0f));
     CHECK(j.kills == 15);
     CHECK(j.spinupTime > 0.0f);
@@ -224,7 +226,7 @@ TEST_CASE("KS Juggernaut: Minigun consumes exact ammo rounds, then suit ends and
         CHECK(countKind(o.game.events(), EventKind::Shot) == 0);
     }
     CHECK(shots == o.j().ammo);
-    CHECK(shots == 300);
+    CHECK(shots == 450);
     CHECK(empty == 1);
     CHECK(off == 1);
     // After "empty" the barrels still spin down (spindownTime), then the suit drops off.

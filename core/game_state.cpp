@@ -433,6 +433,25 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
             break;
         }
     }
+    for (PlayerSentry& sb : s.fieldKs.turret.sentries) {
+        for (const PlayerSentry& sa : a.fieldKs.turret.sentries) {
+            if (sa.id != sb.id) continue;
+            sb.yaw = sa.yaw + angleDiff(sa.yaw, sb.yaw) * t;
+            sb.pitch = lerp(sa.pitch, sb.pitch, t);
+            sb.deployFraction = lerp(sa.deployFraction, sb.deployFraction, t);
+            sb.muzzleFlash = sb.muzzleFlash > sa.muzzleFlash ? sb.muzzleFlash : lerp(sa.muzzleFlash, sb.muzzleFlash, t);
+            if (sb.remaining <= sa.remaining) sb.remaining = lerp(sa.remaining, sb.remaining, t);
+            break;
+        }
+    }
+    for (MortarTarget& mb : s.mortarTargets) {
+        for (const MortarTarget& ma : a.mortarTargets) {
+            if (ma.owner == mb.owner && length(mb.pos - ma.pos) < 0.05f && mb.remaining <= ma.remaining) {
+                mb.remaining = lerp(ma.remaining, mb.remaining, t);
+                break;
+            }
+        }
+    }
     if (a.hud.detected.size() == b.hud.detected.size()) {
         for (std::size_t i = 0; i < s.hud.detected.size(); ++i) {
             s.hud.detected[i].age = lerp(a.hud.detected[i].age, b.hud.detected[i].age, t);

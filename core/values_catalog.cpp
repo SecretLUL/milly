@@ -869,27 +869,27 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
     case KillstreakKind::Overdrive:
         return {KillstreakKind::Overdrive, "overdrive", "events.combat_overdrive", "events.overdrive",
                 "workbench.k_15_s_25_damage_fire", "streak_overdrive", 13, "Combat Overdrive", "Overdrive",
-                "15 s +25 % Damage, Fire Rate & Speed", 0xFFD034};
+                "15 s +25 % Damage, Fire Rate, Speed & Reload", 0xFFD034};
     case KillstreakKind::JammerPulse:
         return {kind, "jammer_pulse", "events.jammer_pulse", "events.jammer",
-                "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 6, "Jammer Pulse", "Jammer Pulse",
+                "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 8, "Jammer Pulse", "Jammer Pulse",
                 "EMP flyover: brief stun, then enemies are less accurate & slower", 0x60B9EE};
     case KillstreakKind::PlayerSentry:
         return {kind, "sentry", "events.sentry_gun", "events.sentry",
-                "workbench.deployable_turret_45_s_or", "streak_sentry", 7, "Sentry Gun", "Sentry Gun",
+                "workbench.deployable_turret_45_s_or", "streak_sentry", 10, "Sentry Gun", "Sentry Gun",
                 "Deployable sentry gun: 45 s or 120 shots", 0x8CE05A};
     case KillstreakKind::HunterDrones:
         return {kind, "drones", "events.hunter_drone_swarm", "events.drones",
-                "workbench.k_3_kamikaze_drones_hunt_dangerous", "streak_drones", 8, "Hunter Drone Swarm", "Drones",
-                "3 kamikaze drones hunt dangerous enemies", 0xC08CFF};
+                "workbench.k_3_kamikaze_drones_hunt_dangerous", "streak_drones", 14, "Hunter Drone Swarm", "Drones",
+                "5 kamikaze drones hunt dangerous enemies", 0xC08CFF};
     case KillstreakKind::Napalm:
         return {kind, "napalm", "events.napalm_strike", "events.napalm",
-                "workbench.laser_marked_fire_carpet_12", "streak_napalm", 10, "Napalm Strike", "Napalm",
+                "workbench.laser_marked_fire_carpet_12", "streak_napalm", 11, "Napalm Strike", "Napalm",
                 "Fire carpet placed by laser (12 s)", 0xFF5A24};
     case KillstreakKind::JuggernautSuit:
         return {kind, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
                 "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 15, "Juggernaut Suit", "Juggernaut",
-                "Minigun (250 shots) + heavy bonus armor", 0xE23A3A};
+                "Minigun (450 shots) + heavy bonus armor", 0xE23A3A};
     }
     return killstreakInfo(KillstreakKind::Uav);
 }
