@@ -114,6 +114,7 @@ All numbers are initial tuning values in `config/pvp.toml`:
 
 > **Rule:** Keep new entries short (1–2 lines: date, `✅` decision, brief rationale). Older logs through 2026-11-29 live in `SecretLUL/milly-archiv`.
 
+- **2026-12-02: ✅ v2.1.0 Polish & Feature Update (Protocol v17):** 1v1 Face-Off lobby, spawn facing, freeze reload block, countdown audio & 1v1-tailored Workbench; non-overlapping HUD with left-edge status rail & animated GPU/3D unlock previews; rotation-accurate Sentry laser, locator marker, enemy targeting & killstreak tuning; downed-cause kill feed & detailed pings; duplicate rental weapon fix; lowered visors, Glasses/Sunglasses & real 3D accessory previews.
 - **2026-12-02: ✅ 1v1 PvP finalized (Protocol v17, `config/pvp.toml`):** CoD/Arena TTK, banned RPG/M32/Flamethrower/UBGL/Claymore, 1+1 grenades & +40 HP Stim, 60s + 15s Gunfight overtime capture, 2-round Mirror Random Weapon, indoor Killhouse, compass unsuppressed shot blips, disconnect cancels match, full XP/stats in public & private rooms.
 - **2026-12-02: ✅ Official OCI Always-Free server (`play.milly.ammarnashar.dev`) + Self-Hosted Co-op dropdown:** Online accounts fixed to the official HTTPS API; Co-op menu defaults to non-editable Official Server with a dropdown option for Self-Hosted lobbies.
 - **2026-12-01: ✅ English-only development, German strictly for German players:** Hard cut to English across all developer docs, tooling, CI, diagnostics, configs, and codebase; `assets/lang/de.toml`, `docs/de/`, and optional German installer language remain for German-speaking players.
