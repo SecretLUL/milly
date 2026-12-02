@@ -703,11 +703,45 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
             p_.sinceKill = 1000.0f;
             p_.headStreak = 0;
             emit(EventKind::PlayerDowned, p.pos);
+            events_.back().value = static_cast<int>(playerDamage_.cause);
+            pushPlayerDownedFeed(activePlayer_, false, playerDamage_);
             return;
         }
         p.dead = true;
         p.restartRemaining = values_->player.restartAfterDeath;
         emit(EventKind::PlayerDeath, p.pos);
+        events_.back().value = static_cast<int>(playerDamage_.cause);
+        pushPlayerDownedFeed(activePlayer_, true, playerDamage_);
+    }
+}
+
+void Game::pushPlayerDownedFeed(int victimSlot, bool lethalDeath, const PlayerDamageContext& ctx) {
+    if (ctx.suppressFeed) return;
+    KillFeedEntry k;
+    k.source = KillSource::PlayerDowned;
+    k.weapon = static_cast<int>(ctx.cause);
+    k.enemy = ctx.enemy;
+    k.headshot = lethalDeath;
+    if (coopActive_) {
+        if (victimSlot >= 0 && victimSlot < MAX_COOP_PLAYERS &&
+            slots_[static_cast<std::size_t>(victimSlot)].occupied) {
+            k.victimName = slots_[static_cast<std::size_t>(victimSlot)].name;
+        }
+        if (ctx.cause == DownedCause::FriendlyFire && ctx.attackerSlot >= 0 &&
+            ctx.attackerSlot < MAX_COOP_PLAYERS &&
+            slots_[static_cast<std::size_t>(ctx.attackerSlot)].occupied) {
+            k.playerName = slots_[static_cast<std::size_t>(ctx.attackerSlot)].name;
+        }
+    }
+    s_.hud.killFeed.push_back(k);
+    if (s_.hud.killFeed.size() > 5) s_.hud.killFeed.erase(s_.hud.killFeed.begin());
+    if (coopActive_) {
+        for (int q = 0; q < MAX_COOP_PLAYERS; ++q) {
+            if (q == activePlayer_ || !slots_[static_cast<std::size_t>(q)].occupied) continue;
+            auto& kf = slots_[static_cast<std::size_t>(q)].hud.killFeed;
+            kf.push_back(k);
+            if (kf.size() > 5) kf.erase(kf.begin());
+        }
     }
 }
 

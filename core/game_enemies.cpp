@@ -1274,6 +1274,7 @@ void Game::enemyShoots(std::size_t index, float offset) {
                              : 1.0f;
     if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
     auto hitPlayerFromEnemy = [&](float amount) {
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, g.type});
         damagePlayer(amount * damageFactor, f.pos);
         if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
             soldiers_[index].lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
@@ -1479,6 +1480,7 @@ bool Game::enemyThrowsGrenade(std::size_t index) {
     gr.fuse = eg.fuse;
     gr.fromEnemy = true;
     gr.owner = -1;
+    gr.ownerEnemy = s_.soldiers[index].type;
     s_.grenades.push_back(gr);
     intern.grenadeCooldown = eg.cooldown;
     enemyGrenadeTimer_ = 0.0f;

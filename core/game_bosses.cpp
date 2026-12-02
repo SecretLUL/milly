@@ -142,6 +142,7 @@ bool Game::pyromaniacThrowsFireGrenade(std::size_t index, Vec3 targetPos) {
     gr.kind = GRENADE_MOLOTOV;
     gr.fromEnemy = true;
     gr.owner = -1;
+    gr.ownerEnemy = EnemyType::Pyro;
     gr.radius = py.fireFieldRadius;
     gr.burnDuration = py.fireFieldDuration;
     gr.burnDamage = py.fireFieldDamagePerSec;
@@ -276,17 +277,20 @@ void Game::fightPyromaniac(std::size_t index, float distance) {
         return true;
     };
 
-    if (!coopActive_) {
-        if (checkFlameOnPlayer(s_.player)) {
-            damagePlayer(tickDamage, f.pos);
-        }
-    } else {
-        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
-            if (!isPlayerTargetable(p)) continue;
-            const PlayerContextScope ctx(*this, p);
+    {
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyFlamethrower, EnemyType::Pyro});
+        if (!coopActive_) {
             if (checkFlameOnPlayer(s_.player)) {
                 damagePlayer(tickDamage, f.pos);
-                intern.lastThreatened[static_cast<std::size_t>(p)] = 0.0f;
+            }
+        } else {
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!isPlayerTargetable(p)) continue;
+                const PlayerContextScope ctx(*this, p);
+                if (checkFlameOnPlayer(s_.player)) {
+                    damagePlayer(tickDamage, f.pos);
+                    intern.lastThreatened[static_cast<std::size_t>(p)] = 0.0f;
+                }
             }
         }
     }
@@ -414,18 +418,21 @@ void Game::detonatePyroTank(std::size_t index, Vec3 pos) {
             }
         }
     }
-    if (!coopActive_) {
-        float a = 0.0f;
-        if (!s_.player.dead && hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
-            damagePlayer(py.tankSplashDamage * a * 0.75f, pos);
-        }
-    } else {
-        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
-            if (!isPlayerTargetable(p)) continue;
-            const PlayerContextScope ctx(*this, p);
+    {
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyPyroTank, EnemyType::Pyro});
+        if (!coopActive_) {
             float a = 0.0f;
-            if (hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
+            if (!s_.player.dead && hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
                 damagePlayer(py.tankSplashDamage * a * 0.75f, pos);
+            }
+        } else {
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!isPlayerTargetable(p)) continue;
+                const PlayerContextScope ctx(*this, p);
+                float a = 0.0f;
+                if (hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
+                    damagePlayer(py.tankSplashDamage * a * 0.75f, pos);
+                }
             }
         }
     }
@@ -667,6 +674,7 @@ bool Game::phantomThrowsShuriken(std::size_t index) {
     gr.resting = false;
     gr.spin = static_cast<float>(intern.inBurst) * 0.72f;
     gr.owner = -1;
+    gr.ownerEnemy = EnemyType::Phantom;
     gr.damage = ph.shurikenDamage;
     gr.gravity = ph.shurikenGravity;
     s_.grenades.push_back(gr);
@@ -732,6 +740,7 @@ void Game::fightPhantom(std::size_t index, float distance) {
                                ? values_->waveRisk.noRegenDamageFactor
                                : 1.0f;
                 if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyMelee, EnemyType::Phantom});
                 damagePlayer(ph.katanaDamage * sf, f.pos);
                 if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
                     intern.lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
@@ -910,6 +919,7 @@ bool Game::engineerThrowsEmp(std::size_t index, Vec3 targetPos) {
     gr.fuse = tk.empFuse;
     gr.fromEnemy = true;
     gr.owner = -1;
+    gr.ownerEnemy = EnemyType::Technician;
     gr.radius = tk.empRadius;
     gr.damage = tk.empDamage;
     s_.grenades.push_back(gr);
@@ -997,6 +1007,7 @@ void Game::detonateEmpGrenade(Vec3 pos) {
         p.mortarTargetValid = false;
         p.mortarRoofBlocked = false;
 
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyEmp, EnemyType::Technician});
         const float scale = 0.50f + 0.50f * frac;
         if (p.armor > 0.0f && tk.empArmorDamage > 0.0f) {
             const float armorDamage = tk.empArmorDamage * scale * damageFactor;
@@ -1350,6 +1361,7 @@ void Game::moveSentries() {
                 const bool hits = rng_.unit() < chance;
                 Vec3 end = chosenPoint;
                 if (hits) {
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemySentry, EnemyType::Technician});
                     damagePlayer(tk.sentryDamage * damageFactor, s.pos);
                 } else {
                     const Vec3 dir = normalized(chosenPoint - muzzle);

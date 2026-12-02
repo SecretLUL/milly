@@ -456,7 +456,11 @@ void KsAirstrikeLogic::tickNapalm(Game& game) {
             auto checkPlayer = [&]() {
                 const PlayerState& s = game.s_.player;
                 if (s.dead || s.bledOut || game.invulnerable_) return;
-                if (napalmBurningAt(zl, s.pos) && standingInCarpet(zl, fh, s.pos)) game.damagePlayer(playerDmg, zl.center);
+                if (napalmBurningAt(zl, s.pos) && standingInCarpet(zl, fh, s.pos)) {
+                    const Game::PlayerDamageScope dmgCtx(game.playerDamage_,
+                                                         {DownedCause::SelfNapalm, EnemyType::Soldier});
+                    game.damagePlayer(playerDmg, zl.center);
+                }
             };
             if (!game.coopActive_) {
                 checkPlayer();

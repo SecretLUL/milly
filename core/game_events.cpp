@@ -1153,6 +1153,7 @@ void Game::moveMortar() {
                 const std::size_t evStart = events_.size();
                 {
                     const SourceScope source(source_, {KillSource::Other, -1});
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::VexRocket, EnemyType::CommanderVex});
                     explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, rad, kv.mortarDamage * sf, 1.0f, true);
                 }
                 for (std::size_t k = evStart; k < events_.size(); ++k) {
@@ -1170,6 +1171,7 @@ void Game::moveMortar() {
                 const std::size_t evStart = events_.size();
                 {
                     const SourceScope source(source_, {KillSource::Killstreak, static_cast<int>(KillstreakKind::MortarStrike)});
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfMortar, EnemyType::Soldier});
                     explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, hit.radius, ks.mortarDamage, 0.15f, false);
                 }
                 for (std::size_t k = evStart; k < events_.size(); ++k) {

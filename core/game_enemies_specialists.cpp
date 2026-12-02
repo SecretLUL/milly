@@ -268,6 +268,7 @@ void Game::fightInfiltrator(std::size_t index, float distance) {
                 const bool fromBehind = diffL > 0.05f &&
                                         dot(diff * (1.0f / diffL), Vec3{-playerFwd.x, 0.0f, -playerFwd.z}) >=
                                             std::cos(degToRad(in.knifeBackstabAngle));
+                const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyMelee, EnemyType::Infiltrator});
                 damagePlayer((fromBehind ? in.knifeBackstabDamage : in.knifeDamage) * sf, f.pos);
                 if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
                     intern.lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
@@ -448,6 +449,7 @@ bool Game::enemyFiresGrenade(std::size_t index, Vec3 targetPos) {
     grenade.kind = GRENADE_LAUNCHER;
     grenade.fromEnemy = true;
     grenade.owner = -1;
+    grenade.ownerEnemy = EnemyType::Grenadier;
     grenade.damage = gr.damage * (s_.waves.hardcore ? values_->hardcore.enemyDamageFactor : 1.0f);
     grenade.radius = gr.radius;
     grenade.gravity = gr.gravity;
@@ -940,7 +942,10 @@ void Game::detonateBomber(std::size_t index) {
     source_ = {KillSource::Other, -1};
     // Spares other enemies (like enemy grenades), but deals full damage to nearby players.
     const float hcFactor = s_.waves.hardcore ? values_->hardcore.enemyDamageFactor : 1.0f;
-    explode(explPos, b.radius, b.damage * hcFactor, 1.0f, true);
+    {
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
+        explode(explPos, b.radius, b.damage * hcFactor, 1.0f, true);
+    }
     source_ = prev;
 }
 

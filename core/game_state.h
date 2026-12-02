@@ -208,8 +208,39 @@ inline float enemyBulk(EnemyType type) {
     return 0.0f;
 }
 
-// What killed an enemy: only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
-enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak };
+// What killed an enemy (or downed/killed a player when KillSource::PlayerDowned):
+// only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
+enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak, PlayerDowned };
+
+// Specific cause when KillFeedEntry::source == KillSource::PlayerDowned (stored in KillFeedEntry::weapon as i8).
+enum class DownedCause : std::int8_t {
+    Unknown = 0,
+    EnemyGunfire = 1,
+    EnemyMelee = 2,
+    EnemyGrenade = 3,
+    EnemyBomber = 4,
+    EnemyFlamethrower = 5,
+    EnemyPyroTank = 6,
+    EnemyShuriken = 7,
+    EnemyEmp = 8,
+    EnemySentry = 9,
+    EnemyFire = 10,
+    VexLaser = 11,
+    VexRocket = 12,
+    VexShockwave = 13,
+    VexNapalm = 14,
+    Barrel = 15,
+    SelfGrenade = 16,
+    SelfFire = 17,
+    SelfC4 = 18,
+    SelfClaymore = 19,
+    SelfLauncher = 20,
+    SelfRocket = 21,
+    SelfMortar = 22,
+    SelfNapalm = 23,
+    FriendlyFire = 24,
+    BledOut = 25,
+};
 
 // Medals for special kills. Core decides when a medal is earned; client only displays it.
 enum class Medal : std::uint8_t {
@@ -362,6 +393,7 @@ struct Grenade {
     bool helmetPenetration = false;
     int stuckToSoldier = -1;
     Vec3 stuckOffset{};
+    EnemyType ownerEnemy = EnemyType::Soldier; // server/core-only: which enemy threw/fired this projectile
 };
 
 // Smoke cloud from a smoke grenade.
@@ -410,6 +442,7 @@ struct FireField {
     float duration = 7.0f;
     float damagePerSec = 48.0f;
     std::int8_t owner = 0;
+    EnemyType ownerEnemy = EnemyType::Pyro; // server/core-only: enemy type for enemy fire patches (owner < 0)
 };
 
 // Placeable world objects: C4, Claymore, Ammo Crate, Plate Crate, Supply Crate.
@@ -428,14 +461,15 @@ struct WorldObject {
 };
 
 // Context-sensitive ping (Solo & Co-op).
-enum class PingKind : std::uint8_t { Location = 0, Enemy = 1, Barrel = 2, Crate = 3, LootDrop = 4 };
+enum class PingKind : std::uint8_t { Location = 0, Enemy = 1, Barrel = 2, Crate = 3, LootDrop = 4, Sentry = 5 };
 struct WorldPing {
     PingKind kind = PingKind::Location;
     std::int8_t player = 0;
     Vec3 pos;
-    int targetIndex = -1; // enemy or barrel index (else -1)
+    int targetIndex = -1; // enemy/barrel index, sentry id, or subtype encoding for crate/loot (else -1)
     float age = 0.0f;
     float duration = 8.0f;
+    std::uint8_t detail = 0; // subtype: EnemyType for Enemy, WorldObjectKind for Crate, LootDrop::kind for LootDrop
 };
 
 // Requested mortar impact point.
@@ -595,17 +629,17 @@ struct DamageIndicator {
     float age = 0.0f;
 };
 
-// One line in the kill feed: what killed whom.
+// One line in the kill feed: what killed whom (or how a player got downed/eliminated).
 struct KillFeedEntry {
     KillSource source = KillSource::Other;
-    int weapon = -1; // WeaponKind as int (when source == Weapon); KillstreakKind as int (when source == Killstreak, -1 = legacy)
+    int weapon = -1; // WeaponClass (Weapon), KillstreakKind (Killstreak), or DownedCause (PlayerDowned)
     EnemyType enemy = EnemyType::Soldier;
     bool dummy = false;
-    bool headshot = false, wallbang = false;
+    bool headshot = false, wallbang = false; // for PlayerDowned: headshot == true means fatal death / bled out
     float age = 0.0f;
-    std::string playerName; // empty in solo
+    std::string playerName; // empty in solo; for PlayerDowned + FriendlyFire: teammate attacker name
     std::string assistName; // co-op: assisting player name (empty if none)
-    std::string victimName; // PvP: defeated opponent's name (empty in PvE)
+    std::string victimName; // PvP: opponent's name; PlayerDowned: downed player's name (empty in solo)
 };
 
 // A streak (Double Kill ...) or medal currently displayed.

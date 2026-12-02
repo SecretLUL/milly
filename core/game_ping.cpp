@@ -37,9 +37,11 @@ float rayToPointDist(Vec3 start, Vec3 dir, Vec3 point, float* alongOut) {
 Vec3 enemyPingPos(const SoldierState& g) {
     const float vexScale = g.type == EnemyType::CommanderVex ? std::max(1.0f, g.figure.bulk) : 1.0f;
     const float standing = g.type == EnemyType::CommanderVex ? (2.22f * vexScale)
-                         : (g.type == EnemyType::Juggernaut ? 1.98f : 1.72f);
+                         : (g.type == EnemyType::Juggernaut ? 1.98f
+                         : (g.type == EnemyType::Pyro ? 1.88f : 1.72f));
     const float crouched = g.type == EnemyType::CommanderVex ? (1.50f * vexScale)
-                         : (g.type == EnemyType::Juggernaut ? 1.35f : 1.15f);
+                         : (g.type == EnemyType::Juggernaut ? 1.35f
+                         : (g.type == EnemyType::Pyro ? 1.25f : 1.15f));
     return g.figure.pos + Vec3{0.0f, lerp(standing, crouched, g.figure.crouch), 0.0f};
 }
 
@@ -68,6 +70,7 @@ void Game::handlePing(const Input& e) {
     PingKind kind = PingKind::Location;
     Vec3 pos = wall.hit ? (wall.pos + wall.normal * 0.06f) : (start + dir * PING_MAX_RANGE);
     int targetIndex = -1;
+    std::uint8_t detail = 0;
     float duration = PING_DURATION_WORLD;
 
     // Priority 1: Living enemy (exact hitbox hit preferred, otherwise narrow aim cone with clear LOS).
@@ -77,12 +80,20 @@ void Game::handlePing(const Input& e) {
     for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
         const SoldierState& g = s_.soldiers[i];
         if (!g.alive) continue;
-        const Vec3 center = g.figure.pos + Vec3{0.0f, 1.05f, 0.0f};
+        const float vexScale = g.type == EnemyType::CommanderVex ? std::max(1.0f, g.figure.bulk) : 1.0f;
+        const float centerY = g.type == EnemyType::CommanderVex ? (1.15f * vexScale)
+                            : (g.type == EnemyType::Juggernaut ? 1.22f
+                            : (g.type == EnemyType::Pyro ? 1.12f : 1.05f));
+        const Vec3 center = g.figure.pos + Vec3{0.0f, centerY, 0.0f};
         float along = 0.0f;
         const float perp = rayToPointDist(start, dir, center, &along);
         if (along < 0.25f || along > wallDist + 0.65f || along > PING_MAX_RANGE) continue;
-        const float maxPerp = 0.58f + 0.014f * along;
-        if (perp > maxPerp && perp > 1.8f) continue;
+        const float sizeMult = g.type == EnemyType::CommanderVex ? 2.4f
+                             : (g.type == EnemyType::Juggernaut ? 1.35f
+                             : (g.type == EnemyType::Pyro ? 1.15f : 1.0f));
+        const float maxPerp = (0.58f + 0.014f * along) * sizeMult;
+        const float hardPerp = g.type == EnemyType::CommanderVex ? 4.5f : 1.8f;
+        if (perp > maxPerp && perp > hardPerp) continue;
 
         float directD = -1.0f;
         const FigurePose pose = computePose(g.figure);
@@ -116,81 +127,121 @@ void Game::handlePing(const Input& e) {
     }
 
     if (bestEnemy >= 0) {
+        const SoldierState& target = s_.soldiers[static_cast<std::size_t>(bestEnemy)];
         kind = PingKind::Enemy;
         targetIndex = bestEnemy;
-        pos = enemyPingPos(s_.soldiers[static_cast<std::size_t>(bestEnemy)]);
+        detail = static_cast<std::uint8_t>(target.type);
+        pos = enemyPingPos(target);
         duration = PING_DURATION_ENEMY;
     } else {
-        // Priority 2: Standing red barrel.
-        int barrelIdx = -1;
-        const float barrelD = rayHitsBarrel(start, dir, std::min(wallDist + 0.55f, PING_MAX_RANGE), &barrelIdx);
-        if (barrelD < 0.0f) {
+        // Priority 2: Enemy Technician Sentry Gun.
+        int sentryIdx = -1;
+        const float sentryD = rayHitsSentry(start, dir, std::min(wallDist + 0.55f, PING_MAX_RANGE), &sentryIdx);
+        if (sentryD < 0.0f) {
             float bestPerp = 1.0e9f;
-            for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
-                const Barrel& b = s_.barrels[i];
-                if (!b.standing) continue;
-                const Vec3 center = b.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+            for (std::size_t i = 0; i < s_.sentries.size(); ++i) {
+                const SentryState& st = s_.sentries[i];
+                if (st.health <= 0.0f) continue;
+                const Vec3 center = st.pos + Vec3{0.0f, 0.55f * SENTRY_HEIGHT, 0.0f};
                 float along = 0.0f;
                 const float perp = rayToPointDist(start, dir, center, &along);
                 if (along < 0.2f || along > wallDist + 0.55f || along > PING_MAX_RANGE) continue;
-                const float tol = 0.45f + 0.010f * along;
+                const float tol = 0.55f + 0.012f * along;
                 if (perp <= tol && perp < bestPerp) {
                     bestPerp = perp;
-                    barrelIdx = static_cast<int>(i);
+                    sentryIdx = static_cast<int>(i);
                 }
             }
         }
 
-        if (barrelIdx >= 0) {
-            kind = PingKind::Barrel;
-            targetIndex = barrelIdx;
-            pos = s_.barrels[static_cast<std::size_t>(barrelIdx)].pos + Vec3{0.0f, BARREL_HEIGHT + 0.12f, 0.0f};
-            duration = PING_DURATION_WORLD;
+        if (sentryIdx >= 0) {
+            const SentryState& st = s_.sentries[static_cast<std::size_t>(sentryIdx)];
+            kind = PingKind::Sentry;
+            targetIndex = static_cast<int>(st.id);
+            detail = static_cast<std::uint8_t>(EnemyType::Technician);
+            pos = st.pos + Vec3{0.0f, SENTRY_HEIGHT + 0.25f, 0.0f};
+            duration = PING_DURATION_ENEMY;
         } else {
-            // Priority 3: World crate (Supply, Ammo, or Plate crate).
-            int crateIdx = -1;
-            float bestCratePerp = 1.0e9f;
-            for (std::size_t i = 0; i < s_.worldObjects.size(); ++i) {
-                const WorldObject& obj = s_.worldObjects[i];
-                if (!isPingableCrate(obj.kind)) continue;
-                const Vec3 center = obj.pos + Vec3{0.0f, 0.36f, 0.0f};
-                float along = 0.0f;
-                const float perp = rayToPointDist(start, dir, center, &along);
-                if (along < 0.2f || along > wallDist + 0.60f || along > PING_MAX_RANGE) continue;
-                const float tol = 0.65f + 0.012f * along;
-                if (perp <= tol && perp < bestCratePerp) {
-                    bestCratePerp = perp;
-                    crateIdx = static_cast<int>(i);
-                }
-            }
-
-            if (crateIdx >= 0) {
-                kind = PingKind::Crate;
-                targetIndex = -1;
-                pos = s_.worldObjects[static_cast<std::size_t>(crateIdx)].pos + Vec3{0.0f, 0.65f, 0.0f};
-                duration = PING_DURATION_WORLD;
-            } else {
-                // Priority 4: LootDrop drop (normal or rare).
-                int lootIdx = -1;
-                float bestLootPerp = 1.0e9f;
-                for (std::size_t i = 0; i < s_.loot.size(); ++i) {
-                    const LootDrop& l = s_.loot[i];
-                    const Vec3 center = l.pos + Vec3{0.0f, 0.28f, 0.0f};
+            // Priority 3: Standing red barrel.
+            int barrelIdx = -1;
+            const float barrelD = rayHitsBarrel(start, dir, std::min(wallDist + 0.55f, PING_MAX_RANGE), &barrelIdx);
+            if (barrelD < 0.0f) {
+                float bestPerp = 1.0e9f;
+                for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
+                    const Barrel& b = s_.barrels[i];
+                    if (!b.standing) continue;
+                    const Vec3 center = b.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
                     float along = 0.0f;
                     const float perp = rayToPointDist(start, dir, center, &along);
                     if (along < 0.2f || along > wallDist + 0.55f || along > PING_MAX_RANGE) continue;
-                    const float tol = 0.55f + 0.012f * along;
-                    if (perp <= tol && perp < bestLootPerp) {
-                        bestLootPerp = perp;
-                        lootIdx = static_cast<int>(i);
+                    const float tol = 0.45f + 0.010f * along;
+                    if (perp <= tol && perp < bestPerp) {
+                        bestPerp = perp;
+                        barrelIdx = static_cast<int>(i);
+                    }
+                }
+            }
+
+            if (barrelIdx >= 0) {
+                kind = PingKind::Barrel;
+                targetIndex = barrelIdx;
+                pos = s_.barrels[static_cast<std::size_t>(barrelIdx)].pos + Vec3{0.0f, BARREL_HEIGHT + 0.12f, 0.0f};
+                duration = PING_DURATION_WORLD;
+            } else {
+                // Priority 4: World crate (Supply, Ammo, or Plate crate).
+                int crateIdx = -1;
+                float bestCratePerp = 1.0e9f;
+                for (std::size_t i = 0; i < s_.worldObjects.size(); ++i) {
+                    const WorldObject& obj = s_.worldObjects[i];
+                    if (!isPingableCrate(obj.kind)) continue;
+                    const Vec3 center = obj.pos + Vec3{0.0f, 0.36f, 0.0f};
+                    float along = 0.0f;
+                    const float perp = rayToPointDist(start, dir, center, &along);
+                    if (along < 0.2f || along > wallDist + 0.60f || along > PING_MAX_RANGE) continue;
+                    const float tol = 0.65f + 0.012f * along;
+                    if (perp <= tol && perp < bestCratePerp) {
+                        bestCratePerp = perp;
+                        crateIdx = static_cast<int>(i);
                     }
                 }
 
-                if (lootIdx >= 0) {
-                    kind = PingKind::LootDrop;
-                    targetIndex = -1;
-                    pos = s_.loot[static_cast<std::size_t>(lootIdx)].pos + Vec3{0.0f, 0.45f, 0.0f};
+                if (crateIdx >= 0) {
+                    const WorldObject& obj = s_.worldObjects[static_cast<std::size_t>(crateIdx)];
+                    kind = PingKind::Crate;
+                    detail = static_cast<std::uint8_t>(obj.kind);
+                    targetIndex = static_cast<int>(obj.kind);
+                    pos = obj.pos + Vec3{0.0f, 0.65f, 0.0f};
                     duration = PING_DURATION_WORLD;
+                } else {
+                    // Priority 5: LootDrop drop (normal or rare).
+                    int lootIdx = -1;
+                    float bestLootPerp = 1.0e9f;
+                    for (std::size_t i = 0; i < s_.loot.size(); ++i) {
+                        const LootDrop& l = s_.loot[i];
+                        const Vec3 center = l.pos + Vec3{0.0f, 0.28f, 0.0f};
+                        float along = 0.0f;
+                        const float perp = rayToPointDist(start, dir, center, &along);
+                        if (along < 0.2f || along > wallDist + 0.55f || along > PING_MAX_RANGE) continue;
+                        const float tol = 0.55f + 0.012f * along;
+                        if (perp <= tol && perp < bestLootPerp) {
+                            bestLootPerp = perp;
+                            lootIdx = static_cast<int>(i);
+                        }
+                    }
+
+                    if (lootIdx >= 0) {
+                        const LootDrop& l = s_.loot[static_cast<std::size_t>(lootIdx)];
+                        kind = PingKind::LootDrop;
+                        detail = static_cast<std::uint8_t>(std::clamp(l.kind, 0, 15));
+                        if (l.kind == LOOT_RENTAL_WEAPON) {
+                            const int wEnc = std::clamp(l.weapon + 1, 0, 63);
+                            targetIndex = (l.kind & 0x0F) | (wEnc << 4);
+                        } else {
+                            targetIndex = l.kind & 0x0F;
+                        }
+                        pos = l.pos + Vec3{0.0f, 0.45f, 0.0f};
+                        duration = PING_DURATION_WORLD;
+                    }
                 }
             }
         }
@@ -212,12 +263,14 @@ void Game::handlePing(const Input& e) {
     ping.targetIndex = targetIndex;
     ping.age = 0.0f;
     ping.duration = duration;
+    ping.detail = detail;
     s_.pings.push_back(ping);
 
     p_.pingCooldown = PING_COOLDOWN;
 
     emit(EventKind::Ping, pos);
     events_.back().value = static_cast<int>(kind);
+    events_.back().weapon = detail;
     events_.back().player = playerId;
 }
 
@@ -229,7 +282,18 @@ void Game::movePings() {
                 !s_.soldiers[static_cast<std::size_t>(p.targetIndex)].alive) {
                 p.age = p.duration + 1.0f;
             } else {
-                p.pos = enemyPingPos(s_.soldiers[static_cast<std::size_t>(p.targetIndex)]);
+                const SoldierState& g = s_.soldiers[static_cast<std::size_t>(p.targetIndex)];
+                p.pos = enemyPingPos(g);
+                p.detail = static_cast<std::uint8_t>(g.type);
+            }
+        } else if (p.kind == PingKind::Sentry) {
+            const auto it = std::find_if(s_.sentries.begin(), s_.sentries.end(), [&](const SentryState& st) {
+                return static_cast<int>(st.id) == p.targetIndex && st.health > 0.0f;
+            });
+            if (it == s_.sentries.end()) {
+                p.age = p.duration + 1.0f;
+            } else {
+                p.pos = it->pos + Vec3{0.0f, SENTRY_HEIGHT + 0.25f, 0.0f};
             }
         } else if (p.kind == PingKind::Barrel) {
             if (p.targetIndex >= 0 && p.targetIndex < static_cast<int>(s_.barrels.size()) &&

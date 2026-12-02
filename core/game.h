@@ -253,6 +253,21 @@ private:
         SourceScope(const SourceScope&) = delete;
         SourceScope& operator=(const SourceScope&) = delete;
     };
+    // What is currently damaging a player: recorded in kill feed when downed/killed.
+    struct PlayerDamageContext {
+        DownedCause cause = DownedCause::Unknown;
+        EnemyType enemy = EnemyType::Soldier;
+        int attackerSlot = -1;     // co-op friendly fire attacker slot (-1 = none)
+        bool suppressFeed = false; // true for PvP opponent damage (emits its own PvP kill-feed entry)
+    };
+    struct PlayerDamageScope {
+        PlayerDamageContext& target;
+        PlayerDamageContext old;
+        PlayerDamageScope(PlayerDamageContext& t, PlayerDamageContext next) : target(t), old(t) { t = next; }
+        ~PlayerDamageScope() { target = old; }
+        PlayerDamageScope(const PlayerDamageScope&) = delete;
+        PlayerDamageScope& operator=(const PlayerDamageScope&) = delete;
+    };
     // Co-op: safely switches into `newSlot`'s context for a scope and restores the previously active player afterward.
     struct PlayerContextScope {
         Game& game;
@@ -870,6 +885,7 @@ private:
     bool ksJuggernautClientPrediction(const Input& e);
 
     // --- game_ping.cpp ---
+    void pushPlayerDownedFeed(int victimSlot, bool lethalDeath, const PlayerDamageContext& ctx);
     void handlePing(const Input& e);
     void movePings();
     void activateDownedPistol();
@@ -901,6 +917,7 @@ private:
     std::vector<Event> events_;
     std::vector<ProgressEvent> progress_;
     DamageSource source_;
+    PlayerDamageContext playerDamage_;
 
     // Active player (loaded/saved from slots_[i].internal during co-op context switch)
     PlayerInternal p_;
