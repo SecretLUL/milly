@@ -1292,11 +1292,13 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
         gs.fieldKs.turret.sentries.clear();
         {
             PlayerSentry sg;
+            sg.id = 1;
             sg.owner = 0;
+            sg.pos = gs.player.pos + Vec3{7.0f, 0.0f, -14.0f};
             sg.remaining = 31.0f;
             sg.ammo = 94;
-            sg.health = 240.0f;
-            sg.healthMax = 300.0f;
+            sg.health = 360.0f;
+            sg.healthMax = 450.0f;
             sg.deployFraction = 1.0f;
             gs.fieldKs.turret.sentries.push_back(sg);
         }
