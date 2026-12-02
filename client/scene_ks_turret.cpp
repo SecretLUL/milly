@@ -106,8 +106,73 @@ Vec3 ksEnemyChest(const SoldierState& e) {
     return e.figure.pos + Vec3{0.0f, (1.15f - 0.45f * std::clamp(e.figure.crouch, 0.0f, 1.0f)) * scale, 0.0f};
 }
 
+float ksClipToEnemies(const GameState& s, Vec3 start, Vec3 dir, float maxLen) {
+    float best = maxLen;
+    for (const SoldierState& e : s.soldiers) {
+        if (!e.alive) continue;
+        const float scale = e.type == EnemyType::CommanderVex ? std::max(1.0f, e.figure.bulk) : 1.0f;
+        const float yMin = e.figure.pos.y + 0.08f * scale;
+        const float yMax = e.figure.pos.y + (1.72f - 0.48f * std::clamp(e.figure.crouch, 0.0f, 1.0f)) * scale;
+        const Vec3 center = ksEnemyChest(e);
+        const float along = dot(center - start, dir);
+        if (along < 0.2f || along >= best) continue;
+        const Vec3 closest = start + dir * along;
+        if (closest.y < yMin || closest.y > yMax) continue;
+        const float radius = 0.36f * scale;
+        if (horizontalDistance(closest, e.figure.pos) <= radius) {
+            best = std::max(0.2f, along - 0.20f * scale);
+        }
+    }
+    return best;
+}
+
 bool ksOwn(std::int8_t owner, bool coopActive, int ownSlot) {
     return !coopActive || owner == ownSlot;
+}
+
+// --- Client-side hit flash tracking for player sentries (zero protocol overhead) ---
+struct SentryView {
+    float lastHealth = -1.0f;
+    float hitFlash = 0.0f;
+    double lastTime = 0.0;
+};
+std::unordered_map<std::uint16_t, SentryView>& sentryView() {
+    static std::unordered_map<std::uint16_t, SentryView> map;
+    return map;
+}
+
+float sentryHitFlashNow(const PlayerSentry& sg, double gameTime) {
+    auto& map = sentryView();
+    SentryView& v = map[sg.id];
+    if (v.lastHealth < 0.0f || gameTime < v.lastTime || gameTime - v.lastTime > 1.5) {
+        v.lastHealth = sg.health;
+        v.hitFlash = 0.0f;
+        v.lastTime = gameTime;
+        return 0.0f;
+    }
+    const float dt = static_cast<float>(std::clamp(gameTime - v.lastTime, 0.0, 0.25));
+    if (sg.health < v.lastHealth - 0.1f) {
+        v.hitFlash = 1.0f;
+    } else {
+        v.hitFlash = std::max(v.hitFlash - dt / 0.18f, 0.0f);
+    }
+    v.lastHealth = sg.health;
+    v.lastTime = gameTime;
+    return v.hitFlash;
+}
+
+void cleanupSentryView(const KsTurretWorld& w, double gameTime) {
+    auto& map = sentryView();
+    if (map.size() < 24) return;
+    for (auto it = map.begin(); it != map.end();) {
+        bool alive = false;
+        for (const PlayerSentry& se : w.sentries) alive = alive || se.id == it->first;
+        if (!alive && gameTime - it->second.lastTime > 2.0) {
+            it = map.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 // --- Smoothly extrapolate drones (FieldKsWorld arrives in co-op at 30 Hz without smoothing) --------------------------------
@@ -150,13 +215,16 @@ void cleanupDroneView(const KsTurretWorld& w, double gameTime) {
 
 // --- Player Sentry ---------------------------------------------------------------------------------------------
 void drawPlayerSentry(const World& world, const GameState& s, const CameraData& camera, const PlayerSentry& sg,
-                      std::size_t idx, float t, SceneFrame& frame, std::vector<Instance>& noShadow) {
+                      std::size_t idx, double gameTime, float t, SceneFrame& frame, std::vector<Instance>& noShadow) {
     const float deploy = smoothstep(std::clamp(sg.deployFraction, 0.0f, 1.0f));
     const float hpRatio = sg.healthMax > 0.0f ? std::clamp(sg.health / sg.healthMax, 0.0f, 1.0f) : 1.0f;
-    const float timeRatio = std::clamp(sg.remaining / 45.0f, 0.0f, 1.0f);
+    const float maxDuration =
+        world.values() ? std::max(world.values()->killstreaks.sentry.duration, 1.0f) : 45.0f;
+    const float timeRatio = std::clamp(sg.remaining / maxDuration, 0.0f, 1.0f);
+    const float hitFlash = sentryHitFlashNow(sg, gameTime);
     const float fi = static_cast<float>(idx);
     auto part = [&](const Mat4& m, unsigned int color, InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel) {
-        frame.world.push_back(makeInstance(m, color, kind, shape));
+        frame.world.push_back(makeInstance(m, brighten(color, 0.55f * hitFlash), kind, shape));
     };
 
     // 1. Tripod (sand-colored legs, black rubber feet), hub & swivel column
@@ -219,7 +287,7 @@ void drawPlayerSentry(const World& world, const GameState& s, const CameraData& 
     noShadow.push_back(makeInstance(head * translation({0.0f, 0.215f, -0.02f}) * scaling({0.065f, 0.055f, 0.065f}),
                                     scaleRgb(status, pulse), InstanceKind::Emissive, Shape::Cylinder));
 
-    // 3. Floating blue friendly diamond above the sentry (rotates slowly)
+    // 3. Floating blue friendly diamond above the sentry (rotates slowly) + world HP bar when damaged
     if (deploy > 0.3f) {
         // Low enough that it does not float in front of the owner's crosshair (eye height 1.65 m, sentry 1.5 m ahead).
         const Vec3 diamondPos = sg.pos + Vec3{0.0f, SENTRY_HEIGHT + 0.16f + 0.025f * std::sin(t * 2.2f + fi), 0.0f};
@@ -227,6 +295,49 @@ void drawPlayerSentry(const World& world, const GameState& s, const CameraData& 
         noShadow.push_back(makeInstance(diamond * scaling({0.075f, 0.075f, 0.018f}), KS_BLUE, InstanceKind::Emissive));
         noShadow.push_back(makeInstance(diamond * scaling({0.04f, 0.04f, 0.024f}), KS_BLUE_BRIGHT,
                                         InstanceKind::Emissive));
+        if (hpRatio < 0.99f || hitFlash > 0.01f) {
+            const Vec3 barPos = sg.pos + Vec3{0.0f, SENTRY_HEIGHT + 0.05f, 0.0f};
+            const float faceYaw = yawTo(barPos, camera.eye);
+            const Mat4 barBase = translation(barPos) * rotationY(faceYaw);
+            const float barW = 0.44f;
+            const float barH = 0.042f;
+            const unsigned int barColor =
+                hitFlash > 0.25f ? 0xFFF2C8 : (hpRatio < 0.35f ? 0xFF4C30 : (hpRatio < 0.65f ? 0xFFB030 : KS_BLUE_BRIGHT));
+            noShadow.push_back(makeInstance(barBase * scaling({barW + 0.024f, barH + 0.018f, 0.012f}), 0x0B1118,
+                                            InstanceKind::Emissive, Shape::Box));
+            if (hpRatio > 0.005f) {
+                const float fillW = barW * hpRatio;
+                noShadow.push_back(makeInstance(
+                    barBase * translation({-0.5f * (barW - fillW), 0.0f, 0.009f}) * scaling({fillW, barH, 0.010f}),
+                    barColor, InstanceKind::Emissive, Shape::Box));
+            }
+        }
+    }
+
+    // 3b. Hit sparks & low-HP damage smoke feedback
+    if (hitFlash > 0.05f && deploy > 0.3f) {
+        const Vec3 sparkOrigin = headPos + Vec3{0.0f, 0.06f, 0.0f};
+        for (int k = 0; k < 4; ++k) {
+            const float ang = t * 24.0f + fi * 1.7f + static_cast<float>(k) * (0.5f * PI);
+            const Vec3 out{std::cos(ang) * (0.20f + 0.14f * hitFlash), 0.08f + 0.12f * std::sin(ang * 2.0f),
+                           std::sin(ang) * (0.20f + 0.14f * hitFlash)};
+            addBeam(noShadow, sparkOrigin, sparkOrigin + out, 0.009f * hitFlash,
+                    k % 2 == 0 ? 0xFFE6A0 : 0xFF8A2A);
+        }
+    }
+    if (hpRatio < 0.45f && deploy > 0.5f) {
+        const float severity = 1.0f - hpRatio / 0.45f;
+        const float smokeRgb[3] = {0.14f, 0.14f, 0.15f};
+        for (int k = 0; k < 2; ++k) {
+            const float phase = std::fmod(t * (0.85f + 0.35f * severity) + fi * 0.37f + static_cast<float>(k) * 0.5f, 1.0f);
+            const Vec3 p = headPos + Vec3{0.08f * std::sin(t * 3.0f + static_cast<float>(k) * 2.1f),
+                                          0.14f + 0.65f * phase,
+                                          0.08f * std::cos(t * 2.5f + static_cast<float>(k) * 1.9f)};
+            const float rad = 0.10f + 0.22f * phase;
+            frame.soft.push_back(makeSoftParticle(translation(p) * scaling({rad * 2.0f, rad * 1.8f, rad * 2.0f}),
+                                                  smokeRgb, (0.55f + 0.45f * severity) * (1.0f - phase), 1.0f, 0.65f, 0.78f,
+                                                  t * 2.0f + static_cast<float>(k)));
+        }
     }
 
     // 4. Muzzle flash
@@ -243,24 +354,17 @@ void drawPlayerSentry(const World& world, const GameState& s, const CameraData& 
                                         0xFFF4CC, InstanceKind::Emissive, Shape::Bevel));
     }
 
-    // 5. Blue targeting laser (to target, clipped against walls)
-    if (hasTarget && deploy > 0.85f) {
-        const Vec3 laserStart = transformPoint(head, {-0.135f, 0.01f, 0.21f});
-        Vec3 end;
-        const std::size_t ti = static_cast<std::size_t>(sg.targetEnemy);
-        if (ti < s.soldiers.size() && s.soldiers[ti].alive) {
-            end = ksEnemyChest(s.soldiers[ti]);
-        } else {
-            end = laserStart + lookDirection(sg.yaw, sg.pitch) * 30.0f;
-        }
-        Vec3 d = end - laserStart;
-        float len = length(d);
+    // 5. Blue targeting laser: emits strictly along the turret barrel's actual current (yaw, pitch)
+    // orientation while turning and aiming (never snaps to a newly acquired enemy before rotation).
+    const float maxLaserRange = world.values() ? world.values()->killstreaks.sentry.range : 35.0f;
+    const PlayerSentryLaser laser = computePlayerSentryLaser(sg, maxLaserRange);
+    if (laser.active) {
+        float len = ksClipToWorld(world, laser.start, laser.dir, laser.maxLength);
+        len = ksClipToEnemies(s, laser.start, laser.dir, len);
         if (len > 0.15f) {
-            const Vec3 dir = d * (1.0f / len);
-            len = ksClipToWorld(world, laserStart, dir, len);
-            end = laserStart + dir * len;
-            addBeam(noShadow, laserStart, end, 0.0072f, KS_LASER);
-            ksLaserDot(noShadow, end, dir, length(end - camera.eye), KS_LASER, 0xD8F2FF);
+            const Vec3 end = laser.start + laser.dir * len;
+            addBeam(noShadow, laser.start, end, 0.0072f, KS_LASER);
+            ksLaserDot(noShadow, end, laser.dir, length(end - camera.eye), KS_LASER, 0xD8F2FF);
         }
     }
 }
@@ -318,8 +422,9 @@ void appendSceneKsTurret(const World& world, const GameState& s, const CameraDat
     const float t = static_cast<float>(gameTime);
     const KsTurretWorld& w = s.fieldKs.turret;
     for (std::size_t i = 0; i < w.sentries.size(); ++i) {
-        drawPlayerSentry(world, s, camera, w.sentries[i], i, t, frame, noShadow);
+        drawPlayerSentry(world, s, camera, w.sentries[i], i, gameTime, t, frame, noShadow);
     }
+    cleanupSentryView(w, gameTime);
     for (const HunterDrone& d : w.drones) {
         drawHunterDrone(d, dronePosNow(d, gameTime), t, frame, noShadow);
     }
@@ -401,6 +506,134 @@ void ksBar(const HudContext& ctx, const char* icon, const std::string& text, flo
                      color);
     ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
 }
+// Always-visible (through walls & off-screen edge) locator marker for the player's own deployed Sentry Gun
+// so the player never loses visual track of where they placed it (Item #8).
+void drawOwnSentryLocator(const HudContext& ctx, const PlayerSentry& sg, float hpRatio, Color accent) {
+    const float m = ctx.m;
+    const float w = static_cast<float>(ctx.width);
+    const float h = static_cast<float>(ctx.height);
+    if (w <= 1.0f || h <= 1.0f) return;
+
+    const Vec3 markerPos = sg.pos + Vec3{0.0f, SENTRY_HEIGHT + 0.34f, 0.0f};
+    const Vec3 delta = markerPos - ctx.camera.eye;
+    const float dist = length(delta);
+    const int meters = std::max(1, static_cast<int>(std::lround(dist)));
+    const int remSec = std::max(0, static_cast<int>(std::ceil(sg.remaining)));
+
+    const float aspect = w / std::max(h, 1.0f);
+    const float halfTan = std::tan(degToRad(ctx.camera.fovDeg) * 0.5f);
+    const Mat4 camPose = cameraTransform(ctx.camera);
+    const Vec3 right{camPose.m[0], camPose.m[1], camPose.m[2]};
+    const Vec3 up{camPose.m[4], camPose.m[5], camPose.m[6]};
+    const Vec3 forward{camPose.m[8], camPose.m[9], camPose.m[10]};
+
+    const float depth = dot(delta, forward);
+    const float rx = dot(delta, right);
+    const float ry = dot(delta, up);
+
+    bool inView = false;
+    float sx = 0.5f * w;
+    float sy = 0.5f * h;
+    if (depth > 0.12f) {
+        const float nx = 0.5f + 0.5f * rx / (depth * halfTan * std::max(aspect, 0.1f));
+        const float ny = 0.5f - 0.5f * ry / (depth * halfTan);
+        sx = nx * w;
+        sy = ny * h;
+        inView = (nx >= 0.04f && nx <= 0.96f && ny >= 0.06f && ny <= 0.92f);
+    }
+
+    // Fade gently when right next to the crosshair at close range so it never clutters aiming.
+    float alpha = 0.92f;
+    if (inView && dist < 8.5f) {
+        const float centerDist = std::hypot(sx - 0.5f * w, sy - 0.5f * h);
+        if (centerDist < 120.0f * m) {
+            const float proximity = std::clamp(centerDist / (120.0f * m), 0.0f, 1.0f);
+            alpha = lerp(0.32f, 0.85f, proximity);
+        }
+    }
+    const float pulse = hpRatio < 0.35f ? (0.72f + 0.28f * std::sin(static_cast<float>(ctx.gameTime) * 11.0f)) : 1.0f;
+    const Color ringCol = withAlpha(accent, alpha * pulse);
+    const Color bg = withAlpha(Color{10, 16, 24, 196}, alpha);
+    Icons& ico = icons();
+
+    if (inView) {
+        const float ringR = 14.5f * m;
+        const float markerY = sy - 14.0f * m;
+        ctx.hud.drawCircleAA(Vector2{sx, markerY}, ringR, bg);
+        ctx.hud.drawRingAA(Vector2{sx, markerY}, ringR - 2.0f * m, ringR + 0.8f * m, 0.0f, 360.0f, ringCol);
+        ico.drawCentered("streak_sentry", sx, markerY, 17.0f * m, withAlpha(accent, alpha));
+
+        const std::string line =
+            sg.deployFraction < 1.0f
+                ? Tf("ping.m", "{0} m", {std::to_string(meters)})
+                : Tf("events.sentry_marker", "{0} m · {1} s", {std::to_string(meters), std::to_string(remSec)});
+        const float sz = ctx.smallFont * 0.74f;
+        const float tw = ctx.hud.textWidth(line, sz);
+        const float padX = 7.0f * m;
+        const float pillW = std::max(tw + 2.0f * padX, 54.0f * m);
+        const float pillH = sz + 8.0f * m;
+        const float pillX = sx - 0.5f * pillW;
+        const float pillY = markerY + ringR + 4.0f * m;
+        ctx.hud.drawRoundedRectAA(Rectangle{pillX, pillY, pillW, pillH}, 0.28f, 1.1f * m, bg,
+                                  withAlpha(accent, alpha * 0.72f));
+        ctx.hud.text(line, sx - 0.5f * tw, pillY + 2.5f * m, sz, withAlpha(Color{242, 248, 255, 255}, alpha));
+        // Compact HP strip along the bottom of the pill.
+        const float barW = pillW - 6.0f * m;
+        const float barH = 2.5f * m;
+        DrawRectangleRec(Rectangle{pillX + 3.0f * m, pillY + pillH - barH - 1.5f * m, barW, barH},
+                         withAlpha(Color{32, 42, 54, 210}, alpha));
+        DrawRectangleRec(Rectangle{pillX + 3.0f * m, pillY + pillH - barH - 1.5f * m, barW * hpRatio, barH},
+                         withAlpha(accent, alpha));
+    } else {
+        // Off-screen: clamp cleanly to screen edge with directional arrow + distance + HP strip.
+        float dirX = rx / std::max(halfTan * aspect, 0.1f);
+        float dirY = -ry / std::max(halfTan, 0.1f);
+        const float norm = std::hypot(dirX, dirY);
+        if (norm > 1.0e-4f) {
+            dirX /= norm;
+            dirY /= norm;
+        } else {
+            dirX = 0.0f;
+            dirY = 1.0f;
+        }
+        const float cx = 0.5f * w;
+        const float cy = 0.5f * h;
+        const float edgeX = 56.0f * m;
+        const float edgeY = 68.0f * m;
+        const float maxX = std::max(cx - edgeX, 10.0f);
+        const float maxY = std::max(cy - edgeY, 10.0f);
+        const float tX = std::fabs(dirX) > 1.0e-4f ? maxX / std::fabs(dirX) : 1.0e9f;
+        const float tY = std::fabs(dirY) > 1.0e-4f ? maxY / std::fabs(dirY) : 1.0e9f;
+        const float scale = std::min(tX, tY);
+        const float ex = cx + dirX * scale;
+        const float ey = cy + dirY * scale;
+
+        const float r = 15.0f * m;
+        ctx.hud.drawCircleAA(Vector2{ex, ey}, r, bg);
+        ctx.hud.drawRingAA(Vector2{ex, ey}, r - 2.0f * m, r + 0.8f * m, 0.0f, 360.0f, ringCol);
+        ico.drawCentered("streak_sentry", ex, ey, 17.5f * m, withAlpha(accent, alpha));
+
+        const float perpX = -dirY;
+        const float perpY = dirX;
+        const Vector2 tip{ex + dirX * (r + 11.0f * m), ey + dirY * (r + 11.0f * m)};
+        const Vector2 leftPt{ex + dirX * (r + 2.5f * m) + perpX * (6.0f * m),
+                             ey + dirY * (r + 2.5f * m) + perpY * (6.0f * m)};
+        const Vector2 rightPt{ex + dirX * (r + 2.5f * m) - perpX * (6.0f * m),
+                              ey + dirY * (r + 2.5f * m) - perpY * (6.0f * m)};
+        ctx.hud.drawTriangleAA(tip, leftPt, rightPt, ringCol);
+
+        const std::string distText = Tf("ping.m", "{0} m", {std::to_string(meters)});
+        const float sz = ctx.smallFont * 0.70f;
+        const float dw = ctx.hud.textWidth(distText, sz);
+        ctx.hud.text(distText, ex - 0.5f * dw, ey + r + 3.5f * m, sz, withAlpha(Color{240, 246, 255, 255}, alpha));
+        const float barW = 28.0f * m;
+        const float barH = 2.6f * m;
+        DrawRectangleRec(Rectangle{ex - 0.5f * barW, ey + r + sz + 5.0f * m, barW, barH},
+                         withAlpha(Color{24, 34, 46, 210}, alpha));
+        DrawRectangleRec(Rectangle{ex - 0.5f * barW, ey + r + sz + 5.0f * m, barW * hpRatio, barH},
+                         withAlpha(accent, alpha));
+    }
+}
 } // namespace
 
 void drawHudKsTurret(const HudContext& ctx) {
@@ -408,25 +641,31 @@ void drawHudKsTurret(const HudContext& ctx) {
     const KsTurretWorld& w = s.fieldKs.turret;
     const PlayerSentryValues* sw =
         (ctx.extras.world && ctx.extras.world->values()) ? &ctx.extras.world->values()->killstreaks.sentry : nullptr;
+    const HunterDroneValues* dw =
+        (ctx.extras.world && ctx.extras.world->values()) ? &ctx.extras.world->values()->killstreaks.drones : nullptr;
     const Color blue{70, 170, 255, 255};
 
-    // 1. Own sentry: remaining time, shots, status
+    // 1. Own sentry: through-wall / off-screen locator marker + status bar (time, shots, HP)
     for (const PlayerSentry& sg : w.sentries) {
         if (!ksOwn(sg.owner, ctx.extras.coopActive, ctx.extras.ownSlot)) continue;
         const int maxShots = sw ? std::max(sw->ammo, 1) : 120;
         const float duration = sw ? std::max(sw->duration, 1.0f) : 45.0f;
+        const float hp = sg.healthMax > 0.0f ? std::clamp(sg.health / sg.healthMax, 0.0f, 1.0f) : 1.0f;
+        const int hpPct = static_cast<int>(std::ceil(hp * 100.0f));
         std::string text;
         float ratio = 1.0f;
         if (sg.deployFraction < 1.0f) {
             text = T("events.sentry_deploying", "SENTRY DEPLOYING …");
             ratio = sg.deployFraction;
         } else {
-            text = Tf("events.sentry_s_shots", "SENTRY  ·  {0} s  ·  {1} shots",
-                      {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.remaining)))), std::to_string(sg.ammo)});
+            text = Tf("events.sentry_s_shots_hp", "SENTRY  ·  {0} s  ·  {1} shots  ·  {2}% HP",
+                      {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.remaining)))),
+                       std::to_string(sg.ammo), std::to_string(std::clamp(hpPct, 0, 100))});
             ratio = std::min(sg.remaining / duration, static_cast<float>(sg.ammo) / static_cast<float>(maxShots));
         }
-        const float hp = sg.healthMax > 0.0f ? sg.health / sg.healthMax : 1.0f;
-        const Color color = hp < 0.35f ? Color{255, 150, 60, 255} : blue;
+        const Color color = hp < 0.35f ? Color{255, 110, 70, 255}
+                                       : (hp < 0.65f ? Color{255, 180, 75, 255} : blue);
+        drawOwnSentryLocator(ctx, sg, hp, color);
         ksBar(ctx, "streak_sentry", text, ratio, color);
         break;
     }
@@ -439,10 +678,12 @@ void drawHudKsTurret(const HudContext& ctx) {
         if (d.targetEnemy >= 0) ++lockedOn;
     }
     if (drones > 0) {
+        const float maxDrones = static_cast<float>(dw ? std::max(dw->count, 1) : 5);
         const std::string text =
             Tf("events.hunter_drones_airborne_locked_on", "HUNTER DRONES  ·  {0} airborne  ·  {1} locked on",
                {std::to_string(drones), std::to_string(lockedOn)});
-        ksBar(ctx, "streak_drones", text, static_cast<float>(drones) / 3.0f, Color{255, 96, 80, 255});
+        ksBar(ctx, "streak_drones", text, std::clamp(static_cast<float>(drones) / maxDrones, 0.0f, 1.0f),
+              Color{255, 96, 80, 255});
     }
 
     // 3. Placement mode (only after selecting the turret killstreak, like mortar/napalm) & brief error hints.

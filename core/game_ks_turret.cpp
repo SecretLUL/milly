@@ -374,7 +374,7 @@ struct KsTurretLogic {
         KsTurretWorldInternal& wi = g.ksTurretWorld_;
         const std::size_t used = g.s_.fieldKs.turret.drones.size() + wi.launches.size();
         const int free = static_cast<int>(MAX_HUNTER_DRONES) - static_cast<int>(used);
-        const int want = std::clamp(w.count, 1, 3);
+        const int want = std::clamp(w.count, 1, static_cast<int>(MAX_HUNTER_DRONES));
         if (free < want) {
             setHint(g, KS_TURRET_HINT_AIRSPACE_FULL);
             return false;
@@ -487,7 +487,8 @@ struct KsTurretLogic {
             if (!sp || world.drones.size() >= MAX_HUNTER_DRONES) continue;
             const Vec3 fwd{std::sin(sp->yaw), 0.0f, std::cos(sp->yaw)};
             const Vec3 right{-fwd.z, 0.0f, fwd.x};
-            const float side = start.index == 0 ? 0.0f : (start.index == 1 ? 0.45f : -0.45f);
+            static constexpr float OFFSETS[] = {0.0f, 0.45f, -0.45f, 0.85f, -0.85f};
+            const float side = OFFSETS[static_cast<std::size_t>(std::max(start.index, 0)) % std::size(OFFSETS)];
             const Vec3 shoulder = sp->pos + Vec3{0.0f, std::max(sp->eyeHeight - 0.2f, 0.7f), 0.0f};
             Vec3 pos = shoulder + right * side;
             if (!clear(g, shoulder, pos, true)) pos = shoulder;
@@ -653,7 +654,7 @@ struct KsTurretLogic {
             g.emit(EventKind::ShieldHit, end);
         } else if (best >= 0) {
             end = muzzle + dir * bestD;
-            hitEnemy(g, static_cast<std::size_t>(best), part, end, dir, w.damage);
+            hitEnemy(g, static_cast<std::size_t>(best), part, end, dir, w.damage, se.id);
         } else if (wall.hit) {
             g.emitImpact(EventKind::Impact, wall.pos, wall.normal, dir, 0.8f, 0.0f);
         }
@@ -668,7 +669,8 @@ struct KsTurretLogic {
         g.sound(muzzle, g.values_->perception.hearRangeShot * 0.75f, true);
     }
 
-    static void hitEnemy(Game& g, std::size_t id, int part, Vec3 pos, Vec3 dir, float damage) {
+    static void hitEnemy(Game& g, std::size_t id, int part, Vec3 pos, Vec3 dir, float damage,
+                         std::uint16_t sentryId) {
         const SoldierState& e = g.s_.soldiers[id];
         const BodyPartKind pt = static_cast<BodyPartKind>(part);
         const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
@@ -709,6 +711,10 @@ struct KsTurretLogic {
         g.damageSoldier(id, damage * zone * prot, partForDmg, pos, dir * (BULLET_IMPULSE * 0.8f),
                         Game::HitKind::Bullet, armor);
         if (phantom) g.soldiers_[id].teleportCooldown = prevCd;
+        if (g.s_.soldiers[id].alive && g.s_.soldiers[id].type != EnemyType::CommanderVex) {
+            g.soldiers_[id].sentryAggro = 5.0f;
+            if (g.soldiers_[id].targetSentryId == 0) g.soldiers_[id].targetSentryId = sentryId;
+        }
         const bool kill = !g.s_.soldiers[id].alive;
         if (!kill) {
             hud.hitmarker = mark;
@@ -724,45 +730,115 @@ struct KsTurretLogic {
         }
     }
 
-    static bool enemyShot(Game& g, std::size_t id, float offset) {
-        KsTurretWorld& world = g.s_.fieldKs.turret;
-        if (world.sentries.empty() || id >= g.s_.soldiers.size()) return false;
-        SoldierState& e = g.s_.soldiers[id];
-        if (e.type == EnemyType::CommanderVex || !e.alive) return false;
-        const PlayerSentryValues& w = g.values_->killstreaks.sentry;
-        Figure& f = e.figure;
-        const FigurePose pose = computePose(f);
-        const Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+    static Vec3 sentryCenter(const PlayerSentry& se) {
+        return se.pos + Vec3{0.0f, 0.55f * SENTRY_HEIGHT, 0.0f};
+    }
 
-        int best = -1;
-        float bestD = w.enemyRange;
+    static void damageSentry(Game& g, std::size_t sentryIdx, float damage, Vec3 hitPos, Vec3 hitDir,
+                             float offset = 0.0f, bool emitHitEffects = true) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (sentryIdx >= world.sentries.size() || damage <= 0.0f) return;
+        PlayerSentry& se = world.sentries[sentryIdx];
+        if (se.health <= 0.0f) return;
+        se.health = std::max(se.health - damage, 0.0f);
+        if (emitHitEffects) {
+            const Vec3 d = length(hitDir) > 1.0e-4f ? normalized(hitDir) : Vec3{0.0f, 0.0f, 1.0f};
+            g.emitImpact(EventKind::Impact, hitPos, d * -1.0f, d, 0.85f, offset);
+            g.emit(EventKind::ShieldHit, hitPos, 0.65f, offset);
+            g.events_.back().player = -1;
+        }
+    }
+
+    static void damageSentriesInExplosion(Game& g, Vec3 pos, float radius, float damage) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (world.sentries.empty() || radius <= 0.0f || damage <= 0.0f) return;
         for (std::size_t i = 0; i < world.sentries.size(); ++i) {
             const PlayerSentry& se = world.sentries[i];
             if (se.health <= 0.0f) continue;
-            const Vec3 center = se.pos + Vec3{0.0f, 0.6f * SENTRY_HEIGHT, 0.0f};
-            const float d = length(center - muzzle);
-            if (d >= bestD) continue;
-            if (std::fabs(angleDiff(f.yaw, yawTo(f.pos, se.pos))) > degToRad(60.0f)) continue;
-            if (!g.lineOfSightClear(muzzle, center)) continue;
-            best = static_cast<int>(i);
-            bestD = d;
+            const Vec3 center = sentryCenter(se);
+            const float d = length(center - pos);
+            if (d >= radius) continue;
+            if (d > 0.3f) {
+                const RayHit wall = g.physics_.raycast(pos, normalized(center - pos), d);
+                if (wall.hit && wall.distance < d - 0.3f) continue;
+            }
+            const float frac = 1.0f - d / radius;
+            damageSentry(g, i, damage * frac, center, normalized(center - pos), 0.0f, true);
         }
-        if (best < 0) return false;
+    }
 
-        const PlayerState& sp = g.s_.player;
-        const bool playerPresent = !sp.dead && !sp.downed && !sp.bledOut;
-        if (playerPresent) {
-            const Vec3 chest = sp.pos + Vec3{0.0f, sp.eyeHeight * 0.7f, 0.0f};
-            const Vec3 head = sp.pos + Vec3{0.0f, sp.eyeHeight, 0.0f};
-            const bool playerVisible = g.lineOfSightClear(muzzle, chest) || g.lineOfSightClear(muzzle, head);
-            if (playerVisible) {
-                if (bestD > 0.85f * length(chest - muzzle)) return false;
-                if (g.rng_.unit() >= 0.6f) return false;
+    static void empSentries(Game& g, Vec3 pos, float radius, float damage) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (world.sentries.empty() || radius <= 0.0f || damage <= 0.0f) return;
+        for (std::size_t i = 0; i < world.sentries.size(); ++i) {
+            const PlayerSentry& se = world.sentries[i];
+            if (se.health <= 0.0f) continue;
+            const Vec3 center = sentryCenter(se);
+            const float d = length(center - pos);
+            if (d > radius) continue;
+            if (d > 0.35f) {
+                const RayHit wall = g.physics_.raycast(pos, normalized(center - pos), d);
+                if (wall.hit && wall.distance < d - 0.3f) continue;
+            }
+            const float frac = 0.5f + 0.5f * (1.0f - d / std::max(radius, 0.5f));
+            damageSentry(g, i, damage * frac, center, normalized(center - pos), 0.0f, true);
+        }
+    }
+
+    static bool checkShurikenHit(Game& g, Vec3 start, Vec3 dir, float maxDist, float damage) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (world.sentries.empty() || maxDist <= 1.0e-5f) return false;
+        int bestIdx = -1;
+        float bestT = maxDist + 1.0f;
+        Vec3 bestHit{};
+        for (std::size_t i = 0; i < world.sentries.size(); ++i) {
+            const PlayerSentry& se = world.sentries[i];
+            if (se.health <= 0.0f) continue;
+            const float y0 = se.pos.y + 0.10f;
+            const float y1 = se.pos.y + SENTRY_HEIGHT + 0.10f;
+            const float xz2 = dir.x * dir.x + dir.z * dir.z;
+            float cands[5] = {
+                0.0f,
+                maxDist,
+                std::clamp(dot(Vec3{se.pos.x, y0, se.pos.z} - start, dir), 0.0f, maxDist),
+                std::clamp(dot(Vec3{se.pos.x, y1, se.pos.z} - start, dir), 0.0f, maxDist),
+                0.0f,
+            };
+            if (xz2 > 1.0e-6f) {
+                const float txz = ((se.pos.x - start.x) * dir.x + (se.pos.z - start.z) * dir.z) / xz2;
+                cands[4] = std::clamp(txz, 0.0f, maxDist);
+            }
+            for (float tk : cands) {
+                const Vec3 q = start + dir * tk;
+                const float cy = std::clamp(q.y, y0, y1);
+                if (length(q - Vec3{se.pos.x, cy, se.pos.z}) <= SENTRY_RADIUS + 0.10f && tk < bestT) {
+                    bestT = tk;
+                    bestIdx = static_cast<int>(i);
+                    bestHit = q;
+                }
             }
         }
+        if (bestIdx < 0) return false;
+        damageSentry(g, static_cast<std::size_t>(bestIdx), damage, bestHit, dir, 0.0f, true);
+        return true;
+    }
 
-        PlayerSentry& se = world.sentries[static_cast<std::size_t>(best)];
-        const Vec3 center = se.pos + Vec3{0.0f, 0.6f * SENTRY_HEIGHT, 0.0f};
+    static void fireEnemyAtSentry(Game& g, std::size_t id, std::size_t sentryIdx, float offset) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (id >= g.s_.soldiers.size() || sentryIdx >= world.sentries.size()) return;
+        SoldierState& e = g.s_.soldiers[id];
+        const Game::SoldierInternal& intern = g.soldiers_[id];
+        PlayerSentry& se = world.sentries[sentryIdx];
+        const PlayerSentryValues& w = g.values_->killstreaks.sentry;
+        Figure& f = e.figure;
+        const FigurePose pose = computePose(f);
+        Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+        if (e.type == EnemyType::Shieldbearer) {
+            const ShieldGeometry sg = computeShield(f, e.shieldOpen);
+            muzzle = transformPoint(sg.frame, {-0.35f, 0.24f, 0.16f});
+        }
+        const Vec3 center = sentryCenter(se);
+        const float dist = length(center - muzzle);
         f.yaw = yawTo(f.pos, se.pos);
 
         const Values& wv = *g.values_;
@@ -803,14 +879,20 @@ struct KsTurretLogic {
         default:
             break;
         }
-        const float chance = lerp(w.enemyHitClose, w.enemyHitDistant,
-                                  std::clamp((bestD - 10.0f) / std::max(w.enemyRange - 10.0f, 1.0f), 0.0f, 1.0f));
+        if (g.s_.waves.hardcore) damage *= wv.hardcore.enemyDamageFactor;
+        const PerceptionValues& pv = wv.perception;
+        const float debuff =
+            (intern.flashlightTime > 0.0f && intern.flashlightTime < pv.flashlightMax ? pv.flashlightHitFactor : 1.0f) *
+            g.ksJamPulseHitFactor(id);
+        const float chance =
+            lerp(w.enemyHitClose, w.enemyHitDistant,
+                 std::clamp((dist - 10.0f) / std::max(w.enemyRange - 10.0f, 1.0f), 0.0f, 1.0f)) *
+            debuff;
         Vec3 end = center;
         const Vec3 dir = normalized(center - muzzle);
         if (g.rng_.unit() < chance) {
-            se.health -= damage;
             end = center + Vec3{g.rng_.range(-0.12f, 0.12f), g.rng_.range(-0.2f, 0.2f), 0.0f};
-            g.emitImpact(EventKind::Impact, end, dir * -1.0f, dir, 0.7f, offset);
+            damageSentry(g, sentryIdx, damage, end, dir, offset, true);
         } else {
             const Vec3 side = lateral(dir);
             const float off = g.rng_.range(0.4f, 1.0f) * (g.rng_.nextInt(2) == 0 ? 1.0f : -1.0f);
@@ -821,6 +903,669 @@ struct KsTurretLogic {
         }
         g.s_.tracers.push_back({muzzle, end, 0.0f, false});
         g.emit(sound, muzzle, 1.0f, offset);
+    }
+
+    static int chooseSentryTarget(Game& g, std::size_t id, bool seesPlayer, float playerDist,
+                                  bool& outSeesSentry, float& outSentryDist) {
+        outSeesSentry = false;
+        outSentryDist = 1.0e9f;
+        const KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (world.sentries.empty() || id >= g.s_.soldiers.size()) return -1;
+        const SoldierState& e = g.s_.soldiers[id];
+        const Game::SoldierInternal& intern = g.soldiers_[id];
+        if (!e.alive || e.dummy || e.type == EnemyType::CommanderVex || g.enemyBlinded(id)) return -1;
+
+        const PlayerSentryValues& w = g.values_->killstreaks.sentry;
+        const SoldierValues& sv = g.values_->soldier;
+        const float maxRange = std::max(w.enemyRange, g.enemySightRange(e.type));
+        const Vec3 eEye = g.enemyEye(id);
+        const float halfCone = 0.5f * degToRad(sv.sightAngle);
+
+        int bestIdx = -1;
+        float bestScore = 1.0e9f;
+        float bestDist = 1.0e9f;
+        bool bestVisible = false;
+
+        for (std::size_t i = 0; i < world.sentries.size(); ++i) {
+            const PlayerSentry& se = world.sentries[i];
+            if (se.health <= 0.0f || se.deployFraction < 0.25f) continue;
+            const Vec3 center = sentryCenter(se);
+            const float d = length(center - eEye);
+            if (d > maxRange) continue;
+            const bool isCurrent = intern.targetSentryId != 0 && se.id == intern.targetSentryId;
+            const bool allAround = intern.ai == Game::Ai::Combat || intern.alert > 0.0f || intern.sentryAggro > 0.0f ||
+                                   d < sv.closeRange || isCurrent;
+            const bool inCone = allAround || std::fabs(angleDiff(e.figure.yaw, yawTo(e.figure.pos, se.pos))) <= halfCone;
+            const bool visible = inCone && g.lineOfSightClear(eEye, center);
+            const bool remembered = !seesPlayer && intern.sentryAggro > 0.0f && isCurrent;
+            if (!visible && !remembered) continue;
+
+            float score = d;
+            if (isCurrent) score -= 2.5f;
+            if (!visible) score += 6.0f;
+            if (score < bestScore) {
+                bestScore = score;
+                bestIdx = static_cast<int>(i);
+                bestDist = d;
+                bestVisible = visible;
+            }
+        }
+        if (bestIdx < 0) return -1;
+
+        // Sensible priority vs nearby players so enemies never ignore a player right in front of them.
+        if (seesPlayer) {
+            if (!bestVisible) return -1;
+            const bool playerRightInFront = playerDist <= 9.0f && bestDist >= playerDist * 0.65f;
+            if (playerRightInFront) return -1;
+            const bool isCurrent = world.sentries[static_cast<std::size_t>(bestIdx)].id == intern.targetSentryId;
+            const bool muchCloser = bestDist < playerDist * 0.85f;
+            const bool aggroed = intern.sentryAggro > 0.0f && playerDist > 9.0f && bestDist < playerDist * 1.15f;
+            const bool sticky = isCurrent && playerDist > 9.0f && bestDist < playerDist * 1.05f;
+            if (!muchCloser && !aggroed && !sticky) return -1;
+        }
+
+        outSeesSentry = bestVisible;
+        outSentryDist = bestDist;
+        return bestIdx;
+    }
+
+    static void thinkEnemySentry(Game& g, std::size_t id, const PlayerSentry& se, bool seesSentry) {
+        SoldierState& e = g.s_.soldiers[id];
+        Game::SoldierInternal& intern = g.soldiers_[id];
+        const Vec3 pos = e.figure.pos;
+        const float flatDist = horizontalDistance(pos, se.pos);
+        const bool diffHeight = std::fabs(pos.y - se.pos.y) > 1.1f;
+
+        if (intern.staggerTimer > 0.0f || g.enemyBlinded(id)) {
+            intern.aiTimer = 0.25f;
+            return;
+        }
+        if (g.navForSoldier(id).isClimbing(intern.agent)) {
+            intern.aiTimer = 0.2f;
+            return;
+        }
+
+        switch (e.type) {
+        case EnemyType::Bomber:
+            g.setMoveTarget(id, se.pos, true);
+            intern.aiTimer = 0.25f;
+            return;
+        case EnemyType::Rusher: {
+            const float hold = std::min(g.values_->rusher.range * 0.65f, 6.5f);
+            if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, true);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.35f;
+            return;
+        }
+        case EnemyType::Infiltrator: {
+            const float hold = g.values_->infiltrator.knifeRange * 0.85f;
+            if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, true);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.3f;
+            return;
+        }
+        case EnemyType::Phantom: {
+            const float hold = g.values_->phantom.katanaRange * 0.8f;
+            if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, true);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.3f;
+            return;
+        }
+        case EnemyType::Pyro: {
+            const float hold = e.tankIntact ? g.values_->pyro.flameRange * 0.78f : 16.0f;
+            if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, flatDist > hold + 4.0f);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.45f;
+            return;
+        }
+        case EnemyType::Grenadier: {
+            const GrenadierValues& gr = g.values_->grenadier;
+            if (flatDist < gr.rangeMin + 1.0f) {
+                intern.lastPos = se.pos;
+                intern.retreating = g.backAway(id, 8.0f);
+                if (!intern.retreating) g.stopEnemy(id);
+            } else if (flatDist > gr.rangeMax - 3.0f) {
+                intern.retreating = false;
+                g.setMoveTarget(id, se.pos, true);
+            } else {
+                intern.retreating = false;
+                g.stopEnemy(id);
+            }
+            intern.aiTimer = 0.7f;
+            return;
+        }
+        case EnemyType::Sniper:
+            if (seesSentry) g.stopEnemy(id);
+            else g.setMoveTarget(id, se.pos, false);
+            intern.aiTimer = 0.8f;
+            return;
+        default: {
+            float hold = 22.0f;
+            bool urgent = true;
+            if (e.type == EnemyType::Armored) {
+                hold = g.values_->armored.combatDistance;
+                urgent = false;
+            } else if (e.type == EnemyType::Juggernaut) {
+                hold = g.values_->juggernaut.combatDistance + 6.0f;
+                urgent = false;
+            } else if (e.type == EnemyType::Shieldbearer) {
+                hold = g.values_->shieldbearer.combatDistance + 4.0f;
+                urgent = false;
+            } else if (e.type == EnemyType::Technician) {
+                hold = g.values_->technician.combatDistance;
+                urgent = flatDist > hold + 6.0f;
+            }
+            if (!seesSentry || flatDist > hold) g.setMoveTarget(id, se.pos, urgent);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.55f;
+            return;
+        }
+        }
+    }
+
+    static void fightEnemySentry(Game& g, std::size_t id, std::size_t sentryIdx, bool seesSentry, float sentryDist) {
+        SoldierState& e = g.s_.soldiers[id];
+        Game::SoldierInternal& intern = g.soldiers_[id];
+        PlayerSentry& se = g.s_.fieldKs.turret.sentries[sentryIdx];
+        Figure& f = e.figure;
+        const Values& wv = *g.values_;
+        const float hcFactor = g.s_.waves.hardcore ? wv.hardcore.enemyDamageFactor : 1.0f;
+        const Vec3 center = sentryCenter(se);
+        const float nearDist = length(f.pos - se.pos);
+        const bool sameHeight = std::fabs(f.pos.y - se.pos.y) < 1.8f;
+
+        f.crouch = approach(f.crouch, 0.0f, 4.0f * DT);
+        intern.pause = std::max(intern.pause - DT, 0.0f);
+        intern.knifeCooldown = std::max(intern.knifeCooldown - DT, 0.0f);
+        intern.katanaCooldown = std::max(intern.katanaCooldown - DT, 0.0f);
+        intern.empCooldown = std::max(intern.empCooldown - DT, 0.0f);
+        intern.fireGrenadeCooldown = std::max(intern.fireGrenadeCooldown - DT, 0.0f);
+        intern.flameSoundTimer = std::max(intern.flameSoundTimer - DT, 0.0f);
+        intern.shoutTimer = std::max(intern.shoutTimer - DT, 0.0f);
+
+        if (intern.staggerTimer > 0.0f || g.enemyBlinded(id)) {
+            e.flameActive = false;
+            intern.flameTimer = 0.0f;
+            f.aim = approach(f.aim, 0.0f, 5.0f * DT);
+            return;
+        }
+
+        // 1. Bomber: charges the sentry and detonates next to it.
+        if (e.type == EnemyType::Bomber) {
+            const BomberValues& b = wv.bomber;
+            f.aim = approach(f.aim, 1.0f, 6.0f * DT);
+            g.turnEnemyToward(id, se.pos, wv.soldier.turnSpeed);
+            if (intern.fuseTimer >= 0.0f) {
+                intern.fuseTimer += DT;
+                if (intern.fuseTimer >= b.detonateTime) g.detonateBomber(id);
+                return;
+            }
+            if (nearDist <= b.screamDistance && intern.shoutTimer <= 0.0f) {
+                intern.shoutTimer = b.screamPause * g.rng_.range(0.82f, 1.25f);
+                g.emit(EventKind::EnemyScream, f.pos + Vec3{0.0f, 1.55f, 0.0f});
+                g.events_.back().value = static_cast<int>(g.rng_.nextInt(2));
+                g.events_.back().player = -1;
+            }
+            if (sameHeight && nearDist <= b.detonateDistance + 0.45f) {
+                intern.fuseTimer = 0.0f;
+                g.emit(EventKind::EnemyScream, f.pos + Vec3{0.0f, 1.35f, 0.0f});
+                g.events_.back().value = 2;
+                g.events_.back().player = -1;
+            }
+            return;
+        }
+
+        // 2. Infiltrator: closes in for melee knife slashes, fires SMG bursts while advancing.
+        if (e.type == EnemyType::Infiltrator) {
+            const InfiltratorValues& in = wv.infiltrator;
+            f.aim = approach(f.aim, 1.0f, 5.0f * DT);
+            if (intern.knifeTimer >= 0.0f) {
+                intern.knifeTimer += DT;
+                g.turnEnemyToward(id, se.pos, wv.soldier.turnSpeed);
+                if (intern.knifeTimer >= in.knifeWindup) {
+                    intern.knifeTimer = -1.0f;
+                    intern.knifeCooldown = in.knifePause;
+                    const bool hits = sameHeight && nearDist <= in.knifeRange + 0.85f && se.health > 0.0f;
+                    g.emit(EventKind::EnemyKnife, f.pos + Vec3{0.0f, 1.2f, 0.0f});
+                    g.events_.back().value = hits ? 1 : 0;
+                    if (hits) {
+                        damageSentry(g, sentryIdx, in.knifeDamage * hcFactor, center,
+                                     normalized(center - f.pos), 0.0f, true);
+                    }
+                }
+                return;
+            }
+            if (!seesSentry) return;
+            if (!g.turnEnemyToward(id, se.pos, wv.soldier.turnSpeed)) return;
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (sameHeight && nearDist <= in.knifeRange + 0.45f && intern.knifeCooldown <= 0.0f) {
+                intern.knifeTimer = 0.0f;
+                e.throwRatio = 1.0f;
+                return;
+            }
+            if (sentryDist > in.range || intern.pause > 0.0f) return;
+            intern.shotTimer -= DT;
+            while (intern.shotTimer <= 0.0f && se.health > 0.0f) {
+                fireEnemyAtSentry(g, id, sentryIdx, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+                intern.shotTimer += 60.0f / std::max(in.fireRate, 10.0f);
+                if (++intern.inBurst >= std::max(in.burstCount, 1)) {
+                    intern.inBurst = 0;
+                    intern.pause = in.burstPause * g.rng_.range(0.8f, 1.3f);
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+            }
+            return;
+        }
+
+        // 3. Phantom: katana melee up close, shuriken bursts at range.
+        if (e.type == EnemyType::Phantom) {
+            const PhantomValues& ph = wv.phantom;
+            if (intern.katanaTimer >= 0.0f) {
+                intern.inBurst = 0;
+                intern.shotTimer = 0.0f;
+                intern.katanaTimer += DT;
+                const float duration = std::max(ph.katanaDuration, 0.15f);
+                e.katanaFraction = std::clamp(intern.katanaTimer / duration, 0.01f, 1.0f);
+                f.aim = 1.0f;
+                g.turnEnemyToward(id, se.pos, ph.turnSpeed * 2.2f);
+                if (!intern.katanaHit && intern.katanaTimer >= ph.katanaWindup) {
+                    intern.katanaHit = true;
+                    const bool hits = sameHeight && nearDist <= ph.katanaRange + 0.55f && se.health > 0.0f;
+                    g.emit(EventKind::PhantomKatanaSlash, f.pos + Vec3{0.0f, 1.25f, 0.0f});
+                    g.events_.back().direction = normalized(horizontal(se.pos - f.pos));
+                    g.events_.back().value = hits ? 1 : 0;
+                    g.events_.back().player = -1;
+                    if (hits) {
+                        damageSentry(g, sentryIdx, ph.katanaDamage * hcFactor, center,
+                                     normalized(center - f.pos), 0.0f, true);
+                    }
+                }
+                if (intern.katanaTimer >= duration) {
+                    intern.katanaTimer = -1.0f;
+                    intern.katanaHit = false;
+                    e.katanaFraction = 0.0f;
+                    intern.katanaCooldown = ph.katanaPause;
+                }
+                return;
+            }
+            e.katanaFraction = 0.0f;
+            f.aim = approach(f.aim, 1.0f, 6.0f * DT);
+            if (!seesSentry || !g.turnEnemyToward(id, se.pos, ph.turnSpeed)) return;
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (sameHeight && nearDist <= ph.katanaRange + 0.35f && intern.katanaCooldown <= 0.0f) {
+                intern.inBurst = 0;
+                intern.shotTimer = 0.0f;
+                intern.katanaTimer = 0.0f;
+                intern.katanaHit = false;
+                e.katanaFraction = 0.02f;
+                g.emit(EventKind::PhantomKatanaDraw, f.pos + Vec3{0.0f, 1.25f, 0.0f});
+                g.events_.back().player = -1;
+                return;
+            }
+            if (sentryDist > ph.shurikenRange || intern.pause > 0.0f) return;
+            intern.shotTimer -= DT;
+            if (intern.shotTimer <= 0.0f) {
+                if (g.phantomThrowsShurikenAt(id, center)) {
+                    const int count = std::clamp(ph.shurikenCount, 1, 9);
+                    if (++intern.inBurst >= count) {
+                        intern.inBurst = 0;
+                        intern.pause = ph.shurikenPause * g.rng_.range(0.88f, 1.14f);
+                        intern.shotTimer = 0.0f;
+                    } else {
+                        intern.shotTimer = std::max(ph.shurikenBurstInterval, DT);
+                    }
+                }
+            }
+            return;
+        }
+
+        // 4. Pyromaniac: flamethrower jet (or backup pistol if tank destroyed).
+        if (e.type == EnemyType::Pyro) {
+            const PyroValues& py = wv.pyro;
+            if (e.tankIntact) {
+                if (!seesSentry || sentryDist > py.flameRange || intern.pause > 0.0f) {
+                    e.flameActive = false;
+                    intern.flameTimer = std::max(intern.flameTimer - DT, 0.0f);
+                    f.aim = approach(f.aim, 0.55f, 3.0f * DT);
+                    if (seesSentry) g.turnEnemyToward(id, se.pos, py.turnSpeed);
+                    return;
+                }
+                if (!g.turnEnemyToward(id, se.pos, e.flameActive ? py.turnSpeed * 0.65f : py.turnSpeed)) {
+                    e.flameActive = false;
+                    f.aim = approach(f.aim, 0.75f, 4.0f * DT);
+                    return;
+                }
+                if (intern.reaction > 0.0f) {
+                    intern.reaction -= DT;
+                    e.flameActive = false;
+                    return;
+                }
+                e.flameActive = true;
+                f.aim = 1.0f;
+                intern.flameTimer += DT;
+                const FigurePose pose = computePose(f);
+                const Vec3 muzzle =
+                    transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.55f});
+                const Vec3 beamDir = normalized(center - muzzle);
+                if (intern.flameSoundTimer <= 0.0f) {
+                    intern.flameSoundTimer = 0.25f;
+                    g.emit(EventKind::PyroFlame, muzzle, py.flameRange);
+                    g.events_.back().direction = beamDir;
+                    g.events_.back().player = -1;
+                }
+                const bool showFx = intern.sentryHitFxCooldown <= 0.0f;
+                if (showFx) intern.sentryHitFxCooldown = 0.18f;
+                damageSentry(g, sentryIdx, py.flameDamagePerSec * DT * hcFactor, center, beamDir, 0.0f, showFx);
+                if (intern.flameTimer >= py.flameDuration) {
+                    intern.flameTimer = 0.0f;
+                    e.flameActive = false;
+                    intern.pause = py.flamePause * g.rng_.range(0.85f, 1.15f);
+                }
+                return;
+            }
+            e.flameActive = false;
+            f.aim = approach(f.aim, seesSentry ? 1.0f : 0.35f, 4.0f * DT);
+            if (!seesSentry || !g.turnEnemyToward(id, se.pos, py.turnSpeed * 1.2f)) return;
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (sentryDist > py.backupRange || intern.pause > 0.0f) return;
+            intern.shotTimer -= DT;
+            while (intern.shotTimer <= 0.0f && se.health > 0.0f) {
+                fireEnemyAtSentry(g, id, sentryIdx, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+                intern.shotTimer += 60.0f / std::max(py.backupFireRate, 10.0f);
+                if (++intern.inBurst >= std::max(py.backupBurst, 1)) {
+                    intern.inBurst = 0;
+                    intern.pause = py.backupPause * g.rng_.range(0.85f, 1.20f);
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+            }
+            return;
+        }
+
+        // 5. Grenadier: lobs grenades at the sentry's position.
+        if (e.type == EnemyType::Grenadier) {
+            const GrenadierValues& gr = wv.grenadier;
+            const float speed = length(horizontal(intern.vel));
+            const bool ready = !intern.retreating && speed <= 1.5f;
+            f.aim = approach(f.aim, ready && intern.pause <= 0.0f ? 1.0f : 0.3f, 4.0f * DT);
+            if (!ready || !g.turnEnemyToward(id, se.pos, wv.soldier.turnSpeed)) {
+                intern.aimTimer = 0.0f;
+                return;
+            }
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (intern.pause > 0.0f) return;
+            const float flatD = horizontalDistance(f.pos, se.pos);
+            if (flatD < gr.rangeMin || flatD > gr.rangeMax) {
+                intern.aimTimer = 0.0f;
+                return;
+            }
+            intern.aimTimer += DT;
+            if (intern.aimTimer < gr.aimTime) return;
+            intern.aimTimer = 0.0f;
+            if (!g.enemyFiresGrenade(id, se.pos)) {
+                intern.pause = 1.0f;
+                return;
+            }
+            intern.pause = gr.pause * g.rng_.range(0.9f, 1.25f);
+            return;
+        }
+
+        // 6. Sniper: aims carefully and fires high-damage shots at the sentry.
+        if (e.type == EnemyType::Sniper) {
+            const SniperValues& sn = wv.sniperEnemy;
+            const float speed = length(horizontal(intern.vel));
+            const bool aiming = seesSentry && speed <= 1.5f && intern.pause <= 0.0f;
+            f.aim = approach(f.aim, aiming ? 1.0f : 0.3f, 4.0f * DT);
+            if (!aiming || !g.turnEnemyToward(id, se.pos, wv.soldier.turnSpeed)) {
+                intern.aimTimer = std::max(intern.aimTimer - 2.0f * DT, 0.0f);
+                return;
+            }
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (f.aim < 0.9f) return;
+            intern.aimTimer += DT;
+            if (intern.aimTimer < sn.aimTime) return;
+            intern.aimTimer = 0.0f;
+            intern.pause = sn.boltTime * g.rng_.range(0.9f, 1.2f);
+            fireEnemyAtSentry(g, id, sentryIdx, 0.0f);
+            return;
+        }
+
+        // 7. Juggernaut: minigun spinup, sustained bursts, cooling, and belt reload.
+        if (e.type == EnemyType::Juggernaut) {
+            const JuggernautValues& j = wv.juggernaut;
+            if (intern.reload > 0.0f) {
+                intern.reload -= DT;
+                if (intern.reload <= 0.0f) {
+                    intern.reload = 0.0f;
+                    intern.belt = j.belt;
+                }
+                intern.aimTimer = 0.0f;
+                f.aim = approach(f.aim, 0.25f, 3.0f * DT);
+                return;
+            }
+            if (intern.pause > 0.0f) {
+                intern.aimTimer = 0.0f;
+                f.aim = approach(f.aim, 0.45f, 3.0f * DT);
+                if (seesSentry) g.turnEnemyToward(id, se.pos, j.turnSpeed);
+                return;
+            }
+            if (!seesSentry || sentryDist > j.range) {
+                intern.aimTimer = std::max(intern.aimTimer - 1.5f * DT, 0.0f);
+                f.aim = approach(f.aim, 0.50f, 3.0f * DT);
+                return;
+            }
+            if (!g.turnEnemyToward(id, se.pos, j.turnSpeed)) {
+                intern.aimTimer = std::max(intern.aimTimer - 1.2f * DT, 0.0f);
+                f.aim = approach(f.aim, 0.52f, 3.0f * DT);
+                return;
+            }
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                f.aim = approach(f.aim, 0.55f, 4.0f * DT);
+                return;
+            }
+            if (intern.aimTimer < j.spinup) {
+                intern.aimTimer += DT;
+                const float sf = j.spinup > 0.001f ? std::clamp(intern.aimTimer / j.spinup, 0.0f, 1.0f) : 1.0f;
+                f.aim = 0.60f + 0.30f * sf;
+                if (intern.aimTimer < j.spinup) return;
+            }
+            f.aim = 1.0f;
+            intern.shotTimer -= DT;
+            while (intern.shotTimer <= 0.0f && se.health > 0.0f) {
+                fireEnemyAtSentry(g, id, sentryIdx, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+                intern.shotTimer += 60.0f / std::max(j.fireRate, 10.0f);
+                if (--intern.belt <= 0) {
+                    intern.reload = j.reload;
+                    intern.inBurst = 0;
+                    intern.aimTimer = 0.0f;
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+                if (++intern.inBurst >= std::max(j.burstCount, 1)) {
+                    intern.inBurst = 0;
+                    intern.pause = j.cooldown * g.rng_.range(0.85f, 1.2f);
+                    intern.aimTimer = 0.0f;
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+            }
+            return;
+        }
+
+        // 8. Technician: can lob EMP grenade at sentry, plus carbine bursts.
+        if (e.type == EnemyType::Technician) {
+            const TechnicianValues& tk = wv.technician;
+            const float flatD = horizontalDistance(f.pos, se.pos);
+            if (seesSentry && intern.empCooldown <= 0.0f && flatD >= tk.empRangeMin && flatD <= tk.empRangeMax) {
+                if (g.turnEnemyToward(id, se.pos, tk.turnSpeed) && g.engineerThrowsEmp(id, se.pos)) return;
+            }
+        }
+
+        // 9. Standard ranged fire: Soldier, Rusher, Armored, Shieldbearer, Technician.
+        f.aim = approach(f.aim, seesSentry ? 1.0f : 0.4f, 5.0f * DT);
+        if (!seesSentry) return;
+        const float speed = length(horizontal(intern.vel));
+        if (e.type == EnemyType::Soldier && speed > 1.5f) return;
+
+        float turnSpeed = wv.soldier.turnSpeed;
+        if (e.type == EnemyType::Shieldbearer) turnSpeed = wv.shieldbearer.turnSpeed;
+        else if (e.type == EnemyType::Technician) turnSpeed = wv.technician.turnSpeed;
+        if (!g.turnEnemyToward(id, se.pos, turnSpeed)) return;
+        if (intern.reaction > 0.0f) {
+            intern.reaction -= DT;
+            return;
+        }
+        if (e.type == EnemyType::Rusher) {
+            const RusherValues& rv = wv.rusher;
+            if (sentryDist > rv.range) return;
+            intern.shotTimer -= DT;
+            if (intern.shotTimer <= 0.0f) {
+                fireEnemyAtSentry(g, id, sentryIdx, 0.0f);
+                intern.shotTimer = rv.fireInterval * g.rng_.range(0.9f, 1.2f);
+            }
+            return;
+        }
+        float maxRange = 30.0f;
+        float fireRate = wv.soldier.fireRate;
+        int burst = wv.soldier.burstCount;
+        float pause = wv.soldier.burstPause;
+        if (e.type == EnemyType::Armored) {
+            maxRange = 32.0f;
+            fireRate = wv.armored.fireRate;
+            burst = wv.armored.burstCount;
+            pause = wv.armored.burstPause;
+        } else if (e.type == EnemyType::Shieldbearer) {
+            maxRange = wv.shieldbearer.range;
+            fireRate = wv.shieldbearer.fireRate;
+            burst = wv.shieldbearer.burstCount;
+            pause = wv.shieldbearer.burstPause;
+        } else if (e.type == EnemyType::Technician) {
+            maxRange = wv.technician.range;
+            fireRate = wv.technician.fireRate;
+            burst = wv.technician.burstCount;
+            pause = wv.technician.burstPause;
+        }
+        if (sentryDist > maxRange || intern.pause > 0.0f) return;
+        intern.shotTimer -= DT;
+        while (intern.shotTimer <= 0.0f && se.health > 0.0f) {
+            fireEnemyAtSentry(g, id, sentryIdx, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+            intern.shotTimer += 60.0f / std::max(fireRate, 10.0f);
+            if (++intern.inBurst >= std::max(burst, 1)) {
+                intern.inBurst = 0;
+                intern.pause = pause * g.rng_.range(0.8f, 1.3f);
+                intern.shotTimer = 0.0f;
+                break;
+            }
+        }
+    }
+
+    static bool enemyStep(Game& g, std::size_t id, bool seesPlayer, float playerDist) {
+        Game::SoldierInternal& intern = g.soldiers_[id];
+        bool seesSentry = false;
+        float sentryDist = 1.0e9f;
+        const int sentryIdx = chooseSentryTarget(g, id, seesPlayer, playerDist, seesSentry, sentryDist);
+        if (sentryIdx < 0) {
+            if (intern.targetSentryId != 0) {
+                intern.targetSentryId = 0;
+                intern.aiTimer = 0.0f;
+            }
+            return false;
+        }
+        const PlayerSentry& se = g.s_.fieldKs.turret.sentries[static_cast<std::size_t>(sentryIdx)];
+        const bool newlyAcquired = intern.targetSentryId != se.id;
+        intern.targetSentryId = se.id;
+
+        if (intern.cover >= 0 && static_cast<std::size_t>(intern.cover) < g.covers_.size()) {
+            g.covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
+        }
+        if (intern.ai != Game::Ai::Combat) {
+            intern.ai = Game::Ai::Combat;
+            intern.detection = 1.0f;
+            const float reactFactor =
+                (g.s_.waves.phase == WavePhase::Combat && g.s_.waves.riskActive == WaveRisk::Aggressive)
+                    ? g.values_->waveRisk.aggressiveReactionFactor
+                    : 1.0f;
+            intern.reaction = g.values_->soldier.reactionTime * reactFactor;
+            intern.inBurst = 0;
+            intern.pause = 0.0f;
+            intern.shotTimer = 0.0f;
+            intern.aiTimer = 0.0f;
+        } else if (newlyAcquired) {
+            intern.aiTimer = 0.0f;
+        }
+
+        if (g.navForSoldier(id).isClimbing(intern.agent)) {
+            g.s_.soldiers[id].figure.aim = approach(g.s_.soldiers[id].figure.aim, 0.0f, 8.0f * DT);
+            g.s_.soldiers[id].figure.crouch = approach(g.s_.soldiers[id].figure.crouch, 0.0f, 8.0f * DT);
+            return true;
+        }
+
+        intern.aiTimer -= DT;
+        if (intern.aiTimer <= 0.0f) {
+            thinkEnemySentry(g, id, se, seesSentry);
+        }
+        fightEnemySentry(g, id, static_cast<std::size_t>(sentryIdx), seesSentry, sentryDist);
+        return true;
+    }
+
+    static bool enemyShot(Game& g, std::size_t id, float offset) {
+        KsTurretWorld& world = g.s_.fieldKs.turret;
+        if (world.sentries.empty() || id >= g.s_.soldiers.size()) return false;
+        SoldierState& e = g.s_.soldiers[id];
+        if (e.type == EnemyType::CommanderVex || !e.alive) return false;
+        const PlayerSentryValues& w = g.values_->killstreaks.sentry;
+        Figure& f = e.figure;
+        const FigurePose pose = computePose(f);
+        const Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+
+        int best = -1;
+        float bestD = w.enemyRange;
+        for (std::size_t i = 0; i < world.sentries.size(); ++i) {
+            const PlayerSentry& se = world.sentries[i];
+            if (se.health <= 0.0f) continue;
+            const Vec3 center = sentryCenter(se);
+            const float d = length(center - muzzle);
+            if (d >= bestD) continue;
+            if (std::fabs(angleDiff(f.yaw, yawTo(f.pos, se.pos))) > degToRad(60.0f)) continue;
+            if (!g.lineOfSightClear(muzzle, center)) continue;
+            best = static_cast<int>(i);
+            bestD = d;
+        }
+        if (best < 0) return false;
+
+        const PlayerState& sp = g.s_.player;
+        const bool playerPresent = !sp.dead && !sp.downed && !sp.bledOut;
+        if (playerPresent) {
+            const Vec3 chest = sp.pos + Vec3{0.0f, sp.eyeHeight * 0.7f, 0.0f};
+            const Vec3 head = sp.pos + Vec3{0.0f, sp.eyeHeight, 0.0f};
+            const float playerDist = length(chest - muzzle);
+            const bool playerVisible = g.lineOfSightClear(muzzle, chest) || g.lineOfSightClear(muzzle, head);
+            if (playerVisible) {
+                if (playerDist <= 9.0f && bestD >= playerDist * 0.65f) return false;
+                if (bestD > 0.85f * playerDist) return false;
+                if (g.rng_.unit() >= 0.6f) return false;
+            }
+        }
+
+        fireEnemyAtSentry(g, id, static_cast<std::size_t>(best), offset);
         return true;
     }
 
@@ -1106,6 +1851,41 @@ void Game::ksTurretWorldTick() {
 
 bool Game::ksTurretEnemyShot(std::size_t enemy, float offset) {
     return KsTurretLogic::enemyShot(*this, enemy, offset);
+}
+
+bool Game::ksTurretEnemyStep(std::size_t enemy, bool seesPlayer, float playerDist) {
+    return KsTurretLogic::enemyStep(*this, enemy, seesPlayer, playerDist);
+}
+
+void Game::ksTurretDamageSentry(std::size_t sentryIndex, float damage, Vec3 hitPos, Vec3 hitDir, float offset,
+                                bool emitHitEffects) {
+    KsTurretLogic::damageSentry(*this, sentryIndex, damage, hitPos, hitDir, offset, emitHitEffects);
+}
+
+void Game::ksTurretDamageSentriesInExplosion(Vec3 pos, float radius, float damage) {
+    KsTurretLogic::damageSentriesInExplosion(*this, pos, radius, damage);
+}
+
+void Game::ksTurretEmpSentries(Vec3 pos, float radius, float damage) {
+    KsTurretLogic::empSentries(*this, pos, radius, damage);
+}
+
+bool Game::ksTurretCheckShurikenHit(Vec3 start, Vec3 dir, float maxDist, float damage) {
+    return KsTurretLogic::checkShurikenHit(*this, start, dir, maxDist, damage);
+}
+
+PlayerSentryLaser computePlayerSentryLaser(const PlayerSentry& se, float maxRange) {
+    PlayerSentryLaser out;
+    const float deploy = smoothstep(std::clamp(se.deployFraction, 0.0f, 1.0f));
+    if (se.targetEnemy < 0 || deploy <= 0.85f) return out;
+    const float mastHeight = SENTRY_MUZZLE_HEIGHT * (0.45f + 0.55f * deploy);
+    const Vec3 headPos = se.pos + Vec3{0.0f, mastHeight, 0.0f};
+    const Mat4 head = translation(headPos) * rotationY(se.yaw) * rotationX(-se.pitch) * scaling({deploy, deploy, deploy});
+    out.active = true;
+    out.start = transformPoint(head, {-0.135f, 0.01f, 0.21f});
+    out.dir = lookDirection(se.yaw, se.pitch);
+    out.maxLength = std::max(maxRange, 1.0f);
+    return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

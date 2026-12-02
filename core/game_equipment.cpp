@@ -679,6 +679,9 @@ void Game::moveShuriken(Grenade& g, bool& removeWithoutDetonation) {
             emit(EventKind::KnifeHit, hitPos);
             events_.back().player = -1;
             removeWithoutDetonation = true;
+        } else if (ksTurretCheckShurikenHit(g.pos, dir, nearest,
+                                            g.damage * (s_.waves.hardcore ? values_->hardcore.enemyDamageFactor : 1.0f))) {
+            removeWithoutDetonation = true;
         } else if (wall.hit) {
             emitImpact(EventKind::Impact, wall.pos, wall.normal, dir, 0.55f, 0.0f);
             removeWithoutDetonation = true;
@@ -1410,6 +1413,8 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
             }
             ++si;
         }
+    } else {
+        ksTurretDamageSentriesInExplosion(pos, radius, damage);
     }
     explosionDirect_ = false;
     if (enemyHit && source_.kind == KillSource::Weapon && source_.weapon >= 0 && source_.weapon < WEAPON_COUNT) {

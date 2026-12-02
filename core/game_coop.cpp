@@ -800,6 +800,7 @@ void Game::moveEnemiesCoop() {
         for (std::size_t i = 0; i < count; ++i) {
             if (!s_.soldiers[i].alive || soldiers_[i].free) continue;
             SoldierInternal& intern = soldiers_[i];
+            if (intern.targetSentryId != 0) continue;
             const int target = chooseEnemyTargetCoop(i);
             if (target < 0) continue;
             intern.targetPlayer = target;

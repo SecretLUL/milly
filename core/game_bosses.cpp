@@ -607,13 +607,12 @@ void Game::thinkPhantom(std::size_t index) {
     intern.aiTimer = 0.30f;
 }
 
-bool Game::phantomThrowsShuriken(std::size_t index) {
+bool Game::phantomThrowsShurikenAt(std::size_t index, Vec3 target) {
     SoldierState& g = s_.soldiers[index];
     SoldierInternal& intern = soldiers_[index];
     const PhantomValues& ph = values_->phantom;
-    const PlayerState& p = s_.player;
 
-    if (intern.staggerTimer > 0.0f || enemyBlinded(index) || p.dead || p.downed || p.bledOut) {
+    if (intern.staggerTimer > 0.0f || enemyBlinded(index)) {
         return false;
     }
 
@@ -629,12 +628,7 @@ bool Game::phantomThrowsShuriken(std::size_t index) {
         if (wall.hit) start = headCenter;
     }
 
-    Vec3 target = p.pos + Vec3{0.0f, p.eyeHeight * 0.68f, 0.0f};
-    if (!lineOfSightClear(start, target)) {
-        const Vec3 headTarget = eye();
-        if (!lineOfSightClear(start, headTarget)) return false;
-        target = headTarget;
-    }
+    if (!lineOfSightClear(start, target)) return false;
 
     const float dist = length(target - start);
     if (dist < 0.25f) return false;
@@ -677,6 +671,14 @@ bool Game::phantomThrowsShuriken(std::size_t index) {
     events_.back().value = intern.inBurst + 1;
     events_.back().player = -1;
     return true;
+}
+
+bool Game::phantomThrowsShuriken(std::size_t index) {
+    const PlayerState& p = s_.player;
+    if (p.dead || p.downed || p.bledOut) return false;
+    const Vec3 chest = p.pos + Vec3{0.0f, p.eyeHeight * 0.68f, 0.0f};
+    if (phantomThrowsShurikenAt(index, chest)) return true;
+    return phantomThrowsShurikenAt(index, eye());
 }
 
 void Game::fightPhantom(std::size_t index, float distance) {
@@ -1021,6 +1023,7 @@ void Game::detonateEmpGrenade(Vec3 pos) {
             applyEmp();
         }
     }
+    ksTurretEmpSentries(pos, tk.empRadius, tk.empDamage * 2.0f * damageFactor);
 }
 
 void Game::fightEngineer(std::size_t index, float distance) {
@@ -1324,8 +1327,10 @@ void Game::moveSentries() {
         const Vec3 beamDir = lookDirection(s.yaw, s.pitch);
         const RayHit wall = physics_.raycast(muzzle, beamDir, tk.sentryRange);
         const float laserDist = wall.hit ? std::min(wall.distance, chosenDist) : chosenDist;
+        const bool laserAligned =
+            std::fabs(angleDiff(s.yaw, targetYaw)) < 0.04f && std::fabs(s.pitch - targetPitch) < 0.05f;
         s.laserOn = true;
-        s.laserEnd = std::fabs(yawDiff) < 0.12f ? chosenPoint : (muzzle + beamDir * laserDist);
+        s.laserEnd = laserAligned ? chosenPoint : (muzzle + beamDir * laserDist);
 
         if (std::fabs(yawDiff) > 0.22f) continue;
 

@@ -143,6 +143,7 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         ks.overdriveDamageFactor = s.number("overdrive_damage_factor", 1, 5);
         ks.overdriveSpeedFactor = s.number("overdrive_speed_factor", 1, 3);
         ks.overdriveFireRateFactor = s.optNumber("overdrive_fire_rate_factor", 1, 3, 1.25f);
+        ks.overdriveReloadFactor = s.optNumber("overdrive_reload_factor", 0.2, 1, 0.55f);
         s.checkUnknown();
     }
     if (file.contains("field_medic")) {
@@ -221,7 +222,7 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         Section s(file, f, "ks_drones", errors);
         HunterDroneValues& dr = w.killstreaks.drones;
         dr.kills = s.integer("kills", 1, 100);
-        dr.count = s.integer("count", 1, 3); // max 3 (network limit MAX_HUNTER_DRONES per player)
+        dr.count = s.integer("count", 1, 8); // up to 8 per swarm (global cap MAX_HUNTER_DRONES)
         dr.speed = s.number("speed", 1, 80);
         dr.blastRadius = s.number("blast_radius", 0.5, 30);
         dr.blastDamage = s.number("blast_damage", 0, 100000);

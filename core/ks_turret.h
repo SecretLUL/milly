@@ -80,6 +80,15 @@ bool hasKsTurretWorld(const KsTurretWorld& w);
 void writeKsTurretWorld(net_bytes::Writer& w, const KsTurretWorld& world);
 bool readKsTurretWorld(net_bytes::Reader& r, KsTurretWorld& world);
 
+// Targeting laser ray emitted strictly along the player sentry barrel's actual current (yaw, pitch).
+struct PlayerSentryLaser {
+    bool active = false;
+    Vec3 start;
+    Vec3 dir;
+    float maxLength = 0.0f;
+};
+PlayerSentryLaser computePlayerSentryLaser(const PlayerSentry& se, float maxRange);
+
 inline constexpr float HUNTER_RADIUS = 0.22f; // wall clearance kept by drones
 
 // --- Core-only (not networked) ---

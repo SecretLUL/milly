@@ -548,7 +548,7 @@ void Game::resolveJam(std::size_t index, float distance) {
     // in combat for a while, they need a brief reaction time on reappearance instead of 0ms instant hits.
     const EnemyType enemyType = s_.soldiers[index].type;
     const bool avoidBldgs = enemyType == EnemyType::Sniper || enemyType == EnemyType::CommanderVex;
-    if (intern.ai == Ai::Combat && !intern.sees && intern.withoutSight >= 0.65f &&
+    if (intern.ai == Ai::Combat && !intern.sees && intern.targetSentryId == 0 && intern.withoutSight >= 0.65f &&
         enemyType != EnemyType::Sniper && enemyType != EnemyType::Grenadier) {
         const float reactFactor =
             (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
@@ -717,7 +717,7 @@ void Game::moveEnemyFigure(std::size_t index) {
     const bool shootsOnlyStanding =
         g.type == EnemyType::Soldier || g.type == EnemyType::Grenadier || g.type == EnemyType::Sniper;
     const bool runningInCombat = shootsOnlyStanding && speed > 1.5f;
-    const bool facesPlayer = intern.ai == Ai::Combat && (intern.sees || speed < 0.5f) && !runningInCombat;
+    const bool facesPlayer = intern.ai == Ai::Combat && (intern.sees || intern.targetSentryId != 0 || speed < 0.5f) && !runningInCombat;
     if (!facesPlayer && speed > 0.3f && intern.staggerTimer <= 0.0f) {
         const float diff = angleDiff(f.yaw, std::atan2(intern.vel.x, intern.vel.z));
         const float turnRate = g.type == EnemyType::Shieldbearer ? values_->shieldbearer.turnSpeed : values_->soldier.turnSpeed;
@@ -1542,6 +1542,8 @@ void Game::tickEnemyStatus(std::size_t index) {
     Figure& f = g.figure;
     f.flinch = std::max(f.flinch - DT / 0.25f, 0.0f);
     intern.alert = std::max(intern.alert - DT, 0.0f);
+    intern.sentryAggro = std::max(intern.sentryAggro - DT, 0.0f);
+    intern.sentryHitFxCooldown = std::max(intern.sentryHitFxCooldown - DT, 0.0f);
     intern.grenadeCooldown = std::max(intern.grenadeCooldown - DT, 0.0f);
     g.blinded = std::max(g.blinded - DT, 0.0f);
     g.throwRatio = std::max(g.throwRatio - DT / 0.55f, 0.0f);
@@ -1618,6 +1620,7 @@ bool Game::stepEnemySightAndCombat(std::size_t index, bool sees, float distance,
     }
 
     resolveJam(index, distance);
+    if (ksTurretEnemyStep(index, sees, distance)) return sees;
     intern.aiTimer -= DT;
     if (intern.aiTimer <= 0.0f) thinkEnemy(index);
     if (intern.ai == Ai::Combat) {
@@ -1679,6 +1682,7 @@ void Game::moveEnemies() {
         for (std::size_t i = 0; i < count; ++i) {
             if (!s_.soldiers[i].alive || soldiers_[i].free) continue;
             SoldierInternal& intern = soldiers_[i];
+            if (intern.targetSentryId != 0) continue;
             intern.lastPos = p.pos;
             if (intern.ai != Ai::Combat) {
                 intern.ai = Ai::Investigate;

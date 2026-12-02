@@ -713,8 +713,11 @@ void Game::updatePlayerBuffs() {
 
     if (s_.weapon.reloading && p_.reloadRem > 0.0f) {
         float reloadFactor = 1.0f;
-        if ((s.buffMask & (BUFF_BIT_SPEED | BUFF_BIT_OVERDRIVE)) != 0) {
-            reloadFactor *= std::clamp(values_->loot.reloadBuffFactor, 0.45f, 1.0f);
+        if ((s.buffMask & BUFF_BIT_OVERDRIVE) != 0) {
+            reloadFactor = std::min(reloadFactor, std::clamp(values_->killstreaks.overdriveReloadFactor, 0.2f, 1.0f));
+        }
+        if ((s.buffMask & BUFF_BIT_SPEED) != 0) {
+            reloadFactor = std::min(reloadFactor, std::clamp(values_->loot.reloadBuffFactor, 0.45f, 1.0f));
         }
         if (s.vexBuffWaves > 0 && s.vexBuffKind == VexBuffKind::Reload) {
             reloadFactor *= std::clamp(kv.buffReloadFactor, 0.45f, 1.0f);
@@ -722,6 +725,7 @@ void Game::updatePlayerBuffs() {
         if (reloadFactor < 0.999f) {
             const float extraDt = DT * (1.0f / reloadFactor - 1.0f);
             p_.reloadRem = std::max(p_.reloadRem - extraDt, 0.0f);
+            s_.weapon.reloadTime += extraDt;
         }
     }
 }

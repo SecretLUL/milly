@@ -95,11 +95,11 @@ TEST_CASE("Base scaffold Field & Killstreaks: sortKillstreaks and setKillstreakS
 TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without ties, unlock levels") {
     const auto values = loadTestValues();
     const KillstreakValues& ks = values->killstreaks;
-    // Initial values per spec (Ammar, 29.11.2026).
-    CHECK(ks.jammerPulse.kills == 6);
-    CHECK(ks.sentry.kills == 7);
-    CHECK(ks.drones.kills == 8);
-    CHECK(ks.napalm.kills == 10);
+    // Tuned killstreak values (unique kill counts, no ties).
+    CHECK(ks.jammerPulse.kills == 8);
+    CHECK(ks.sentry.kills == 10);
+    CHECK(ks.drones.kills == 14);
+    CHECK(ks.napalm.kills == 11);
     CHECK(ks.juggernaut.kills == 15);
     std::set<int> kills;
     for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
@@ -114,9 +114,14 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(values->field.cooldownAdrenaline == doctest::Approx(150.0f));
     CHECK(ks.sentry.duration == doctest::Approx(45.0f));
     CHECK(ks.sentry.ammo == 120);
-    CHECK(ks.drones.count == 3);
+    CHECK(ks.sentry.hp == doctest::Approx(450.0f));
+    CHECK(ks.drones.count == 5);
+    CHECK(ks.mortarDamage == doctest::Approx(340.0f));
+    CHECK(ks.overdriveReloadFactor == doctest::Approx(0.55f));
     CHECK(ks.napalm.duration == doctest::Approx(12.0f));
-    CHECK(ks.juggernaut.ammo == 300); // Wave 2 juggernaut: Ammar #37 (previously 250)
+    CHECK(ks.juggernaut.ammo == 450);
+    CHECK(ks.juggernaut.fireRate == doctest::Approx(1400.0f));
+    CHECK(ks.juggernaut.spread == doctest::Approx(1.3f));
     CHECK(ks.jammerPulse.debuffDuration == doctest::Approx(15.0f));
     for (int i = 0; i < FIELD_COUNT; ++i) {
         CHECK(fieldUpgradeCooldownSec(values->field, static_cast<FieldUpgradeKind>(i)) >= 1.0f);
@@ -153,9 +158,9 @@ TEST_CASE("Base scaffold Field & Killstreaks: value validation reports tie in ki
     std::string playerToml = readConfigFile("player.toml");
     const std::size_t secPos = playerToml.find("[ks_sentry]");
     REQUIRE(secPos != std::string::npos);
-    const std::size_t pos = playerToml.find("7", secPos);
+    const std::size_t pos = playerToml.find("10", secPos);
     REQUIRE(pos != std::string::npos);
-    playerToml.replace(pos, 1, "6"); // same as Jammer Pulse
+    playerToml.replace(pos, 2, "8"); // same as Jammer Pulse
     std::string error;
     const std::string waves = readConfigFile("waves.toml");
     const std::string perks = readConfigFile("perks.toml");

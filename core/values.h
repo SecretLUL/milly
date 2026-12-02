@@ -250,7 +250,7 @@ struct AdrenalineValues {             // [feld_adrenalin]
     float standUpDuration = 0.6f;     // seconds of stand-up animation
 };
 struct JammerPulseValues {            // [ks_stoerimpuls]
-    int kills = 6;
+    int kills = 8;
     float warningTime = 1.2f;         // seconds flyover until pulse
     float stunDuration = 1.5f;        // seconds map-wide brief stun
     float debuffDuration = 15.0f;     // seconds reduced accuracy/speed
@@ -259,7 +259,7 @@ struct JammerPulseValues {            // [ks_stoerimpuls]
     float bossFactor = 0.5f;          // bosses: stun & debuff duration multiplier
 };
 struct NapalmValues {                 // [ks_napalm]
-    int kills = 10;
+    int kills = 11;
     float length = 22.0f;             // meters carpet length (along look direction)
     float width = 6.0f;               // meters carpet width
     float duration = 12.0f;           // seconds burning
@@ -269,7 +269,7 @@ struct NapalmValues {                 // [ks_napalm]
     float playerDamageFactor = 0.0f;  // burn damage to players multiplier (0 = none)
 };
 struct PlayerSentryValues {           // [ks_sentry]
-    int kills = 7;
+    int kills = 10;
     float duration = 45.0f;           // seconds active time
     int ammo = 120;                   // rounds
     float damage = 26.0f;             // damage per shot
@@ -277,16 +277,16 @@ struct PlayerSentryValues {           // [ks_sentry]
     float range = 35.0f;              // meters
     float turnSpeed = 240.0f;         // degrees per second
     float spread = 1.6f;              // degrees
-    float hp = 400.0f;                // enemies can destroy it
+    float hp = 450.0f;                // enemies can target and destroy it
     float deployTime = 1.2f;          // seconds unfolding
     float placeDistance = 1.5f;       // meters in front of player
-    float enemyHitClose = 0.7f;       // enemy hit chance on sentry (close, up to 10 m)
-    float enemyHitDistant = 0.35f;    // ... and at max range (enemyRange)
+    float enemyHitClose = 0.55f;      // enemy hit chance on sentry (close, up to 10 m)
+    float enemyHitDistant = 0.25f;    // ... and at max range (enemyRange)
     float enemyRange = 35.0f;         // meters: how far enemies shoot at the sentry
 };
 struct HunterDroneValues {            // [ks_drohnen]
-    int kills = 8;
-    int count = 3;
+    int kills = 14;
+    int count = 5;
     float speed = 14.0f;              // m/s
     float blastRadius = 4.5f;         // meters
     float blastDamage = 420.0f;
@@ -300,11 +300,11 @@ struct HunterDroneValues {            // [ks_drohnen]
 };
 struct JuggernautSuitValues {         // [ks_juggernaut]
     int kills = 15;
-    int ammo = 300;                   // minigun rounds
+    int ammo = 450;                   // minigun rounds
     float damage = 30.0f;             // per shot
-    float fireRate = 1100.0f;         // rounds per minute
+    float fireRate = 1400.0f;         // rounds per minute
     float spinupTime = 0.45f;         // seconds spin-up
-    float spread = 2.4f;              // degrees
+    float spread = 1.3f;              // degrees
     float bonusArmor = 750.0f;        // heavy bonus armor (absorbs before plates & HP)
     float speedFactor = 0.80f;        // move speed multiplier
     float damageFactor = 0.6f;        // incoming damage multiplier
@@ -323,10 +323,10 @@ struct KillstreakValues {
     float uavDuration = 25.0f;
     int mortarKills = 9, mortarSalvos = 5;
     float mortarDuration = 1.6f, mortarWarning = 0.50f, mortarSpread = 5.2f;
-    float mortarDamage = 240.0f, mortarRadius = 6.5f;
+    float mortarDamage = 340.0f, mortarRadius = 6.5f;
     int overdriveKills = 13;
     float overdriveDuration = 15.0f, overdriveDamageFactor = 1.25f, overdriveSpeedFactor = 1.20f;
-    float overdriveFireRateFactor = 1.25f;
+    float overdriveFireRateFactor = 1.25f, overdriveReloadFactor = 0.55f;
     JammerPulseValues jammerPulse;
     PlayerSentryValues sentry;
     HunterDroneValues drones;

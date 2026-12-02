@@ -379,6 +379,10 @@ private:
         // --- Guaranteed plate/ammo drops (VEX, reinforcements, bodyguard) ---
         bool guaranteedLoot = false;
         bool isBodyguard = false;
+        // --- Player sentry targeting (Item #10) ---
+        std::uint16_t targetSentryId = 0; // active PlayerSentry::id being engaged (0 = player)
+        float sentryAggro = 0.0f;         // seconds remaining after being shot by a player sentry
+        float sentryHitFxCooldown = 0.0f; // throttle for continuous hit sparks (e.g. flamethrower)
     };
 
     // Bullet ballistics (rifle or shotgun).
@@ -698,6 +702,7 @@ private:
     void thinkPhantom(std::size_t id);
     void fightPhantom(std::size_t id, float dist);
     bool phantomThrowsShuriken(std::size_t id);
+    bool phantomThrowsShurikenAt(std::size_t id, Vec3 target);
     bool triggerPhantomTeleportCounter(std::size_t id, int shooterSlot);
     std::optional<Vec3> findPhantomTeleportPoint(Vec3 shooterPos, float shooterYaw) const;
 
@@ -859,6 +864,12 @@ private:
     bool ksTurretAiming(const Input& e);
     void ksTurretWorldTick();
     bool ksTurretEnemyShot(std::size_t enemy, float offset);
+    bool ksTurretEnemyStep(std::size_t enemy, bool seesPlayer, float playerDist);
+    void ksTurretDamageSentry(std::size_t sentryIndex, float damage, Vec3 hitPos, Vec3 hitDir, float offset = 0.0f,
+                              bool emitHitEffects = true);
+    void ksTurretDamageSentriesInExplosion(Vec3 pos, float radius, float damage);
+    void ksTurretEmpSentries(Vec3 pos, float radius, float damage);
+    bool ksTurretCheckShurikenHit(Vec3 start, Vec3 dir, float maxDist, float damage);
     void ksTurretClientPrediction(const Input& e);
 
     // --- Group "juggernaut": core/game_ks_juggernaut.cpp ---
