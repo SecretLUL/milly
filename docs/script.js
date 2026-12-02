@@ -258,13 +258,69 @@
     }
   }
 
+  function appendFormattedInline(target, rawText) {
+    // Render **bold** and `code` safely via DOM nodes (no innerHTML).
+    const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = tokenRe.exec(rawText)) !== null) {
+      if (match.index > lastIndex) {
+        target.append(document.createTextNode(rawText.slice(lastIndex, match.index)));
+      }
+      const token = match[0];
+      if (token.startsWith("**")) {
+        const strong = document.createElement("strong");
+        strong.textContent = token.slice(2, -2);
+        target.append(strong);
+      } else if (token.startsWith("`")) {
+        const code = document.createElement("code");
+        code.textContent = token.slice(1, -1);
+        target.append(code);
+      }
+      lastIndex = match.index + token.length;
+    }
+    if (lastIndex < rawText.length) {
+      target.append(document.createTextNode(rawText.slice(lastIndex)));
+    }
+  }
+
+  function extractReleaseGroups(body) {
+    if (typeof body !== "string" || !body.trim()) return [];
+    const groups = [];
+    let current = null;
+    for (const rawLine of body.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const h3 = /^###\s+(.+)$/.exec(line);
+      if (h3) {
+        const title = h3[1].replace(/[`*_]/g, "").trim();
+        if (title) {
+          current = { title, bullets: [] };
+          groups.push(current);
+        }
+        continue;
+      }
+      if (/^##\s+/.test(line)) {
+        current = null;
+        continue;
+      }
+      if (current && /^[-*•]\s+/.test(line)) {
+        const item = line.replace(/^[-*•]\s+/, "").trim();
+        if (item && current.bullets.length < 3) {
+          current.bullets.push(item);
+        }
+      }
+    }
+    return groups.filter((g) => g.bullets.length > 0).slice(0, 3);
+  }
+
   function extractReleaseBullets(body) {
     if (typeof body !== "string" || !body.trim()) return [];
     const lines = body
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => /^[-*•]\s+/.test(line))
-      .map((line) => line.replace(/^[-*•]\s+/, "").replace(/[`*_]/g, "").trim())
+      .map((line) => line.replace(/^[-*•]\s+/, "").trim())
       .filter(Boolean);
     return lines.slice(0, 6);
   }
@@ -318,25 +374,54 @@
     head.append(titleGroup, meta);
     article.appendChild(head);
 
-    const bullets = extractReleaseBullets(release.body);
-    if (bullets.length) {
-      const group = document.createElement("div");
-      group.className = "changelog-group";
+    // Structured 3-column layout (matching curated v1.0 / v2.0.0 cards) when the release
+    // body defines multiple `###` sections; otherwise compact single-group fallback.
+    const groups = extractReleaseGroups(release.body);
+    if (groups.length >= 2) {
+      const grid = document.createElement("div");
+      grid.className = "changelog-groups";
+      const tagClasses = ["tag-new", "tag-coop", "tag-tech"];
+      groups.forEach((g, idx) => {
+        const box = document.createElement("div");
+        box.className = "changelog-group";
 
-      const tag = document.createElement("span");
-      tag.className = "changelog-tag tag-new";
-      tag.textContent = (DE ? "Release-Hinweise" : "Release notes");
+        const tag = document.createElement("span");
+        tag.className = `changelog-tag ${tagClasses[idx % tagClasses.length]}`;
+        tag.textContent = g.title;
 
-      const ul = document.createElement("ul");
-      ul.className = "changelog-bullets";
-      for (const text of bullets) {
-        const li = document.createElement("li");
-        li.textContent = text;
-        ul.appendChild(li);
+        const ul = document.createElement("ul");
+        ul.className = "changelog-bullets";
+        for (const text of g.bullets) {
+          const li = document.createElement("li");
+          appendFormattedInline(li, text);
+          ul.appendChild(li);
+        }
+
+        box.append(tag, ul);
+        grid.appendChild(box);
+      });
+      article.appendChild(grid);
+    } else {
+      const bullets = extractReleaseBullets(release.body);
+      if (bullets.length) {
+        const group = document.createElement("div");
+        group.className = "changelog-group";
+
+        const tag = document.createElement("span");
+        tag.className = "changelog-tag tag-new";
+        tag.textContent = (DE ? "Release-Hinweise" : "Release notes");
+
+        const ul = document.createElement("ul");
+        ul.className = "changelog-bullets";
+        for (const text of bullets) {
+          const li = document.createElement("li");
+          appendFormattedInline(li, text);
+          ul.appendChild(li);
+        }
+
+        group.append(tag, ul);
+        article.appendChild(group);
       }
-
-      group.append(tag, ul);
-      article.appendChild(group);
     }
 
     return article;

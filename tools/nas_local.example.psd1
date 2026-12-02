@@ -12,4 +12,9 @@
     Port           = 27015
     ApiPort        = 8770
     WebPort        = 8771
+    # Optional separate target for static landing page (tools\nas_web_deploy.ps1):
+    # WebNas       = 'my-nas'
+    # WebAccount   = 'my-user'
+    # WebShimIp    = '192.168.1.222'
+    # WebStackDir  = '/volume1/docker/milly'
 }

@@ -17,10 +17,14 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
 $nasKonfig = LoadNasConfig
-$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
-$ShimIp = ValueOrConfig $ShimIp $nasKonfig 'ShimIp' '127.0.0.1'
-$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
-$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
+$webNasDefault = ValueOrConfig '' $nasKonfig 'WebNas' (ValueOrConfig '' $nasKonfig 'Nas' '')
+$webShimDefault = ValueOrConfig '' $nasKonfig 'WebShimIp' (ValueOrConfig '' $nasKonfig 'ShimIp' '127.0.0.1')
+$webAccountDefault = ValueOrConfig '' $nasKonfig 'WebAccount' (ValueOrConfig '' $nasKonfig 'Account' '')
+$webStackDefault = ValueOrConfig '' $nasKonfig 'WebStackDir' (ValueOrConfig '' $nasKonfig 'StackDir' '/opt/milly')
+$Nas = if ($Nas -ne '') { $Nas } else { $webNasDefault }
+$ShimIp = if ($ShimIp -ne '') { $ShimIp } else { $webShimDefault }
+$Konto = if ($Konto -ne '') { $Konto } else { $webAccountDefault }
+$StackOrdner = if ($StackOrdner -ne '') { $StackOrdner } else { $webStackDefault }
 $WebPort = IntOrConfig $WebPort $nasKonfig 'WebPort' 8771
 if ($Nas -eq '' -or $Konto -eq '') {
     throw 'NAS-Zugangsdaten fehlen. Bitte tools\nas_local.example.psd1 nach tools\nas_local.psd1 kopieren und ausfuellen.'
