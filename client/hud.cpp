@@ -1075,7 +1075,7 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
                 ci.previewH = std::round(48.0f * m);
                 ci.subtitle = T("profile.skin", "Skin");
             } else {
-                ci.previewW = std::round(54.0f * m);
+                ci.previewW = std::round(64.0f * m);
                 ci.previewH = std::round(48.0f * m);
                 ci.subtitle = T("profile.accessory", "Accessory");
             }
@@ -1250,15 +1250,17 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
                                      std::round(0.62f * pv.height), withAlpha(Color{248, 250, 252, 235}, alpha));
                     DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * mCard), withAlpha(accent, 0.85f * alpha));
                 } else {
-                    DrawRectangleGradientV(static_cast<int>(pv.x), static_cast<int>(pv.y), static_cast<int>(pv.width),
-                                           static_cast<int>(pv.height), withAlpha(Color{24, 30, 42, 240}, alpha),
-                                           withAlpha(Color{11, 15, 22, 240}, alpha));
-                    const unsigned int hex = ci.prof->color ? ci.prof->color : 0x78E1EB;
-                    drawCircleAA(Vector2{pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height}, 0.34f * pv.height,
-                                 scaleRgbColor(hex, 1.0f, 0.25f * alpha));
-                    const char* sym = ci.prof->icon.empty() ? "person" : ci.prof->icon.c_str();
-                    ico.drawCentered(sym, pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height,
-                                     std::round(0.54f * pv.height), scaleRgbColor(hex, 1.15f, alpha));
+                    if (!drawProfileAccessory(*values, ci.prof->id, skinTextures, pv, alpha)) {
+                        DrawRectangleGradientV(static_cast<int>(pv.x), static_cast<int>(pv.y), static_cast<int>(pv.width),
+                                               static_cast<int>(pv.height), withAlpha(Color{24, 30, 42, 240}, alpha),
+                                               withAlpha(Color{11, 15, 22, 240}, alpha));
+                        const unsigned int hex = ci.prof->color ? ci.prof->color : 0x78E1EB;
+                        drawCircleAA(Vector2{pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height}, 0.34f * pv.height,
+                                     scaleRgbColor(hex, 1.0f, 0.25f * alpha));
+                        const char* sym = ci.prof->icon.empty() ? "person" : ci.prof->icon.c_str();
+                        ico.drawCentered(sym, pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height,
+                                         std::round(0.54f * pv.height), scaleRgbColor(hex, 1.15f, alpha));
+                    }
                     DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * mCard), withAlpha(accent, 0.85f * alpha));
                 }
             } else {

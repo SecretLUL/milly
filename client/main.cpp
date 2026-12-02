@@ -811,7 +811,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         };
         addSample(ProgressNotice::Kind::Camo, w + ": Camo \"Magma\" unlocked", "camo_magma", static_cast<int>(pw));
         addSample(ProgressNotice::Kind::Trophy, "Trophy \"Juggernaut Helmet\" unlocked", "trophy_juggernaut_helmet", -1);
-        addSample(ProgressNotice::Kind::Camo, w + ": Camo \"Woodland\" unlocked", "camo_woodland", static_cast<int>(pw));
+        addSample(ProgressNotice::Kind::Profile, "Accessory \"Sunglasses\" unlocked", "face_shades", -1);
         addSample(ProgressNotice::Kind::PlayerLevel, "Player Level 60 - new: Lucky Dice", "charm_cube", -1);
     }
     if (!a.progressHint.empty()) {
