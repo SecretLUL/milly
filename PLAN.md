@@ -1,25 +1,21 @@
 # Milly – Design & Development Plan
 
-> **Single Source of Truth** · Updated: 2026-12-01 · Working title "Milly" (❓ may change) · **Protocol v16** (on `main`)
+> **Single Source of Truth** · Updated: 2026-12-02 · Working title "Milly" (❓ may change) · **Protocol v16** (on `main`)
 > Contributor, workflow, and testing rules live in [`AGENTS.md`](AGENTS.md); build/test commands in [`tools/DEVELOPER_REFERENCE.md`](tools/DEVELOPER_REFERENCE.md); build environment, stack & known technical pitfalls in [`tools/TECH_NOTES.md`](tools/TECH_NOTES.md).
 
 **Legend:** ✅ **Decided** (confirmed by Ammar) · 💡 **Proposal** (confirm with Ammar before merging to `main`) · ❓ **Open** (clarify before dependent implementation). Initial balancing numbers in `config/*.toml` are chosen by the implementing developer/agent and presented for tuning.
 
 ---
 
-## 1. Current Project Status (2026-12-01)
+## 1. Current Project Status (2026-12-02)
 
 - **Completed Foundation (M0–M5d & Expansions):**
   - **Weapons & Workbench:** **17 playable weapons** (AR, SMG, Shotgun, DMR, Sniper, LMG, Pistols, Special Weapons incl. M32 GL, RPG-7, Crossbow, M2 Flamethrower) + **M134-A2 Minigun** (**18/18** passing the 3D geometry checker), **41 procedural skins**, **5 trophy charms**, 12 attachment slots with a weight system, **4-view workbench** (Loadout Dashboard, Weapon Switcher, Tactical Blueprint, 2×6 Skins & Charms Dock), and hardened **weapon build pipeline**.
   - **Gameplay, Bosses & Events:** Wave survival on the Industrial Site map, Shooting Range & Wave Sandbox (`B` Workbench, `F4` Sandbox Menu), Hardcore mode, special waves (Blackout with 8 light drones, Ambush, Juggernaut Assault), mini-contracts (HVT, Supply Crate), loot drops, **enemy climbing** (286 off-mesh links), **8 regular enemy types** + **4 wave bosses** (Juggernaut, Pyro, Phantom, Technician) + **BIG BOSS Commander VEX** (every 10 waves, 5.5 m, 3 phases, 4 destructible modules, 2-wave victory buff).
   - **Equipment & Killstreaks:** Lethal (`[G]`: Frag, Molotov, C4 + `[H]`, Claymore), Tactical (`[Q]`: Flash, Smoke, Stim), **5 field upgrades** (`[C]`, cooldown + kill/revive bonus: Ammo Box, Armor Plate Box, Medic Station, Special Magazine with real reload animation, Emergency Adrenaline), **8 killstreaks** freely assignable to `[5]/[6]/[7]` (UAV, Jammer Pulse, Sentry Turret with 2-step placement mode, Hunter-Killer Drone Swarm, Mortar Strike with green target laser, Napalm Strike, Combat Overdrive, Juggernaut Suit with M134 Minigun). *Killstreak rule:* every multiple of the kill requirement readies the slot again (no stacking), killstreak kills do not count toward the streak, activating grants no XP.
-  - **Co-op, Online, Profile & Stability:** **Co-op up to 10 players** (2×5 lobby, dynamic 2-column HUD, majority vote for Wave Risk, first-person spectating, Ping system `[V]`, Last-Stand pistol), **Protocol v16** (33 medals with Bronze/Silver/Gold tiers, player level cap 100, player profile with 15 skins, 12 accessories, 19 profile pictures, 11 banners; worst-case snapshot `< 1,350 B MTU`), authoritative online accounts & signed self-updater (`Milly.exe`), **native Linux client** (X11/OpenGL, libcurl, CI build & portable tarball), **AMD OpenGL freeze fix** (VBO orphaning, `glFenceSync`, minimized guard, default Borderless Window).
+  - **Co-op, Online, Profile & Stability:** **Co-op up to 10 players** (2×5 lobby, dynamic 2-column HUD, majority vote for Wave Risk, first-person spectating, Ping system `[V]`, Last-Stand pistol), **Protocol v16** (33 medals with Bronze/Silver/Gold tiers, player level cap 100, player profile with 15 skins, 12 accessories, 19 profile pictures, 11 banners, skin-matched first-person arms; worst-case snapshot `< 1,350 B MTU`), authoritative online accounts & signed self-updater (`Milly.exe`), **native Linux client** (X11/OpenGL, libcurl, CI build & portable tarball), **AMD OpenGL freeze fix** (VBO orphaning, `glFenceSync`, minimized guard, default Borderless Window) & **Freeze Watchdog**.
   - **Codebase Refactoring & English Migration:** Structure & readability refactoring merged (`PR #3`: split large core/client/renderer/audio/HUD files, consolidated `AppState`/`FrameContext`/`PlayerInternal`, Linux `-Wall -Wextra` clean). Game UI (`en.toml`), website (`docs/`), public docs (`README.md`, `SELF_HOSTING.md`, `llms.txt`), folder/file names, configs/tools/shaders (Stage 1 & 2), and the entire C++ codebase & test suite (Stage 3) migrated to English.
-- **Known Open Minor Items:**
-  1. Check online flight of the local player's M32 GL grenade (`alter` in snapshot).
-  2. Update expected checksums for the 2 fixed input recordings before the next full test-fleet run.
-  3. Update `tools/workbench_inputs_check.ps1` to the 4-view workbench layout if needed.
-  4. First-person arms matching the selected player profile skin (separate follow-up step).
+- **Known Open Minor Items:** None currently.
 - **Archive (older milestones & logs):** Completed historical milestones and logs through 2026-11-29 are archived in the private repository `SecretLUL/milly-archiv`.
 
 ---
@@ -71,7 +67,6 @@ All numbers are initial tuning values in `config/`:
 ### 3.2 Additional Open Features & Technical Items
 
 - **✅ Juggernaut Minigun in Loot Drops** *(planned 2026-11-28)*: Rare loot drops (Legendary rental weapons) can also drop the M134 Minigun.
-- **✅ Freeze Watchdog in `client/diagnostics_win.cpp`** *(implemented/planned 2026-11-26)*: Background thread monitors frame heartbeat; if main thread hangs > ~8 s (outside loading/updates), writes freeze report + stack trace.
 - **Shooting Range Time Trial** *(open)*: Pop-up targets + best-time board on the shooting range.
 - **✅ Second PvE Mode "Missions"** *(later, once core expansions are complete)*: Short objective-based operations (eliminate HVT, secure object, extract).
 - **✅ Additional PvE Maps** *(at the very end)*: Subway/Parking Garage, Container Harbor/Cargo Ship, Snow Outpost.

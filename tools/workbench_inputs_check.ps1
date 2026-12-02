@@ -1,291 +1,283 @@
-# Prueft die Werkbank mit ECHTEN Eingaben: Das Skript startet das Spiel im Vollbild
-# und schickt Tastendruecke und Mausklicks so, wie sie von Tastatur und Maus kaemen.
+# Tests the 4-view workbench with REAL desktop inputs: launches the game in fullscreen
+# and dispatches keyboard and mouse events just as real hardware input would.
 #
-# Ablauf: Schiessstand starten -> B (Werkbank) -> Slot in der Liste anklicken -> Teil
-# anklicken -> Slot-Punkt direkt an der Waffe anklicken -> Teil anklicken -> Reiter
-# Loadout: Rauchgranate, Pistole umbauen (Schalldaempfer) -> Loadout auf Platz 1
-# speichern -> B (weiterspielen) -> schiessen, X, Granate, X -> Taste 2 (Pistole),
-# schiessen -> Mausrad (zurueck zur M4A1) -> Esc.
-# Danach wird geprueft: Der neue Bau gilt, er steht in der Aufnahme und in der
-# Bauten-Datei, und die Aufnahme laeuft beim Abspielen exakt gleich ab.
-# Zweiter Start: Der zuletzt benutzte Bau ist wieder an der Waffe; aus der Werkbank
-# wird per Knopf auf die Testmap gewechselt.
-# Dritter Start (M4b) mit einem Test-Spielstand (Spielerlevel 4, M4A1 Waffenlevel 4): Ein
-# gesperrtes Teil und die gesperrte Rauchgranate lassen sich nicht anklicken, ein Perk wird
-# per Klick gewaehlt. Der echte Spielstand bleibt unberuehrt. (Den Reiter Fortschritt gibt es in der Werkbank
-# seit dem 24.11.2026 nicht mehr: Fortschritt ist ein eigenes Menue.)
+# Flow:
+#   Run 1: Shooting Range -> B (Loadout) -> MODIFY primary (muzzle silencer, underbarrel
+#          grenade launcher, optic red dot) -> back to Loadout -> smoke grenade -> MODIFY
+#          secondary pistol (muzzle silencer) -> back to Loadout -> B (close) -> fire,
+#          toggle X + fire grenade, X, key 2 (pistol), fire, mouse wheel, Esc.
+#          Verifies effective loadout, recording build_change, builds.toml persistence,
+#          and deterministic replay checksum.
+#   Run 2: Reloads last loadout automatically -> B -> switch to Test Map -> fire -> Esc.
+#   Run 3: Progress save (Player level 4, Assault Rifle weapon level 4) -> verifies locked
+#          parts (scope_8x, smoke) cannot be equipped while unlocked holo + perk
+#          (sprint_reflex) work; real save files remain untouched.
 #
-# ACHTUNG: Waehrend des Laufs (ca. 30 Sekunden) Maus und Tastatur nicht anfassen.
-# Aufruf (vom Projektordner aus):
+# WARNING: Do not touch mouse or keyboard during the run (~35 seconds).
+# Usage (from repository root):
 #   powershell -ExecutionPolicy Bypass -File tools\workbench_inputs_check.ps1
-# (Ohne Umlaute geschrieben, damit jede PowerShell-Version die Datei richtig liest.)
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$wurzel = Split-Path -Parent $PSScriptRoot
-Set-Location $wurzel
-$milly = Join-Path $wurzel 'build\release\bin\milly.exe'
-$aus = Join-Path $wurzel 'output\werkbank_eingaben'
-if (-not (Test-Path $milly)) { Write-Host 'FEHLER: Das Spiel ist nicht gebaut.'; exit 2 }
-if (Test-Path $aus) { Remove-Item -Recurse -Force $aus }
-New-Item -ItemType Directory -Force $aus | Out-Null
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$milly = Join-Path $root 'build\release\bin\milly.exe'
+$out = Join-Path $root 'output\workbench_inputs'
+if (-not (Test-Path $milly)) { Write-Host 'ERROR: Game is not built (build\release\bin\milly.exe missing).'; exit 2 }
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force $out | Out-Null
 
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class Eingabe {
-    public static void Mausrad(int schritte) { mouse_event(0x0800, 0, 0, (uint)(120 * schritte), UIntPtr.Zero); }
+public static class WinInput {
+    public static void MouseWheel(int steps) { mouse_event(0x0800, 0, 0, (uint)(120 * steps), UIntPtr.Zero); }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
-    public static void Taste(byte vk, int ms) { keybd_event(vk, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(ms); keybd_event(vk, 0, 2, UIntPtr.Zero); }
-    public static void Klick(int ms) { mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(ms); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
-    public static void KlickAuf(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); Klick(60); System.Threading.Thread.Sleep(250); }
+    public static void Key(byte vk, int ms) { keybd_event(vk, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(ms); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+    public static void Click(int ms) { mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(ms); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    public static void ClickAt(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); Click(60); System.Threading.Thread.Sleep(250); }
 }
 '@
 
-# Holt das Spielfenster nach vorn und prueft, dass es wirklich vorn ist. Windows erlaubt
-# das Umschalten manchmal erst nach einem Tastendruck (Alt); ohne Erfolg bricht der Test
-# ab, damit keine Taste in einem anderen Fenster landet (z. B. im Browser oder Chat).
-function HoleNachVorn($prozess) {
-    for ($versuch = 0; $versuch -lt 20; $versuch++) {
-        $prozess.Refresh()
-        $fenster = $prozess.MainWindowHandle
-        if ($fenster -ne [IntPtr]::Zero) {
-            if ([Eingabe]::GetForegroundWindow() -eq $fenster) { return $true }
-            if ($versuch -gt 0) { [Eingabe]::Taste(0x12, 30) }   # Alt: erlaubt das Umschalten
-            [Eingabe]::SetForegroundWindow($fenster) | Out-Null
+# Bring the game window to the foreground and verify focus so no synthetic inputs leak to other windows.
+function FocusGameWindow($proc) {
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        $proc.Refresh()
+        $hwnd = $proc.MainWindowHandle
+        if ($hwnd -ne [IntPtr]::Zero) {
+            if ([WinInput]::GetForegroundWindow() -eq $hwnd) { return $true }
+            if ($attempt -gt 0) { [WinInput]::Key(0x12, 30) } # Alt allows foreground switch
+            [WinInput]::SetForegroundWindow($hwnd) | Out-Null
         }
         Start-Sleep -Milliseconds 300
     }
-    return ([Eingabe]::GetForegroundWindow() -eq $prozess.MainWindowHandle)
+    return ([WinInput]::GetForegroundWindow() -eq $proc.MainWindowHandle)
 }
 
-$breite = [Eingabe]::GetSystemMetrics(0)
-$hoehe = [Eingabe]::GetSystemMetrics(1)
+$screenW = [WinInput]::GetSystemMetrics(0)
+$screenH = [WinInput]::GetSystemMetrics(1)
 
-# --- 1. Spiel im Vollbild starten (Schiessstand, nackte Waffe, eigene Bauten-Datei) ---
-# Mit --test-workbench-regions schreibt das Spiel laufend auf, wo die anklickbaren Stellen
-# der Werkbank gerade liegen. So klickt das Skript genau dorthin, wohin ein Mensch klicken wuerde.
-$bauten = Join-Path $aus 'builds.toml'
-$orteDatei = Join-Path $aus 'workbench_regions.txt'
-$argumente = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-', '--builds', "`"$bauten`"",
-               '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus`"", '--duration', '40',
-               '--test-workbench-regions')
-$spiel = Start-Process -FilePath $milly -ArgumentList $argumente -PassThru -WorkingDirectory $wurzel
+# --- 1. Run 1: Shooting Range, bare loadout, isolated builds & settings --------
+$builds = Join-Path $out 'builds.toml'
+$settings = Join-Path $out 'settings.toml'
+$regionsFile = Join-Path $out 'workbench_regions.txt'
+$args1 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-', '--builds', "`"$builds`"",
+           '--settings', "`"$settings`"", '--output', "`"$out`"", '--duration', '40', '--test-workbench-regions')
+$game1 = Start-Process -FilePath $milly -ArgumentList $args1 -PassThru -WorkingDirectory $root
 Start-Sleep -Milliseconds 3500
-if (-not (HoleNachVorn $spiel)) {
-    Write-Host 'FEHLER: Das Spielfenster liess sich nicht nach vorn holen. Es wurden keine Tasten geschickt.'
-    if (-not $spiel.HasExited) { $spiel.Kill() }
+if (-not (FocusGameWindow $game1)) {
+    Write-Host 'ERROR: Could not focus game window for Run 1. No inputs were sent.'
+    if (-not $game1.HasExited) { $game1.Kill() }
     exit 2
 }
 Start-Sleep -Milliseconds 800
 
-$geklickt = New-Object System.Collections.Generic.List[string]
-function KlickeOrt([string]$name) {
-    Start-Sleep -Milliseconds 350   # dem Spiel Zeit geben, die Orte neu aufzuschreiben
-    if (-not (Test-Path $orteDatei)) { return }
-    foreach ($zeile in (Get-Content $orteDatei)) {
-        if ($zeile -match "^$([regex]::Escape($name)) (\d+) (\d+)$") {
-            [Eingabe]::KlickAuf([int]$Matches[1], [int]$Matches[2])
-            $script:geklickt.Add($name)
+$clicked = New-Object System.Collections.Generic.List[string]
+function ClickRegion([string]$name) {
+    Start-Sleep -Milliseconds 350 # allow the game to flush updated workbench_regions.txt
+    if (-not (Test-Path $regionsFile)) { return }
+    foreach ($line in (Get-Content $regionsFile)) {
+        if ($line -match "^$([regex]::Escape($name)) (\d+) (\d+)$") {
+            [WinInput]::ClickAt([int]$Matches[1], [int]$Matches[2])
+            $script:clicked.Add($name)
             return
         }
     }
 }
 
-# --- 2. Werkbank oeffnen und umbauen -------------------------------------------
-[Eingabe]::Taste(0x42, 60)           # B
+# --- 2. Open 4-view workbench and customize primary, tactical, and secondary ---
+[WinInput]::Key(0x42, 60) # B -> Loadout Dashboard
 Start-Sleep -Milliseconds 700
 
-KlickeOrt 'slot_muzzle'            # Zeile "Muendung" in der linken Liste
-KlickeOrt 'teil_silencer'      # Teil in der rechten Liste
-KlickeOrt 'slot_unterlauf'
-KlickeOrt 'teil_grenade_launcher'
-KlickeOrt 'punkt_optic'              # der Slot-Punkt direkt an der Waffe
-KlickeOrt 'teil_red_dot'
-KlickeOrt 'reiter_loadout'           # M4: Reiter "Loadout"
-KlickeOrt 'rauch'                    # taktische Granate: Rauch
-KlickeOrt 'pistol_umbauen'          # zurueck in den Reiter "Waffe", jetzt mit der Pistole
-KlickeOrt 'slot_muzzle'
-KlickeOrt 'teil_silencer'
-KlickeOrt 'reiter_loadout'           # die gespeicherten Loadouts stehen seit M5d nur noch im Reiter "Loadout"
-KlickeOrt 'speichern_1'              # Loadout auf Platz 1 speichern
+ClickRegion 'primaer_umbauen'       # Enter Modify view for primary (assault_rifle)
+ClickRegion 'slot_muzzle'           # Open Muzzle popover
+ClickRegion 'teil_silencer'         # Equip Silencer
+ClickRegion 'slot_underbarrel'      # Open Underbarrel popover
+ClickRegion 'teil_grenade_launcher' # Equip Underbarrel Grenade Launcher
+ClickRegion 'punkt_optic'           # Open Optic popover
+ClickRegion 'teil_red_dot'          # Equip Red Dot
+ClickRegion 'zurueck_loadout'       # Return to Loadout Dashboard
+ClickRegion 'smoke'                 # Select Smoke tactical grenade
+ClickRegion 'pistole_umbauen'       # Enter Modify view for secondary (pistol)
+ClickRegion 'slot_muzzle'           # Open Muzzle popover
+ClickRegion 'teil_silencer'         # Equip Silencer on pistol
+ClickRegion 'zurueck_loadout'       # Return to Loadout Dashboard (auto-saved to current & slot_1)
 
-[Eingabe]::Taste(0x42, 60)           # B: weiterspielen
+[WinInput]::Key(0x42, 60) # B -> back to Shooting Range
 Start-Sleep -Milliseconds 900
 
-# --- 3. Im Spiel: Schuesse (mit Schalldaempfer), dann X und eine Granate ----------
-[Eingabe]::Klick(200)
+# --- 3. In-game actions: fire rifle, toggle X + fire grenade, swap to pistol, wheel ---
+[WinInput]::Click(200)
 Start-Sleep -Milliseconds 500
-[Eingabe]::Taste(0x58, 60)           # X: Unterlauf-Waffe
+[WinInput]::Key(0x58, 60) # X: underbarrel grenade launcher
 Start-Sleep -Milliseconds 700
-[Eingabe]::Klick(60)                 # Granate
+[WinInput]::Click(60)     # fire launcher grenade
 Start-Sleep -Milliseconds 2500
-[Eingabe]::Taste(0x58, 60)           # X: zurueck zum Gewehr
+[WinInput]::Key(0x58, 60) # X: back to rifle
 Start-Sleep -Milliseconds 500
-[Eingabe]::Taste(0x32, 60)           # Taste 2: Pistole (M4)
+[WinInput]::Key(0x32, 60) # Key 2: pistol
 Start-Sleep -Milliseconds 700
-[Eingabe]::Klick(60)                 # ein Schuss aus der Pistole
+[WinInput]::Click(60)     # fire pistol
 Start-Sleep -Milliseconds 400
-[Eingabe]::Mausrad(1)                # Mausrad: zurueck zur M4A1
+[WinInput]::MouseWheel(1) # mouse wheel: cycle back
 Start-Sleep -Milliseconds 900
-[Eingabe]::Taste(0x1B, 60)           # Esc
-$null = $spiel.WaitForExit(15000)
-if (-not $spiel.HasExited) { $spiel.Kill() }
+[WinInput]::Key(0x1B, 60) # Esc
+$null = $game1.WaitForExit(15000)
+if (-not $game1.HasExited) { $game1.Kill() }
 
-# --- 3b. Zweiter Start: Der zuletzt benutzte Bau wird geladen; aus der Werkbank auf die Testmap wechseln ---
-$aus2 = Join-Path $aus 'zweiter_start'
-$orteDatei = Join-Path $aus2 'workbench_regions.txt'
-$argumente2 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--builds', "`"$bauten`"",
-                '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus2`"", '--duration', '40',
-                '--test-workbench-regions')
-$spiel2 = Start-Process -FilePath $milly -ArgumentList $argumente2 -PassThru -WorkingDirectory $wurzel
+# --- 3b. Run 2: Persistence & switch to Test Map from Loadout Dashboard -------
+$out2 = Join-Path $out 'run2'
+$regionsFile = Join-Path $out2 'workbench_regions.txt'
+$args2 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--builds', "`"$builds`"",
+           '--settings', "`"$settings`"", '--output', "`"$out2`"", '--duration', '40', '--test-workbench-regions')
+$game2 = Start-Process -FilePath $milly -ArgumentList $args2 -PassThru -WorkingDirectory $root
 Start-Sleep -Milliseconds 3500
-if (-not (HoleNachVorn $spiel2)) {
-    Write-Host 'FEHLER: Das Spielfenster liess sich beim zweiten Start nicht nach vorn holen. Es wurden keine Tasten geschickt.'
-    if (-not $spiel2.HasExited) { $spiel2.Kill() }
+if (-not (FocusGameWindow $game2)) {
+    Write-Host 'ERROR: Could not focus game window for Run 2. No inputs were sent.'
+    if (-not $game2.HasExited) { $game2.Kill() }
     exit 2
 }
 Start-Sleep -Milliseconds 800
-[Eingabe]::Taste(0x42, 60)           # B
+[WinInput]::Key(0x42, 60) # B -> Loadout Dashboard
 Start-Sleep -Milliseconds 700
-$vorher = $geklickt.Count
-KlickeOrt 'zur_testmap'              # Knopf "Zur Testmap mit Soldaten"
-$wechselGeklickt = $geklickt.Count -eq $vorher + 1
+$before2 = $clicked.Count
+ClickRegion 'zur_testmap' # Switch to Test Map
+$testmapClicked = ($clicked.Count -eq $before2 + 1)
 Start-Sleep -Milliseconds 1200
-[Eingabe]::Klick(250)                # ein paar Schuesse auf der Testmap
+[WinInput]::Click(250)    # fire on Test Map
 Start-Sleep -Milliseconds 800
-[Eingabe]::Taste(0x1B, 60)           # Esc
-$null = $spiel2.WaitForExit(15000)
-if (-not $spiel2.HasExited) { $spiel2.Kill() }
+[WinInput]::Key(0x1B, 60) # Esc
+$null = $game2.WaitForExit(15000)
+if (-not $game2.HasExited) { $game2.Kill() }
 
-# --- 3c. Dritter Start (M4b): Spielstand auf Spielerlevel 4, Schloesser und Perks ------------
-$aus3 = Join-Path $aus 'dritter_start'
-New-Item -ItemType Directory -Force $aus3 | Out-Null
-$spielstand3 = Join-Path $aus3 'save.toml'
+# --- 3c. Run 3: Progress locks & perks (Player Lv 4, Assault Rifle Lv 4) ------
+$out3 = Join-Path $out 'run3'
+New-Item -ItemType Directory -Force $out3 | Out-Null
+$save3 = Join-Path $out3 'save.toml'
 @'
 version = 1
-spieler_xp = 25000
-saat = 4242
+player_xp = 25000
+seed = 4242
 
-[waffen.assault_rifle]
+[weapons.assault_rifle]
 xp = 14000
 kills = 130
-tarnmuster = []
-'@ | Set-Content -Encoding UTF8 $spielstand3
-$stempel3 = (Get-FileHash $spielstand3).Hash
-$orteDatei = Join-Path $aus3 'workbench_regions.txt'
-$argumente3 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-', '--builds', "`"$(Join-Path $aus3 'builds.toml')`"",
-                '--save', "`"$spielstand3`"", '--heute', '2026-11-21',
-                '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus3`"", '--duration', '40',
-                '--test-workbench-regions')
-$spiel3 = Start-Process -FilePath $milly -ArgumentList $argumente3 -PassThru -WorkingDirectory $wurzel
+camos = []
+'@ | Set-Content -Encoding UTF8 $save3
+$hashBefore3 = (Get-FileHash $save3).Hash
+$regionsFile = Join-Path $out3 'workbench_regions.txt'
+$args3 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-',
+           '--builds', "`"$(Join-Path $out3 'builds.toml')`"", '--save', "`"$save3`"", '--today', '2026-11-21',
+           '--settings', "`"$settings`"", '--output', "`"$out3`"", '--duration', '40', '--test-workbench-regions')
+$game3 = Start-Process -FilePath $milly -ArgumentList $args3 -PassThru -WorkingDirectory $root
 Start-Sleep -Milliseconds 3500
-if (-not (HoleNachVorn $spiel3)) {
-    Write-Host 'FEHLER: Das Spielfenster liess sich beim dritten Start nicht nach vorn holen. Es wurden keine Tasten geschickt.'
-    if (-not $spiel3.HasExited) { $spiel3.Kill() }
+if (-not (FocusGameWindow $game3)) {
+    Write-Host 'ERROR: Could not focus game window for Run 3. No inputs were sent.'
+    if (-not $game3.HasExited) { $game3.Kill() }
     exit 2
 }
 Start-Sleep -Milliseconds 800
-[Eingabe]::Taste(0x42, 60)           # B
+[WinInput]::Key(0x42, 60) # B -> Loadout Dashboard
 Start-Sleep -Milliseconds 700
-$vorher3 = $geklickt.Count
-KlickeOrt 'slot_optic'
-KlickeOrt 'teil_zf_8x'               # gesperrt (ab Waffenlevel 16): darf nichts tun
-KlickeOrt 'teil_holo'                # frei (Waffenlevel 4)
-KlickeOrt 'reiter_loadout'
-KlickeOrt 'rauch'                    # gesperrt (ab Spielerlevel 6): darf nichts tun
-KlickeOrt 'perk_1'                   # Auswahlfeld fuer Perk-Platz 1 aufklappen
-KlickeOrt 'perkwahl_sprintreflex'
-$klicks3 = $geklickt.Count - $vorher3
+$before3 = $clicked.Count
+ClickRegion 'primaer_umbauen'
+ClickRegion 'slot_optic'
+ClickRegion 'teil_scope_8x'         # locked (weapon level 16): must be ignored
+ClickRegion 'teil_holo'             # unlocked (weapon level 4)
+ClickRegion 'zurueck_loadout'
+ClickRegion 'smoke'                 # locked (player level 11): must be ignored
+ClickRegion 'perk_1'                # expand Perk Slot 1
+ClickRegion 'perkwahl_sprint_reflex'
+$clicks3 = $clicked.Count - $before3
 Start-Sleep -Milliseconds 600
-[Eingabe]::Taste(0x42, 60)           # B: weiterspielen
+[WinInput]::Key(0x42, 60) # B -> apply loadout
 Start-Sleep -Milliseconds 900
-[Eingabe]::Taste(0x1B, 60)           # Esc
-$null = $spiel3.WaitForExit(15000)
-if (-not $spiel3.HasExited) { $spiel3.Kill() }
+[WinInput]::Key(0x1B, 60) # Esc
+$null = $game3.WaitForExit(15000)
+if (-not $game3.HasExited) { $game3.Kill() }
 
-# --- 4. Auswerten ----------------------------------------------------------------
-$bestanden = 0; $gesamt = 0
-$zeilen = New-Object System.Collections.Generic.List[string]
-function Melde([string]$name, [bool]$ok, [string]$detail) {
-    $script:gesamt++
-    if ($ok) { $script:bestanden++ }
-    $text = "$(if ($ok) { '[ OK ]' } else { '[FEHL]' }) $name"
+# --- 4. Evaluate results -------------------------------------------------------
+$passed = 0; $total = 0
+$lines = New-Object System.Collections.Generic.List[string]
+function Report([string]$name, [bool]$ok, [string]$detail) {
+    $script:total++
+    if ($ok) { $script:passed++ }
+    $text = "$(if ($ok) { '[ OK ]' } else { '[FAIL]' }) $name"
     if ($detail) { $text += "  ->  $detail" }
     Write-Host $text
-    $script:zeilen.Add($text)
+    $script:lines.Add($text)
 }
 
-$protokoll = if (Test-Path (Join-Path $aus 'protokoll.txt')) { Get-Content (Join-Path $aus 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
-$aufnahme = Join-Path $aus 'recording.txt'
-$kopf = if (Test-Path $aufnahme) { (Get-Content $aufnahme -TotalCount 12) -join "`n" } else { '' }
-$erwartet = 'primary=assault_rifle;tactical=rauch;assault_rifle:optic=red_dot,muzzle=silencer,unterlauf=grenade_launcher;pistol:muzzle=silencer'
+$log1 = if (Test-Path (Join-Path $out 'protokoll.txt')) { Get-Content (Join-Path $out 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
+$rec1 = Join-Path $out 'recording.txt'
+$head1 = if (Test-Path $rec1) { (Get-Content $rec1 -TotalCount 12) -join "`n" } else { '' }
+$expected1 = 'primary=assault_rifle;tactical=smoke;assault_rifle:optic=red_dot,muzzle=silencer,underbarrel=grenade_launcher;pistol:muzzle=silencer'
 
-Melde 'Taste B oeffnet die Werkbank' ($protokoll -match 'Werkbank ge\S+ffnet') ''
-Melde 'Alle zwoelf Stellen der Werkbank wurden gefunden und angeklickt' ($vorher -eq 12) (($geklickt | Select-Object -First 12) -join ', ')
-$neuerBau = ''
-if ($protokoll -match 'Neues Loadout ab Takt (\d+): (\S+)') { $neuerBau = $Matches[2] }
-Melde 'Klicks in Liste, an der Waffe und im Reiter Loadout ergeben das Loadout' ($neuerBau -eq $erwartet) "Loadout nach der Werkbank: $neuerBau"
-Melde 'Der Umbau steht in der Aufnahme' ($kopf -match "bau_wechsel \d+ $([regex]::Escape($erwartet))") ''
-$datei = if (Test-Path $bauten) { Get-Content $bauten -Raw } else { '' }
-Melde 'Das Loadout ist als "zuletzt benutzt" und auf Platz 1 gespeichert' (($datei -match "aktuell = `"$([regex]::Escape($erwartet))`"") -and ($datei -match "platz_1 = `"$([regex]::Escape($erwartet))`"")) ''
+Report 'Key B opens workbench' ($log1 -match 'Workbench opened') ''
+Report 'All 13 workbench regions found and clicked in Run 1' ($before2 -eq 13) (($clicked | Select-Object -First 13) -join ', ')
+$newBuild1 = ''
+if ($log1 -match 'New loadout from tick (\d+): (\S+)') { $newBuild1 = $Matches[2] }
+Report '4-view workbench clicks produce expected loadout' ($newBuild1 -eq $expected1) "Loadout: $newBuild1"
+Report 'Loadout change recorded in recording.txt' ($head1 -match "build_change \d+ $([regex]::Escape($expected1))") ''
+$buildsRaw1 = if (Test-Path $builds) { Get-Content $builds -Raw } else { '' }
+Report 'Loadout persisted as current and slot_1 in builds.toml' (($buildsRaw1 -match "current = `"$([regex]::Escape($expected1))`"") -and ($buildsRaw1 -match "slot_1 = `"$([regex]::Escape($expected1))`"")) ''
 
-$schuesse = 0
-if ($protokoll -match 'Runde: \d+ XP, \d+ Kills, \d+ Kopfsch\S+, (\d+) Sch') { $schuesse = [int]$Matches[1] }
-Melde 'Nach der Werkbank: Schuesse aus dem Gewehr und eine Granate (Taste X)' ($schuesse -ge 3) "$schuesse Schuesse"
-# M4: Taste 2 und Mausrad stehen als gedrueckte Tasten in der Aufnahme (Bit 18 = Taste 2, Bit 19 = Mausrad).
-$taste2 = $false; $rad = $false
-if (Test-Path $aufnahme) {
-    foreach ($z in (Get-Content $aufnahme)) {
-        if ($z -match '^(\d+) ') { $t = [uint32]$Matches[1]; if ($t -band 262144) { $taste2 = $true }; if ($t -band 524288) { $rad = $true } }
+$shots1 = 0
+if ($log1 -match 'Round: \d+ XP, \d+ kills, \d+ headshots, (\d+) shots') { $shots1 = [int]$Matches[1] }
+Report 'In-game shots and underbarrel grenade (X) fired after closing workbench' ($shots1 -ge 3) "$shots1 shots"
+# Bit 18 (262144) = key 2 (secondary), Bit 19 (524288) = mouse wheel weapon swap.
+$key2 = $false; $wheel = $false
+if (Test-Path $rec1) {
+    foreach ($z in (Get-Content $rec1)) {
+        if ($z -match '^(\d+) ') { $t = [uint32]$Matches[1]; if ($t -band 262144) { $key2 = $true }; if ($t -band 524288) { $wheel = $true } }
     }
 }
-Melde 'Taste 2 und Mausrad kommen im Spiel an (Waffenwechsel, M4)' ($taste2 -and $rad) "Taste 2: $taste2, Mausrad: $rad"
+Report 'Key 2 and mouse wheel recorded in input stream' ($key2 -and $wheel) "Key2: $key2, Wheel: $wheel"
 
-$summeLive = ''
-if ($protokoll -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeLive = $Matches[1] }
-$wieder = & $milly --replay $aufnahme --hidden --fast --mute --resolution 1280x720 --output (Join-Path $aus 'abspielen') 2>&1 | Out-String
-$summeWieder = ''
-if ($wieder -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeWieder = $Matches[1] }
-Melde 'Die Aufnahme laeuft beim Abspielen exakt gleich ab (gleiche Pruefsumme, mit Umbau)' ($summeLive -ne '' -and $summeLive -eq $summeWieder) "$summeLive / $summeWieder"
+$sumLive1 = ''
+if ($log1 -match 'Core checksum: ([0-9a-f]{16})') { $sumLive1 = $Matches[1] }
+$replay1 = & $milly --replay $rec1 --hidden --fast --mute --resolution 1280x720 --output (Join-Path $out 'replay1') 2>&1 | Out-String
+$sumReplay1 = ''
+if ($replay1 -match 'Core checksum: ([0-9a-f]{16})') { $sumReplay1 = $Matches[1] }
+Report 'Run 1 replay matches live core checksum bit-identically' ($sumLive1 -ne '' -and $sumLive1 -eq $sumReplay1) "$sumLive1 / $sumReplay1"
 
-# Zweiter Start
-$protokoll2 = if (Test-Path (Join-Path $aus2 'protokoll.txt')) { Get-Content (Join-Path $aus2 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
-Melde 'Beim naechsten Start ist das zuletzt benutzte Loadout wieder da' ($protokoll2 -match "Loadout: $([regex]::Escape($erwartet))") ''
-Melde 'Aus der Werkbank geht es per Knopf auf die Testmap, mit demselben Loadout' ($wechselGeklickt -and ($protokoll2 -match "Szenenwechsel: spiel \(Loadout: $([regex]::Escape($erwartet))\)")) ''
-$aufnahme2 = Join-Path $aus2 'recording.txt'
-$kopf2 = if (Test-Path $aufnahme2) { (Get-Content $aufnahme2 -TotalCount 8) -join "`n" } else { '' }
-$summeLive2 = ''
-if ($protokoll2 -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeLive2 = $Matches[1] }
-$wieder2 = & $milly --replay $aufnahme2 --hidden --fast --mute --resolution 1280x720 --output (Join-Path $aus2 'abspielen') 2>&1 | Out-String
-$summeWieder2 = ''
-if ($wieder2 -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeWieder2 = $Matches[1] }
-Melde 'Nach dem Wechsel: Die Aufnahme gehoert zur Testmap und laeuft beim Abspielen exakt gleich ab' (($kopf2 -match 'szene spiel') -and $summeLive2 -ne '' -and $summeLive2 -eq $summeWieder2) "$summeLive2 / $summeWieder2"
+# Run 2
+$log2 = if (Test-Path (Join-Path $out2 'protokoll.txt')) { Get-Content (Join-Path $out2 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
+Report 'Run 2 restores previous loadout on startup' ($log2 -match "Loadout: $([regex]::Escape($expected1))") ''
+Report 'Test Map button switches scene with same loadout' ($testmapClicked -and ($log2 -match "Scene switch: game \(Loadout: $([regex]::Escape($expected1))\)")) ''
+$rec2 = Join-Path $out2 'recording.txt'
+$head2 = if (Test-Path $rec2) { (Get-Content $rec2 -TotalCount 8) -join "`n" } else { '' }
+$sumLive2 = ''
+if ($log2 -match 'Core checksum: ([0-9a-f]{16})') { $sumLive2 = $Matches[1] }
+$replay2 = & $milly --replay $rec2 --hidden --fast --mute --resolution 1280x720 --output (Join-Path $out2 'replay2') 2>&1 | Out-String
+$sumReplay2 = ''
+if ($replay2 -match 'Core checksum: ([0-9a-f]{16})') { $sumReplay2 = $Matches[1] }
+Report 'Run 2 recording uses game scene and replays deterministically' (($head2 -match 'scene game') -and $sumLive2 -ne '' -and $sumLive2 -eq $sumReplay2) "$sumLive2 / $sumReplay2"
 
-# Dritter Start (M4b)
-$protokoll3 = if (Test-Path (Join-Path $aus3 'protokoll.txt')) { Get-Content (Join-Path $aus3 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
-$erwartet3 = 'primary=assault_rifle;perks=sprintreflex;assault_rifle:optic=holo'
-Melde 'M4b: Test-Spielstand geladen (Spielerlevel 4)' ($protokoll3 -match 'Spielstand: .*save\.toml, Spielerlevel 4 \(25000 XP\)') ''
-Melde 'M4b: alle sieben Stellen gefunden und angeklickt (Teile, Reiter, Perk-Auswahl)' ($klicks3 -eq 7) (($geklickt | Select-Object -Skip $vorher3) -join ', ')
-$bau3 = ''
-if ($protokoll3 -match 'Neues Loadout ab Takt (\d+): (\S+)') { $bau3 = $Matches[2] }
-Melde 'M4b: gesperrtes Teil und gesperrte Rauchgranate bleiben aus, freies Teil und Perk per Klick dran' ($bau3 -eq $erwartet3) "Loadout nach der Werkbank: $bau3"
-$bauten3 = if (Test-Path (Join-Path $aus3 'builds.toml')) { Get-Content (Join-Path $aus3 'builds.toml') -Raw } else { '' }
-Melde 'M4b: das Loadout mit Perk steht in der Bauten-Datei' ($bauten3 -match "aktuell = `"$([regex]::Escape($erwartet3))`"") ''
-$aufnahme3 = Join-Path $aus3 'recording.txt'
-$kopf3 = if (Test-Path $aufnahme3) { (Get-Content $aufnahme3 -TotalCount 12) -join "`n" } else { '' }
-Melde 'M4b: der Umbau mit Perk steht in der Aufnahme' ($kopf3 -match "bau_wechsel \d+ $([regex]::Escape($erwartet3))") ''
-$geschrieben3 = (Test-Path $spielstand3) -and ((Get-Content $spielstand3 -Raw) -match 'spieler_xp = 25000') -and ((Get-FileHash $spielstand3).Hash -ne $stempel3)
-Melde 'M4b: der Test-Spielstand wurde beim Beenden geschrieben (Aufgaben gezogen, XP unveraendert)' $geschrieben3 ''
+# Run 3
+$log3 = if (Test-Path (Join-Path $out3 'protokoll.txt')) { Get-Content (Join-Path $out3 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
+$expected3 = 'primary=assault_rifle;perks=sprint_reflex;assault_rifle:optic=holo'
+Report 'Run 3 loads test save (Player level 4)' ($log3 -match 'Progress: .*save\.toml, player level 4 \(25000 XP\)') ''
+Report 'Run 3 found and clicked all 8 regions (parts, back, perk picker)' ($clicks3 -eq 8) (($clicked | Select-Object -Skip $before3) -join ', ')
+$build3 = ''
+if ($log3 -match 'New loadout from tick (\d+): (\S+)') { $build3 = $Matches[2] }
+Report 'Locked parts stay blocked while unlocked holo and perk apply' ($build3 -eq $expected3) "Loadout: $build3"
+$buildsRaw3 = if (Test-Path (Join-Path $out3 'builds.toml')) { Get-Content (Join-Path $out3 'builds.toml') -Raw } else { '' }
+Report 'Run 3 loadout with perk saved in builds.toml' ($buildsRaw3 -match "current = `"$([regex]::Escape($expected3))`"") ''
+$rec3 = Join-Path $out3 'recording.txt'
+$head3 = if (Test-Path $rec3) { (Get-Content $rec3 -TotalCount 12) -join "`n" } else { '' }
+Report 'Run 3 build change with perk recorded in recording.txt' ($head3 -match "build_change \d+ $([regex]::Escape($expected3))") ''
+$saved3 = (Test-Path $save3) -and ((Get-Content $save3 -Raw) -match 'player_xp = 25000') -and ((Get-FileHash $save3).Hash -ne $hashBefore3)
+Report 'Run 3 save written on exit (challenges drawn, XP unchanged)' $saved3 ''
 
-$schluss = "$bestanden von $gesamt Pruefungen mit echten Eingaben bestanden"
+$summary = "$passed of $total real-input workbench checks passed"
 Write-Host ''
-Write-Host $schluss
-(@("Milly - Werkbank mit echten Eingaben - $(Get-Date -Format 'dd.MM.yyyy HH:mm:ss')", "Bildschirm: $breite x $hoehe", '') + $zeilen + @('', $schluss)) |
-    Set-Content -Encoding UTF8 (Join-Path $aus 'ergebnis.txt')
-if ($bestanden -eq $gesamt) { exit 0 } else { exit 1 }
+Write-Host $summary
+(@("Milly - Workbench real-input checks - $(Get-Date -Format 'dd.MM.yyyy HH:mm:ss')", "Screen: $screenW x $screenH", '') + $lines + @('', $summary)) |
+    Set-Content -Encoding UTF8 (Join-Path $out 'result.txt')
+if ($passed -eq $total) { exit 0 } else { exit 1 }

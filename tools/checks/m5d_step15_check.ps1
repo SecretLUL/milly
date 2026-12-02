@@ -147,7 +147,7 @@ $aufKopf = Join-Path $wurzel 'tools\recordings\headshots.txt'
 $aufFass = Join-Path $wurzel 'tools\recordings\barrel_near.txt'
 function PruefsummeVon([string]$auf, [string[]]$extra, [string]$ordName) {
     $r = Starte (@('--replay', $auf, '--hidden', '--fast', '--mute', '--output', (Join-Path $aus $ordName)) + $extra)
-    if ($r.Code -eq 0 -and $r.Text -match 'Pr.fsumme des Spielkerns:\s+([0-9a-f]+)') { return $Matches[1] }
+    if ($r.Code -eq 0 -and $r.Text -match '(?:Core checksum|Pr.fsumme des Spielkerns|fsumme des Spielkerns):\s*([0-9a-f]{16})') { return $Matches[1] }
     return ''
 }
 $pKopfStd = PruefsummeVon $aufKopf @() 'auf_kopf_std'

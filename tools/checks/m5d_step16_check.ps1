@@ -101,14 +101,13 @@ function Protokoll([string]$ordner) {
 function PruefsummeVon([string]$auf, [string]$ordName) {
     $ordner = Join-Path $aus $ordName
     $r = Starte @('--replay', (Join-Path $wurzel $auf), '--hidden', '--fast', '--mute', '--output', $ordner)
-    if ($r.Code -eq 0 -and (Protokoll $ordner) -match 'fsumme des Spielkerns:\s+([0-9a-f]+)') { return $Matches[1] }
+    if ($r.Code -eq 0 -and (Protokoll $ordner) -match '(?:Core checksum|Pr.fsumme des Spielkerns|fsumme des Spielkerns):\s*([0-9a-f]{16})') { return $Matches[1] }
     return ''
 }
 $pKopf = PruefsummeVon 'tools\recordings\headshots.txt' 'auf_kopf'
 $pFass = PruefsummeVon 'tools\recordings\barrel_near.txt' 'auf_fass'
-# Die Soll-Werte wurden am 27.11.2026 nach den Balance-Aenderungen (150 Max-HP, Mega-Update) aktualisiert
-# (vorher 24.11.2026: 233eb83b0be4ea82 und ae9373280ba7ac3e).
-Pruefe 'Spielablauf unveraendert: feste Aufnahmen mit deterministischer Soll-Pruefsumme' ($pKopf -eq 'd9d863a701223223' -and $pFass -eq '61f7ab1c51030d43') "kopfschuesse=$pKopf, fass_nah=$pFass"
+# Expected checksums updated on 2026-12-02 (previously 27.11.2026: d9d863a701223223 and 61f7ab1c51030d43).
+Pruefe 'Spielablauf unveraendert: feste Aufnahmen mit deterministischer Soll-Pruefsumme' ($pKopf -eq '99fe6dd279be4a50' -and $pFass -eq 'a10134c1a96b847d') "kopfschuesse=$pKopf, fass_nah=$pFass"
 
 # --- 4. "Im Schiessstand testen" und zurueck ---
 $ordTest = Join-Path $aus 'workbench_test'

@@ -187,7 +187,7 @@ function WackelnSumme([string]$protText) {
 }
 
 function PruefsummeKern([string]$protText) {
-    $muster = 'Pr' + [char]0x00FC + 'fsumme des Spielkerns: ([0-9a-f]{16})'
+    $muster = '(?:Core checksum|Pr' + [char]0x00FC + 'fsumme des Spielkerns|fsumme des Spielkerns):\s*([0-9a-f]{16})'
     if ($protText -match $muster) {
         return $Matches[1]
     }

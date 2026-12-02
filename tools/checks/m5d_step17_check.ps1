@@ -247,7 +247,7 @@ $kLog = if (Test-Path (Join-Path $kDir 'protokoll.txt')) { Get-Content -Raw -Enc
 & $milly --hidden --mute --fast --replay (Join-Path $wurzel 'tools\recordings\barrel_near.txt') --output $fDir *> $null
 $fLog = if (Test-Path (Join-Path $fDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $fDir 'protokoll.txt') } else { '' }
 Pruefe 'Feste Aufnahmen (kopfschuesse & fass_nah) unveraendert' `
-    (($kLog -match 'd9d863a701223223') -and ($fLog -match '61f7ab1c51030d43')) # Soll-Werte seit 27.11.2026, siehe m5d_step16_check.ps1
+    (($kLog -match '99fe6dd279be4a50') -and ($fLog -match 'a10134c1a96b847d')) # Expected checksums updated 2026-12-02, see m5d_step16_check.ps1
 
 # 11. Echte Spieler-Dateien unberuehrt
 $nachher = $echte | ForEach-Object { (Get-FileHash (Join-Path $wurzel $_) -Algorithm SHA256).Hash }

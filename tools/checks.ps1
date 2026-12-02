@@ -77,7 +77,7 @@ function Starte([string[]]$argumente) {
 }
 
 function Pruefsumme([string]$text) {
-    if ($text -match 'summe des Spielkerns: ([0-9a-f]{16})') { return $Matches[1] }
+    if ($text -match '(?:Core checksum|Pr.fsumme des Spielkerns|fsumme des Spielkerns):\s*([0-9a-f]{16})') { return $Matches[1] }
     return ''
 }
 

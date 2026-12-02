@@ -944,7 +944,8 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     // --- Grenades and crossbow bolts in flight -------------------------------------
     for (const Grenade& grenade : s.grenades) {
         if (grenade.kind == GRENADE_BOLT) {
-            if (grenade.age < 0.02f && !grenade.resting) continue;
+            // Distance check instead of grenade.age < 0.02f (grenade.age is not replicated in co-op snapshots).
+            if (!grenade.resting && length(grenade.pos - c.eye) < 0.45f) continue;
             const Vec3 dir = length(grenade.vel) > 0.1f ? normalized(grenade.vel) : Vec3{0.0f, 0.0f, 1.0f};
             const float yawB = std::atan2(dir.x, dir.z);
             const float pitchB = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
@@ -987,10 +988,11 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                                                0x8C9298, InstanceKind::Normal, Shape::Cylinder));
             continue;
         }
-        // Still in the tube (only own grenade: a grenadier has no tube in front of the camera, and in
-        // co-op the age is not in the snapshot -- it would never be seen otherwise).
-        if (grenade.age < 0.03f && !grenade.fromEnemy) continue;
-        frame.world.push_back(makeInstance(translation(grenade.pos) * rotationX(grenade.age * 9.0f) *
+        // Still in the tube: distance check instead of grenade.age < 0.03f (grenade.age is not
+        // replicated in co-op snapshots, which hid friendly M32/underbarrel grenades online).
+        if (!grenade.fromEnemy && length(grenade.pos - c.eye) < 0.55f) continue;
+        const float tumble = (grenade.age > 0.0f ? grenade.age : s.waves.time) * 9.0f;
+        frame.world.push_back(makeInstance(translation(grenade.pos) * rotationX(tumble) *
                                                scaling({0.068f, 0.12f, 0.068f}),
                                            0x3A422E, InstanceKind::Normal, Shape::Cylinder));
         const Vec3 back = normalized(grenade.vel) * -1.0f;
