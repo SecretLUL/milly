@@ -603,6 +603,330 @@ TEST_CASE("Events: Rental weapon full lifecycle (original build, 2nd rental weap
     }
 }
 
+TEST_CASE("Events: Duplicate M4A1 rental weapon in secondary and Gunsmith slots keeps independent builds, stats, ammo, and clean return") {
+    const auto values = loadTestValues();
+
+    // Find a deterministic seed for AssaultRifle whose rental build clearly differs from our custom own M4A1
+    // (different optic/camo/mag and ideally an underbarrel weapon so we exercise [X] switching too).
+    std::uint32_t m4RentalSeed = 1u;
+    for (std::uint32_t s = 100u; s < 5000u; ++s) {
+        const Build b = generateRentalWeaponBuild(*values, WeaponClass::AssaultRifle, s);
+        const WeaponValues w = computeWeapon(*values, b, WeaponClass::AssaultRifle);
+        if (w.magazine != 20 && w.underbarrel != UnderbarrelKind::None && b.in(Slot::Optic) != "red_dot" &&
+            b.in(Slot::Cosmetic) != "camo_olive") {
+            m4RentalSeed = s;
+            break;
+        }
+    }
+    const Build expectedRentalM4 = generateRentalWeaponBuild(*values, WeaponClass::AssaultRifle, m4RentalSeed);
+    const WeaponValues expectedRentalW = computeWeapon(*values, expectedRentalM4, WeaponClass::AssaultRifle);
+    REQUIRE(expectedRentalW.magazine != 20);
+    REQUIRE(expectedRentalW.underbarrel != UnderbarrelKind::None);
+
+    // 1) Own M4A1 in Slot 0 + Rental M4A1 in Slot 1 (secondary) and Slot 2 (Gunsmith 3rd slot).
+    {
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.secondary = WeaponClass::Pistol;
+        lo.special = WeaponClass::GrenadeLauncher;
+        lo.perks[1] = "gunsmith"; // enables 3rd weapon slot
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Optic) = "red_dot";
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Cosmetic) = "camo_olive";
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Magazine) = "mag_compact"; // 20-round mag
+        lo.buildOf(WeaponClass::Pistol).in(Slot::Optic) = "red_dot";
+        const Build ownM4Build = lo.buildOf(WeaponClass::AssaultRifle);
+        const WeaponValues ownM4W = computeWeapon(*values, ownM4Build, WeaponClass::AssaultRifle);
+        REQUIRE(ownM4W.magazine == 20);
+
+        Game game(buildIndustrialMap(), values, 141, lo);
+        game.setInvulnerable(true);
+        game.stopWaves();
+        REQUIRE(game.state().weaponCount == 3);
+        REQUIRE(game.state().activeWeapon == 0);
+        REQUIRE(game.build() == ownM4Build);
+
+        // Switch to Slot 1 (Pistol) and pick up Rental M4A1 -> now carrying TWO M4A1s (slot 0 = own, slot 1 = rental)!
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(0.8f));
+        REQUIRE(game.state().activeWeapon == 1);
+        REQUIRE(game.weapon().weaponClass == WeaponClass::Pistol);
+
+        LootDrop rentalM4;
+        rentalM4.kind = LOOT_RENTAL_WEAPON;
+        rentalM4.rarity = LootRarity::Legendary;
+        rentalM4.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+        rentalM4.seed = m4RentalSeed;
+        rentalM4.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rentalM4);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+        game.step({});
+
+        REQUIRE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.rentalWeaponSlot == 1);
+        CHECK(game.state().player.rentalWeaponSeed == m4RentalSeed);
+        CHECK(game.state().activeWeapon == 1);
+        CHECK(game.weapon().weaponClass == WeaponClass::AssaultRifle);
+        CHECK(game.weapon().magazine == expectedRentalW.magazine);
+        CHECK(game.build() == expectedRentalM4);
+        CHECK(game.buildAtSlot(0) == ownM4Build);
+        CHECK(game.buildAtSlot(1) == expectedRentalM4);
+        // Loadout must NEVER be mutated by a rental weapon!
+        CHECK(game.loadout().buildOf(WeaponClass::AssaultRifle) == ownM4Build);
+
+        // Fire shots with Rental M4A1 (Slot 1) and verify Slot 0's ammo is untouched.
+        const int ownAmmoBefore = game.state().weaponSlots[0].ammo;
+        const int ownReserveBefore = game.state().weaponSlots[0].reserve;
+        const int rentalAmmoStart = game.state().weapon.ammo;
+        runTicks(game, BTN_FIRE, seconds(0.25f));
+        game.step({});
+        const int rentalAmmoAfterFire = game.state().weapon.ammo;
+        CHECK(rentalAmmoAfterFire < rentalAmmoStart);
+        CHECK(game.state().weaponSlots[0].ammo == ownAmmoBefore);
+        CHECK(game.state().weaponSlots[0].reserve == ownReserveBefore);
+
+        // Toggle underbarrel on Rental M4A1 and verify it works while Own M4A1 has no underbarrel.
+        game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+        CHECK(game.state().weapon.underbarrelActive);
+        game.step({});
+        game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+        CHECK_FALSE(game.state().weapon.underbarrelActive);
+        game.step({});
+
+        // Reload Rental M4A1 and verify reserve decreases only on Slot 1.
+        const int rentalReserveBeforeReload = game.state().weapon.reserve;
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(4.0f));
+        CHECK_FALSE(game.state().weapon.reloading);
+        CHECK(game.state().weapon.reserve < rentalReserveBeforeReload);
+        CHECK(game.state().weaponSlots[0].reserve == ownReserveBefore);
+
+        // Switch to Slot 0 (Own M4A1): must use Own M4A1's build, optic, camo, mag, and stats — NOT the rental's!
+        game.step({BTN_WEAPON_1, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(1.0f));
+        REQUIRE(game.state().activeWeapon == 0);
+        CHECK(game.weapon().weaponClass == WeaponClass::AssaultRifle);
+        CHECK(game.build() == ownM4Build);
+        CHECK(game.weapon().magazine == ownM4W.magazine);
+        CHECK(game.weapon().underbarrel == UnderbarrelKind::None);
+        CHECK(game.weapon().adsFov == doctest::Approx(ownM4W.adsFov));
+        CHECK(game.weapon().suppressor == ownM4W.suppressor);
+
+        // Fire Own M4A1 and verify Slot 1 (Rental M4A1) ammo/reserve stay untouched.
+        const int rentalAmmoSaved = game.state().weaponSlots[1].ammo;
+        const int rentalReserveSaved = game.state().weaponSlots[1].reserve;
+        runTicks(game, BTN_FIRE, seconds(0.2f));
+        game.step({});
+        CHECK(game.state().weapon.ammo < ownAmmoBefore);
+        CHECK(game.state().weaponSlots[1].ammo == rentalAmmoSaved);
+        CHECK(game.state().weaponSlots[1].reserve == rentalReserveSaved);
+
+        // Live config reload (setValues) while carrying BOTH M4A1s must preserve both builds & weapons cleanly!
+        game.setValues(values);
+        CHECK(game.state().player.hasRentalWeapon);
+        CHECK(game.buildAtSlot(0) == ownM4Build);
+        CHECK(game.buildAtSlot(1) == expectedRentalM4);
+        CHECK(game.weaponAtSlot(0).magazine == ownM4W.magazine);
+        CHECK(game.weaponAtSlot(1).magazine == expectedRentalW.magazine);
+
+        // Switch back to Slot 1 (Rental M4A1) -> still has exact rental build & stats!
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(1.0f));
+        REQUIRE(game.state().activeWeapon == 1);
+        CHECK(game.build() == expectedRentalM4);
+        CHECK(game.weapon().magazine == expectedRentalW.magazine);
+
+        // Empty Rental M4A1 (main + underbarrel) -> auto-returns Slot 1 to Pistol while Own M4A1 stays intact!
+        game.mutableState().weapon.ammo = 0;
+        game.mutableState().weapon.reserve = 0;
+        game.mutableState().weapon.underbarrelAmmo = 0;
+        game.mutableState().weapon.underbarrelReserve = 0;
+        game.mutableState().weaponSlots[1] = game.state().weapon;
+        runTicks(game, 0, seconds(0.6f));
+        CHECK_FALSE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.rentalWeaponSlot == 255);
+        CHECK(game.weapon().weaponClass == WeaponClass::Pistol);
+        CHECK(game.build().in(Slot::Optic) == "red_dot");
+        CHECK(game.buildAtSlot(0) == ownM4Build);
+        CHECK(game.weaponAtSlot(0).magazine == ownM4W.magazine);
+
+        // Now switch to Slot 2 (Gunsmith 3rd slot) and pick up Rental M4A1 -> verify Slot 2 works identically!
+        game.step({BTN_WEAPON_3, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(1.2f));
+        REQUIRE(game.state().activeWeapon == 2);
+        rentalM4.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rentalM4);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+        game.step({});
+        REQUIRE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.rentalWeaponSlot == 2);
+        CHECK(game.state().activeWeapon == 2);
+        CHECK(game.build() == expectedRentalM4);
+        CHECK(game.buildAtSlot(0) == ownM4Build);
+
+        // Return manually -> Slot 2 restored to GrenadeLauncher, Slot 0 still Own M4A1.
+        game.returnLoanWeapon();
+        CHECK_FALSE(game.state().player.hasRentalWeapon);
+        CHECK(game.weapon().weaponClass == WeaponClass::GrenadeLauncher);
+        CHECK(game.buildAtSlot(0) == ownM4Build);
+    }
+
+    // 2) Same-slot duplicate (Own M4A1 in Slot 0 replaced by Rental M4A1, then 2nd Rental M4A1, then returned)
+    //    plus universal check with another duplicate weapon ID (Own SMG in Slot 0 + Rental SMG in Slot 1).
+    {
+        Loadout lo;
+        lo.primary = WeaponClass::Smg;
+        lo.secondary = WeaponClass::Pistol;
+        lo.buildOf(WeaponClass::Smg).in(Slot::Optic) = "red_dot";
+        lo.buildOf(WeaponClass::Smg).in(Slot::Cosmetic) = "camo_sand";
+        const Build ownSmgBuild = lo.buildOf(WeaponClass::Smg);
+
+        Game game(buildIndustrialMap(), values, 142, lo);
+        game.setInvulnerable(true);
+        game.stopWaves();
+
+        // Switch to Slot 1 (Pistol) and pick up Rental SMG -> Slot 0 = Own SMG, Slot 1 = Rental SMG!
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(0.8f));
+        REQUIRE(game.state().activeWeapon == 1);
+
+        const std::uint32_t smgSeed = 54321u;
+        const Build expectedRentalSmg = generateRentalWeaponBuild(*values, WeaponClass::Smg, smgSeed);
+        LootDrop rentalSmg;
+        rentalSmg.kind = LOOT_RENTAL_WEAPON;
+        rentalSmg.rarity = LootRarity::Legendary;
+        rentalSmg.weapon = static_cast<int>(WeaponClass::Smg);
+        rentalSmg.seed = smgSeed;
+        rentalSmg.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rentalSmg);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+        game.step({});
+
+        REQUIRE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.rentalWeaponSlot == 1);
+        CHECK(game.build() == expectedRentalSmg);
+        CHECK(game.buildAtSlot(0) == ownSmgBuild);
+        CHECK(game.loadout().buildOf(WeaponClass::Smg) == ownSmgBuild);
+
+        // Switch to Slot 0 (Own SMG) -> must show Own SMG build!
+        game.step({BTN_WEAPON_1, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(0.8f));
+        CHECK(game.state().activeWeapon == 0);
+        CHECK(game.build() == ownSmgBuild);
+
+        // While holding Slot 0, pick up a 2nd Rental M4A1 -> replaces Slot 1 (rental slot), Slot 0 stays Own SMG!
+        LootDrop rental2;
+        rental2.kind = LOOT_RENTAL_WEAPON;
+        rental2.rarity = LootRarity::Legendary;
+        rental2.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+        rental2.seed = m4RentalSeed;
+        rental2.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rental2);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+        game.step({});
+        CHECK(game.state().player.rentalWeaponSlot == 1);
+        CHECK(game.state().activeWeapon == 1);
+        CHECK(game.weapon().weaponClass == WeaponClass::AssaultRifle);
+        CHECK(game.build() == expectedRentalM4);
+        CHECK(game.buildAtSlot(0) == ownSmgBuild);
+
+        game.returnLoanWeapon();
+        CHECK_FALSE(game.state().player.hasRentalWeapon);
+        CHECK(game.weapon().weaponClass == WeaponClass::Pistol);
+        CHECK(game.buildAtSlot(0) == ownSmgBuild);
+    }
+}
+
+TEST_CASE("Events: Rental weapon edge cases (Special Magazine isolation, solo death restart, Juggernaut Suit guard)") {
+    const auto values = loadTestValues();
+
+    // 1) Special Magazine loaded on Own M4A1 must NOT leak onto a Rental M4A1 picked up into the same slot.
+    {
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.field = FieldUpgradeKind::SpecialMagazine;
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Magazine) = "mag_drum"; // 75 rounds (> 30)
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Cosmetic) = "camo_olive";
+
+        Game game(buildIndustrialMap(), values, 143, lo);
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.mutableState().player.fieldCharge = 1.0f;
+
+        game.step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(4.5f));
+        REQUIRE(game.state().player.fieldExtra.specialMagRounds > 0);
+
+        LootDrop rentalM4;
+        rentalM4.kind = LOOT_RENTAL_WEAPON;
+        rentalM4.rarity = LootRarity::Legendary;
+        rentalM4.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+        rentalM4.seed = 7777u;
+        rentalM4.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rentalM4);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+        game.step({});
+
+        REQUIRE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.fieldExtra.specialMagRounds == 0);
+    }
+
+    // 2) Solo death + restart while holding a rental weapon must restore the player's true loadout (not keep the rental).
+    {
+        const auto fastRestart = valuesWith([](Values& v) { v.player.restartAfterDeath = 0.2f; });
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Optic) = "holo";
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Cosmetic) = "camo_gold";
+        lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Magazine) = "mag_compact";
+        const Build ownBuild = lo.buildOf(WeaponClass::AssaultRifle);
+
+        Game game(buildMap("game"), fastRestart, 144, lo);
+        auto rentalSlots = game.state().weaponSlots;
+        rentalSlots[0].weaponClass = static_cast<int>(WeaponClass::Smg);
+        game.syncClientWeapon(0, rentalSlots[0], rentalSlots, 2, 0, 8888u);
+        REQUIRE(game.state().player.hasRentalWeapon);
+        REQUIRE(game.weapon().weaponClass == WeaponClass::Smg);
+
+        game.damagePlayer(500.0f, game.state().player.pos + Vec3{1.0f, 0.0f, 0.0f});
+        REQUIRE(game.state().player.dead);
+        runTicks(game, 0, seconds(0.4f));
+
+        CHECK_FALSE(game.state().player.dead);
+        CHECK_FALSE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().player.rentalWeaponSlot == 255);
+        CHECK(game.weapon().weaponClass == WeaponClass::AssaultRifle);
+        CHECK(game.build() == ownBuild);
+        CHECK(game.weapon().magazine == 20);
+    }
+
+    // 3) Juggernaut Suit active must NOT consume a rental weapon drop when pressing [E].
+    {
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.killstreaks = {KillstreakKind::JuggernautSuit, KillstreakKind::Uav, KillstreakKind::MortarStrike};
+        Game game(buildIndustrialMap(), values, 146, lo);
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.mutableState().player.streakReadyMask = 1u;
+
+        game.step({BTN_STREAK_1, 0.0f, 0.0f});
+        REQUIRE(game.state().player.ksJuggernaut.suitActive);
+        game.step({});
+
+        LootDrop rental;
+        rental.kind = LOOT_RENTAL_WEAPON;
+        rental.rarity = LootRarity::Legendary;
+        rental.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+        rental.seed = 9999u;
+        rental.pos = game.state().player.pos + Vec3{0.6f, 0.0f, 0.0f};
+        game.mutableState().loot.push_back(rental);
+        game.step({BTN_PLATE, 0.0f, 0.0f});
+
+        CHECK_FALSE(game.state().player.hasRentalWeapon);
+        CHECK(game.state().loot.size() == 1);
+    }
+}
+
 TEST_CASE("Events: Mortar designator (Variant A cancel, sky check, roof warning & fast salvo)") {
     const auto values = loadTestValues();
     Map m = buildIndustrialMap();

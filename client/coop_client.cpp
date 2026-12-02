@@ -433,7 +433,8 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
             if (i == s.activeWeapon) continue;
             const WeaponState& local = s.weaponSlots[static_cast<std::size_t>(i)];
             const WeaponState& srv = snap.weaponSlots[static_cast<std::size_t>(i)];
-            if (local.weaponClass != srv.weaponClass || local.magazine != srv.magazine) {
+            if (local.weaponClass != srv.weaponClass || local.magazine != srv.magazine ||
+                local.underbarrelKind != srv.underbarrelKind || local.fireMode != srv.fireMode) {
                 weaponMismatch = true;
                 break;
             }
@@ -481,6 +482,9 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
             local.ammo = srv.ammo;
             local.reserve = srv.reserve;
             local.reserveMax = srv.reserveMax;
+            local.underbarrelAmmo = srv.underbarrelAmmo;
+            local.underbarrelReserve = srv.underbarrelReserve;
+            local.underbarrelReserveMax = srv.underbarrelReserveMax;
         } else if (phaseChanged || weaponActionAcked) {
             local = srv;
         }
@@ -795,8 +799,11 @@ void CoopClient::stepInGame(World& world, const Input& input) {
 
     // 2. Locally predict own movement & weapon (0 ms input delay).
     const int ammoBefore = game->state().weapon.ammo;
+    const int ubAmmoBefore = game->state().weapon.underbarrelAmmo;
     const bool reloadingBefore = game->state().weapon.reloading;
     const int activeBefore = game->state().activeWeapon;
+    const int fireModeBefore = game->state().weapon.fireMode;
+    const bool underbarrelBefore = game->state().weapon.underbarrelActive;
     const float swapBefore = game->state().player.swapRatio;
     const bool knifeBefore = game->state().player.knifeEquipped;
     const bool mortarBefore = game->state().player.mortarAiming;
@@ -804,15 +811,18 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
     game->stepClientPrediction(input);
     const int ammoNow = game->state().weapon.ammo;
+    const int ubAmmoNow = game->state().weapon.underbarrelAmmo;
     const bool reloadingNow = game->state().weapon.reloading;
     if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||
-        game->state().activeWeapon != activeBefore || game->state().player.swapRatio > 0.0f ||
+        game->state().activeWeapon != activeBefore || game->state().weapon.fireMode != fireModeBefore ||
+        game->state().weapon.underbarrelActive != underbarrelBefore || game->state().player.swapRatio > 0.0f ||
         swapBefore > 0.0f || game->state().player.knifeEquipped != knifeBefore ||
         game->state().player.mortarAiming != mortarBefore ||
         game->state().player.ksAirstrike.napalmAiming != napalmBefore ||
-        game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore) {
+        game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore ||
+        ubAmmoNow > ubAmmoBefore) {
         lastWeaponActionSeq_ = seq;
-    } else if (ammoNow < ammoBefore) {
+    } else if (ammoNow < ammoBefore || ubAmmoNow < ubAmmoBefore) {
         lastShotSeq_ = seq;
     }
     wasReloading_ = reloadingNow;

@@ -208,6 +208,7 @@ void Game::updateInteractHint() {
     if (map_.waves && !s_.loot.empty()) {
         for (const LootDrop& l : s_.loot) {
             if (l.kind < LOOT_BUFF_DAMAGE) continue;
+            if (l.kind == LOOT_RENTAL_WEAPON && s.ksJuggernaut.suitActive) continue;
             if (std::fabs(l.pos.y - s.pos.y) > 1.8f) continue;
             if (horizontalDistance(l.pos, s.pos) < 2.4f) {
                 s.canInteract = true;

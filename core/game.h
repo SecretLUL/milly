@@ -59,6 +59,8 @@ public:
     }
     // Build of the weapon in hand.
     const Build& build() const;
+    // Build of the weapon in slot 0 (Primary), 1 (Secondary), or 2 (Special with Gunsmith perk).
+    const Build& buildAtSlot(int slot) const;
     const Loadout& loadout() const { return loadout_; }
     // Combined effect of selected perks.
     const PerkEffect& perks() const { return perk_; }
@@ -491,10 +493,10 @@ private:
         WeaponValues savedLoanWeapon;
         WeaponState savedLoanState;
         WeaponClass savedLoanKind = WeaponClass::AssaultRifle;
-        Build savedLoanBuild;
-        bool hasLoanTargetBuild = false;
-        WeaponClass loanTargetKind = WeaponClass::AssaultRifle;
-        Build savedLoanTargetBuild;
+        int savedLoanReloadCounter = 0;
+        WeaponClass loanWeaponKind = WeaponClass::AssaultRifle;
+        std::uint32_t loanWeaponSeed = 0;
+        Build loanWeaponBuild;
         float loanWeaponEmptyTimer = 0.0f;
         int loanWeaponWave = 0;
         bool ePlateLock = false;

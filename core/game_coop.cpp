@@ -1162,8 +1162,9 @@ void Game::buildTeammateList(int withoutSlot, std::vector<TeammateState>& out) c
         m.muzzleFlash = sl.weaponState.muzzleFlash;
         m.laserOn = sl.weaponState.laserOn;
         m.knifeEquipped = sl.player.knifeEquipped;
+        const bool isDownedBackup = sl.player.downed && sl.internal.downedBackupPistolActive && sl.activeWeapon == 1;
         const bool hasActiveLoan = sl.player.hasRentalWeapon && sl.player.rentalWeaponSeed != 0u &&
-                                   static_cast<int>(sl.player.rentalWeaponSlot) == sl.activeWeapon;
+                                   static_cast<int>(sl.player.rentalWeaponSlot) == sl.activeWeapon && !isDownedBackup;
         m.hasRentalWeapon = hasActiveLoan;
         // Skeleton 29.11.2026: 2 bits per group for 3rd-person rendering
         m.fieldNewBits = fieldExtraTeammateBits(sl.player.fieldExtra);
@@ -1463,6 +1464,12 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
                             int slotCount, std::uint8_t loanSlot, std::uint32_t loanSeed) {
     const int n = std::clamp(slotCount, 2, STATE_WEAPON_SLOTS);
     const int act = std::clamp(activeSlot, 0, n - 1);
+    const int prevActiveSlot = std::clamp(s_.activeWeapon, 0, n - 1);
+    const bool prevHadLoan = p_.loanWeaponActive;
+    const int prevLoanSlot = p_.rentalWeaponSlot;
+    const std::uint32_t prevLoanSeed = p_.loanWeaponSeed;
+
+    p_.reloadCounterSlot[static_cast<std::size_t>(prevActiveSlot)] = p_.reloadCounter;
     s_.weaponCount = n;
     s_.activeWeapon = act;
     s_.weaponSlots = slots;
@@ -1477,73 +1484,64 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
     };
 
     const bool hasLoan = (loanSlot < static_cast<std::uint8_t>(n)) && (loanSeed != 0u);
+    const int lp = hasLoan ? static_cast<int>(loanSlot) : -1;
+    const WeaponClass slot1Class =
+        static_cast<WeaponClass>(std::clamp(slots[1].weaponClass, 0, WEAPON_COUNT - 1));
+    const bool slot1IsDownedBackup =
+        s_.player.downed && slot1Class == WeaponClass::Pistol &&
+        ((hasLoan && lp == 1 && prevHadLoan && prevLoanSlot == 1 && p_.loanWeaponKind != WeaponClass::Pistol) ||
+         (!hasLoan && !isPistol(loadout_.weaponInSlot(1))) ||
+         (hasLoan && lp == 1 && !prevHadLoan && slots[1].magazine == values_->pistol.magazine &&
+          slots[1].underbarrelKind == 0 && slots[1].fireMode == FIRE_MODE_SEMI));
+    p_.downedBackupPistolActive = slot1IsDownedBackup;
+
+    const bool rentalChanged =
+        (prevHadLoan != hasLoan) || (hasLoan && (prevLoanSlot != lp || prevLoanSeed != loanSeed));
     if (hasLoan) {
-        const int lp = static_cast<int>(loanSlot);
-        if (!p_.loanWeaponActive) {
-            p_.savedLoanKind = weapons_[static_cast<std::size_t>(lp)].weaponClass;
-            p_.savedLoanBuild = loadout_.buildOf(p_.savedLoanKind);
-            p_.savedLoanWeapon = weapons_[static_cast<std::size_t>(lp)];
-            p_.savedLoanState = s_.weaponSlots[static_cast<std::size_t>(lp)];
-        } else if (p_.hasLoanTargetBuild) {
-            loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
-            p_.hasLoanTargetBuild = false;
-        }
-        const WeaponClass loanWc = static_cast<WeaponClass>(
-            std::clamp(slots[static_cast<std::size_t>(lp)].weaponClass, 0, WEAPON_COUNT - 1));
-        if (loanWc != p_.savedLoanKind) {
-            p_.hasLoanTargetBuild = true;
-            p_.loanTargetKind = loanWc;
-            p_.savedLoanTargetBuild = loadout_.buildOf(loanWc);
-        }
         s_.player.hasRentalWeapon = true;
         s_.player.rentalWeaponSlot = loanSlot;
         s_.player.rentalWeaponSeed = loanSeed;
         p_.loanWeaponActive = true;
         p_.rentalWeaponSlot = lp;
-    } else if (p_.loanWeaponActive) {
-        // Server returned the loan weapon (true -> false): immediately restore original build & slot!
-        const int lp = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
-        if (p_.hasLoanTargetBuild) {
-            loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
-            p_.hasLoanTargetBuild = false;
+        p_.loanWeaponSeed = loanSeed;
+        if (!(slot1IsDownedBackup && lp == 1)) {
+            const WeaponClass loanWc = static_cast<WeaponClass>(
+                std::clamp(slots[static_cast<std::size_t>(lp)].weaponClass, 0, WEAPON_COUNT - 1));
+            p_.loanWeaponKind = loanWc;
+            p_.loanWeaponBuild = generateRentalWeaponBuild(*values_, loanWc, loanSeed);
         }
-        loadout_.buildOf(p_.savedLoanKind) = p_.savedLoanBuild;
-        const WeaponClass slotWc = static_cast<WeaponClass>(
-            std::clamp(slots[static_cast<std::size_t>(lp)].weaponClass, 0, WEAPON_COUNT - 1));
-        weapons_[static_cast<std::size_t>(lp)] = buildWeaponWithPerks(loadout_.buildOf(slotWc), slotWc);
+        if (rentalChanged) {
+            p_.reloadCounterSlot[static_cast<std::size_t>(lp)] = 0;
+        }
+    } else {
+        if (prevHadLoan && prevLoanSlot >= 0 && prevLoanSlot < MAX_WEAPON_SLOTS) {
+            p_.reloadCounterSlot[static_cast<std::size_t>(prevLoanSlot)] = 0;
+        }
         p_.loanWeaponActive = false;
         p_.rentalWeaponSlot = 0;
+        p_.loanWeaponSeed = 0;
+        p_.loanWeaponBuild = Build{};
         s_.player.hasRentalWeapon = false;
         s_.player.rentalWeaponSlot = 255;
         s_.player.rentalWeaponSeed = 0;
     }
 
-    // Keep all slots up to date (including loan weapon) so 1 -> 2 -> 1 never snaps back locally.
+    // Rebuild every slot cleanly from its authoritative build (never mutating loadout_), so
+    // duplicate weapon classes (e.g. own M4A1 in slot 0 + rental M4A1 in slot 1) or changed
+    // rental slots never retain stale attachment stats.
     for (int i = 0; i < n; ++i) {
         const int wcIdx = std::clamp(slots[static_cast<std::size_t>(i)].weaponClass, 0, WEAPON_COUNT - 1);
         const WeaponClass wc = static_cast<WeaponClass>(wcIdx);
-        if (hasLoan && i == static_cast<int>(loanSlot)) {
-            const Build loanBuild = generateRentalWeaponBuild(*values_, wc, loanSeed);
-            loadout_.buildOf(wc) = loanBuild;
-            weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(loanBuild, wc);
-        } else if (weapons_[static_cast<std::size_t>(i)].weaponClass != wc) {
+        if (slot1IsDownedBackup && i == 1) {
+            weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(Build{}, WeaponClass::Pistol);
+        } else if (hasLoan && i == lp) {
+            weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(p_.loanWeaponBuild, wc);
+        } else {
             weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(loadout_.buildOf(wc), wc);
         }
     }
-
-    const int wc = std::clamp(activeWeapon.weaponClass, 0, WEAPON_COUNT - 1);
-    const WeaponClass targetClass = static_cast<WeaponClass>(wc);
-    if (hasLoan && act == static_cast<int>(loanSlot)) {
-        const Build loanBuild = generateRentalWeaponBuild(*values_, targetClass, loanSeed);
-        loadout_.buildOf(targetClass) = loanBuild;
-        weapons_[static_cast<std::size_t>(act)] = buildWeaponWithPerks(loanBuild, targetClass);
-        weapon_ = weapons_[static_cast<std::size_t>(act)];
-    } else if (weapons_[static_cast<std::size_t>(act)].weaponClass == targetClass) {
-        weapon_ = weapons_[static_cast<std::size_t>(act)];
-    } else {
-        weapons_[static_cast<std::size_t>(act)] = buildWeaponWithPerks(loadout_.buildOf(targetClass), targetClass);
-        weapon_ = weapons_[static_cast<std::size_t>(act)];
-    }
+    weapon_ = weapons_[static_cast<std::size_t>(act)];
+    p_.reloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(act)];
 
     updatePlayerBuffs();
     syncWeaponState();
