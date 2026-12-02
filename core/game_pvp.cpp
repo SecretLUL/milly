@@ -50,8 +50,17 @@ constexpr std::array<TacticalKind, 3> PVP_MIRROR_TACTICALS = {
     TacticalKind::Stim,
 };
 
-void stripPvpBannedAttachments(Build& b) {
-    if (b.in(Slot::Underbarrel) == "grenade_launcher") b.in(Slot::Underbarrel).clear();
+void stripPvpBannedAttachments(Build& b, const Values& values) {
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const Slot sl = static_cast<Slot>(i);
+        const std::string& id = b.in(sl);
+        if (id.empty()) continue;
+        if (const AttachmentValues* a = findAttachment(values, id)) {
+            if (!Game::isPvpAllowedAttachment(*a)) b.in(sl).clear();
+        } else if (sl == Slot::Underbarrel && id == "grenade_launcher") {
+            b.in(sl).clear();
+        }
+    }
 }
 
 bool inKillhouseZone(Vec3 pos) {
@@ -66,14 +75,43 @@ bool Game::isPvpBannedWeapon(WeaponClass wc) {
     return wc == WeaponClass::Rpg || wc == WeaponClass::GrenadeLauncher || wc == WeaponClass::Flamethrower;
 }
 
+bool Game::isPvpAllowedAttachment(const AttachmentValues& a) {
+    return a.underbarrel != UnderbarrelKind::GrenadeLauncher && a.id != "grenade_launcher";
+}
+
+bool Game::isPvpAllowedLethal(LethalKind k) {
+    return k != LethalKind::Claymore;
+}
+
+bool Game::isPvpAllowedTactical(TacticalKind k) {
+    (void)k;
+    return true;
+}
+
+bool Game::isPvpAllowedPerk(const PerkValues& p, const PvpValues& pv) {
+    if (p.reloadTime != 0.0f || p.sprintToFire != 0.0f) return true;
+    if (p.thirdWeaponSlot) return true;
+    if (p.reserveMags != 0 || p.reserveShotgunShells != 0) return true;
+    if (pv.armorEnabled && (p.plateInsert != 0.0f || p.vestPlates != 0)) return true;
+    if (pv.autoHeal && p.regenDelay != 0.0f) return true;
+    return false;
+}
+
+bool Game::isPvpAllowedPerkSlot(const Values& values, int slot) {
+    for (const PerkValues& p : values.perks) {
+        if (perkFitsSlot(values, p.id, slot) && isPvpAllowedPerk(p, values.pvp)) return true;
+    }
+    return false;
+}
+
 Loadout Game::sanitizePvpLoadout(const Loadout& loadout, const Values& values) {
     Loadout out = loadout;
     sanitize(out, values);
     if (isPvpBannedWeapon(out.primary)) out.primary = WeaponClass::AssaultRifle;
     if (isPvpBannedWeapon(out.secondary)) out.secondary = WeaponClass::Pistol;
     if (isPvpBannedWeapon(out.special)) out.special = WeaponClass::Crossbow;
-    for (Build& b : out.builds) stripPvpBannedAttachments(b);
-    if (out.lethal == LethalKind::Claymore) out.lethal = LethalKind::Frag;
+    for (Build& b : out.builds) stripPvpBannedAttachments(b, values);
+    if (!isPvpAllowedLethal(out.lethal)) out.lethal = LethalKind::Frag;
     return out;
 }
 
@@ -113,8 +151,8 @@ Loadout Game::generatePvpMirrorLoadout(int roundNum) const {
     // Random valid attachments from the full catalog (fair mirror regardless of player unlock level), no cosmetics/perks.
     l.buildOf(l.primary) = generateRandomBuild(*values_, l.primary, nullptr, mrng, false, 0.25f);
     l.buildOf(l.secondary) = generateRandomBuild(*values_, l.secondary, nullptr, mrng, false, 0.35f);
-    stripPvpBannedAttachments(l.buildOf(l.primary));
-    stripPvpBannedAttachments(l.buildOf(l.secondary));
+    stripPvpBannedAttachments(l.buildOf(l.primary), *values_);
+    stripPvpBannedAttachments(l.buildOf(l.secondary), *values_);
     l.perks.fill({});
     sanitize(l, *values_);
     return l;
@@ -142,6 +180,29 @@ void Game::applyClientPvpMirrorLoadout(int roundNum) {
     s_.view.cameraRoll = 0.0f;
     updatePlayerBuffs();
     syncWeaponState();
+}
+
+void Game::pvpSpawnForSlot(int slot, bool sidesSwapped, Vec3& posOut, float& yawOut) const {
+    const int clampedSlot = std::clamp(slot, 0, 1);
+    const int spawnIdx = sidesSwapped ? (1 - clampedSlot) : clampedSlot;
+    const int oppIdx = 1 - spawnIdx;
+    posOut = (spawnIdx >= 0 && spawnIdx < static_cast<int>(map_.pvpSpawns.size()))
+                 ? map_.pvpSpawns[static_cast<std::size_t>(spawnIdx)]
+                 : map_.playerSpawn;
+    if (spawnIdx >= 0 && spawnIdx < static_cast<int>(map_.pvpSpawnYaws.size())) {
+        yawOut = map_.pvpSpawnYaws[static_cast<std::size_t>(spawnIdx)];
+    } else if (oppIdx >= 0 && oppIdx < static_cast<int>(map_.pvpSpawns.size())) {
+        yawOut = yawTo(posOut, map_.pvpSpawns[static_cast<std::size_t>(oppIdx)]);
+    } else {
+        yawOut = map_.playerSpawnYaw;
+    }
+}
+
+float Game::pvpSpawnYaw(int slot, bool sidesSwapped) const {
+    Vec3 pos{};
+    float yaw = map_.playerSpawnYaw;
+    pvpSpawnForSlot(slot, sidesSwapped, pos, yaw);
+    return yaw;
 }
 
 void Game::teleportCoopPlayer(int slot, Vec3 pos, float yaw) {
@@ -221,13 +282,9 @@ void Game::startPvpRound(int roundNum) {
         }
         computeWeapons();
 
-        const int spawnIdx = s_.pvp.sidesSwapped ? (1 - slot) : slot;
-        const Vec3 spawnPos = (spawnIdx >= 0 && spawnIdx < static_cast<int>(map_.pvpSpawns.size()))
-                                  ? map_.pvpSpawns[static_cast<std::size_t>(spawnIdx)]
-                                  : map_.playerSpawn;
-        const float spawnYaw = (spawnIdx >= 0 && spawnIdx < static_cast<int>(map_.pvpSpawnYaws.size()))
-                                   ? map_.pvpSpawnYaws[static_cast<std::size_t>(spawnIdx)]
-                                   : map_.playerSpawnYaw;
+        Vec3 spawnPos{};
+        float spawnYaw = 0.0f;
+        pvpSpawnForSlot(slot, s_.pvp.sidesSwapped, spawnPos, spawnYaw);
 
         physics_.setCrouched(false);
         physics_.teleportCharacter(spawnPos);

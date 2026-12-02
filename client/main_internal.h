@@ -138,6 +138,8 @@ struct AudioTickState {
     int lastPainTick = -600;
     int lastCountdownSec = 0;
     int lastCountdownWave = -1;
+    int lastPvpCountdownSec = 0;
+    int lastPvpCountdownRound = -1;
     std::uint64_t lastWorldTick = 0;
     std::vector<BossVoiceTracker> bossTrackers;
     int lastBossCallTick = -600;

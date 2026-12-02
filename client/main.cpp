@@ -1732,9 +1732,11 @@ int play(const Options& o) {
         }
         if (a.netOn && a.coop->isActive()) updateCoopNetwork(a, f.runtime);
 
+        const bool testPvpLobby =
+            a.test.menuTest && (o.testImage == "pvp_lobby" || o.testImage == "pvp_lobby_wait");
         f.coopOverlay = a.ui.coopConnectOpen || a.coop->phase() == CoopClient::Phase::Connecting ||
-                        a.coop->phase() == CoopClient::Phase::Lobby;
-        const bool lobbyNow = a.coop->phase() == CoopClient::Phase::Lobby && !a.coop->isSolo();
+                        a.coop->phase() == CoopClient::Phase::Lobby || testPvpLobby;
+        const bool lobbyNow = (a.coop->phase() == CoopClient::Phase::Lobby && !a.coop->isSolo()) || testPvpLobby;
         f.coopInGame = a.coop->isInGame();
         f.realCoopInGame = f.coopInGame && !a.coop->isSolo();
         if (a.test.testCoopRound && f.coopInGame && a.test.testCoopInGameSince < 0.0) a.test.testCoopInGameSince = f.runtime;
@@ -1811,7 +1813,8 @@ int play(const Options& o) {
         const bool deterministicFrame =
             static_cast<bool>(a.playback) || o.hidden || o.fast || f.screenshotNow || a.test.menuTest || a.test.flowTest;
         f.look.visualTime = deterministicFrame ? -1.0 : f.visualTime;
-        f.lobbyPhase = a.coop->phase() == CoopClient::Phase::Lobby;
+        f.lobbyPhase = a.coop->phase() == CoopClient::Phase::Lobby ||
+                       (a.test.menuTest && (o.testImage == "pvp_lobby" || o.testImage == "pvp_lobby_wait"));
         f.menuScene = a.menuOn && a.isGame && (a.ui.inMainMenu || f.lobbyPhase) && !a.wb.open;
         f.uiDt = a.firstFrame ? 0.0f : std::min(static_cast<float>(f.frameTime), 0.05f);
 

@@ -3,6 +3,7 @@
 // Belongs to class Menue (menu.h); kept in its own file so menu.cpp does not grow further.
 #include "client/menu.h"
 
+#include "client/menu_helpers.h"
 #include "client/profile_graphics.h"
 #include "client/style.h"
 #include "client/icons.h"
@@ -216,6 +217,571 @@ void zeichneUpdateBannerKoop(ImDrawList* d, const ImVec2& bild, float links, flo
             d->AddRectFilled(pa, ImVec2(pa.x + balkenB * ladeAnteil, pa.y + balkenH), IM_COL32(255, 174, 56, 255));
         }
     }
+}
+
+// Styled chamfered action button for the 1v1 Duel Face-Off lobby dock & settings bar.
+bool drawPvpLobbyButton(ImDrawList* d, const char* id, const char* label, ImVec2 pos, ImVec2 size,
+                        ImU32 fillCol, ImU32 fillHover, ImU32 borderCol, ImU32 textCol,
+                        const char* iconName = nullptr, bool disabled = false, float fontScale = 0.90f) {
+    const Style& s = style();
+    const float m = s.scale;
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::BeginDisabled(disabled);
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    const bool hovered = !disabled && ImGui::IsItemHovered();
+    const float anim = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
+    ImGui::EndDisabled();
+
+    const ImVec2 b(pos.x + size.x, pos.y + size.y);
+    const float chamfer = std::round(std::min(9.0f * m, 0.24f * size.y));
+    const ImVec2 pts[5] = {
+        pos,
+        ImVec2(b.x, pos.y),
+        ImVec2(b.x, b.y - chamfer),
+        ImVec2(b.x - chamfer, b.y),
+        ImVec2(pos.x, b.y),
+    };
+    auto mixCol = [](ImU32 c0, ImU32 c1, float t, float alphaMul) -> ImU32 {
+        const auto ch = [](ImU32 c, int sh) { return static_cast<float>((c >> sh) & 0xFFu); };
+        const int r = static_cast<int>(ch(c0, IM_COL32_R_SHIFT) + (ch(c1, IM_COL32_R_SHIFT) - ch(c0, IM_COL32_R_SHIFT)) * t);
+        const int g = static_cast<int>(ch(c0, IM_COL32_G_SHIFT) + (ch(c1, IM_COL32_G_SHIFT) - ch(c0, IM_COL32_G_SHIFT)) * t);
+        const int bl = static_cast<int>(ch(c0, IM_COL32_B_SHIFT) + (ch(c1, IM_COL32_B_SHIFT) - ch(c0, IM_COL32_B_SHIFT)) * t);
+        const int a = static_cast<int>((ch(c0, IM_COL32_A_SHIFT) + (ch(c1, IM_COL32_A_SHIFT) - ch(c0, IM_COL32_A_SHIFT)) * t) * alphaMul);
+        return IM_COL32(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(bl, 0, 255), std::clamp(a, 0, 255));
+    };
+    const float alphaMul = (disabled ? 0.42f : 1.0f) * ImGui::GetStyle().Alpha;
+    d->AddConvexPolyFilled(pts, 5, mixCol(fillCol, fillHover, anim, alphaMul));
+    d->AddPolyline(pts, 5, mixCol(borderCol, borderCol, 0.0f, alphaMul), ImDrawFlags_Closed,
+                   hovered ? std::max(1.5f, 1.8f * m) : std::max(1.0f, 1.2f * m));
+
+    const float fg = s.fontSize * fontScale;
+    const ImVec2 ts = s.bold->CalcTextSizeA(fg, 10000.0f, 0.0f, label);
+    const float iconH = std::round(fg * 0.96f);
+    const float iconW = (iconName && iconName[0] != '\0') ? icons().width(iconName, iconH) : 0.0f;
+    const float iconGap = iconW > 0.0f ? std::round(8.0f * m) : 0.0f;
+    const float contentW = iconW + iconGap + ts.x;
+    float cx = std::round(pos.x + 0.5f * (size.x - contentW));
+    const ImU32 fgCol = mixCol(textCol, textCol, 0.0f, alphaMul);
+    if (iconW > 0.0f) {
+        menuIconAt(d, iconName, cx, std::round(pos.y + 0.5f * (size.y - iconH)), iconH, fgCol);
+        cx += iconW + iconGap;
+    }
+    d->AddText(s.bold, fg, ImVec2(cx, std::round(pos.y + 0.5f * (size.y - ts.y))), fgCol, label);
+    return clicked && !disabled;
+}
+
+// High-impact 1v1 PvP Duel Face-Off Lobby (Killhouse Blue vs Orange theme, symmetric duelist cards,
+// bold central VS emblem, sleek match settings strip, and bottom command dock).
+CoopLobbyResult drawPvp1v1Lobby(const CoopLobbyData& daten, ImDrawList* d, const ImVec2& bild, float einblenden) {
+    CoopLobbyResult ergebnis;
+    const Style& s = style();
+    const float m = s.scale;
+    const PacketLobbyState& lobby = *daten.lobby;
+
+    // Killhouse dual-team palette
+    const ImU32 BLUE_MAIN = IM_COL32(56, 152, 232, 255);
+    const ImU32 BLUE_LIGHT = IM_COL32(142, 212, 255, 255);
+    const ImU32 BLUE_BG = IM_COL32(11, 20, 32, 232);
+    const ImU32 ORANGE_MAIN = IM_COL32(236, 138, 46, 255);
+    const ImU32 ORANGE_LIGHT = IM_COL32(255, 204, 146, 255);
+    const ImU32 ORANGE_BG = IM_COL32(28, 19, 12, 232);
+    const ImU32 READY_GREEN = IM_COL32(62, 214, 126, 255);
+    const ImU32 READY_BG = IM_COL32(16, 62, 36, 238);
+    const ImU32 WAIT_BG = IM_COL32(20, 26, 36, 224);
+
+    // Subtle atmospheric framing: clear center window for the two 3D duelists, dual Blue/Orange side glows,
+    // top header scrim, and dark bottom dock scrim.
+    const ImU32 topDark = IM_COL32(4, 7, 12, static_cast<int>(215.0f * einblenden));
+    const ImU32 clearCol = IM_COL32(4, 7, 12, 0);
+    d->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(bild.x, 0.22f * bild.y), topDark, topDark, clearCol, clearCol);
+    const ImU32 botDark = IM_COL32(5, 8, 13, static_cast<int>(232.0f * einblenden));
+    d->AddRectFilledMultiColor(ImVec2(0.0f, 0.56f * bild.y), ImVec2(bild.x, bild.y), clearCol, clearCol, botDark, botDark);
+    const ImU32 blueGlow = IM_COL32(26, 86, 154, static_cast<int>(64.0f * einblenden));
+    const ImU32 blueZero = IM_COL32(26, 86, 154, 0);
+    d->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(0.30f * bild.x, bild.y), blueGlow, blueZero, blueZero, blueGlow);
+    const ImU32 orangeGlow = IM_COL32(164, 78, 18, static_cast<int>(64.0f * einblenden));
+    const ImU32 orangeZero = IM_COL32(164, 78, 18, 0);
+    d->AddRectFilledMultiColor(ImVec2(0.70f * bild.x, 0.0f), ImVec2(bild.x, bild.y), orangeZero, orangeGlow, orangeGlow, orangeZero);
+
+    const float sideMargin = std::round(std::max(36.0f * m, 0.048f * bild.x));
+    const float stageW = std::min(bild.x - 2.0f * sideMargin, std::round(1380.0f * m));
+    const float stageX = std::round(0.5f * (bild.x - stageW));
+    zeichneUpdateBannerKoop(d, bild, stageX, m, false);
+
+    int belegt = 0, readyZahl = 0, hostPlatz = -1;
+    for (int i = 0; i < 2; ++i) {
+        const LobbyPlayerInfo& info = lobby.players[static_cast<std::size_t>(i)];
+        if (info.occupied && hostPlatz < 0) hostPlatz = i;
+        belegt += info.occupied ? 1 : 0;
+        readyZahl += (info.occupied && info.ready) ? 1 : 0;
+    }
+
+    // --- 1. Top Header Bar -------------------------------------------------------------------
+    const float headerY = std::round(0.042f * bild.y);
+    const float titleSize = std::round(56.0f * m);
+    const char* titleTxt = T("pvp.lobby_duel_title", "1V1 DUEL");
+    d->AddText(s.bold, titleSize, ImVec2(stageX, headerY), styleColor(s.text), titleTxt);
+    // Split Blue -> Orange Killhouse accent bar under title
+    const float barY = headerY + titleSize + std::round(4.0f * m);
+    const float halfBarW = std::round(76.0f * m);
+    d->AddRectFilled(ImVec2(stageX, barY), ImVec2(stageX + halfBarW, barY + std::round(4.0f * m)), BLUE_MAIN);
+    d->AddRectFilled(ImVec2(stageX + halfBarW, barY), ImVec2(stageX + 2.0f * halfBarW, barY + std::round(4.0f * m)), ORANGE_MAIN);
+
+    const int roundsToWin = std::clamp(daten.values->pvp.roundsToWin, 1, 25);
+    const std::string subTxt =
+        Tf("pvp.lobby_subtitle_ft", "KILLHOUSE · FIRST TO {0}", {std::to_string(roundsToWin)}) +
+        std::string("   ·   ") +
+        (lobby.openMode ? T("pvp.lobby_all_unlocked", "ALL UNLOCKED")
+                        : T("pvp.lobby_server_save", "SERVER SAVE"));
+    d->AddText(s.regular, std::round(18.0f * m), ImVec2(stageX, barY + std::round(10.0f * m)), styleColor(s.muted), subTxt.c_str());
+
+    // Top-Right: Prominent Room Code Pill + Duelist Counter Pill
+    const bool hasRealCode = !lobby.roomCode.empty() && lobby.roomCode != "LOKAL" && lobby.roomCode != "PVP1";
+    const float pillH = std::round(56.0f * m);
+    const float pillY = headerY + std::round(6.0f * m);
+    float rx = stageX + stageW;
+
+    // Duelist counter pill (e.g. "2 / 2 DUELISTS")
+    {
+        const std::string cntNum = std::to_string(belegt) + " / 2";
+        const std::string cntSub = Tf("coop.ready_2", "{0} ready", {std::to_string(readyZahl)});
+        const float numG = s.fontSize * 1.15f;
+        const float subG = s.fontSize * 0.72f;
+        const ImVec2 nm = s.bold->CalcTextSizeA(numG, 10000.0f, 0.0f, cntNum.c_str());
+        const ImVec2 sm = s.regular->CalcTextSizeA(subG, 10000.0f, 0.0f, cntSub.c_str());
+        const float pw = std::max(std::round(118.0f * m), std::max(nm.x, sm.x) + std::round(32.0f * m));
+        rx -= pw;
+        const ImVec2 pa(rx, pillY);
+        const ImVec2 pb(rx + pw, pillY + pillH);
+        d->AddRectFilled(pa, pb, IM_COL32(12, 18, 28, 224), 6.0f * m);
+        d->AddRect(pa, pb, readyZahl == 2 ? READY_GREEN : IM_COL32(74, 88, 108, 190), 6.0f * m, 0, 1.3f);
+        d->AddText(s.bold, numG, ImVec2(std::round(pa.x + 0.5f * (pw - nm.x)), pa.y + std::round(6.0f * m)),
+                   readyZahl == 2 ? READY_GREEN : styleColor(s.text), cntNum.c_str());
+        d->AddText(s.regular, subG, ImVec2(std::round(pa.x + 0.5f * (pw - sm.x)), pb.y - subG - std::round(7.0f * m)),
+                   readyZahl == 2 ? READY_GREEN : styleColor(s.muted), cntSub.c_str());
+    }
+
+    // Room Code Pill (to the left of counter pill)
+    {
+        const std::string codeVal = hasRealCode ? lobby.roomCode : std::string(T("pvp.lobby_local_room", "SELF-HOSTED"));
+        const std::string codeLbl = hasRealCode
+                                        ? (std::string(T("pvp.lobby_room_code", "ROOM CODE")) +
+                                           (lobby.roomPrivate ? (std::string(" · ") + T("pvp.lobby_private", "PRIVATE")) : std::string()))
+                                        : std::string(T("pvp.lobby_room_code", "ROOM CODE"));
+        const float lblG = s.fontSize * 0.68f;
+        const float valG = hasRealCode ? (s.fontSize * 1.24f) : (s.fontSize * 0.96f);
+        const ImVec2 lm = s.bold->CalcTextSizeA(lblG, 10000.0f, 0.0f, codeLbl.c_str());
+        const ImVec2 vm = s.bold->CalcTextSizeA(valG, 10000.0f, 0.0f, codeVal.c_str());
+        const float pw = std::max(std::round(176.0f * m), std::max(lm.x, vm.x) + std::round(36.0f * m));
+        rx -= pw + std::round(12.0f * m);
+        const ImVec2 pa(rx, pillY);
+        const ImVec2 pb(rx + pw, pillY + pillH);
+        d->AddRectFilled(pa, pb, IM_COL32(14, 20, 30, 232), 6.0f * m);
+        d->AddRectFilled(pa, ImVec2(pa.x + std::round(4.0f * m), pb.y), styleColor(s.accent), 2.0f * m);
+        d->AddRect(pa, pb, styleColor(s.accent, 0.72f), 6.0f * m, 0, 1.3f);
+        d->AddText(s.bold, lblG, ImVec2(pa.x + std::round(16.0f * m), pa.y + std::round(7.0f * m)),
+                   styleColor(s.muted), codeLbl.c_str());
+        d->AddText(s.bold, valG, ImVec2(pa.x + std::round(16.0f * m), pb.y - valG - std::round(6.0f * m)),
+                   styleColor(s.accentLight), codeVal.c_str());
+    }
+
+    // --- 2. Bottom-Up Vertical Layout Budget (guaranteed zero overlap at 720p..1440p+) -------
+    const float bottomMargin = std::round(28.0f * m);
+    const float dockH = std::round(64.0f * m);
+    const float gapDock = std::round(12.0f * m);
+    const float settingsH = std::round(54.0f * m);
+    const float gapCards = std::round(14.0f * m);
+    const float cardH = std::round(210.0f * m);
+
+    const float dockY = bild.y - bottomMargin - dockH;
+    const float settingsY = dockY - gapDock - settingsH;
+    const float cardY = settingsY - gapCards - cardH;
+
+    // --- 3. Symmetric Blue vs Orange Face-Off Cards + Central "VS" Emblem --------------------
+    const float vsGap = std::round(108.0f * m);
+    const float cardW = std::floor(0.5f * (stageW - vsGap));
+    const float leftCardX = stageX;
+    const float rightCardX = stageX + stageW - cardW;
+
+    auto drawDuelistCard = [&](int slot, float cx, ImU32 sideMain, ImU32 sideLight, ImU32 sideBg, const char* sideLabel) {
+        const LobbyPlayerInfo& info = lobby.players[static_cast<std::size_t>(slot)];
+        const ImVec2 ca(cx, cardY);
+        const ImVec2 cb(cx + cardW, cardY + cardH);
+        const float rund = std::round(8.0f * m);
+        const float topBarH = std::round(4.0f * m);
+        const float headH = std::round(34.0f * m);
+        const float footH = std::round(40.0f * m);
+
+        // Card shell & colored top bar
+        d->AddRectFilled(ca, cb, info.occupied ? sideBg : IM_COL32(12, 16, 24, 198), rund);
+        d->AddRectFilled(ca, ImVec2(cb.x, ca.y + topBarH), sideMain, 2.0f * m);
+        d->AddRect(ca, cb, info.occupied ? sideMain : IM_COL32(82, 96, 116, 145), rund, 0,
+                   info.occupied ? std::max(1.4f, 1.6f * m) : 1.1f);
+
+        // Header strip: side label + [YOU] / [HOST] pills
+        const float padX = std::round(16.0f * m);
+        const float headG = s.fontSize * 0.74f;
+        const float headTextY = ca.y + topBarH + std::round(0.5f * (headH - headG));
+        d->AddText(s.bold, headG, ImVec2(ca.x + padX, headTextY), sideLight, sideLabel);
+
+        if (info.occupied) {
+            const bool isOwn = (slot == daten.ownSlot);
+            const bool isHost = (slot == hostPlatz);
+            float tagX = cb.x - padX;
+            auto drawTag = [&](const char* txt, ImU32 bg, ImU32 fg) {
+                const float tg = s.fontSize * 0.66f;
+                const ImVec2 tm = s.bold->CalcTextSizeA(tg, 10000.0f, 0.0f, txt);
+                const float tw = tm.x + std::round(14.0f * m);
+                const float th = std::round(20.0f * m);
+                tagX -= tw;
+                const ImVec2 ta(tagX, ca.y + topBarH + std::round(0.5f * (headH - th)));
+                d->AddRectFilled(ta, ImVec2(ta.x + tw, ta.y + th), bg, 4.0f * m);
+                d->AddText(s.bold, tg, ImVec2(std::round(ta.x + 7.0f * m), std::round(ta.y + 0.5f * (th - tm.y))), fg, txt);
+                tagX -= std::round(6.0f * m);
+            };
+            if (isOwn) drawTag(T("pvp.lobby_you_tag", "YOU"), sideMain, IM_COL32(12, 16, 22, 255));
+            if (isHost) drawTag(T("pvp.lobby_host_tag", "HOST"), IM_COL32(54, 44, 22, 235), styleColor(s.accentLight));
+        }
+
+        const float bodyY0 = ca.y + topBarH + headH;
+        const float bodyY1 = cb.y - footH;
+        const float bodyH = bodyY1 - bodyY0;
+        d->AddLine(ImVec2(ca.x + 1.0f, bodyY0), ImVec2(cb.x - 1.0f, bodyY0), IM_COL32(255, 255, 255, 24), 1.0f);
+
+        if (!info.occupied) {
+            // Empty challenger card: crisp Waiting for Opponent showcase
+            const float iconH = std::round(34.0f * m);
+            menuIconCentered(d, "person", ca.x + 0.5f * cardW, bodyY0 + std::round(0.32f * bodyH), iconH,
+                             IM_COL32(142, 156, 176, 150));
+            const char* waitTitle = T("pvp.lobby_waiting_title", "WAITING FOR OPPONENT");
+            const float wg = s.fontSize * 1.02f;
+            const ImVec2 wm = s.bold->CalcTextSizeA(wg, 10000.0f, 0.0f, waitTitle);
+            d->AddText(s.bold, wg, ImVec2(std::round(ca.x + 0.5f * (cardW - wm.x)), bodyY0 + std::round(0.54f * bodyH)),
+                       IM_COL32(210, 218, 228, 220), waitTitle);
+            const std::string waitSub =
+                hasRealCode ? Tf("pvp.lobby_waiting_code_hint", "Share room code {0} to invite a challenger", {lobby.roomCode})
+                            : std::string(T("pvp.lobby_waiting_generic_hint", "Waiting for a second player to join the duel..."));
+            const float sg = s.fontSize * 0.78f;
+            const ImVec2 sm = s.regular->CalcTextSizeA(sg, 10000.0f, 0.0f, waitSub.c_str());
+            d->PushClipRect(ImVec2(ca.x + padX, bodyY0), ImVec2(cb.x - padX, bodyY1), true);
+            d->AddText(s.regular, sg,
+                       ImVec2(std::round(ca.x + 0.5f * (cardW - std::min(sm.x, cardW - 2.0f * padX))),
+                              bodyY0 + std::round(0.75f * bodyH)),
+                       styleColor(s.muted), waitSub.c_str());
+            d->PopClipRect();
+
+            // Subtle bottom status bar
+            d->AddRectFilled(ImVec2(ca.x + 1.0f, bodyY1), ImVec2(cb.x - 1.0f, cb.y - 1.0f), IM_COL32(16, 20, 28, 215), rund,
+                             ImDrawFlags_RoundCornersBottom);
+            const char* openTxt = T("coop.waiting", "waiting");
+            const float og = s.fontSize * 0.80f;
+            const ImVec2 om = s.bold->CalcTextSizeA(og, 10000.0f, 0.0f, openTxt);
+            d->AddText(s.bold, og, ImVec2(std::round(ca.x + 0.5f * (cardW - om.x)), bodyY1 + std::round(0.5f * (footH - om.y))),
+                       IM_COL32(130, 142, 160, 185), openTxt);
+            return;
+        }
+
+        // Occupied duelist: Profile Banner behind the identity strip + readability scrim
+        const Appearance profil = appearanceFromNet(*daten.values, info.appearance);
+        menuProfileBanner(d, *daten.values, profil.banner, daten.profileTextures, ca.x + 1.0f, bodyY0, cb.x - 1.0f, bodyY1,
+                          0.0f, 0.62f);
+        d->AddRectFilledMultiColor(ImVec2(ca.x + 1.0f, bodyY0), ImVec2(cb.x - 1.0f, bodyY1),
+                                   IM_COL32(8, 12, 18, 130), IM_COL32(8, 12, 18, 218),
+                                   IM_COL32(8, 12, 18, 232), IM_COL32(8, 12, 18, 155));
+
+        // Square Profile Picture + Level Badge
+        const float picSize = std::round(std::min(bodyH - 22.0f * m, 92.0f * m));
+        const float picX = ca.x + padX;
+        const float picY = bodyY0 + std::round(0.5f * (bodyH - picSize));
+        menuProfilePicture(d, *daten.values, profil.picture, picX, picY, picSize);
+        d->AddRect(ImVec2(picX, picY), ImVec2(picX + picSize, picY + picSize), sideMain, 2.0f * m, 0, std::max(1.5f, 1.8f * m));
+        if (info.appearance.level > 0) {
+            const std::string lv = "LV " + std::to_string(info.appearance.level);
+            const float lg = s.fontSize * 0.62f;
+            const ImVec2 lm = s.bold->CalcTextSizeA(lg, 10000.0f, 0.0f, lv.c_str());
+            const float lbW = lm.x + std::round(10.0f * m);
+            const float lbH = lg + std::round(5.0f * m);
+            const ImVec2 la(picX + picSize - lbW + 2.0f * m, picY + picSize - lbH + 2.0f * m);
+            d->AddRectFilled(la, ImVec2(la.x + lbW, la.y + lbH), sideMain, 3.0f * m);
+            d->AddText(s.bold, lg, ImVec2(std::round(la.x + 5.0f * m), std::round(la.y + 0.5f * (lbH - lm.y))),
+                       IM_COL32(10, 14, 20, 255), lv.c_str());
+        }
+
+        // Identity column to the right of the avatar
+        const float tx = picX + picSize + std::round(16.0f * m);
+        const float maxTextW = std::max(80.0f * m, cb.x - padX - tx);
+        d->PushClipRect(ImVec2(tx, bodyY0 + 2.0f * m), ImVec2(cb.x - padX, bodyY1 - 2.0f * m), true);
+
+        // Line 1: Bold player name (auto-scaled to fit cleanly)
+        float nameG = s.fontSize * 1.32f;
+        ImVec2 nameM = s.bold->CalcTextSizeA(nameG, 10000.0f, 0.0f, info.name.c_str());
+        if (nameM.x > maxTextW && nameM.x > 1.0f) {
+            nameG *= std::clamp(maxTextW / nameM.x, 0.68f, 1.0f);
+            nameM = s.bold->CalcTextSizeA(nameG, 10000.0f, 0.0f, info.name.c_str());
+        }
+        const float nameY = picY + std::round(2.0f * m);
+        d->AddText(s.bold, nameG, ImVec2(tx, nameY), IM_COL32(246, 248, 252, 255), info.name.c_str());
+
+        // Line 2: Weapon silhouette + Primary Weapon name (or Mirror Random Kit) + Ping
+        const float line2Y = nameY + nameM.y + std::round(8.0f * m);
+        const float subG = s.fontSize * 0.84f;
+        float wx = tx;
+        if (lobby.mirrorRandom) {
+            const char* mkTxt = T("pvp.lobby_mirror_kit", "MIRROR RANDOM KIT");
+            const std::string line2 = std::string(mkTxt) + "   ·   " + std::to_string(info.pingMs) + " ms";
+            d->AddText(s.bold, subG, ImVec2(wx, line2Y), styleColor(s.accentLight), line2.c_str());
+        } else {
+            const int wk = std::clamp(static_cast<int>(info.primaryWeapon), 0, WEAPON_COUNT - 1);
+            const WeaponClass wc = static_cast<WeaponClass>(wk);
+            const char* wSym = weaponIconName(wc);
+            const float wIconH = std::round(17.0f * m);
+            const float wIconW = std::min(std::round(56.0f * m), icons().width(wSym, wIconH));
+            menuIconAt(d, wSym, wx, line2Y + std::round(0.5f * (subG - wIconH)), wIconH, sideLight);
+            wx += wIconW + std::round(10.0f * m);
+            const std::string line2 =
+                Tw(daten.values->baseWeapon(wc).name) + "   ·   " + std::to_string(info.pingMs) + " ms";
+            d->AddText(s.regular, subG, ImVec2(wx, line2Y), IM_COL32(218, 224, 234, 240), line2.c_str());
+        }
+
+        // Line 3: Own PvP W/L & K/D record (from Progress) or Challenger subtitle
+        const float line3Y = picY + picSize - std::round(18.0f * m);
+        const float statG = s.fontSize * 0.76f;
+        std::string statLine;
+        if (slot == daten.ownSlot && daten.progress) {
+            const PlayerStats& st = daten.progress->stats;
+            if (st.pvpMatches > 0 || st.pvpKills > 0) {
+                const float kd = static_cast<float>(st.pvpKills) / static_cast<float>(std::max(st.pvpDeaths, 1));
+                char kdBuf[16];
+                std::snprintf(kdBuf, sizeof kdBuf, "%.2f", static_cast<double>(kd));
+                statLine = Tf("pvp.lobby_record_kd", "{0}W – {1}L  ·  K/D {2}",
+                              {std::to_string(st.pvpWins), std::to_string(st.pvpLosses), kdBuf});
+            } else {
+                statLine = T("pvp.lobby_first_duel", "1V1 DUELIST · READY TO FIGHT");
+            }
+        } else {
+            statLine = T("pvp.lobby_challenger", "CHALLENGER");
+        }
+        d->AddText(s.bold, statG, ImVec2(tx, line3Y), sideLight, statLine.c_str());
+        d->PopClipRect();
+
+        // Bottom Full-Width Ready Status Strip
+        d->AddRectFilled(ImVec2(ca.x + 1.0f, bodyY1), ImVec2(cb.x - 1.0f, cb.y - 1.0f),
+                         info.ready ? READY_BG : WAIT_BG, rund, ImDrawFlags_RoundCornersBottom);
+        d->AddLine(ImVec2(ca.x + 1.0f, bodyY1), ImVec2(cb.x - 1.0f, bodyY1),
+                   info.ready ? READY_GREEN : IM_COL32(255, 255, 255, 22), info.ready ? 1.5f : 1.0f);
+        const std::string stTxt =
+            info.ready ? std::string(T("coop.ready_3", "READY")) : std::string(T("coop.not_ready", "NOT READY"));
+        const float stG = s.fontSize * 0.88f;
+        const ImVec2 stM = s.bold->CalcTextSizeA(stG, 10000.0f, 0.0f, stTxt.c_str());
+        const float checkH = std::round(16.0f * m);
+        const float checkW = info.ready ? (icons().width("check", checkH) + 8.0f * m) : 0.0f;
+        const float stX = std::round(ca.x + 0.5f * (cardW - (checkW + stM.x)));
+        const float stY = bodyY1 + std::round(0.5f * (footH - stM.y));
+        if (info.ready) {
+            menuIconAt(d, "check", stX, bodyY1 + std::round(0.5f * (footH - checkH)), checkH, READY_GREEN);
+        }
+        d->AddText(s.bold, stG, ImVec2(stX + checkW, stY),
+                   info.ready ? READY_GREEN : IM_COL32(166, 178, 194, 220), stTxt.c_str());
+    };
+
+    drawDuelistCard(0, leftCardX, BLUE_MAIN, BLUE_LIGHT, BLUE_BG, T("pvp.lobby_blue_side", "NORTH · BLUE SIDE"));
+    drawDuelistCard(1, rightCardX, ORANGE_MAIN, ORANGE_LIGHT, ORANGE_BG, T("pvp.lobby_orange_side", "SOUTH · ORANGE SIDE"));
+
+    // --- Central Bold "VS" Emblem between Left & Right Cards ---------------------------------
+    {
+        const float midX = std::round(0.5f * bild.x);
+        const float midY = std::round(cardY + 0.5f * cardH);
+        const float lineH = std::round(2.5f * m);
+        d->AddRectFilled(ImVec2(leftCardX + cardW + 4.0f * m, midY - 0.5f * lineH),
+                         ImVec2(midX, midY + 0.5f * lineH), BLUE_MAIN);
+        d->AddRectFilled(ImVec2(midX, midY - 0.5f * lineH),
+                         ImVec2(rightCardX - 4.0f * m, midY + 0.5f * lineH), ORANGE_MAIN);
+
+        const float r = std::round(40.0f * m);
+        const ImVec2 diamond[4] = {
+            ImVec2(midX, midY - r),
+            ImVec2(midX + r, midY),
+            ImVec2(midX, midY + r),
+            ImVec2(midX - r, midY),
+        };
+        const ImVec2 outerDiamond[4] = {
+            ImVec2(midX, midY - r - 4.0f * m),
+            ImVec2(midX + r + 4.0f * m, midY),
+            ImVec2(midX, midY + r + 4.0f * m),
+            ImVec2(midX - r - 4.0f * m, midY),
+        };
+        d->AddConvexPolyFilled(outerDiamond, 4, IM_COL32(6, 9, 15, 220));
+        d->AddConvexPolyFilled(diamond, 4, IM_COL32(16, 22, 32, 248));
+        // Split Blue left edges + Orange right edges on the VS diamond
+        d->AddLine(diamond[0], diamond[3], BLUE_MAIN, std::max(2.0f, 2.5f * m));
+        d->AddLine(diamond[3], diamond[2], BLUE_MAIN, std::max(2.0f, 2.5f * m));
+        d->AddLine(diamond[0], diamond[1], ORANGE_MAIN, std::max(2.0f, 2.5f * m));
+        d->AddLine(diamond[1], diamond[2], ORANGE_MAIN, std::max(2.0f, 2.5f * m));
+
+        const float vsG = std::round(32.0f * m);
+        const ImVec2 vsM = s.bold->CalcTextSizeA(vsG, 10000.0f, 0.0f, "VS");
+        d->AddText(s.bold, vsG, ImVec2(std::round(midX - 0.5f * vsM.x) + 1.0f, std::round(midY - 0.5f * vsM.y) + 2.0f),
+                   IM_COL32(0, 0, 0, 200), "VS");
+        d->AddText(s.bold, vsG, ImVec2(std::round(midX - 0.5f * vsM.x), std::round(midY - 0.5f * vsM.y)),
+                   IM_COL32(252, 250, 244, 255), "VS");
+    }
+
+    // --- 4. Sleek Match Settings Bar ---------------------------------------------------------
+    {
+        const ImVec2 sa(stageX, settingsY);
+        const ImVec2 sb(stageX + stageW, settingsY + settingsH);
+        d->AddRectFilled(sa, sb, IM_COL32(12, 17, 25, 228), 7.0f * m);
+        d->AddRect(sa, sb, IM_COL32(66, 80, 98, 175), 7.0f * m, 0, 1.1f);
+
+        // Right side: Host Mirror Random toggle OR non-host mode badge
+        const bool isHost = hostPlatz >= 0 && daten.ownSlot == hostPlatz;
+        const std::string modeLbl =
+            isHost ? (lobby.mirrorRandom ? std::string(T("pvp.mirror_on", "MIRROR RANDOM WEAPON: ON"))
+                                         : std::string(T("pvp.mirror_off", "MIRROR RANDOM WEAPON: OFF")))
+                   : (lobby.mirrorRandom ? std::string(T("pvp.mirror_badge", "MIRROR RANDOM WEAPON"))
+                                         : std::string(T("pvp.lobby_custom_loadout", "CUSTOM LOADOUTS")));
+        const float modeBtnH = std::round(36.0f * m);
+        const float modeG = s.fontSize * 0.80f;
+        const ImVec2 modeM = s.bold->CalcTextSizeA(modeG, 10000.0f, 0.0f, modeLbl.c_str());
+        const float modeBtnW = std::max(std::round(230.0f * m), modeM.x + std::round(36.0f * m));
+        const ImVec2 modePos(sb.x - std::round(10.0f * m) - modeBtnW, sa.y + std::round(0.5f * (settingsH - modeBtnH)));
+
+        if (isHost) {
+            if (drawPvpLobbyButton(
+                    d, "##pvp_mirror_toggle", modeLbl.c_str(), modePos, ImVec2(modeBtnW, modeBtnH),
+                    lobby.mirrorRandom ? IM_COL32(118, 84, 18, 240) : IM_COL32(26, 34, 46, 232),
+                    lobby.mirrorRandom ? IM_COL32(146, 104, 24, 248) : IM_COL32(38, 48, 64, 244),
+                    lobby.mirrorRandom ? IM_COL32(250, 198, 66, 255) : IM_COL32(94, 110, 132, 200),
+                    lobby.mirrorRandom ? IM_COL32(255, 246, 218, 255) : IM_COL32(224, 230, 240, 245),
+                    nullptr, false, 0.80f)) {
+                ergebnis.toggleMirrorRandom = true;
+            }
+        } else {
+            const ImVec2 mb(modePos.x + modeBtnW, modePos.y + modeBtnH);
+            d->AddRectFilled(modePos, mb, lobby.mirrorRandom ? IM_COL32(96, 68, 16, 224) : IM_COL32(22, 30, 42, 210), 5.0f * m);
+            d->AddRect(modePos, mb, lobby.mirrorRandom ? IM_COL32(246, 194, 62, 235) : IM_COL32(74, 88, 108, 175), 5.0f * m);
+            d->AddText(s.bold, modeG,
+                       ImVec2(std::round(modePos.x + 0.5f * (modeBtnW - modeM.x)), std::round(modePos.y + 0.5f * (modeBtnH - modeM.y))),
+                       lobby.mirrorRandom ? IM_COL32(255, 244, 212, 255) : styleColor(s.muted), modeLbl.c_str());
+            ImGui::SetCursorScreenPos(modePos);
+            ImGui::Dummy(ImVec2(modeBtnW, modeBtnH));
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", T("pvp.mirror_tooltip",
+                                      "Gunfight-style mode: every 2 rounds both players receive the exact same random primary, pistol, grenades, and attachments (no perks)."));
+        }
+
+        // Left side: Crisp match rule chips (Killhouse · First to 7 · 100 HP / No Armor)
+        const int hpInt = static_cast<int>(std::lround(daten.values->pvp.maxHealth));
+        const std::string chips[3] = {
+            std::string(T("pvp.lobby_map_chip", "MAP: KILLHOUSE")),
+            Tf("pvp.lobby_ft_chip", "FIRST TO {0}", {std::to_string(roundsToWin)}),
+            Tf("pvp.lobby_hp_chip", "{0} HP · NO ARMOR", {std::to_string(hpInt)}),
+        };
+        const char* chipIcons[3] = {"target", "trophy", "health"};
+        float chipX = sa.x + std::round(18.0f * m);
+        const float chipLimit = modePos.x - std::round(16.0f * m);
+        const float cg = s.fontSize * 0.80f;
+        const float cIconH = std::round(15.0f * m);
+        d->PushClipRect(ImVec2(sa.x + 8.0f * m, sa.y), ImVec2(chipLimit, sb.y), true);
+        for (int ci = 0; ci < 3; ++ci) {
+            if (ci > 0) {
+                d->AddLine(ImVec2(chipX, sa.y + 14.0f * m), ImVec2(chipX, sb.y - 14.0f * m), IM_COL32(255, 255, 255, 34), 1.0f);
+                chipX += std::round(18.0f * m);
+            }
+            const float iw = icons().width(chipIcons[ci], cIconH);
+            menuIconAt(d, chipIcons[ci], chipX, sa.y + std::round(0.5f * (settingsH - cIconH)), cIconH,
+                       ci == 0 ? BLUE_LIGHT : (ci == 1 ? styleColor(s.accentLight) : ORANGE_LIGHT));
+            chipX += iw + std::round(8.0f * m);
+            const ImVec2 cm = s.bold->CalcTextSizeA(cg, 10000.0f, 0.0f, chips[ci].c_str());
+            d->AddText(s.bold, cg, ImVec2(chipX, sa.y + std::round(0.5f * (settingsH - cm.y))),
+                       IM_COL32(228, 234, 242, 240), chips[ci].c_str());
+            chipX += cm.x + std::round(18.0f * m);
+        }
+        d->PopClipRect();
+    }
+
+    // --- 5. Bottom Command Dock (Utility actions left, READY + START DUEL CTAs right) --------
+    {
+        const float btnH = std::round(50.0f * m);
+        const float btnY = dockY + std::round(0.5f * (dockH - btnH));
+        const float gap = std::round(10.0f * m);
+
+        // Left: Utility buttons
+        float lx = stageX;
+        const float wbW = std::round(188.0f * m);
+        if (drawPvpLobbyButton(d, "##pvp_wb", T("main_menu.workbench", "WORKBENCH"), ImVec2(lx, btnY), ImVec2(wbW, btnH),
+                               IM_COL32(20, 28, 40, 232), IM_COL32(34, 46, 64, 244),
+                               IM_COL32(82, 100, 124, 200), IM_COL32(236, 240, 246, 255), "menu_workbench", false, 0.86f)) {
+            ergebnis.workbench = true;
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("coop.workbench_hint", "Modify weapons and choose loadout (B)"));
+        lx += wbW + gap;
+
+        const float progW = std::round(176.0f * m);
+        if (drawPvpLobbyButton(d, "##pvp_prog", T("main_menu.progress", "PROGRESSION"), ImVec2(lx, btnY), ImVec2(progW, btnH),
+                               IM_COL32(20, 28, 40, 232), IM_COL32(34, 46, 64, 244),
+                               IM_COL32(72, 86, 106, 185), IM_COL32(224, 230, 240, 245), "menu_progress", false, 0.84f)) {
+            ergebnis.progress = true;
+        }
+        lx += progW + gap;
+
+        const float setW = std::round(156.0f * m);
+        if (drawPvpLobbyButton(d, "##pvp_set", T("main_menu.settings", "SETTINGS"), ImVec2(lx, btnY), ImVec2(setW, btnH),
+                               IM_COL32(20, 28, 40, 232), IM_COL32(34, 46, 64, 244),
+                               IM_COL32(72, 86, 106, 185), IM_COL32(224, 230, 240, 245), "menu_settings", false, 0.84f)) {
+            ergebnis.settings = true;
+        }
+        lx += setW + gap;
+
+        const float leaveW = std::round(142.0f * m);
+        if (drawPvpLobbyButton(d, "##pvp_leave", T("pvp.lobby_leave", "LEAVE"), ImVec2(lx, btnY), ImVec2(leaveW, btnH),
+                               IM_COL32(38, 18, 20, 224), IM_COL32(78, 28, 30, 240),
+                               IM_COL32(186, 72, 68, 195), IM_COL32(248, 196, 192, 245), "menu_quit", false, 0.84f)) {
+            ergebnis.disconnect = true;
+        }
+
+        // Right: Primary CTAs (START DUEL rightmost, READY next to it)
+        const bool pvpNeedsOpponent = belegt < 2;
+        const float startW = std::round(218.0f * m);
+        const float readyW = std::round(206.0f * m);
+        const float startX = stageX + stageW - startW;
+        const float readyX = startX - gap - readyW;
+
+        if (drawPvpLobbyButton(
+                d, "##pvp_ready",
+                daten.ready ? T("coop.not_ready", "NOT READY") : T("coop.ready", "READY"),
+                ImVec2(readyX, btnY), ImVec2(readyW, btnH),
+                daten.ready ? IM_COL32(20, 74, 44, 240) : styleColor(s.accent),
+                daten.ready ? IM_COL32(28, 98, 58, 248) : styleColor(s.accentLight),
+                daten.ready ? READY_GREEN : styleColor(s.accentLight),
+                daten.ready ? IM_COL32(226, 255, 236, 255) : IM_COL32(18, 14, 10, 255),
+                daten.ready ? "check" : nullptr, false, 0.94f)) {
+            ergebnis.toggleReady = true;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", T("pvp.lobby_ready_hint", "Once both duelists are ready, the 1v1 match begins"));
+        }
+
+        if (drawPvpLobbyButton(
+                d, "##pvp_start",
+                T("pvp.lobby_start_duel", "START DUEL"),
+                ImVec2(startX, btnY), ImVec2(startW, btnH),
+                pvpNeedsOpponent ? IM_COL32(26, 32, 42, 220) : IM_COL32(228, 126, 36, 245),
+                pvpNeedsOpponent ? IM_COL32(26, 32, 42, 220) : IM_COL32(250, 154, 58, 255),
+                pvpNeedsOpponent ? IM_COL32(80, 92, 110, 160) : IM_COL32(255, 206, 134, 255),
+                pvpNeedsOpponent ? IM_COL32(150, 160, 174, 210) : IM_COL32(22, 14, 8, 255),
+                "menu_play", pvpNeedsOpponent, 0.94f)) {
+            ergebnis.start = true;
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", pvpNeedsOpponent
+                                        ? T("pvp.waiting_for_opponent", "Waiting for a second player (2 players required)")
+                                        : T("coop.starts_immediately_even_if_not", "Starts immediately, even if not everyone is ready"));
+        }
+    }
+
+    return ergebnis;
 }
 
 } // namespace
@@ -797,6 +1363,12 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
     if (ImGui::IsWindowAppearing()) ImGui::GetStateStorage()->SetFloat(ImGui::GetID("einblenden"), 0.0f);
     const float einblenden = styleSmooth(ImGui::GetID("einblenden"), 1.0f, 5.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, einblenden);
+    if (lobby.isPvp1v1) {
+        ergebnis = drawPvp1v1Lobby(daten, d, bild, einblenden);
+        ImGui::PopStyleVar();
+        ImGui::End();
+        return ergebnis;
+    }
     const ImU32 dunkel = IM_COL32(4, 6, 9, static_cast<int>(215.0f * einblenden));
     const ImU32 klar = IM_COL32(4, 6, 9, 0);
     d->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(0.52f * bild.x, bild.y), dunkel, klar, klar, dunkel);

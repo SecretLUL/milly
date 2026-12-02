@@ -544,6 +544,14 @@ void CoopServer::startNewRound(Room& room) {
     }
     if (room.isPvp1v1) {
         room.game->startPvpMatch();
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+            if (!c.occupied) continue;
+            c.input.yaw = room.game->pvpSpawnYaw(p, room.game->state().pvp.sidesSwapped);
+            c.input.pitch = 0.0f;
+            c.pvpRoundStartTick = room.game->coopTick();
+            c.pvpSpawnLookGraceTicks = std::clamp(net_.pingMs(c.clientId) / 16 + 18, 18, 36);
+        }
     } else if (!accounts_) {
         if (testOptions_.killstreaksReady) room.game->testMakeCoopFieldAndKillstreaksReady();
         if (testOptions_.testEnemies) room.game->testSetCoopTestEnemies();
@@ -1263,6 +1271,9 @@ void CoopServer::stepRoom(Room& room) {
     std::array<bool, MAX_COOP_PLAYERS> active{};
     std::array<std::uint32_t, MAX_COOP_PLAYERS> lagTick{};
     std::array<std::uint8_t, MAX_COOP_PLAYERS> lagFrac{};
+    const std::uint8_t prevPvpRound = room.isPvp1v1 ? room.game->state().pvp.round : 0;
+    const PvpPhase prevPvpPhase = room.isPvp1v1 ? room.game->state().pvp.phase : PvpPhase::Off;
+
     for (int p = 0; p < room.maxPlayers(); ++p) {
         ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
         if (!c.occupied) continue;
@@ -1283,6 +1294,17 @@ void CoopServer::stepRoom(Room& room) {
             c.lagTick = e.targetTick;
             c.hasInput = true;
             c.emptyTicks = 0;
+            if (room.isPvp1v1 && c.pvpSpawnLookGraceTicks > 0) {
+                if (c.pvpRoundStartTick > 0 &&
+                    static_cast<std::int32_t>(e.targetTick - c.pvpRoundStartTick) >= 0) {
+                    c.pvpSpawnLookGraceTicks = 0;
+                } else {
+                    --c.pvpSpawnLookGraceTicks;
+                    const float sy = room.game->pvpSpawnYaw(p, room.game->state().pvp.sidesSwapped);
+                    c.input.yaw = sy;
+                    c.input.pitch = 0.0f;
+                }
+            }
             inputs[static_cast<std::size_t>(p)] = c.input;
             active[static_cast<std::size_t>(p)] = true;
             lagTick[static_cast<std::size_t>(p)] = c.lagTick;
@@ -1295,13 +1317,47 @@ void CoopServer::stepRoom(Room& room) {
             const std::uint32_t holdMask =
                 (c.emptyTicks <= 2) ? (HOLD_KEYS | BTN_FIRE) : (HOLD_KEYS & ~BTN_PLATE);
             cont.buttons &= holdMask;
+            if (room.isPvp1v1 && c.pvpSpawnLookGraceTicks > 0) {
+                --c.pvpSpawnLookGraceTicks;
+                cont.yaw = room.game->pvpSpawnYaw(p, room.game->state().pvp.sidesSwapped);
+                cont.pitch = 0.0f;
+                c.input.yaw = cont.yaw;
+                c.input.pitch = 0.0f;
+            }
             inputs[static_cast<std::size_t>(p)] = cont;
             active[static_cast<std::size_t>(p)] = true;
             lagTick[static_cast<std::size_t>(p)] = c.lagTick;
+        } else if (room.isPvp1v1 && c.pvpSpawnLookGraceTicks > 0) {
+            --c.pvpSpawnLookGraceTicks;
         }
     }
     room.game->stepCoop(inputs, active, lagTick, lagFrac);
+    const bool pvpRoundReset =
+        room.isPvp1v1 && (room.game->state().pvp.round != prevPvpRound ||
+                          (prevPvpPhase != PvpPhase::Freeze && room.game->state().pvp.phase == PvpPhase::Freeze));
+    if (pvpRoundReset) {
+        const std::uint32_t roundTick = room.game->coopTick();
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+            if (!c.occupied) continue;
+            c.inputQueue.clear();
+            c.hasInput = false;
+            c.emptyTicks = 0;
+            c.input = Input{};
+            c.input.yaw = room.game->pvpSpawnYaw(p, room.game->state().pvp.sidesSwapped);
+            c.input.pitch = 0.0f;
+            c.pvpRoundStartTick = roundTick;
+            c.pvpSpawnLookGraceTicks = std::clamp(net_.pingMs(c.clientId) / 16 + 14, 14, 36);
+        }
+    }
     sendRoundData(room);
+    if (pvpRoundReset) {
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                sendImmediateSnapshot(room, p);
+            }
+        }
+    }
 
     if (room.isPvp1v1) {
         if (room.game->state().pvp.phase == PvpPhase::MatchEnd) {

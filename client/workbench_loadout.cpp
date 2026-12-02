@@ -7,6 +7,7 @@
 //   Bottom:   Killstreaks (3 real loadout slots with their actual key, default [5]/[6]/[7], expandable via pool picker)
 #include "client/workbench_internal.h"
 #include "client/scene_frame.h"
+#include "core/game.h"
 
 #include <imgui.h>
 
@@ -457,25 +458,37 @@ void drawLoadoutHeaderRow2(WorkbenchContext& ctx, ImDrawList* dl, float marginX,
 
 void drawWeaponsColumn(WorkbenchContext& ctx, float col1X, float gridTop, float col1W, float colH) {
     const float m = ctx.m;
+    const bool pvp = ctx.data.pvpMode;
     const bool hasGunsmith = weaponSlotCount(ctx.loadout, ctx.values) >= 3;
     const float cardGap = std::round(12.0f * m);
     const float cardH = std::floor((colH - 2.0f * cardGap) / 3.0f);
     const float card3H = colH - 2.0f * (cardH + cardGap);
 
+    const WeaponClass shownPrimary =
+        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.primary)) ? WeaponClass::AssaultRifle : ctx.loadout.primary;
+    const WeaponClass shownSecondary =
+        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.secondary)) ? WeaponClass::Pistol : ctx.loadout.secondary;
+    const WeaponClass shownSpecial =
+        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.special)) ? WeaponClass::Crossbow : ctx.loadout.special;
+
     drawWeaponCard(ctx, ImVec2(col1X, gridTop), ImVec2(col1W, cardH),
-                   0, T("workbench.primary_weapon", "PRIMARY WEAPON"), ctx.loadout.primary, false, false);
+                   0, T("workbench.primary_weapon", "PRIMARY WEAPON"), shownPrimary, false, false);
     drawWeaponCard(ctx, ImVec2(col1X, gridTop + cardH + cardGap), ImVec2(col1W, cardH),
-                   1, T("workbench.secondary_weapon", "SECONDARY WEAPON"), ctx.loadout.secondary, false, false);
+                   1, T("workbench.secondary_weapon", "SECONDARY WEAPON"), shownSecondary, false, false);
     drawWeaponCard(ctx, ImVec2(col1X, gridTop + 2.0f * (cardH + cardGap)), ImVec2(col1W, card3H),
-                   2, T("workbench.special_weapon", "SPECIAL WEAPON"), ctx.loadout.special, true, !hasGunsmith);
+                   2, T("workbench.special_weapon", "SPECIAL WEAPON"), shownSpecial, true, !hasGunsmith);
 }
 
 void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, float gridTop, float col2W, float colH) {
     const Style& s = ctx.st;
     const float m = ctx.m;
+    const bool pvp = ctx.data.pvpMode;
+    const bool showField = !pvp || ctx.values.pvp.fieldEnabled;
     const float boxGap = std::round(12.0f * m);
-    const float boxH = std::floor((colH - 2.0f * boxGap) / 3.0f);
-    const float box3H = colH - 2.0f * (boxH + boxGap);
+    const float boxH = showField ? std::floor((colH - 2.0f * boxGap) / 3.0f)
+                                 : std::floor((colH - boxGap) / 2.0f);
+    const float box2H = showField ? boxH : (colH - boxH - boxGap);
+    const float box3H = showField ? (colH - 2.0f * (boxH + boxGap)) : 0.0f;
     const float rund = std::round(10.0f * m);
     const float pad = std::round(14.0f * m);
     const float kachelGap = std::round(8.0f * m);
@@ -487,7 +500,7 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
         dl->AddText(fontRegular(), kopfG, ImVec2(pos.x + pad + ts.x + 8.0f * m, pos.y + std::round(11.0f * m)), MUTED_COL, key);
     };
 
-    // 2a: Lethal [G] (4 tiles)
+    // 2a: Lethal [G] (4 tiles in PvE; 3 PvP-allowed tiles in 1v1 — no Claymore)
     {
         const ImVec2 p(col2X, gridTop);
         drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + boxH), rund, 0.88f);
@@ -518,17 +531,28 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
              "equipment.claymore_mine", "Claymore Mine", "equipment.directional_mine_with_laser_trigger",
              "Directional mine with laser trigger for flank protection."},
         };
+        std::vector<const LethalEntry*> visible;
+        visible.reserve(LETHAL_COUNT);
+        for (int i = 0; i < LETHAL_COUNT; ++i) {
+            if (pvp && !Game::isPvpAllowedLethal(ENTRIES[i].kind)) continue;
+            visible.push_back(&ENTRIES[i]);
+        }
+        const LethalKind activeLethal =
+            (pvp && !Game::isPvpAllowedLethal(ctx.loadout.lethal)) ? LethalKind::Frag : ctx.loadout.lethal;
+        const int visCount = std::max(1, static_cast<int>(visible.size()));
         const float ky = p.y + std::round(40.0f * m);
         const float kh = boxH - std::round(52.0f * m);
-        const float kb = std::floor((col2W - 2.0f * pad - 3.0f * kachelGap) / 4.0f);
-        for (int i = 0; i < LETHAL_COUNT; ++i) {
-            const LethalEntry& e = ENTRIES[i];
+        const float kb = std::floor((col2W - 2.0f * pad - static_cast<float>(visCount - 1) * kachelGap) /
+                                    static_cast<float>(visCount));
+        const float iconH = pvp ? std::min(std::round(56.0f * m), kh * 0.44f) : std::round(44.0f * m);
+        for (int i = 0; i < static_cast<int>(visible.size()); ++i) {
+            const LethalEntry& e = *visible[static_cast<std::size_t>(i)];
             const bool offen = !ctx.progress || isLethalUnlocked(ctx.values, *ctx.progress, e.kind);
-            const bool aktiv = ctx.loadout.lethal == e.kind;
+            const bool aktiv = activeLethal == e.kind;
             const float kx = p.x + pad + static_cast<float>(i) * (kb + kachelGap);
             ImGui::SetCursorScreenPos(ImVec2(kx, ky));
             if (drawIconTile((std::string("##toedlich_") + e.id).c_str(), e.icon, ImVec2(kb, kh),
-                             !offen ? 2 : (aktiv ? 1 : 0), std::round(44.0f * m), T(e.shortKey, e.shortDef))) {
+                             !offen ? 2 : (aktiv ? 1 : 0), iconH, T(e.shortKey, e.shortDef))) {
                 if (ctx.loadout.lethal != e.kind) ctx.result.buildChanged = true;
                 ctx.loadout.lethal = e.kind;
             }
@@ -549,7 +573,7 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
     // 2b: Tactical [Q] (3 tiles)
     {
         const ImVec2 p(col2X, gridTop + boxH + boxGap);
-        drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + boxH), rund, 0.88f);
+        drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + box2H), rund, 0.88f);
         drawHeader(p, T("workbench.tactical_2", "TACTICAL"), "[Q]");
 
         struct TacticalEntry {
@@ -574,18 +598,27 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
              "equipment.stim_shot", "Stim Shot", "equipment.heals_instantly_and_grants_a",
              "Heals instantly and grants a brief speed boost."},
         };
-        const TacticalKind aktuell = ctx.loadout.effectiveTactical();
-        const float ky = p.y + std::round(40.0f * m);
-        const float kh = boxH - std::round(52.0f * m);
-        const float kb = std::floor((col2W - 2.0f * pad - 2.0f * kachelGap) / 3.0f);
+        std::vector<const TacticalEntry*> visible;
+        visible.reserve(TACTICAL_COUNT);
         for (int i = 0; i < TACTICAL_COUNT; ++i) {
-            const TacticalEntry& e = ENTRIES[i];
+            if (pvp && !Game::isPvpAllowedTactical(ENTRIES[i].kind)) continue;
+            visible.push_back(&ENTRIES[i]);
+        }
+        const TacticalKind aktuell = ctx.loadout.effectiveTactical();
+        const int visCount = std::max(1, static_cast<int>(visible.size()));
+        const float ky = p.y + std::round(40.0f * m);
+        const float kh = box2H - std::round(52.0f * m);
+        const float kb = std::floor((col2W - 2.0f * pad - static_cast<float>(visCount - 1) * kachelGap) /
+                                    static_cast<float>(visCount));
+        const float iconH = pvp ? std::min(std::round(56.0f * m), kh * 0.44f) : std::round(44.0f * m);
+        for (int i = 0; i < static_cast<int>(visible.size()); ++i) {
+            const TacticalEntry& e = *visible[static_cast<std::size_t>(i)];
             const bool offen = !ctx.progress || isTacticalUnlocked(ctx.values, *ctx.progress, e.kind);
             const bool aktiv = aktuell == e.kind;
             const float kx = p.x + pad + static_cast<float>(i) * (kb + kachelGap);
             ImGui::SetCursorScreenPos(ImVec2(kx, ky));
             if (drawIconTile((std::string("##taktik_") + e.id).c_str(), e.icon, ImVec2(kb, kh),
-                             !offen ? 2 : (aktiv ? 1 : 0), std::round(44.0f * m), T(e.shortKey, e.shortDef))) {
+                             !offen ? 2 : (aktiv ? 1 : 0), iconH, T(e.shortKey, e.shortDef))) {
                 if (aktuell != e.kind) ctx.result.buildChanged = true;
                 ctx.loadout.tactical = e.kind;
                 ctx.loadout.smoke = (e.kind == TacticalKind::Smoke);
@@ -604,8 +637,8 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
         }
     }
 
-    // 2c: Field Upgrade [C] (5 tiles; baseline 2026-11-29: Medic, Special Magazine, Adrenaline added)
-    {
+    // 2c: Field Upgrade [C] (hidden completely in 1v1 PvP when field upgrades are disabled)
+    if (showField) {
         const ImVec2 p(col2X, gridTop + 2.0f * (boxH + boxGap));
         drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + box3H), rund, 0.88f);
         drawHeader(p, T("workbench.field_upgrade", "FIELD UPGRADE"), "[C]");
@@ -663,13 +696,29 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
 void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float gridTop, float col3W, float colH) {
     const Style& s = ctx.st;
     const float m = ctx.m;
+    const bool pvp = ctx.data.pvpMode;
+    std::vector<int> visibleSlots;
+    visibleSlots.reserve(PERK_SLOTS);
+    for (int i = 0; i < PERK_SLOTS; ++i) {
+        if (pvp && !Game::isPvpAllowedPerkSlot(ctx.values, i)) continue;
+        visibleSlots.push_back(i);
+    }
+    if (visibleSlots.empty()) return;
+    if (std::find(visibleSlots.begin(), visibleSlots.end(), ctx.openPerkSlot) == visibleSlots.end()) {
+        ctx.openPerkSlot = -1;
+    }
+
     const ImVec2 panelPos(col3X, gridTop);
     const ImVec2 panelEnd(col3X + col3W, gridTop + colH);
     const float rund = std::round(10.0f * m);
     const float pad = std::round(16.0f * m);
     drawPanelBorder(dl, panelPos, panelEnd, rund, 0.88f);
+    const std::string perksTitle =
+        visibleSlots.size() == PERK_SLOTS
+            ? std::string(T("workbench.perks_3_slots", "PERKS (3 SLOTS)"))
+            : Tf("workbench.perks_n_slots", "PERKS ({0} SLOTS)", {std::to_string(visibleSlots.size())});
     dl->AddText(fontBold(), 0.90f * s.fontSize, ImVec2(panelPos.x + pad, panelPos.y + std::round(13.0f * m)),
-                BRIGHT_COL, T("workbench.perks_3_slots", "PERKS (3 SLOTS)"));
+                BRIGHT_COL, perksTitle.c_str());
 
     const float listeY = panelPos.y + std::round(44.0f * m);
     const float listeH = colH - std::round(58.0f * m);
@@ -683,10 +732,14 @@ void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float g
         ImDrawList* pdl = ImGui::GetWindowDrawList();
         const float availB = ImGui::GetContentRegionAvail().x;
         const bool einerOffen = ctx.openPerkSlot >= 0 && ctx.openPerkSlot < PERK_SLOTS;
-        const float karteHNormal = std::floor((listeH - 2.0f * kartenGap) / 3.0f);
+        const int slotCount = static_cast<int>(visibleSlots.size());
+        const float karteHNormal =
+            std::floor((listeH - static_cast<float>(std::max(slotCount - 1, 0)) * kartenGap) /
+                       static_cast<float>(slotCount));
         const float karteH = einerOffen ? std::round(76.0f * m) : karteHNormal;
 
-        for (int i = 0; i < PERK_SLOTS; ++i) {
+        for (int slotOrdinal = 0; slotOrdinal < slotCount; ++slotOrdinal) {
+            const int i = visibleSlots[static_cast<std::size_t>(slotOrdinal)];
             const bool platzOffen = !ctx.progress || isPerkSlotUnlocked(ctx.values, *ctx.progress, i);
             const bool ausgeklappt = ctx.openPerkSlot == i;
             std::string& gewaehltId = ctx.loadout.perks[static_cast<std::size_t>(i)];
@@ -694,7 +747,9 @@ void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float g
             const PerkValues* aktivPerk = nullptr;
             for (const PerkValues& p : ctx.values.perks) {
                 if (p.id == gewaehltId) {
-                    aktivPerk = &p;
+                    if (!pvp || Game::isPvpAllowedPerk(p, ctx.values.pvp)) {
+                        aktivPerk = &p;
+                    }
                     break;
                 }
             }
@@ -702,6 +757,7 @@ void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float g
             // Check whether a new perk is waiting in this slot.
             bool platzNeu = false;
             for (const PerkValues& p : ctx.values.perks) {
+                if (pvp && !Game::isPvpAllowedPerk(p, ctx.values.pvp)) continue;
                 if (perkFitsSlot(ctx.values, p.id, i) && ctx.isNewEntry(unseenKeyPerk(p.id))) {
                     platzNeu = true;
                     break;
@@ -802,6 +858,7 @@ void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float g
                 const float optGap = std::round(5.0f * m);
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, optGap));
                 for (const PerkValues& p : ctx.values.perks) {
+                    if (pvp && !Game::isPvpAllowedPerk(p, ctx.values.pvp)) continue;
                     if (!perkFitsSlot(ctx.values, p.id, i)) continue;
                     if (p.slot == 0) {
                         int ort = 0;
@@ -919,7 +976,14 @@ void drawKillstreakPoolPicker(WorkbenchContext& ctx, ImVec2 panelA, float pad, f
         const int aktuellKs = readKillstreakSlot(ctx.loadout, pIdx);
         float oy = wa.y + std::round(34.0f * m);
         const float optB = popB - 20.0f * m;
-        for (int k = 0; k < KILLSTREAK_COUNT; ++k) {
+        // Sort killstreaks by required kills ascending (uses live config kill costs).
+        std::array<int, KILLSTREAK_COUNT> sortedKs{};
+        for (int k = 0; k < KILLSTREAK_COUNT; ++k) sortedKs[static_cast<std::size_t>(k)] = k;
+        std::stable_sort(sortedKs.begin(), sortedKs.end(), [&](int a, int b) {
+            return killstreakKills(ctx.values.killstreaks, static_cast<KillstreakKind>(a)) <
+                   killstreakKills(ctx.values.killstreaks, static_cast<KillstreakKind>(b));
+        });
+        for (int k : sortedKs) {
             const KsDisplay ki = ksDisplay(k);
             const KillstreakKind kArt = static_cast<KillstreakKind>(k);
             const bool frei = !ctx.progress || isKillstreakUnlocked(ctx.values, *ctx.progress, kArt);
@@ -1110,19 +1174,42 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     // 1. Header: Title + key action buttons + Level/XP + 5 Loadout tabs
     const float titleSize = 1.92f * s.fontSize;
     const float titleH = std::round(44.0f * m);
-    dl->AddText(fontBold(), titleSize, ImVec2(marginX, topMargin), BRIGHT_COL,
-                T("workbench.workbench_loadout", "WORKBENCH · LOADOUT"));
+    const char* titleTxt = T("workbench.workbench_loadout", "WORKBENCH · LOADOUT");
+    dl->AddText(fontBold(), titleSize, ImVec2(marginX, topMargin), BRIGHT_COL, titleTxt);
+    if (ctx.data.pvpMode) {
+        const ImVec2 titleGr = fontBold()->CalcTextSizeA(titleSize, 10000.0f, 0.0f, titleTxt);
+        const char* pvpTag = T("pvp.workbench_badge", "1V1 PVP LOADOUT");
+        const float tagG = 0.78f * s.fontSize;
+        const ImVec2 tagGr = fontBold()->CalcTextSizeA(tagG, 10000.0f, 0.0f, pvpTag);
+        const float tagH = std::round(28.0f * m);
+        const float tagW = tagGr.x + std::round(22.0f * m);
+        const ImVec2 ta(marginX + titleGr.x + std::round(16.0f * m), topMargin + std::round(0.5f * (titleGr.y - tagH)));
+        const ImVec2 tb(ta.x + tagW, ta.y + tagH);
+        dl->AddRectFilled(ta, tb, IM_COL32(20, 44, 68, 232), 6.0f * m);
+        dl->AddRect(ta, tb, IM_COL32(56, 152, 232, 230), 6.0f * m, 0, 1.3f);
+        dl->AddText(fontBold(), tagG, ImVec2(std::round(ta.x + 11.0f * m), std::round(ta.y + 0.5f * (tagH - tagGr.y))),
+                    IM_COL32(165, 222, 255, 255), pvpTag);
+        ImGui::SetCursorScreenPos(ta);
+        ImGui::Dummy(ImVec2(tagW, tagH));
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", T("pvp.workbench_badge_tip",
+                                      "Only weapons, attachments, equipment, and perks active in 1v1 PvP are shown."));
+        }
+    }
     drawLoadoutKeyActions(ctx, W, marginX, topMargin);
 
     const float subY = topMargin + titleH + std::round(12.0f * m);
     const float subH = std::round(38.0f * m);
     drawLoadoutHeaderRow2(ctx, dl, marginX, subY, subH);
 
-    // 2. Bento area: 3 columns on top + killstreaks below
+    // 2. Bento area: 3 columns on top + killstreaks below (hidden in 1v1 PvP so columns expand cleanly)
     const float gridTop = subY + subH + std::round(18.0f * m);
     const float totalH = std::max(260.0f * m, H - gridTop - bottomMargin);
-    const float killH = std::clamp(std::round(totalH * 0.22f), std::round(146.0f * m), std::round(184.0f * m));
-    const float colH = totalH - killH - gap;
+    const bool showKillstreaks = !ctx.data.pvpMode || ctx.values.pvp.killstreaksEnabled;
+    const float killH = showKillstreaks
+                            ? std::clamp(std::round(totalH * 0.22f), std::round(146.0f * m), std::round(184.0f * m))
+                            : 0.0f;
+    const float colH = showKillstreaks ? (totalH - killH - gap) : totalH;
 
     const float col1W = std::floor((contentW - 2.0f * gap) * 0.355f);
     const float col2W = std::floor((contentW - 2.0f * gap) * 0.320f);
@@ -1134,7 +1221,11 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     drawWeaponsColumn(ctx, col1X, gridTop, col1W, colH);
     drawEquipmentColumn(ctx, dl, col2X, gridTop, col2W, colH);
     drawPerksColumn(ctx, dl, col3X, gridTop, col3W, colH);
-    drawKillstreaksBar(ctx, dl, marginX, gridTop + colH + gap, contentW, killH);
+    if (showKillstreaks) {
+        drawKillstreaksBar(ctx, dl, marginX, gridTop + colH + gap, contentW, killH);
+    } else {
+        ctx.openKillstreakSlot = -1;
+    }
 
     ImGui::End();
     ImGui::PopStyleVar(2);

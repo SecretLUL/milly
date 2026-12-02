@@ -251,22 +251,27 @@ void setupMenuTest(AppState& a) {
         a.ui.coopConnectOpen = true;
         a.ui.coopConnectIsPvp = true;
     }
+    if (o.testImage == "pvp_lobby" || o.testImage == "pvp_lobby_wait") {
+        a.ui.menuCamera.snapTo(MenuView::Lobby);
+    }
     if (o.testImage == "workbench" || o.testImage == "loadout" ||
-        o.testImage == "workbench_switcher" || o.testImage == "workbench_modify" || o.testImage == "workbench_skins") {
+        o.testImage == "workbench_switcher" || o.testImage == "workbench_modify" || o.testImage == "workbench_skins" ||
+        o.testImage == "pvp_workbench" || o.testImage == "pvp_workbench_switcher" ||
+        o.testImage == "pvp_workbench_modify") {
         a.wb.open = true;
         menu.openWorkbenchFresh();
         if (o.testWorkbenchSlot >= 0) menu.setWorkbenchSwitcherSlot(o.testWorkbenchSlot);
         const std::optional<Slot> testSlotOpt = slotFromId(o.testSlot);
         if (testSlotOpt) menu.setWorkbenchSlot(static_cast<int>(*testSlotOpt));
 
-        if (o.testImage == "loadout" || o.testWorkbenchLoadout) {
+        if (o.testImage == "loadout" || o.testImage == "pvp_workbench" || o.testWorkbenchLoadout) {
             menu.setWorkbenchPage(WorkbenchPage::Loadout);
-        } else if (o.testImage == "workbench_switcher") {
+        } else if (o.testImage == "workbench_switcher" || o.testImage == "pvp_workbench_switcher") {
             menu.setWorkbenchPage(WorkbenchPage::WeaponSwitcher);
         } else if (o.testImage == "workbench_skins") {
             menu.setWorkbenchPage(WorkbenchPage::Skins);
             if (testSlotOpt && *testSlotOpt == Slot::Charm) menu.setWorkbenchCharms(true);
-        } else if (o.testImage == "workbench_modify") {
+        } else if (o.testImage == "workbench_modify" || o.testImage == "pvp_workbench_modify") {
             menu.setWorkbenchPage(WorkbenchPage::Modify);
             if (testSlotOpt && !isCosmeticSlot(*testSlotOpt)) menu.setWorkbenchPopoverOpen(true);
         } else {

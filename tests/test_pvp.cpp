@@ -900,3 +900,198 @@ TEST_CASE("1v1 PvP client sync: mirror loadout, recoil reconciliation, hitbox & 
         CHECK(pred.state().player.dead);
     }
 }
+
+TEST_CASE("PvP 1v1 spawn facing: players face opponent on Round 1 and after every side swap") {
+    using namespace milly;
+    const auto values = testValues();
+
+    Game g(buildKillhouseMap(), values, 777);
+    g.enableCoop(true);
+    g.enablePvp1v1(false);
+    Loadout lo;
+    lo.primary = WeaponClass::AssaultRifle;
+    REQUIRE(g.addCoopPlayer(0, "Blue", lo));
+    REQUIRE(g.addCoopPlayer(1, "Orange", lo));
+    g.startPvpMatch();
+
+    auto checkFacingOpponent = [&](int expectedRound, bool expectedSwapped) {
+        const GameState s0 = g.stateForPlayer(0);
+        const GameState s1 = g.stateForPlayer(1);
+        REQUIRE(s0.pvp.phase == PvpPhase::Freeze);
+        CHECK(s0.pvp.round == expectedRound);
+        CHECK(s0.pvp.sidesSwapped == expectedSwapped);
+
+        const Vec3 dir0 = lookDirection(s0.player.yaw, s0.player.pitch);
+        const Vec3 toOpp0 = normalized(s1.player.pos - s0.player.pos);
+        CHECK(dot(dir0, toOpp0) == doctest::Approx(1.0f).epsilon(0.01));
+        CHECK(s0.player.pitch == doctest::Approx(0.0f));
+
+        const Vec3 dir1 = lookDirection(s1.player.yaw, s1.player.pitch);
+        const Vec3 toOpp1 = normalized(s0.player.pos - s1.player.pos);
+        CHECK(dot(dir1, toOpp1) == doctest::Approx(1.0f).epsilon(0.01));
+        CHECK(s1.player.pitch == doctest::Approx(0.0f));
+
+        // Expected helper yaws match exact player state.
+        CHECK(std::fabs(angleDiff(s0.player.yaw, g.pvpSpawnYaw(0, expectedSwapped))) < 0.01f);
+        CHECK(std::fabs(angleDiff(s1.player.yaw, g.pvpSpawnYaw(1, expectedSwapped))) < 0.01f);
+    };
+
+    // Round 1 (no swap): Slot 0 on North faces +Z, Slot 1 on South faces -Z.
+    checkFacingOpponent(1, false);
+
+    // Advance into Combat, turn both players to weird angles, eliminate Slot 1, and advance to Round 2 (swapped!).
+    std::array<Input, MAX_COOP_PLAYERS> inp{};
+    std::array<bool, MAX_COOP_PLAYERS> act{};
+    act[0] = true;
+    act[1] = true;
+    for (int t = 0; t < 240 && g.stateForPlayer(0).pvp.phase == PvpPhase::Freeze; ++t) g.stepCoop(inp, act);
+    REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::Combat);
+
+    // Deliberately face players sideways/backwards during Round 1 & RoundEnd.
+    inp[0].yaw = 1.35f;
+    inp[0].pitch = 0.42f;
+    inp[1].yaw = -0.95f;
+    inp[1].pitch = -0.35f;
+    g.stepCoop(inp, act);
+    CHECK(g.stateForPlayer(0).player.yaw == doctest::Approx(1.35f));
+
+    // Eliminate Slot 1 cleanly via close-range duel, then keep sending stale Round 1 angles until Round 2 starts.
+    g.teleportCoopPlayer(0, {0.0f, 0.0f, -4.0f}, 0.0f);
+    g.teleportCoopPlayer(1, {0.0f, 0.0f, 1.0f}, PI);
+    inp[0].yaw = 0.0f;
+    inp[0].pitch = 0.0f;
+    inp[0].buttons = BTN_FIRE | BTN_AIM;
+    for (int t = 0; t < 180 && g.stateForPlayer(0).pvp.phase == PvpPhase::Combat; ++t) g.stepCoop(inp, act);
+    REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::RoundEnd);
+
+    // Turn away during RoundEnd; when Round 2 triggers, both players must snap back to facing each other!
+    inp[0].buttons = 0;
+    inp[0].yaw = 1.9f;
+    inp[0].pitch = 0.3f;
+    inp[1].yaw = -1.7f;
+    inp[1].pitch = -0.25f;
+    for (int t = 0; t < 300 && g.stateForPlayer(0).pvp.round < 2; ++t) g.stepCoop(inp, act);
+    checkFacingOpponent(2, true);
+}
+
+TEST_CASE("PvP 1v1 countdown: reload is blocked during Freeze and allowed once Combat begins") {
+    using namespace milly;
+    const auto values = testValues();
+
+    // 1. Authoritative server stepCoop blocks BTN_RELOAD during Freeze (even for +1 tactical chamber reload).
+    Game g(buildKillhouseMap(), values, 555);
+    g.enableCoop(true);
+    g.enablePvp1v1(false);
+    Loadout lo;
+    lo.primary = WeaponClass::AssaultRifle; // closed-bolt AR: magazine=30, +1 tactical reload normally possible at 30
+    REQUIRE(g.addCoopPlayer(0, "Alpha", lo));
+    REQUIRE(g.addCoopPlayer(1, "Bravo", lo));
+    g.startPvpMatch();
+    REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::Freeze);
+
+    std::array<Input, MAX_COOP_PLAYERS> inp{};
+    std::array<bool, MAX_COOP_PLAYERS> act{};
+    act[0] = true;
+    act[1] = true;
+    inp[0].buttons = BTN_RELOAD;
+    bool sawReloadEventInFreeze = false;
+    for (int t = 0; t < 20; ++t) {
+        g.stepCoop(inp, act);
+        CHECK_FALSE(g.stateForPlayer(0).weapon.reloading);
+        for (const Event& ev : g.events()) {
+            if (ev.kind == EventKind::ReloadStart) sawReloadEventInFreeze = true;
+        }
+    }
+    CHECK_FALSE(sawReloadEventInFreeze);
+
+    // 2. Client prediction stepClientPrediction also blocks BTN_RELOAD during Freeze (no local reload animation/sound).
+    Game clientPred(buildKillhouseMap(), values, 555);
+    clientPred.enablePvp1v1(false);
+    REQUIRE(clientPred.state().pvp.phase == PvpPhase::Freeze);
+    bool sawClientReloadInFreeze = false;
+    for (int t = 0; t < 15; ++t) {
+        clientPred.stepClientPrediction({BTN_RELOAD, 0.0f, 0.0f});
+        CHECK_FALSE(clientPred.state().weapon.reloading);
+        for (const Event& ev : clientPred.events()) {
+            if (ev.kind == EventKind::ReloadStart) sawClientReloadInFreeze = true;
+        }
+    }
+    CHECK_FALSE(sawClientReloadInFreeze);
+
+    // 3. Once Freeze expires and Combat is live, pressing BTN_RELOAD cleanly triggers reload!
+    inp[0].buttons = 0;
+    for (int t = 0; t < 240 && g.stateForPlayer(0).pvp.phase == PvpPhase::Freeze; ++t) g.stepCoop(inp, act);
+    REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::Combat);
+
+    inp[0].buttons = BTN_RELOAD;
+    g.stepCoop(inp, act);
+    CHECK(g.stateForPlayer(0).weapon.reloading);
+    bool sawReloadInCombat = false;
+    for (const Event& ev : g.events()) {
+        if (ev.kind == EventKind::ReloadStart) sawReloadInCombat = true;
+    }
+    CHECK(sawReloadInCombat);
+}
+
+TEST_CASE("PvP 1v1 allowed loadout item predicates filter banned weapons, attachments, lethals & inactive perks") {
+    using namespace milly;
+    const Values& v = *testValues();
+
+    // Weapons: RPG, M32 GL, Flamethrower banned; standard guns + Crossbow allowed.
+    CHECK_FALSE(Game::isPvpAllowedWeapon(WeaponClass::Rpg));
+    CHECK_FALSE(Game::isPvpAllowedWeapon(WeaponClass::GrenadeLauncher));
+    CHECK_FALSE(Game::isPvpAllowedWeapon(WeaponClass::Flamethrower));
+    CHECK(Game::isPvpAllowedWeapon(WeaponClass::AssaultRifle));
+    CHECK(Game::isPvpAllowedWeapon(WeaponClass::Crossbow));
+    CHECK(Game::isPvpAllowedWeapon(WeaponClass::Pistol));
+    CHECK(Game::isPvpAllowedWeapon(WeaponClass::Vector));
+
+    // Attachments: Underbarrel GL banned; other underbarrels / optics / muzzles allowed.
+    const AttachmentValues* ubgl = findAttachment(v, "grenade_launcher");
+    REQUIRE(ubgl != nullptr);
+    CHECK_FALSE(Game::isPvpAllowedAttachment(*ubgl));
+    if (const AttachmentValues* redDot = findAttachment(v, "red_dot")) {
+        CHECK(Game::isPvpAllowedAttachment(*redDot));
+    }
+    if (const AttachmentValues* ubShotgun = findAttachment(v, "underbarrel_shotgun")) {
+        CHECK(Game::isPvpAllowedAttachment(*ubShotgun));
+    }
+
+    // Equipment: Claymore banned; Frag/Molotov/C4 & all Tacticals allowed.
+    CHECK_FALSE(Game::isPvpAllowedLethal(LethalKind::Claymore));
+    CHECK(Game::isPvpAllowedLethal(LethalKind::Frag));
+    CHECK(Game::isPvpAllowedLethal(LethalKind::Molotov));
+    CHECK(Game::isPvpAllowedLethal(LethalKind::C4));
+    CHECK(Game::isPvpAllowedTactical(TacticalKind::Flash));
+    CHECK(Game::isPvpAllowedTactical(TacticalKind::Smoke));
+    CHECK(Game::isPvpAllowedTactical(TacticalKind::Stim));
+
+    // Perks: only perks with actual effect under pvp.toml rules are allowed.
+    auto checkPerk = [&](const std::string& id, bool expected) {
+        const PerkValues* found = nullptr;
+        for (const PerkValues& p : v.perks) {
+            if (p.id == id) {
+                found = &p;
+                break;
+            }
+        }
+        REQUIRE_MESSAGE(found != nullptr, "Missing perk in perks.toml: " << id);
+        CHECK_MESSAGE(Game::isPvpAllowedPerk(*found, v.pvp) == expected, "Perk: " << id);
+    };
+    checkPerk("quick_hands", true);
+    checkPerk("sprint_reflex", true);
+    checkPerk("gunsmith", true);
+    checkPerk("ammo_belt", true);
+    checkPerk("plate_pro", false);
+    checkPerk("grenade_belt", false);
+    checkPerk("looter", false);
+    checkPerk("quiet_step", false);
+    checkPerk("tough", false);
+    checkPerk("medic", false);
+    checkPerk("heavy_vest", false);
+
+    // Slot 0 (Tempo) & Slot 1 (Equipment) have usable PvP perks; Slot 2 (Survival) has none.
+    CHECK(Game::isPvpAllowedPerkSlot(v, 0));
+    CHECK(Game::isPvpAllowedPerkSlot(v, 1));
+    CHECK_FALSE(Game::isPvpAllowedPerkSlot(v, 2));
+}

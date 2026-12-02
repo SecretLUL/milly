@@ -71,6 +71,7 @@ struct MenuSceneData {
         Appearance appearance;
     };
     std::array<LobbySlot, MAX_COOP_PLAYERS> lobby{};
+    bool lobbyPvp = false; // 1v1 PvP Face-Off lobby: symmetric 2-player pose & Blue/Orange rim lights
     // Player profile: own figure for profile page preview (Profile view).
     bool profileFigure = false;
     Appearance profileAppearance;
@@ -79,7 +80,7 @@ struct MenuSceneData {
 };
 
 // Where a lobby slot's figure stands (point between feet): for nameplates.
-Vec3 lobbyFigurePos(int slot);
+Vec3 lobbyFigurePos(int slot, bool pvp = false);
 
 // For test image logs: how many parts the table loadout had in the last frame.
 struct MenuSceneCounts {

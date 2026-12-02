@@ -5,6 +5,7 @@
 //   View 4: Skins & Charms        (client/workbench_skins.cpp)
 #include "client/workbench_internal.h"
 #include "client/scene_frame.h"
+#include "core/game.h"
 
 #include <imgui.h>
 
@@ -223,6 +224,7 @@ bool hasNewPartsForWeapon(const WorkbenchContext& ctx, WeaponClass klasse) {
     if (!ctx.progress) return false;
     if (ctx.isNewEntry(unseenKeyWeapon(klasse))) return true;
     for (const AttachmentValues* a : partsFor(ctx.values, klasse)) {
+        if (ctx.data.pvpMode && !Game::isPvpAllowedAttachment(*a)) continue;
         if (ctx.isNewEntry(unseenKeyPart(klasse, a->id))) return true;
     }
     return false;
@@ -231,6 +233,7 @@ bool hasNewPartsForWeapon(const WorkbenchContext& ctx, WeaponClass klasse) {
 bool hasNewPartsForSlot(const WorkbenchContext& ctx, WeaponClass klasse, Slot slot) {
     if (!ctx.progress) return false;
     for (const AttachmentValues* a : partsFor(ctx.values, klasse)) {
+        if (ctx.data.pvpMode && !Game::isPvpAllowedAttachment(*a)) continue;
         if (a->slot == slot && ctx.isNewEntry(unseenKeyPart(klasse, a->id))) return true;
     }
     return false;
@@ -790,6 +793,15 @@ void applyRandomBuild(WorkbenchContext& ctx) {
     for (int attempt = 0; attempt < 5; ++attempt) {
         Random gen((++ctx.randomBuildCounter) * 0xBF58476D1CE4E5B9ull ^ timeMix ^ weaponMix);
         newBuild = generateRandomBuild(ctx.values, ctx.weapon, ctx.progress, gen, true, 0.22f);
+        if (ctx.data.pvpMode) {
+            for (int si = 0; si < SLOT_COUNT; ++si) {
+                const Slot sl = static_cast<Slot>(si);
+                if (newBuild.in(sl).empty()) continue;
+                if (const AttachmentValues* a = findAttachment(ctx.values, newBuild.in(sl), ctx.weapon)) {
+                    if (!Game::isPvpAllowedAttachment(*a)) newBuild.in(sl).clear();
+                }
+            }
+        }
         if (newBuild != build) break;
     }
     if (newBuild != build) {

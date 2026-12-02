@@ -522,7 +522,10 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::WaveEnd: audio.play(SoundId::StingerWave); break;
         case EventKind::Checkpoint: audio.play(SoundId::LevelUp, nullptr, 0.95f, 1.05f); break;
         case EventKind::RoundOver: audio.play(SoundId::StingerEnd); break;
-        case EventKind::PvpRoundStart: audio.play(e.value == 0 ? SoundId::WaveStart : SoundId::WaveCountdownUrgent); break;
+        case EventKind::PvpRoundStart:
+            // Countdown ticks (3, 2, 1) are played cleanly once-per-second in runTickLoop; GO (value == 0) plays WaveStart.
+            if (e.value == 0) audio.play(SoundId::WaveStart);
+            break;
         case EventKind::PvpOvertime: audio.play(SoundId::Detected, nullptr, 1.0f, 0.85f); break;
         case EventKind::PvpRoundEnd: audio.play(SoundId::StingerWave); break;
         case EventKind::PvpMatchEnd: audio.play(SoundId::StingerEnd); break;

@@ -483,12 +483,15 @@ void Game::handleWeapon(const Input& e) {
             }
         }
     }
+    const bool pvpLocked = (pvpActive_ || s_.pvp.active) &&
+                           (s_.pvp.phase == PvpPhase::Freeze || s_.pvp.phase == PvpPhase::RoundEnd ||
+                            s_.pvp.phase == PvpPhase::MatchEnd);
     const bool magNotFull = ws.underbarrelActive
                                 ? ws.underbarrelAmmo < ws.underbarrelMag
                                 : ws.ammo < w.magazine + (!w.openBolt && (single || ws.ammo > 0) ? 1 : 0);
     const bool hasReserve = ws.underbarrelActive ? ws.underbarrelReserve != 0 : ws.reserve != 0;
     const bool pumpDone = !w.pumpAction || ws.underbarrelActive || p_.shotTimer <= 0.0f;
-    if (reloadNew && canAct && !ws.reloading && magNotFull && hasReserve && pumpDone) startReload();
+    if (reloadNew && !pvpLocked && canAct && !ws.reloading && magNotFull && hasReserve && pumpDone) startReload();
 
     // --- ADS ---
     const bool aiming = (e.buttons & BTN_AIM) && canAct && !ws.reloading && s.sprintRatio < 0.5f;

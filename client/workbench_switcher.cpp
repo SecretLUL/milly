@@ -4,6 +4,7 @@
 //   Right:  Free 3D preview in spotlight + compact comparison card (6 overview bars + TTK/hits/magazine)
 //           + EQUIP / EQUIP & MODIFY (no Modify button for locked weapons)
 #include "client/workbench_internal.h"
+#include "core/game.h"
 
 #include <imgui.h>
 
@@ -20,16 +21,29 @@ namespace {
 std::vector<WeaponCategory> allowedCategories(const WorkbenchContext& ctx) {
     const bool hasThree = weaponSlotCount(ctx.loadout, ctx.values) >= 3;
     std::vector<WeaponCategory> list;
+    auto pushIfUsable = [&](WeaponCategory k) {
+        if (!ctx.data.pvpMode) {
+            list.push_back(k);
+            return;
+        }
+        for (int w = 0; w < WEAPON_COUNT; ++w) {
+            const WeaponClass wc = static_cast<WeaponClass>(w);
+            if (weaponCategory(wc) == k && Game::isPvpAllowedWeapon(wc)) {
+                list.push_back(k);
+                return;
+            }
+        }
+    };
     if (ctx.switcherSlot == 0) {
         for (int i = 0; i < CATEGORY_COUNT; ++i) {
             const WeaponCategory k = static_cast<WeaponCategory>(i);
-            if (isPrimaryCategory(k)) list.push_back(k);
+            if (isPrimaryCategory(k)) pushIfUsable(k);
         }
     } else if (ctx.switcherSlot == 2) {
-        list.push_back(WeaponCategory::SpecialWeapons);
+        pushIfUsable(WeaponCategory::SpecialWeapons);
     } else {
-        list.push_back(WeaponCategory::Pistols);
-        if (!hasThree) list.push_back(WeaponCategory::SpecialWeapons);
+        pushIfUsable(WeaponCategory::Pistols);
+        if (!hasThree) pushIfUsable(WeaponCategory::SpecialWeapons);
     }
     return list;
 }
@@ -186,6 +200,7 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
                 bool katNeu = false;
                 for (int wIdx = 0; wIdx < WEAPON_COUNT; ++wIdx) {
                     const WeaponClass wk = static_cast<WeaponClass>(wIdx);
+                    if (ctx.data.pvpMode && !Game::isPvpAllowedWeapon(wk)) continue;
                     if (weaponCategory(wk) == kat && ctx.isNewEntry(unseenKeyWeapon(wk))) {
                         katNeu = true;
                         break;
@@ -207,6 +222,7 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
     std::vector<WeaponClass> weapons;
     for (int k = 0; k < WEAPON_COUNT; ++k) {
         const WeaponClass w = static_cast<WeaponClass>(k);
+        if (ctx.data.pvpMode && !Game::isPvpAllowedWeapon(w)) continue;
         if (weaponCategory(w) == listCat) weapons.push_back(w);
     }
     if (weapons.empty()) weapons.push_back(equipped);

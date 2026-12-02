@@ -68,11 +68,18 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 }
             }
             a.coop->setSpectatorSlot(spectatorTargetSlot);
+            if (a.isGame && a.world->state().game.pvp.active) {
+                const PvpPhase ph = a.world->state().game.pvp.phase;
+                if (ph == PvpPhase::Freeze || ph == PvpPhase::RoundEnd || ph == PvpPhase::MatchEnd) {
+                    input.buttons &= ~BTN_RELOAD;
+                }
+            }
             a.coop->stepInGame(*a.world, input);
             float snapY = 0.0f, snapP = 0.0f;
             if (a.coop->consumePvpLookSnap(snapY, snapP)) {
                 a.liveYaw = snapY;
                 a.livePitch = snapP;
+                a.clickAnglesRemembered = false;
             }
         } else if (a.test.vexRun.active && a.world->game() && !a.test.vexRun.effect.empty()) {
             const TestVexRun& testVexRun = a.test.vexRun;
@@ -299,6 +306,32 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 if (countingDown && secNow >= 1 && secNow <= 5 &&
                     (a.audioTick.lastCountdownSec == 0 || secNow < a.audioTick.lastCountdownSec)) {
                     a.audioTick.lastCountdownSec = secNow;
+                    if (a.audioOn) {
+                        if (secNow <= 3) {
+                            const float pitch = secNow == 3 ? 1.00f : (secNow == 2 ? 1.0595f : 1.1225f);
+                            const float vol = secNow == 3 ? 0.86f : (secNow == 2 ? 0.93f : 1.00f);
+                            a.audio->play(SoundId::WaveCountdownUrgent, nullptr, vol, pitch);
+                        } else {
+                            const float pitch = secNow == 5 ? 1.00f : 1.03f;
+                            const float vol = secNow == 5 ? 0.74f : 0.82f;
+                            a.audio->play(SoundId::WaveCountdown, nullptr, vol, pitch);
+                        }
+                    }
+                }
+            }
+            // Tactical 1v1 PvP round-start countdown sound (matches PvE wave countdown: 3, 2, 1 rising + GO via WaveStart).
+            const PvpState& pvpNow = a.world->state().game.pvp;
+            const bool inPvpCountdown = pvpNow.active && pvpNow.phase == PvpPhase::Freeze;
+            if (!inPvpCountdown || pvpNow.timer <= 0.0f || pvpNow.timer > 5.0f ||
+                static_cast<int>(pvpNow.round) != a.audioTick.lastPvpCountdownRound) {
+                a.audioTick.lastPvpCountdownSec = 0;
+                a.audioTick.lastPvpCountdownRound = inPvpCountdown ? static_cast<int>(pvpNow.round) : -1;
+            }
+            if (inPvpCountdown && pvpNow.timer > 0.0f && pvpNow.timer <= 5.0f) {
+                const int secNow = static_cast<int>(std::ceil(pvpNow.timer - 1.0e-4f));
+                if (secNow >= 1 && secNow <= 5 &&
+                    (a.audioTick.lastPvpCountdownSec == 0 || secNow < a.audioTick.lastPvpCountdownSec)) {
+                    a.audioTick.lastPvpCountdownSec = secNow;
                     if (a.audioOn) {
                         if (secNow <= 3) {
                             const float pitch = secNow == 3 ? 1.00f : (secNow == 2 ? 1.0595f : 1.1225f);
