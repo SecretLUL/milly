@@ -2498,3 +2498,72 @@ TEST_CASE("Co-op late-join: combat entry alive with protection, safe spawn, Hard
         server.stop();
     }
 }
+
+TEST_CASE("Co-op reload sync: dual_mag parity on cancel and snapshot reload preservation") {
+    using namespace milly;
+    const auto values = testValues();
+
+    Loadout lo;
+    lo.primary = WeaponClass::AssaultRifle;
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Magazine) = "dual_mag";
+
+    // 1. Cancelling a dual_mag reload before completion must NOT flip fast/slow parity.
+    {
+        Game game(buildIndustrialMap(), values, 9101, lo);
+        game.stopWaves();
+        game.setInvulnerable(true);
+
+        // Fire 2 rounds so reload is allowed.
+        for (int t = 0; t < 12; ++t) game.step({BTN_FIRE, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.ammo < game.state().weapon.magazine);
+
+        // Start 1st reload (should be FAST), advance a few ticks, then cancel by switching weapons.
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.reloading);
+        for (int t = 0; t < 5; ++t) game.step({});
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        for (int t = 0; t < 90; ++t) game.step({});
+        REQUIRE(game.state().activeWeapon == 1);
+        game.step({BTN_WEAPON_1, 0.0f, 0.0f});
+        for (int t = 0; t < 90; ++t) game.step({});
+        REQUIRE(game.state().activeWeapon == 0);
+        REQUIRE_FALSE(game.state().weapon.reloading);
+
+        // Retry 1st reload -> still the 1st completed reload, so it MUST still be FAST!
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.reloading);
+        int fastTicks = 0;
+        for (; fastTicks < 300 && game.state().weapon.reloading; ++fastTicks) game.step({});
+        REQUIRE_FALSE(game.state().weapon.reloading);
+
+        // Fire again and run the 2nd reload -> NOW it must be the normal (slower) reload.
+        for (int t = 0; t < 12; ++t) game.step({BTN_FIRE, 0.0f, 0.0f});
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.reloading);
+        int slowTicks = 0;
+        for (; slowTicks < 300 && game.state().weapon.reloading; ++slowTicks) game.step({});
+        REQUIRE_FALSE(game.state().weapon.reloading);
+        CHECK(slowTicks > fastTicks + 15);
+    }
+
+    // 2. syncClientWeapon while reloading must keep reloadRem > 0 (no instant 1-tick ghost completion).
+    {
+        Game pred(buildIndustrialMap(), values, 9102, lo);
+        pred.enableCoop(true);
+
+        WeaponState ws = pred.state().weapon;
+        ws.ammo = 10;
+        ws.reloading = true;
+        ws.reloadRatio = 0.25f;
+        std::array<WeaponState, STATE_WEAPON_SLOTS> slots = pred.state().weaponSlots;
+        slots[0] = ws;
+        pred.syncClientWeapon(0, ws, slots, pred.state().weaponCount);
+        CHECK(pred.state().weapon.reloading);
+        CHECK(pred.state().weapon.reloadTime > 0.1f);
+
+        // Stepping 1 prediction tick must stay reloading (not snap to complete).
+        pred.stepClientPrediction({});
+        CHECK(pred.state().weapon.reloading);
+        CHECK(pred.state().weapon.ammo == 10);
+    }
+}

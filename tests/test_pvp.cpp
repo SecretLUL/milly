@@ -800,3 +800,103 @@ TEST_CASE("Live local 1v1 PvP server: Self-Hosted lobby, mirror toggle, 2-player
     c0.disconnect();
     server.stop();
 }
+
+TEST_CASE("1v1 PvP client sync: mirror loadout, recoil reconciliation, hitbox & death guard") {
+    using namespace milly;
+    const auto values = testValues();
+    constexpr std::uint32_t SEED = 424242u;
+
+    // 1. Mirror Random client loadout matches server weapon class & magazine across rounds.
+    {
+        Game serverGame(buildKillhouseMap(), values, SEED);
+        serverGame.enableCoop(true);
+        serverGame.enablePvp1v1(true);
+        Loadout loA, loB;
+        loA.primary = WeaponClass::AssaultRifle;
+        loB.primary = WeaponClass::Smg;
+        REQUIRE(serverGame.addCoopPlayer(0, "Alpha", loA));
+        REQUIRE(serverGame.addCoopPlayer(1, "Bravo", loB));
+        serverGame.startPvpMatch();
+
+        Game clientGame(buildKillhouseMap(), values, SEED, loA);
+        clientGame.enablePvp1v1(true);
+
+        for (int round = 1; round <= 3; ++round) {
+            const Loadout expected = serverGame.generatePvpMirrorLoadout(round);
+            clientGame.applyClientPvpMirrorLoadout(round);
+            CHECK(clientGame.state().weapon.weaponClass == static_cast<int>(expected.primary));
+            CHECK(clientGame.state().weapon.magazine == clientGame.weapon().magazine);
+            CHECK(clientGame.state().weapon.ammo == clientGame.state().weapon.magazine);
+            CHECK_FALSE(clientGame.state().weapon.reloading);
+            if (round == 1) {
+                CHECK(serverGame.stateForPlayer(0).weapon.weaponClass == static_cast<int>(expected.primary));
+                CHECK(serverGame.stateForPlayer(1).weapon.weaponClass == static_cast<int>(expected.primary));
+            }
+        }
+    }
+
+    // 2. syncClientRecoil reconciles internal recoil target (no snap-back during prediction).
+    {
+        Game clientGame(buildKillhouseMap(), values, SEED);
+        clientGame.enablePvp1v1(false);
+        clientGame.mutableState().pvp.phase = PvpPhase::Combat;
+        // Fire a few shots to build up recoil & internal target.
+        for (int t = 0; t < 10; ++t) clientGame.stepClientPrediction({BTN_FIRE, 0.0f, 0.0f});
+        REQUIRE(clientGame.state().player.recoilPitch > 0.005f);
+
+        // Server snapshot reconciles recoil down to a lower value -> must NOT bounce back up!
+        clientGame.syncClientRecoil(0.0f, 0.002f, false);
+        CHECK(clientGame.state().player.recoilPitch == doctest::Approx(0.002f));
+        clientGame.stepClientPrediction({0u, 0.0f, 0.0f});
+        CHECK(clientGame.state().player.recoilPitch <= 0.0025f);
+    }
+
+    // 3. PvP bullet hit emits EnemyHit event & dead PvP player never triggers solo restart().
+    {
+        Game game(buildKillhouseMap(), values, SEED);
+        game.enableCoop(true);
+        game.enablePvp1v1(false);
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        REQUIRE(game.addCoopPlayer(0, "Alpha", lo));
+        REQUIRE(game.addCoopPlayer(1, "Bravo", lo));
+        game.startPvpMatch();
+
+        std::array<Input, MAX_COOP_PLAYERS> in{};
+        std::array<bool, MAX_COOP_PLAYERS> act{true, true, false, false};
+        // Finish countdown to enter Combat.
+        for (int t = 0; t < 260 && game.state().pvp.phase != PvpPhase::Combat; ++t) {
+            game.stepCoop(in, act);
+        }
+        REQUIRE(game.state().pvp.phase == PvpPhase::Combat);
+
+        // Place players facing each other cleanly on the center lane.
+        game.teleportCoopPlayer(0, {0.0f, 0.0f, -4.0f}, 0.0f);
+        game.teleportCoopPlayer(1, {0.0f, 0.0f, 4.0f}, PI);
+        game.stepCoop(in, act);
+
+        // Player 0 shoots Player 1 in the chest -> EnemyHit event emitted.
+        bool sawEnemyHit = false;
+        const float hpBefore = game.stateForPlayer(1).player.health + game.stateForPlayer(1).player.armor;
+        in[0].yaw = 0.0f;
+        in[0].pitch = -0.02f;
+        in[0].buttons = BTN_FIRE | BTN_AIM;
+        for (int t = 0; t < 15; ++t) {
+            game.stepCoop(in, act);
+            for (const Event& ev : game.events()) {
+                if (ev.kind == EventKind::EnemyHit) sawEnemyHit = true;
+            }
+        }
+        const float hpAfter = game.stateForPlayer(1).player.health + game.stateForPlayer(1).player.armor;
+        CHECK(hpAfter < hpBefore);
+        CHECK(sawEnemyHit);
+
+        // Dead PvP client prediction must never auto-restart after >3 s.
+        Game pred(buildKillhouseMap(), values, SEED);
+        pred.enablePvp1v1(false);
+        pred.mutableState().player.dead = true;
+        pred.mutableState().player.health = 0.0f;
+        for (int t = 0; t < 240; ++t) pred.stepClientPrediction({});
+        CHECK(pred.state().player.dead);
+    }
+}

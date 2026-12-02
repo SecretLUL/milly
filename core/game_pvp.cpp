@@ -120,6 +120,30 @@ Loadout Game::generatePvpMirrorLoadout(int roundNum) const {
     return l;
 }
 
+void Game::applyClientPvpMirrorLoadout(int roundNum) {
+    const int shotsSoFar = s_.weapon.shotNumber;
+    loadout_ = generatePvpMirrorLoadout(roundNum);
+    computeWeapons();
+    s_.activeWeapon = 0;
+    refillWeapon();
+    s_.weapon.shotNumber = shotsSoFar;
+    p_.reloadCounter = 0;
+    p_.reloadCounterSlot.fill(0);
+    p_.recoilTargetYaw = 0.0f;
+    p_.recoilTargetPitch = 0.0f;
+    p_.shotInBurst = 0;
+    p_.fireIdle = 1.0f;
+    p_.reloadRem = 0.0f;
+    p_.shotQueued = 0;
+    p_.pumpTimer = -1.0f;
+    s_.weapon.pumpRatio = 0.0f;
+    s_.view.weaponKick = 0.0f;
+    s_.view.cameraKick = 0.0f;
+    s_.view.cameraRoll = 0.0f;
+    updatePlayerBuffs();
+    syncWeaponState();
+}
+
 void Game::teleportCoopPlayer(int slot, Vec3 pos, float yaw) {
     if (slot < 0 || slot >= MAX_COOP_PLAYERS || !slots_[static_cast<std::size_t>(slot)].occupied) return;
     loadPlayerContext(slot);
@@ -522,6 +546,16 @@ void Game::damagePvpOpponent(int targetSlot, float damage, Vec3 fromPos, Vec3 hi
         s_.hud.hitmarkerKill = killed;
         s_.hud.hitmarkerArmor = false;
         emit(killed ? EventKind::Kill : (head ? EventKind::HitHead : EventKind::HitBody), hitPos);
+        if (hitKind == HitKind::Bullet) {
+            Event impactEv;
+            impactEv.kind = EventKind::EnemyHit;
+            impactEv.pos = hitPos;
+            impactEv.direction = normalized(hitPos - fromPos);
+            impactEv.strength = 1.0f;
+            impactEv.value = (head ? 1 : 0) | (killed ? 2 : 0);
+            impactEv.player = -1;
+            events_.push_back(impactEv);
+        }
     }
 
     if (killed) {

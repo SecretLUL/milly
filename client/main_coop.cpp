@@ -124,7 +124,10 @@ void updateCoopNetwork(AppState& a, double runtime) {
         a.sceneName = nameOf(*a.scene);
         const Progress* coopLock = coop.allUnlocked() ? nullptr : a.lock;
         const Loadout baseLoadout = effectiveLoadout(a.playerLoadout, *a.values, coopLock);
-        const Loadout roundLoadout = isPvp ? Game::sanitizePvpLoadout(baseLoadout, *a.values) : baseLoadout;
+        // For PvP, mirror the exact equipped-only loadout text sent to the server before sanitizing
+        // banned weapons so fallback builds (e.g. RPG -> Crossbow) stay identical on client & server.
+        const Loadout roundLoadout =
+            isPvp ? Game::sanitizePvpLoadout(loadoutFromText(toTextEquipped(baseLoadout)), *a.values) : baseLoadout;
         watchdogPhase("coop_world_load");
         setWatchdogLoadingMode(true);
         a.world = std::make_unique<World>(*a.scene, coop.roundSeed(), a.values, roundLoadout);

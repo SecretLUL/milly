@@ -926,3 +926,61 @@ TEST_CASE("Phase 1 Boss Technician EMP Overhaul: armor shock, sprint lock, laser
         CHECK(withEmpTick < noEmpTick - 10);
     }
 }
+
+TEST_CASE("Technician Sentry priority lock clears when out of LOS or deploying") {
+    using namespace milly;
+    const auto w = loadBossValues();
+
+    Game game(buildIndustrialMap(), w, 881);
+    game.stopWaves();
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+
+    // Place player & Technician with a deployed Sentry in clear LOS in front of player spawn.
+    const Vec3 origin = game.state().player.pos;
+    game.teleportPlayer(origin, 0.0f);
+    const int tIdx = game.spawnEnemy(EnemyType::Technician, origin + Vec3{0.0f, 0.0f, 10.0f}, PI);
+    REQUIRE(tIdx >= 0);
+    const int sIdx = game.spawnSentryForTest(tIdx, origin + Vec3{2.0f, 0.0f, 6.0f}, PI);
+    REQUIRE(sIdx >= 0);
+
+    // Shoot down the Technician's shield drone so the Sentry marks player 0 as priority target.
+    bool exploded = false;
+    for (int t = 0; t < 180 && !exploded; ++t) {
+        const SoldierState& tk = game.state().soldiers[static_cast<std::size_t>(tIdx)];
+        const Vec3 dc = computeTechnicianDrone(tk.figure).center;
+        const Vec3 eye = game.state().player.pos + Vec3{0.0f, game.state().player.eyeHeight, 0.0f};
+        const Vec3 d = dc - eye;
+        const float f = std::max(std::hypot(d.x, d.z), 1.0e-4f);
+        Input in{};
+        in.yaw = std::atan2(d.x, d.z) - game.state().player.recoilYaw;
+        in.pitch = std::clamp(std::atan2(d.y, f) - game.state().player.recoilPitch, -1.4f, 1.4f);
+        in.buttons = BTN_FIRE | BTN_AIM;
+        game.step(in);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::DroneExplosion && ev.value >= 0) exploded = true;
+        }
+    }
+    REQUIRE(exploded);
+    REQUIRE(game.state().sentries.size() == 1);
+    CHECK(game.state().sentries[0].prioActive);
+    CHECK(game.state().player.sentryLockActive);
+
+    // Move player far out of range (> sentryRange) -> prioActive remains true, but sentryLockActive clears!
+    game.teleportPlayer(origin + Vec3{0.0f, 0.0f, -60.0f}, 0.0f);
+    game.step({});
+    CHECK(game.state().sentries[0].prioActive);
+    CHECK(game.state().sentries[0].targetPlayer == -1);
+    CHECK_FALSE(game.state().player.sentryLockActive);
+
+    // Move player back in range with clear LOS -> priority lock immediately re-engages.
+    game.teleportPlayer(origin, 0.0f);
+    game.step({});
+    CHECK(game.state().sentries[0].targetPlayer == 0);
+    CHECK(game.state().player.sentryLockActive);
+
+    // While a Sentry is still deploying (deployFraction < 1), sentryLockActive must stay OFF.
+    game.mutableState().sentries[0].deployFraction = 0.2f;
+    game.step({});
+    CHECK_FALSE(game.state().player.sentryLockActive);
+}

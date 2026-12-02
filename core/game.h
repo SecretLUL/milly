@@ -221,6 +221,10 @@ public:
                           std::uint8_t loanSlot = 255, std::uint32_t loanSeed = 0);
     // Co-op client: syncs ongoing reload state & ammo directly to server snapshot.
     void syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo);
+    // Co-op client: reconciles recoil and internal recoilTarget cleanly without fighting handleWeapon().
+    void syncClientRecoil(float yaw, float pitch, bool hardReset);
+    // 1v1 PvP client: deterministically applies the round's Mirror Random loadout from pvpSeed_ + roundNum.
+    void applyClientPvpMirrorLoadout(int roundNum);
     // Co-op client: spawns a local ragdoll corpse for an enemy death reported by server.
     void spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float dir, float crouch, int part, Vec3 impulse);
     void updateClientCorpses();

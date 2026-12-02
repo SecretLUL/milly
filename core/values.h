@@ -383,7 +383,7 @@ struct InfiltratorValues {
     float knifeBackstabAngle = 75.0f;  // half-angle behind player's back (degrees)
     float knifeRange = 0, knifeWindup = 0, knifePause = 0;
     float warnDistance = 0;            // 0 = no warning cue (silent)
-    float smokeDuration = 7.0f;        // seconds: one-time tactical smoke cloud
+    float smokeDuration = 0.0f;        // seconds: 0 = disabled (Infiltrator no longer drops smoke)
     float smokeRadius = 4.2f;          // meters: smoke cloud radius
     float zigzagWidth = 2.6f;          // meters: lateral dodge width while sprinting
     float zigzagInterval = 0.75f;      // seconds between zigzag switches

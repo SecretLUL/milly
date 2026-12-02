@@ -316,8 +316,8 @@ void Game::movePlayer(const Input& in) {
         p.mortarAiming = false;
         p.mortarTargetValid = false;
         p.mortarRoofBlocked = false;
-        // In wave mode the round is over (no restart; summary follows).
-        if (map_.waves) {
+        // In wave mode and 1v1 PvP the round handles respawn/end (never trigger solo restart()).
+        if (map_.waves || pvpActive_ || map_.pvp) {
             p.restartRemaining = std::max(p.restartRemaining - DT, 0.0f); // only for camera collapse
             return;
         }

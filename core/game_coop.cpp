@@ -14,6 +14,28 @@ namespace milly {
 
 using namespace game_helpers;
 
+namespace {
+
+// Matches hitBox() in game_weapons.cpp (+12% head/chest/arms + neck fill) so
+// PvP / teammate silhouettes register reliably despite movement and flinch.
+Mat4 hitBox(const FigurePart& part) {
+    switch (part.kind) {
+    case BodyPartKind::Head:
+        return part.world * translation({0.0f, -0.06f, 0.0f}) * scaling({1.12f, 1.18f, 1.12f});
+    case BodyPartKind::Chest:
+        return part.world * scaling({1.12f, 1.08f, 1.12f});
+    case BodyPartKind::UpperArmLeft:
+    case BodyPartKind::LowerArmLeft:
+    case BodyPartKind::UpperArmRight:
+    case BodyPartKind::LowerArmRight:
+        return part.world * scaling({1.14f, 1.06f, 1.14f});
+    default:
+        return part.world;
+    }
+}
+
+} // namespace
+
 Vec3 Game::coopSpawnPoint(int slot) const {
     static constexpr Vec3 OFFSET[MAX_COOP_PLAYERS] = {
         {-1.4f, 0.0f, 0.0f},
@@ -322,7 +344,8 @@ float Game::rayHitsTeammate(Vec3 start, Vec3 dir, float maxDist, int ignoreSlot,
         const FigurePose pose = computePose(fig);
         for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
             if (pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Weapon) continue;
-            const float d = rayHitsBox(start, dir, pose[static_cast<std::size_t>(t)].world);
+            // Match PvE enemy hitboxes (+12% head/chest/arms & neck fill) so PvP silhouettes register reliably.
+            const float d = rayHitsBox(start, dir, hitBox(pose[static_cast<std::size_t>(t)]));
             if (d >= 0.0f && d <= maxDist && (best < 0.0f || d < best)) {
                 best = d;
                 bestSlot = p;
@@ -1528,14 +1551,20 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
     p_.switchTime = 0.0f;
     p_.switchSwapped = false;
     s_.player.swapRatio = 0.0f;
-    p_.reloadRem = 0.0f;
     p_.shotQueued = 0;
     p_.pumpTimer = -1.0f;
     s_.weapon.pumpRatio = 0.0f;
+    if (activeWeapon.reloading) {
+        syncClientReload(true, activeWeapon.reloadRatio, activeWeapon.ammo);
+    } else {
+        p_.reloadRem = 0.0f;
+    }
 }
 
 void Game::syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo) {
     WeaponState& ws = s_.weapon;
+    const bool wasReloading = ws.reloading;
+    const int prevAmmo = ws.ammo;
     ws.reloading = serverReloading;
     ws.ammo = serverAmmo;
     ws.reloadRatio = serverReloading ? std::clamp(serverReloadFraction, 0.0f, 1.0f) : 0.0f;
@@ -1547,12 +1576,17 @@ void Game::syncClientReload(bool serverReloading, float serverReloadFraction, in
                        perk_.reloadFactor;
         } else if (weapon_.singleReload && p_.fieldExtra.smLoadingSpecial) {
             duration = std::max(weapon_.reloadTime * 2.0f, 0.9f);
-        } else if (!weapon_.singleReload && serverAmmo == 0 && weapon_.reloadEmpty > 0.0f) {
-            duration += weapon_.reloadEmpty;
+        } else if (!weapon_.singleReload) {
+            if ((p_.reloadCounter % 2) == 0) duration *= weapon_.fastReloadFactor;
+            if (serverAmmo == 0 && weapon_.reloadEmpty > 0.0f) {
+                duration += weapon_.reloadEmpty;
+            }
         }
         p_.reloadDuration = std::max(duration, 0.02f);
         p_.reloadRem = std::max(p_.reloadDuration * (1.0f - ws.reloadRatio), DT);
         p_.reloadUnderbarrel = ws.underbarrelActive;
+        p_.reloadWithChambered = !ws.underbarrelActive && !weapon_.openBolt && serverAmmo > 0;
+        ws.reloadTime = p_.reloadDuration * ws.reloadRatio;
         p_.shotQueued = 0;
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
@@ -1560,10 +1594,34 @@ void Game::syncClientReload(bool serverReloading, float serverReloadFraction, in
                                  ? (weapon_.reloadEmpty / p_.reloadDuration)
                                  : 0.0f;
     } else {
+        if (wasReloading && !p_.reloadUnderbarrel && !weapon_.singleReload && serverAmmo > prevAmmo) {
+            ++p_.reloadCounter;
+        }
         p_.reloadRem = 0.0f;
+        ws.reloadTime = 0.0f;
         ws.chamberRatio = 0.0f;
     }
     syncWeaponState();
+}
+
+void Game::syncClientRecoil(float yaw, float pitch, bool hardReset) {
+    s_.player.recoilYaw = yaw;
+    s_.player.recoilPitch = pitch;
+    if (hardReset) {
+        s_.player.swayYaw = 0.0f;
+        s_.player.swayPitch = 0.0f;
+        p_.swayStrength = 0.0f;
+        p_.recoilTargetYaw = yaw;
+        p_.recoilTargetPitch = pitch;
+        p_.shotInBurst = 0;
+        p_.fireIdle = 1.0f;
+        s_.view.weaponKick = 0.0f;
+        s_.view.cameraKick = 0.0f;
+        s_.view.cameraRoll = 0.0f;
+    } else {
+        p_.recoilTargetYaw = yaw - s_.player.swayYaw;
+        p_.recoilTargetPitch = pitch - s_.player.swayPitch;
+    }
 }
 
 void Game::spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float facing, float crouch, int part, Vec3 impulse) {

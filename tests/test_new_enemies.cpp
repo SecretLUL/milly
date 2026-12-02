@@ -2003,7 +2003,7 @@ TEST_CASE("Infiltrator upgrade: no warning, backstab 115 vs frontal stab 60 and 
     CHECK(inf.knifeDamage == doctest::Approx(60.0f));
     CHECK(inf.knifeBackstabDamage == doctest::Approx(115.0f));
     CHECK(inf.knifeBackstabAngle == doctest::Approx(75.0f));
-    CHECK(inf.smokeDuration == doctest::Approx(7.0f));
+    CHECK(inf.smokeDuration == doctest::Approx(0.0f));
     CHECK(inf.smokeRadius == doctest::Approx(4.2f));
     CHECK(inf.zigzagWidth == doctest::Approx(2.6f));
     CHECK(inf.zigzagInterval == doctest::Approx(0.75f));
@@ -2095,31 +2095,26 @@ TEST_CASE("Infiltrator upgrade: true rear flanking based on player look directio
     }
 }
 
-TEST_CASE("Infiltrator upgrade: one-time tactical smoke cloud blocks sight and triggers counter-flank") {
+TEST_CASE("Infiltrator upgrade: smoke cloud disabled by default") {
     const auto values = loadTestValues();
+    REQUIRE(values->infiltrator.smokeDuration == doctest::Approx(0.0f));
 
-    // 1. Spotted frontally at range -> exactly one real smoke cloud that actually blocks sightlines.
+    // 1. Spotted frontally at range -> drops NO smoke clouds.
     {
         auto game = newGame(openArea(), values);
         game->setInvulnerable(true);
         game->teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f); // looking directly +Z at Infiltrator
-        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 18.0f}, PI);
+        game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 18.0f}, PI);
         int smokeStarts = 0;
-        bool sightBlocked = false;
         for (int t = 0; t < seconds(4.0f); ++t) {
             game->step({});
             smokeStarts += countEvents(*game, EventKind::SmokeStart);
-            if (!game->state().smoke.empty() && !visibleFromEnemy(*game, eIdx)) sightBlocked = true;
         }
-        MESSAGE("Infiltrator spotted frontally: smoke starts " << smokeStarts << ", active clouds "
-                                                              << game->state().smoke.size() << ", sight blocked "
-                                                              << sightBlocked);
-        CHECK(smokeStarts == 1);
-        CHECK(game->state().smoke.size() == 1);
-        CHECK(sightBlocked);
+        CHECK(smokeStarts == 0);
+        CHECK(game->state().smoke.empty());
     }
 
-    // 2. Shot while facing away (notices player only via hit) -> immediately pops his one-time smoke.
+    // 2. Shot while facing away -> drops NO smoke clouds.
     {
         auto game = newGame(openArea(), values);
         game->setInvulnerable(true);
@@ -2128,20 +2123,15 @@ TEST_CASE("Infiltrator upgrade: one-time tactical smoke cloud blocks sight and t
         const SoldierState& es = enemy(*game, eIdx);
         const AimAngles aim = aimAt(*game, es.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
         runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 10, aim.yaw, aim.pitch);
-        REQUIRE(game->state().smoke.empty()); // no smoke popped beforehand
+        REQUIRE(game->state().smoke.empty());
         int smokeStarts = 0;
-        for (int t = 0; t < seconds(1.0f) && smokeStarts == 0; ++t) {
+        for (int t = 0; t < seconds(4.0f); ++t) {
             const AimAngles b = aimAt(*game, es.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
             game->step({BTN_AIM | (t == 0 ? BTN_FIRE : 0u), b.yaw, b.pitch});
             smokeStarts += countEvents(*game, EventKind::SmokeStart);
         }
-        CHECK(smokeStarts == 1);
-        // Run longer: never pops a second smoke!
-        for (int t = 0; t < seconds(4.0f); ++t) {
-            game->step({});
-            smokeStarts += countEvents(*game, EventKind::SmokeStart);
-        }
-        CHECK(smokeStarts == 1);
+        CHECK(smokeStarts == 0);
+        CHECK(game->state().smoke.empty());
     }
 }
 

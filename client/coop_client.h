@@ -132,6 +132,7 @@ private:
     bool pvpLookSnapPending_ = false;
     float pvpLookSnapYaw_ = 0.0f;
     float pvpLookSnapPitch_ = 0.0f;
+    int lastAppliedPvpMirrorRound_ = -1;
     std::uint64_t roundSeed_ = 1;
     PacketLobbyState lobby_;
     std::deque<PacketProgressSync> progressSyncQueue_;

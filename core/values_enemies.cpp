@@ -88,7 +88,7 @@ void readInfiltrator(const toml::table& file, const std::string& f, InfiltratorV
     in.knifeWindup = s.number("knife_windup", 0.05, 5);
     in.knifePause = s.number("knife_cooldown", 0.05, 60);
     in.warnDistance = s.number("warn_distance", 0, 100);
-    in.smokeDuration = s.optNumber("smoke_duration", 0, 60, 7.0f);
+    in.smokeDuration = s.optNumber("smoke_duration", 0, 60, 0.0f);
     in.smokeRadius = s.optNumber("smoke_radius", 0.5, 20, 4.2f);
     in.zigzagWidth = s.optNumber("zig_width", 0, 10, 2.6f);
     in.zigzagInterval = s.optNumber("zig_interval", 0.15, 10, 0.75f);

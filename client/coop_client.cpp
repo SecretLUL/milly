@@ -103,6 +103,7 @@ void CoopClient::disconnect() {
     wantPvp1v1_ = false;
     mirrorRandom_ = false;
     pvpLookSnapPending_ = false;
+    lastAppliedPvpMirrorRound_ = -1;
     withAccount_ = false;
     isRoomPrivate_ = false;
     roomCode_.clear();
@@ -401,19 +402,23 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     }
     if (phaseChanged || (weaponActionAcked && shotAcked)) {
         if (phaseChanged) {
-            s.player.recoilYaw = snap.player.recoilYaw;
-            s.player.recoilPitch = snap.player.recoilPitch;
+            game->syncClientRecoil(snap.player.recoilYaw, snap.player.recoilPitch, true);
         } else {
             const float dy = snap.player.recoilYaw - s.player.recoilYaw;
             const float dp = snap.player.recoilPitch - s.player.recoilPitch;
             if (std::fabs(dy) > 0.04f || std::fabs(dp) > 0.04f) {
-                s.player.recoilYaw = snap.player.recoilYaw;
-                s.player.recoilPitch = snap.player.recoilPitch;
-            } else {
-                s.player.recoilYaw += dy * 0.35f;
-                s.player.recoilPitch += dp * 0.35f;
+                game->syncClientRecoil(snap.player.recoilYaw, snap.player.recoilPitch, false);
+            } else if (std::fabs(dy) > 1.0e-4f || std::fabs(dp) > 1.0e-4f) {
+                game->syncClientRecoil(s.player.recoilYaw + dy * 0.35f, s.player.recoilPitch + dp * 0.35f, false);
             }
         }
+    }
+    // 1v1 PvP Mirror Random: deterministically rebuild client's mirror loadout on round change
+    // so attachments, mag sizes, fire modes, recoil & perks match the server identically.
+    if (snap.pvp.active && snap.pvp.mirrorRandom &&
+        (pvpRoundChanged || lastAppliedPvpMirrorRound_ != static_cast<int>(snap.pvp.round))) {
+        game->applyClientPvpMirrorLoadout(static_cast<int>(snap.pvp.round));
+        lastAppliedPvpMirrorRound_ = static_cast<int>(snap.pvp.round);
     }
     const int targetSlots = std::clamp(snap.weaponCount, 2, STATE_WEAPON_SLOTS);
     bool weaponMismatch = (s.activeWeapon != snap.activeWeapon) ||
@@ -444,12 +449,14 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         s.weapon.underbarrelReserve = snap.weapon.underbarrelReserve;
         s.weapon.underbarrelReserveMax = snap.weapon.underbarrelReserveMax;
         s.weapon.underbarrelAmmo = snap.weapon.underbarrelAmmo;
-        // Heal reload desync immediately (e.g. plate/equipment cancels reload on server).
-        if (phaseChanged || (weaponActionAcked && s.weapon.reloading != snap.weapon.reloading)) {
+        // Heal reload desync immediately (state mismatch or >25% progress drift, e.g. dual-mag jitter).
+        const bool reloadStateMismatch = s.weapon.reloading != snap.weapon.reloading;
+        const bool reloadDrift = s.weapon.reloading && snap.weapon.reloading &&
+                                 std::fabs(s.weapon.reloadRatio - snap.weapon.reloadRatio) > 0.25f;
+        if (phaseChanged || (weaponActionAcked && (reloadStateMismatch || reloadDrift))) {
             game->syncClientReload(snap.weapon.reloading, snap.weapon.reloadRatio, snap.weapon.ammo);
-            if (snap.weapon.reloading) {
-                s.player.recoilYaw = snap.player.recoilYaw;
-                s.player.recoilPitch = snap.player.recoilPitch;
+            if (snap.weapon.reloading && reloadStateMismatch) {
+                game->syncClientRecoil(snap.player.recoilYaw, snap.player.recoilPitch, false);
             }
         }
         // Reconcile ammo; if client has more ammo than server (ghost magazine), also correct during sustained fire.
@@ -664,6 +671,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                     phase_ = Phase::Lobby;
                     hasSnapshot_ = false;
                     newSnapshotArrived_ = false;
+                    lastAppliedPvpMirrorRound_ = -1;
                     renderServerTick_ = 0;
                     renderServerTickFrac_ = 0;
                     hasServerClock_ = false;
@@ -683,6 +691,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 hardcore_ = rs.hardcore;
                 isPvp1v1_ = rs.isPvp1v1;
                 mirrorRandom_ = rs.mirrorRandom;
+                lastAppliedPvpMirrorRound_ = -1;
                 phase_ = Phase::InGame;
                 hasSnapshot_ = false;
                 newSnapshotArrived_ = false;

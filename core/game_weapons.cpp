@@ -383,8 +383,9 @@ void Game::handleWeapon(const Input& e) {
             p_.shellsLoaded = 0;
             dur = shellDuration();
         } else {
-            ++p_.reloadCounter;
-            if (p_.reloadCounter % 2 == 1) dur *= w.fastReloadFactor;
+            // Dual-mag cadence: 1st completed reload (counter 0) is fast, 2nd (counter 1) is normal.
+            // Counter increments only on completion so cancelled reloads never flip client/server parity.
+            if (p_.reloadCounter % 2 == 0) dur *= w.fastReloadFactor;
         }
         ws.chamberRatio = 0.0f;
         p_.reloadWithChambered = !ws.underbarrelActive && !w.openBolt && ws.ammo > 0;
@@ -469,6 +470,7 @@ void Game::handleWeapon(const Input& e) {
                         const int take = ws.reserve < 0 ? need : std::min(need, ws.reserve);
                         ws.ammo += std::max(take, 0);
                         if (ws.reserve >= 0) ws.reserve -= std::max(take, 0);
+                        ++p_.reloadCounter;
                     }
                     ws.chamberRatio = 0.0f;
                     emit(EventKind::ReloadEnd, eye());

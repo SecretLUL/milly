@@ -1096,7 +1096,7 @@ void Game::hitEngineerDrone(std::size_t index, float damage, Vec3 pos, Vec3 dir)
     showHit(index, static_cast<int>(BodyPartKind::Head), pos, dir * (BULLET_IMPULSE * 0.7f), true, false);
 
     if (intern.droneRem <= 0.0f) {
-        const int destroyer = activePlayer_ >= 0 ? activePlayer_ : 0;
+        const int destroyer = activePlayer_ >= 0 ? activePlayer_ : -1;
         detonateEngineerDrone(index, pos, destroyer);
     }
 }
@@ -1111,7 +1111,9 @@ void Game::detonateEngineerDrone(std::size_t index, Vec3 pos, int destroyerSlot)
     g.shieldFieldActive = false;
     g.droneHpFraction = 0.0f;
     intern.droneRem = 0.0f;
-    intern.droneDestroyer = std::clamp(destroyerSlot, 0, MAX_COOP_PLAYERS - 1);
+    const bool hasDestroyer = destroyerSlot >= 0 && destroyerSlot < MAX_COOP_PLAYERS &&
+                              (!coopActive_ ? destroyerSlot == 0 : slots_[static_cast<std::size_t>(destroyerSlot)].occupied);
+    intern.droneDestroyer = hasDestroyer ? destroyerSlot : -1;
     intern.staggerTimer = std::max(intern.staggerTimer, tk.droneStagger);
     g.staggered = true;
     stopEnemy(index);
@@ -1128,24 +1130,43 @@ void Game::detonateEngineerDrone(std::size_t index, Vec3 pos, int destroyerSlot)
     // Instant damage to the Technician (shield field is now OFF!).
     damageSoldier(index, tk.droneExplosionDamage, static_cast<int>(BodyPartKind::Head), pos,
                   Vec3{0.0f, -1.0f, 0.0f} * (1.2f * BULLET_IMPULSE), HitKind::Explosion, false);
-    {
+    if (intern.droneDestroyer >= 0) {
         const PlayerContextScope ctx(*this, intern.droneDestroyer);
         awardMedal(Medal::ShortCircuit);
-    }
 
-    // AGGRO TWIST: All active Sentry Guns immediately switch to the destroyer as priority target!
-    for (std::size_t si = 0; si < s_.sentries.size(); ++si) {
-        SentryState& s = s_.sentries[si];
-        s.prioPlayerId = intern.droneDestroyer;
-        s.prioActive = true;
-        s.targetPlayer = intern.droneDestroyer;
-        if (si < sentryInternal_.size()) {
-            sentryInternal_[si].targetAnnounced = true;
-            sentryInternal_[si].lastTarget = intern.droneDestroyer;
+        Vec3 destroyerChest{};
+        bool destroyerTargetable = false;
+        if (!coopActive_) {
+            if (intern.droneDestroyer == 0 && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+                destroyerChest = s_.player.pos + Vec3{0.0f, s_.player.eyeHeight * 0.7f, 0.0f};
+                destroyerTargetable = true;
+            }
+        } else if (isPlayerTargetable(intern.droneDestroyer)) {
+            const PlayerState& ps = slots_[static_cast<std::size_t>(intern.droneDestroyer)].player;
+            destroyerChest = ps.pos + Vec3{0.0f, ps.eyeHeight * 0.7f, 0.0f};
+            destroyerTargetable = true;
         }
-        emit(EventKind::SentryLock, s.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f});
-        events_.back().value = 1; // 1 = Aggro priority active!
-        events_.back().player = static_cast<std::int8_t>(intern.droneDestroyer);
+
+        // AGGRO TWIST: All active Sentry Guns prioritize the destroyer, and immediately lock if deployed with LOS.
+        for (std::size_t si = 0; si < s_.sentries.size(); ++si) {
+            SentryState& s = s_.sentries[si];
+            s.prioPlayerId = intern.droneDestroyer;
+            s.prioActive = true;
+            const Vec3 muzzle = s.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f};
+            const bool canLockNow = destroyerTargetable && s.deployFraction >= 1.0f &&
+                                    length(destroyerChest - muzzle) <= tk.sentryRange &&
+                                    lineOfSightClear(muzzle, destroyerChest);
+            if (canLockNow) {
+                s.targetPlayer = intern.droneDestroyer;
+                if (si < sentryInternal_.size()) {
+                    sentryInternal_[si].targetAnnounced = true;
+                    sentryInternal_[si].lastTarget = intern.droneDestroyer;
+                }
+                emit(EventKind::SentryLock, muzzle);
+                events_.back().value = 1; // 1 = Aggro priority active!
+                events_.back().player = static_cast<std::int8_t>(intern.droneDestroyer);
+            }
+        }
     }
     updateSentryAggroStatus();
 }
@@ -1157,7 +1178,9 @@ void Game::detonateEngineerDrone(std::size_t index, Vec3 pos, int destroyerSlot)
 void Game::updateSentryAggroStatus() {
     auto isTargetForSlot = [&](int slot) {
         for (const SentryState& s : s_.sentries) {
-            if (s.prioActive && s.prioPlayerId == slot) return true;
+            if (s.prioActive && s.prioPlayerId == slot && s.targetPlayer == slot && s.deployFraction >= 1.0f) {
+                return true;
+            }
         }
         return false;
     };
@@ -1218,6 +1241,7 @@ void Game::moveSentries() {
         if (s.deployFraction < 1.0f) {
             s.deployFraction = std::min(s.deployFraction + DT / std::max(tk.sentryDeployDuration, 0.05f), 1.0f);
             s.laserOn = false;
+            s.targetPlayer = -1;
             continue;
         }
 
