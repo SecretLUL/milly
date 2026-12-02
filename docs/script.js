@@ -342,6 +342,19 @@
     return article;
   }
 
+  function parseSemver(tag) {
+    const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec((tag || "").trim());
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+  }
+
+  function compareSemver(a, b) {
+    for (let i = 0; i < 3; i += 1) {
+      if (a[i] !== b[i]) return a[i] - b[i];
+    }
+    return 0;
+  }
+
   async function hydrateChangelog() {
     const list = document.getElementById("changelog-list");
     if (!list) return;
@@ -355,17 +368,26 @@
       const releases = await response.json();
       if (!Array.isArray(releases)) return;
 
-      const existingTags = new Set(
-        Array.from(list.querySelectorAll("[data-version]"))
-          .map((el) => (el.dataset.version || "").trim().toLowerCase())
-          .filter(Boolean)
-      );
+      const existingTags = new Set();
+      let highestStatic = null;
+      for (const el of list.querySelectorAll("[data-version]")) {
+        const norm = (el.dataset.version || "").trim().toLowerCase();
+        if (!norm) continue;
+        existingTags.add(norm);
+        const parsed = parseSemver(norm);
+        if (parsed && (!highestStatic || compareSemver(parsed, highestStatic) > 0)) {
+          highestStatic = parsed;
+        }
+      }
 
       const newCards = [];
       for (const release of releases) {
         if (!release || release.draft || !release.tag_name) continue;
         const norm = release.tag_name.trim().toLowerCase();
         if (existingTags.has(norm)) continue;
+        const parsed = parseSemver(norm);
+        // Only prepend releases strictly newer than the latest curated static entry
+        if (highestStatic && parsed && compareSemver(parsed, highestStatic) <= 0) continue;
         existingTags.add(norm);
         newCards.push(createReleaseCard(release));
       }
@@ -374,7 +396,7 @@
         list.prepend(newCards[i]);
       }
     } catch {
-      // Silent fallback to static v1.0 changelog
+      // Silent fallback to static changelog
     }
   }
 

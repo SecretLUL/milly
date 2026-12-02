@@ -117,14 +117,14 @@ echo '--- Warte auf milly-web Health-Check ---'
 OK=0
 for i in 1 2 3 4 5; do
     sleep 1
-    GESUND=`$(curl -fsS --max-time 3 "http://${ShimIp}:${WebPort}/gesund" 2>/dev/null || true)
+    GESUND=`$(curl -fsS --max-time 3 "http://${ShimIp}:${WebPort}/health" 2>/dev/null || true)
     if [ "`$GESUND" = "ok" ]; then
         OK=1
         break
     fi
 done
 if [ "`$OK" != "1" ]; then
-    echo 'FEHLER: /gesund auf milly-web antwortet nicht.'
+    echo 'FEHLER: /health auf milly-web antwortet nicht.'
     docker compose logs --tail 30 milly-web || true
     exit 1
 fi
@@ -141,7 +141,7 @@ if ! grep -q 'MILLY' /tmp/milly_web_check.html || ! grep -q 'Changelog' /tmp/mil
 fi
 rm -f /tmp/milly_web_check.html
 
-echo "Health-Check OK: http://${ShimIp}:${WebPort}/ (HTTP 200) & /gesund (ok)"
+echo "Health-Check OK: http://${ShimIp}:${WebPort}/ (HTTP 200) & /health (ok)"
 docker compose ps
 "@
 
