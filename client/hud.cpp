@@ -827,6 +827,73 @@ void drawSkinUnlockPreview(const Hud& hud, Rectangle box, const AttachmentValues
     (void)hud;
 }
 
+// Draws a single diagonal translucent stripe analytically clipped to clipRect (no FBO/DPI scissor issues).
+void drawClippedDiagonalBand(Rectangle clip, float xc, float bandWidth, float slant, Color color) {
+    if (clip.width < 2.0f || clip.height < 2.0f || bandWidth <= 0.5f || color.a == 0) return;
+    const float halfW = 0.5f * bandWidth;
+    const float halfSlant = 0.5f * slant;
+    const float xMin = clip.x;
+    const float xMax = clip.x + clip.width;
+    const float y0 = clip.y;
+    const float y1 = clip.y + clip.height;
+
+    // Convex quad in screen-space CCW order: TL -> BL -> BR -> TR.
+    Vector2 polyA[8] = {
+        Vector2{xc - halfW + halfSlant, y0},
+        Vector2{xc - halfW - halfSlant, y1},
+        Vector2{xc + halfW - halfSlant, y1},
+        Vector2{xc + halfW + halfSlant, y0},
+    };
+    int countA = 4;
+
+    auto clipPlaneX = [](const Vector2* in, int inCount, Vector2* out, float planeX, bool keepGreater) -> int {
+        int outCount = 0;
+        if (inCount < 3) return 0;
+        auto inside = [&](const Vector2& p) { return keepGreater ? (p.x >= planeX) : (p.x <= planeX); };
+        Vector2 prev = in[inCount - 1];
+        bool prevIn = inside(prev);
+        for (int i = 0; i < inCount; ++i) {
+            const Vector2 cur = in[i];
+            const bool curIn = inside(cur);
+            if (curIn != prevIn) {
+                const float dx = cur.x - prev.x;
+                const float t = (std::abs(dx) > 1e-5f) ? ((planeX - prev.x) / dx) : 0.0f;
+                if (outCount < 8) out[outCount++] = Vector2{planeX, prev.y + t * (cur.y - prev.y)};
+            }
+            if (curIn && outCount < 8) out[outCount++] = cur;
+            prev = cur;
+            prevIn = curIn;
+        }
+        return outCount;
+    };
+
+    Vector2 polyB[8];
+    const int countB = clipPlaneX(polyA, countA, polyB, xMin, true);
+    const int countC = clipPlaneX(polyB, countB, polyA, xMax, false);
+    if (countC < 3) return;
+
+    for (int i = 1; i + 1 < countC; ++i) {
+        const Vector2 a = polyA[0];
+        const Vector2 b = polyA[i];
+        const Vector2 c = polyA[i + 1];
+        const float cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if (cross < 0.0f) DrawTriangle(a, b, c, color);
+        else if (cross > 0.0f) DrawTriangle(a, c, b, color);
+    }
+}
+
+// Layered soft diagonal sheen + crisp core glint sweeping across a clipped rect.
+void drawLayeredSheen(Rectangle clip, float progress, float bandWidth, float slant, Color coreCol, Color tintCol) {
+    if (progress <= 0.0f || progress >= 1.0f || clip.width < 4.0f || clip.height < 4.0f) return;
+    const float halfSpan = 0.5f * (bandWidth + slant);
+    const float xc = (clip.x - halfSpan) + progress * (clip.width + 2.0f * halfSpan);
+    // Soft wide outer halo, mid gloss, crisp specular core, and subtle trailing accent line.
+    drawClippedDiagonalBand(clip, xc, bandWidth, slant, withAlpha(tintCol, 0.36f));
+    drawClippedDiagonalBand(clip, xc, bandWidth * 0.58f, slant, withAlpha(coreCol, 0.45f));
+    drawClippedDiagonalBand(clip, xc + bandWidth * 0.06f, bandWidth * 0.22f, slant, withAlpha(coreCol, 0.88f));
+    drawClippedDiagonalBand(clip, xc - bandWidth * 0.56f, bandWidth * 0.14f, slant, withAlpha(tintCol, 0.55f));
+}
+
 } // namespace
 
 bool Hud::drawLeftStatusBar(const char* icon, const std::string& label, const std::string& rightText, float ratio,
@@ -918,8 +985,8 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
     if (visible.empty()) return;
 
     const float cardH = std::round(66.0f * m);
-    const float gapX = std::round(12.0f * m);
-    const float gapY = std::round(8.0f * m);
+    const float gapX = std::round(14.0f * m);
+    const float gapY = std::round(10.0f * m);
     // Start cleanly below whatever occupies top-center (compass, wave, risk, special wave, boss bar, banners).
     const float startY = std::max(topOccupiedUntil_ + 8.0f * m, 36.0f * m);
     // Hard ceiling above crosshair so toasts NEVER cover aim or center combat warnings.
@@ -1048,42 +1115,123 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
         const float baseY = std::round(startY + static_cast<float>(r) * (cardH + gapY));
 
         for (std::size_t c = 0; c < count; ++c) {
-            const CardInfo& ci = cards[first + c];
+            const std::size_t cardIdx = first + c;
+            const CardInfo& ci = cards[cardIdx];
             const HudUnlockToast& t = *ci.toast;
-            const float fadeIn = smoothstep(t.age / 0.16f);
-            const float fadeOut = 1.0f - smoothstep((t.age - std::max(0.2f, t.duration - 0.6f)) / 0.6f);
+
+            // Slight cascade stagger when multiple unlock cards arrive together in one burst.
+            int burstRank = 0;
+            for (std::size_t prev = 0; prev < cardIdx; ++prev) {
+                if (std::abs(cards[prev].toast->age - t.age) < 0.25f) ++burstRank;
+            }
+            const float stagger = static_cast<float>(burstRank) * 0.06f;
+            const float localAge = t.age - stagger;
+            if (localAge < 0.0f) {
+                rx += ci.cardW + gapX;
+                continue;
+            }
+
+            // Crisp elastic/overshoot pop-in + cubic slide-in over the first ~0.36 s.
+            const float enterP = std::clamp(localAge / 0.36f, 0.0f, 1.0f);
+            const float invEnter = 1.0f - enterP;
+            const float enterCubic = 1.0f - invEnter * invEnter * invEnter;
+            const float backU = enterP - 1.0f;
+            // Smooth easeOutBack: rises from 0.82 -> ~1.036 peak at ~0.19 s -> settles cleanly to 1.00 at 0.36 s.
+            const float backCurve = 1.0f + 3.6f * backU * backU * backU + 2.6f * backU * backU;
+            const float scaleIn = 0.82f + 0.18f * backCurve;
+            const float fadeIn = smoothstep(localAge / 0.13f);
+            const float enterSlideY = (1.0f - enterCubic) * (-18.0f * m);
+
+            // Smooth ease-out fade + gentle upward float + slight shrink on exit (last ~0.55 s).
+            const float exitDur = 0.55f;
+            const float exitStart = std::max(0.45f, t.duration - exitDur);
+            const float exitP = std::clamp((t.age - exitStart) / exitDur, 0.0f, 1.0f);
+            const float exitEase = exitP * exitP * (3.0f - 2.0f * exitP);
+            const float fadeOut = 1.0f - exitEase;
+            const float scaleOut = 1.0f - 0.045f * exitEase;
+            const float exitSlideY = -12.0f * m * (exitP * exitP);
+
             const float alpha = std::clamp(fadeIn * fadeOut, 0.0f, 1.0f);
             if (alpha <= 0.01f) {
                 rx += ci.cardW + gapX;
                 continue;
             }
 
-            const float slideY = (1.0f - fadeIn) * (-10.0f * m);
-            const float bx = rx;
-            const float by = baseY + slideY;
+            const float animScale = scaleIn * scaleOut;
+            const float slideY = enterSlideY + exitSlideY;
+            const bool settled = std::abs(animScale - 1.0f) < 0.001f && std::abs(slideY) < 0.05f;
+            const float cardCx = rx + 0.5f * ci.cardW;
+            const float cardCy = baseY + slideY + 0.5f * cardH;
+            const float sW = settled ? ci.cardW : (ci.cardW * animScale);
+            const float sH = settled ? cardH : (cardH * animScale);
+            const float bx = settled ? rx : (cardCx - 0.5f * sW);
+            const float by = settled ? baseY : (cardCy - 0.5f * sH);
             const Color accent = t.color;
 
-            // Card container with crisp border, left accent strip & subtle sheen
-            drawRoundedRectAA(Rectangle{bx, by, ci.cardW, cardH}, 0.14f, std::max(1.2f, 1.4f * m),
-                              withAlpha(Color{10, 14, 21, 232}, alpha), withAlpha(accent, 0.78f * alpha));
-            DrawRectangleRec(Rectangle{bx + 1.0f, by + 4.0f * m, std::max(3.5f, 4.0f * m), cardH - 8.0f * m},
-                             withAlpha(accent, alpha));
-            DrawRectangleRec(Rectangle{bx + 6.0f * m, by + 1.5f * m, ci.cardW - 12.0f * m, 1.5f * m},
-                             withAlpha(Color{255, 255, 255, 36}, alpha));
+            // Warm gold-tinted arrival glow for trophies & animated/reactive skins, bright accent for others.
+            const bool goldenHighlight =
+                (t.kind == UnlockToastKind::Trophy) ||
+                (ci.att && ci.att->slot == Slot::Cosmetic &&
+                 (ci.att->skinCategory == SkinCategory::Animated || ci.att->skinCategory == SkinCategory::Reactive));
+            const Color glowCol = goldenHighlight ? Color{255, 214, 96, 255} : lighten(accent, 0.25f);
+            const float arrivalEnv = 1.0f - smoothstep((localAge - 0.14f) / 1.25f);
+            const float pulseWave =
+                0.5f + 0.5f * std::sin(static_cast<float>(gameTime) * 6.5f - static_cast<float>(cardIdx) * 0.85f);
+            const float glowStrength = (arrivalEnv * (0.62f + 0.38f * pulseWave) + 0.16f * pulseWave) * alpha;
 
-            // Left preview box
-            const Rectangle pv{std::round(bx + 12.0f * m), std::round(by + 0.5f * (cardH - ci.previewH)), ci.previewW,
-                               ci.previewH};
+            // Soft luminous outer arrival glow (fill-feathered, tightly bounded so adjacent cards keep clean gaps).
+            if (glowStrength > 0.015f) {
+                const float padOuter = 4.0f * m * animScale;
+                const float padInner = 2.0f * m * animScale;
+                drawRoundedRectAA(Rectangle{bx - padOuter, by - padOuter, sW + 2.0f * padOuter, sH + 2.0f * padOuter},
+                                  0.20f, 0.0f, withAlpha(glowCol, 0.14f * glowStrength), Color{0, 0, 0, 0});
+                drawRoundedRectAA(Rectangle{bx - padInner, by - padInner, sW + 2.0f * padInner, sH + 2.0f * padInner},
+                                  0.17f, std::max(1.0f, 1.2f * m), withAlpha(glowCol, 0.20f * glowStrength),
+                                  withAlpha(glowCol, 0.22f * glowStrength));
+            }
+
+            // Card container with crisp border, left accent strip & luminous top rim.
+            const Color borderCol = arrivalEnv > 0.02f ? lighten(accent, 0.28f * arrivalEnv) : accent;
+            const float borderAlpha = std::clamp((0.80f + 0.20f * arrivalEnv) * alpha, 0.0f, 1.0f);
+            drawRoundedRectAA(Rectangle{bx, by, sW, sH}, 0.14f,
+                              std::max(1.2f, (1.4f + 0.45f * arrivalEnv) * m * animScale),
+                              withAlpha(Color{10, 14, 21, 234}, alpha), withAlpha(borderCol, borderAlpha));
+            DrawRectangleRec(Rectangle{bx + 1.0f, by + 4.0f * m * animScale, std::max(3.5f, 4.0f * m * animScale),
+                                       std::max(0.0f, sH - 8.0f * m * animScale)},
+                             withAlpha(borderCol, alpha));
+            DrawRectangleRec(Rectangle{bx + 6.0f * m * animScale, by + 1.5f * m * animScale,
+                                       std::max(0.0f, sW - 12.0f * m * animScale), std::max(1.0f, 1.6f * m * animScale)},
+                             withAlpha(Color{255, 255, 255, static_cast<unsigned char>(38 + 44 * arrivalEnv)}, alpha));
+
+            // Subtle diagonal sheen sweep across the card interior on arrival (kept behind text for crispness).
+            if (localAge >= 0.14f && localAge <= 0.96f) {
+                const float rawP = (localAge - 0.14f) / 0.82f;
+                const float easedP = rawP * rawP * (3.0f - 2.0f * rawP);
+                const float env = std::sin(rawP * PI);
+                const Rectangle innerCard{bx + 2.0f * m, by + 2.0f * m, std::max(0.0f, sW - 4.0f * m),
+                                          std::max(0.0f, sH - 4.0f * m)};
+                drawLayeredSheen(innerCard, easedP, 50.0f * m * animScale, 30.0f * m * animScale,
+                                 withAlpha(Color{255, 255, 255, 255}, 0.22f * env * alpha),
+                                 withAlpha(glowCol, 0.18f * env * alpha));
+            }
+
+            // Left preview box (scales cleanly with the pop-in curve).
+            const float pvW = settled ? ci.previewW : (ci.previewW * animScale);
+            const float pvH = settled ? ci.previewH : (ci.previewH * animScale);
+            const Rectangle pv{settled ? std::round(bx + 12.0f * m) : (bx + 12.0f * m * animScale),
+                               settled ? std::round(by + 0.5f * (sH - pvH)) : (cardCy - 0.5f * pvH),
+                               pvW, pvH};
+            const float mCard = m * animScale;
             if (ci.att && ci.att->slot == Slot::Cosmetic) {
-                drawSkinUnlockPreview(*this, pv, *ci.att, skinTextures, alpha, m);
+                drawSkinUnlockPreview(*this, pv, *ci.att, skinTextures, alpha, mCard);
             } else if (ci.att && ci.att->slot == Slot::Charm) {
-                drawCharmUnlockPreview(*this, pv, *ci.att, alpha, m, gameTime);
+                drawCharmUnlockPreview(*this, pv, *ci.att, alpha, mCard, gameTime);
             } else if (ci.prof && values) {
                 if (ci.prof->kind == ProfileKind::Picture) {
                     drawProfilePicture(*values, ci.prof->id, pv.x, pv.y, pv.width, alpha);
                 } else if (ci.prof->kind == ProfileKind::Banner) {
                     drawProfileBanner(*values, ci.prof->id, skinTextures, pv, alpha);
-                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.2f * m), withAlpha(accent, 0.85f * alpha));
+                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.2f * mCard), withAlpha(accent, 0.85f * alpha));
                 } else if (ci.prof->kind == ProfileKind::Skin) {
                     // 3-tone operator uniform palette swatch + crisp operator silhouette
                     const unsigned int cTop =
@@ -1100,7 +1248,7 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
                                      scaleRgbColor(cBand, 1.0f, alpha));
                     ico.drawCentered("person", pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height,
                                      std::round(0.62f * pv.height), withAlpha(Color{248, 250, 252, 235}, alpha));
-                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * m), withAlpha(accent, 0.85f * alpha));
+                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * mCard), withAlpha(accent, 0.85f * alpha));
                 } else {
                     DrawRectangleGradientV(static_cast<int>(pv.x), static_cast<int>(pv.y), static_cast<int>(pv.width),
                                            static_cast<int>(pv.height), withAlpha(Color{24, 30, 42, 240}, alpha),
@@ -1111,11 +1259,11 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
                     const char* sym = ci.prof->icon.empty() ? "person" : ci.prof->icon.c_str();
                     ico.drawCentered(sym, pv.x + 0.5f * pv.width, pv.y + 0.5f * pv.height,
                                      std::round(0.54f * pv.height), scaleRgbColor(hex, 1.15f, alpha));
-                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * m), withAlpha(accent, 0.85f * alpha));
+                    DrawRectangleLinesEx(pv, std::max(1.0f, 1.3f * mCard), withAlpha(accent, 0.85f * alpha));
                 }
             } else {
                 // Styled accent medallion for weapon/player level-up or challenge
-                drawRoundedRectAA(pv, 0.22f, std::max(1.0f, 1.3f * m), withAlpha(accent, 0.14f * alpha),
+                drawRoundedRectAA(pv, 0.22f, std::max(1.0f, 1.3f * mCard), withAlpha(accent, 0.14f * alpha),
                                   withAlpha(accent, 0.72f * alpha));
                 const char* badgeIcon = "xp";
                 if (t.kind == UnlockToastKind::Challenge) badgeIcon = "challenge";
@@ -1129,24 +1277,42 @@ void Hud::drawUnlockToasts(const std::vector<HudUnlockToast>& toasts, const Valu
                                  withAlpha(accent, alpha));
             }
 
+            // Focused diagonal specular glint sweeping across the unlocked preview swatch (initial + gentle repeat).
+            auto drawPreviewGlint = [&](float startT, float dur, float intensity) {
+                if (localAge < startT || localAge > startT + dur) return;
+                const float rawP = (localAge - startT) / dur;
+                const float easedP = rawP * rawP * (3.0f - 2.0f * rawP);
+                const float env = std::sin(rawP * PI);
+                const Rectangle innerPv{pv.x + 1.0f, pv.y + 1.0f, std::max(0.0f, pv.width - 2.0f),
+                                        std::max(0.0f, pv.height - 2.0f)};
+                drawLayeredSheen(innerPv, easedP, 22.0f * mCard, 18.0f * mCard,
+                                 withAlpha(Color{255, 255, 255, 255}, intensity * env * alpha),
+                                 withAlpha(glowCol, 0.55f * intensity * env * alpha));
+            };
+            drawPreviewGlint(0.20f, 0.68f, 0.46f);
+            drawPreviewGlint(2.25f, 0.65f, 0.26f);
+
             // Right text column
-            const float tx = pv.x + pv.width + 12.0f * m;
-            const float maxTxtW = std::max(40.0f * m, (bx + ci.cardW - 12.0f * m) - tx);
-            const std::string fitHeader = truncateHudText(*this, ci.header, gHeader, maxTxtW);
-            const std::string fitTitle = truncateHudText(*this, ci.title, gTitle, maxTxtW);
+            const float sHeader = settled ? gHeader : std::max(9.0f, gHeader * animScale);
+            const float sTitle = settled ? gTitle : std::max(10.5f, gTitle * animScale);
+            const float sSub = settled ? gSub : std::max(9.0f, gSub * animScale);
+            const float tx = pv.x + pv.width + 12.0f * mCard;
+            const float maxTxtW = std::max(40.0f * mCard, (bx + sW - 12.0f * mCard) - tx);
+            const std::string fitHeader = truncateHudText(*this, ci.header, sHeader, maxTxtW);
+            const std::string fitTitle = truncateHudText(*this, ci.title, sTitle, maxTxtW);
             if (!ci.subtitle.empty()) {
-                const float totalTextH = gHeader + 3.0f * m + gTitle + 3.0f * m + gSub;
-                const float ty0 = by + 0.5f * (cardH - totalTextH);
-                text(fitHeader, tx, ty0, gHeader, withAlpha(accent, alpha));
-                text(fitTitle, tx, ty0 + gHeader + 3.0f * m, gTitle, withAlpha(WHITE_COL, alpha));
-                const std::string fitSub = truncateHudText(*this, ci.subtitle, gSub, maxTxtW);
-                text(fitSub, tx, ty0 + gHeader + 3.0f * m + gTitle + 3.0f * m, gSub,
+                const float totalTextH = sHeader + 3.0f * mCard + sTitle + 3.0f * mCard + sSub;
+                const float ty0 = by + 0.5f * (sH - totalTextH);
+                text(fitHeader, tx, ty0, sHeader, withAlpha(borderCol, alpha));
+                text(fitTitle, tx, ty0 + sHeader + 3.0f * mCard, sTitle, withAlpha(WHITE_COL, alpha));
+                const std::string fitSub = truncateHudText(*this, ci.subtitle, sSub, maxTxtW);
+                text(fitSub, tx, ty0 + sHeader + 3.0f * mCard + sTitle + 3.0f * mCard, sSub,
                      withAlpha(Color{202, 212, 224, 255}, 0.90f * alpha));
             } else {
-                const float totalTextH = gHeader + 5.0f * m + gTitle;
-                const float ty0 = by + 0.5f * (cardH - totalTextH);
-                text(fitHeader, tx, ty0, gHeader, withAlpha(accent, alpha));
-                text(fitTitle, tx, ty0 + gHeader + 5.0f * m, gTitle, withAlpha(WHITE_COL, alpha));
+                const float totalTextH = sHeader + 5.0f * mCard + sTitle;
+                const float ty0 = by + 0.5f * (sH - totalTextH);
+                text(fitHeader, tx, ty0, sHeader, withAlpha(borderCol, alpha));
+                text(fitTitle, tx, ty0 + sHeader + 5.0f * mCard, sTitle, withAlpha(WHITE_COL, alpha));
             }
 
             bottomMost = std::max(bottomMost, baseY + cardH);
