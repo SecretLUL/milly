@@ -394,6 +394,7 @@ void Game::applyVexShockwave(Vec3 pos, float radius, float damage, float kickStr
             s_.view.cameraKick = std::max(s_.view.cameraKick, kickStrength * frac);
         }
         if (damage > 0.0f) {
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::VexShockwave, EnemyType::CommanderVex});
             damagePlayer(damage * frac * sf, pos);
         }
     };
@@ -725,6 +726,7 @@ void Game::updateVexWorld() {
             if (s_.player.dead || s_.player.downed || s_.player.bledOut) return;
             if (std::fabs(s_.player.pos.y - lineY) > 1.8f) return;
             if (distPointToSegmentFlat(s_.player.pos, s_.vex.napalmStart, s_.vex.napalmEnd) <= halfWidth) {
+                const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::VexNapalm, EnemyType::CommanderVex});
                 damagePlayer(tickDamage, s_.vex.napalmStart);
             }
         };
@@ -890,6 +892,7 @@ void Game::updateVexWorld() {
                 const float along = std::clamp(dot(m - from, dir), 0.0f, beamLen);
                 const Vec3 point = from + dir * along;
                 if (length(m - point) <= 0.65f) {
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::VexLaser, EnemyType::CommanderVex});
                     damagePlayer(cv.laserDamage * sf, from);
                 }
             };
@@ -933,6 +936,7 @@ void Game::updateVexWorld() {
                 gr.vel = dir * VEX_ROCKET_SPEED;
                 gr.fromEnemy = true;
                 gr.owner = -1;
+                gr.ownerEnemy = EnemyType::CommanderVex;
                 gr.damage = cv.rocketDamage * sf;
                 gr.radius = cv.rocketRadius;
                 gr.gravity = 0.01f;

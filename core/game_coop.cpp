@@ -372,6 +372,7 @@ void Game::damageTeammateFriendlyFire(int targetSlot, float damage, Vec3 fromPos
     bool newlyDowned = false;
     {
         const PlayerContextScope ctx(*this, targetSlot);
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::FriendlyFire, EnemyType::Soldier, shooter, false});
         const float hpBefore = s_.player.health + s_.player.armor;
         const bool wasDowned = s_.player.downed;
         damagePlayer(ffDamage, fromPos);
@@ -653,6 +654,7 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
                 sl.player.dead = true;
                 loadPlayerContext(p);
                 endDownedPistol();
+                pushPlayerDownedFeed(p, true, {DownedCause::BledOut, EnemyType::Soldier, -1, false});
                 savePlayerContext(p);
                 activePlayer_ = p;
                 emit(EventKind::PlayerBledOut, sl.player.pos);

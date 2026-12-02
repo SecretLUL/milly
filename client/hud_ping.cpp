@@ -12,22 +12,242 @@ namespace milly {
 
 namespace {
 
-struct PingStyle {
+struct PingDisplayInfo {
     const char* icon = "ping_location";
-    const char* textKey = "ping.position";
-    const char* textFallback = "Position";
-    Color color = {90, 228, 255, 255};
+    std::string label;
+    Color color{90, 228, 255, 255};
+    bool isBoss = false;
+    bool isHvt = false;
+    int hpPercent = -1;
 };
 
-PingStyle styleForPing(PingKind kind) {
-    switch (kind) {
-    case PingKind::Enemy: return {"ping_danger", "ping.enemy", "Enemy", Color{255, 76, 66, 255}};
-    case PingKind::Barrel: return {"ping_barrel", "ping.barrel", "Barrel", Color{255, 152, 54, 255}};
-    case PingKind::Crate: return {"ping_location", "ping.crate", "Crate", Color{82, 232, 134, 255}};
-    case PingKind::LootDrop: return {"ping_loot", "ping.loot", "LootDrop", Color{255, 214, 78, 255}};
-    case PingKind::Location: return {"ping_location", "ping.position", "Position", Color{90, 228, 255, 255}};
+const char* pingEnemyIcon(EnemyType type, bool dummy) {
+    if (dummy) return "dummy";
+    switch (type) {
+    case EnemyType::Rusher: return "enemy_rusher";
+    case EnemyType::Armored: return "enemy_heavy";
+    case EnemyType::Juggernaut: return "enemy_juggernaut";
+    case EnemyType::Infiltrator: return "enemy_infiltrator";
+    case EnemyType::Grenadier: return "enemy_grenadier";
+    case EnemyType::Sniper: return "enemy_sniper";
+    case EnemyType::Bomber: return "enemy_bomber";
+    case EnemyType::Shieldbearer: return "enemy_shieldbearer";
+    case EnemyType::Pyro: return "enemy_pyro";
+    case EnemyType::Phantom: return "enemy_phantom";
+    case EnemyType::Technician: return "enemy_technician";
+    case EnemyType::CommanderVex: return "enemy_vex";
+    case EnemyType::Soldier:
+    default: return "enemy_soldier";
     }
-    return {};
+}
+
+std::string pingEnemyName(EnemyType type, bool dummy) {
+    if (dummy) return T("ping.enemy_dummy", "Training Dummy");
+    switch (type) {
+    case EnemyType::Rusher: return T("ping.enemy_rusher", "Rusher");
+    case EnemyType::Armored: return T("ping.enemy_heavy", "Heavy");
+    case EnemyType::Juggernaut: return T("ping.enemy_juggernaut", "Juggernaut");
+    case EnemyType::Infiltrator: return T("ping.enemy_infiltrator", "Infiltrator");
+    case EnemyType::Grenadier: return T("ping.enemy_grenadier", "Grenadier");
+    case EnemyType::Sniper: return T("ping.enemy_sniper", "Sniper");
+    case EnemyType::Bomber: return T("ping.enemy_bomber", "Bomber");
+    case EnemyType::Shieldbearer: return T("ping.enemy_shieldbearer", "Shieldbearer");
+    case EnemyType::Pyro: return T("bosses.pyro", "Pyro");
+    case EnemyType::Phantom: return T("bosses.phantom", "Phantom");
+    case EnemyType::Technician: return T("bosses.technician", "Technician");
+    case EnemyType::CommanderVex: return T("bosses.commander_vex", "Commander VEX");
+    case EnemyType::Soldier:
+    default: return T("ping.enemy_soldier", "Mercenary");
+    }
+}
+
+Color pingEnemyColor(EnemyType type) {
+    switch (type) {
+    case EnemyType::CommanderVex: return Color{255, 58, 48, 255};
+    case EnemyType::Juggernaut: return Color{255, 206, 72, 255};
+    case EnemyType::Pyro: return Color{255, 138, 52, 255};
+    case EnemyType::Phantom: return Color{96, 245, 200, 255};
+    case EnemyType::Technician: return Color{88, 198, 255, 255};
+    default:
+        return isSpecialistEnemy(type) ? Color{255, 102, 66, 255} : Color{255, 76, 66, 255};
+    }
+}
+
+PingDisplayInfo resolvePingInfo(const HudContext& ctx, const WorldPing& ping) {
+    PingDisplayInfo info;
+    switch (ping.kind) {
+    case PingKind::Enemy: {
+        bool resolved = false;
+        EnemyType type = EnemyType::Soldier;
+        bool dummy = false;
+        if (ping.targetIndex >= 0 && ping.targetIndex < static_cast<int>(ctx.s.soldiers.size())) {
+            const SoldierState& g = ctx.s.soldiers[static_cast<std::size_t>(ping.targetIndex)];
+            if (g.alive) {
+                type = g.type;
+                dummy = g.dummy;
+                resolved = true;
+                if (!dummy && isBossEnemy(type)) {
+                    const float maxHp = (type == EnemyType::CommanderVex && ctx.s.vex.active && ctx.s.vex.healthMax > 1.0f)
+                                            ? ctx.s.vex.healthMax
+                                            : std::max(g.maxHealth, g.health);
+                    const float curHp = (type == EnemyType::CommanderVex && ctx.s.vex.active) ? ctx.s.vex.health : g.health;
+                    if (maxHp > 1.0f && curHp > 0.0f && curHp < maxHp * 0.995f) {
+                        info.hpPercent = std::clamp(static_cast<int>(std::lround((curHp / maxHp) * 100.0f)), 1, 99);
+                    }
+                }
+            }
+        }
+        if (!resolved && ping.detail < static_cast<std::uint8_t>(ENEMY_TYPE_COUNT)) {
+            type = static_cast<EnemyType>(ping.detail);
+            resolved = true;
+        }
+        if (resolved) {
+            info.icon = pingEnemyIcon(type, dummy);
+            info.label = pingEnemyName(type, dummy);
+            info.color = dummy ? Color{255, 200, 88, 255} : pingEnemyColor(type);
+            info.isBoss = !dummy && isBossEnemy(type);
+            info.isHvt = !dummy && ctx.s.waves.contractActive &&
+                         ctx.s.waves.contractKind == MiniContractKind::Hvt &&
+                         ctx.s.waves.contractTargetIndex == ping.targetIndex;
+        } else {
+            info.icon = "ping_danger";
+            info.label = T("ping.enemy", "Enemy");
+            info.color = Color{255, 76, 66, 255};
+        }
+        return info;
+    }
+    case PingKind::Sentry:
+        info.icon = "streak_sentry";
+        info.label = T("ping.sentry", "Sentry Gun");
+        info.color = Color{255, 96, 72, 255};
+        return info;
+    case PingKind::Barrel:
+        info.icon = "ping_barrel";
+        info.label = T("ping.barrel", "Explosive Barrel");
+        info.color = Color{255, 152, 54, 255};
+        return info;
+    case PingKind::Crate: {
+        info.color = Color{82, 232, 134, 255};
+        int crateKind = -1;
+        if (ping.targetIndex >= static_cast<int>(WorldObjectKind::AmmoCrate) &&
+            ping.targetIndex <= static_cast<int>(WorldObjectKind::SupplyCrate)) {
+            crateKind = ping.targetIndex;
+        } else if (ping.detail >= static_cast<std::uint8_t>(WorldObjectKind::AmmoCrate) &&
+                   ping.detail <= static_cast<std::uint8_t>(WorldObjectKind::SupplyCrate)) {
+            crateKind = static_cast<int>(ping.detail);
+        } else {
+            float bestD = 1.4f;
+            for (const WorldObject& obj : ctx.s.worldObjects) {
+                if (obj.kind != WorldObjectKind::AmmoCrate && obj.kind != WorldObjectKind::PlateCrate &&
+                    obj.kind != WorldObjectKind::SupplyCrate) {
+                    continue;
+                }
+                const float d = length(obj.pos + Vec3{0.0f, 0.65f, 0.0f} - ping.pos);
+                if (d < bestD) {
+                    bestD = d;
+                    crateKind = static_cast<int>(obj.kind);
+                }
+            }
+        }
+        if (crateKind == static_cast<int>(WorldObjectKind::AmmoCrate)) {
+            info.icon = "field_ammo";
+            info.label = T("ping.crate_ammo", "Ammo Crate");
+        } else if (crateKind == static_cast<int>(WorldObjectKind::PlateCrate)) {
+            info.icon = "field_plates";
+            info.label = T("ping.crate_plates", "Armor Crate");
+        } else if (crateKind == static_cast<int>(WorldObjectKind::SupplyCrate)) {
+            info.icon = "loot_crate";
+            info.label = T("ping.crate_supply", "Supply Crate");
+        } else {
+            info.icon = "ping_location";
+            info.label = T("ping.crate", "Crate");
+        }
+        return info;
+    }
+    case PingKind::LootDrop: {
+        info.color = Color{255, 214, 78, 255};
+        int lootKind = -1;
+        int rentalWeapon = -1;
+        if (ping.targetIndex >= 0) {
+            lootKind = ping.targetIndex & 0x0F;
+            rentalWeapon = (ping.targetIndex >> 4) - 1;
+        } else {
+            float bestD = 1.4f;
+            for (const LootDrop& l : ctx.s.loot) {
+                const float d = length(l.pos + Vec3{0.0f, 0.45f, 0.0f} - ping.pos);
+                if (d < bestD) {
+                    bestD = d;
+                    lootKind = l.kind;
+                    rentalWeapon = l.weapon;
+                }
+            }
+        }
+        switch (lootKind) {
+        case LOOT_PLATE:
+            info.icon = "plate";
+            info.label = T("ping.loot_plate", "Armor Plate");
+            info.color = Color{110, 200, 255, 255};
+            break;
+        case LOOT_MAG:
+            info.icon = "magazine";
+            info.label = T("ping.loot_mag", "Ammo Pack");
+            info.color = Color{150, 238, 145, 255};
+            break;
+        case LOOT_BUFF_DAMAGE:
+            info.icon = "ping_loot";
+            info.label = T("ping.loot_damage_buff", "Damage Buff");
+            info.color = Color{230, 110, 255, 255};
+            break;
+        case LOOT_BUFF_SPEED:
+            info.icon = "ping_loot";
+            info.label = T("ping.loot_speed_buff", "Speed Buff");
+            info.color = Color{98, 224, 255, 255};
+            break;
+        case LOOT_BUFF_ARMOR:
+            info.icon = "plate";
+            info.label = T("ping.loot_armor_buff", "Armor Buff");
+            info.color = Color{110, 200, 255, 255};
+            break;
+        case LOOT_RENTAL_WEAPON:
+            info.icon = "ping_loot";
+            if (rentalWeapon >= 0 && rentalWeapon < WEAPON_COUNT && ctx.extras.values) {
+                info.label = Tf("ping.loot_rental_named", "Rental: {0}",
+                                {ctx.extras.values->baseWeapon(static_cast<WeaponClass>(rentalWeapon)).name});
+            } else {
+                info.label = T("ping.loot_rental", "Rental Weapon");
+            }
+            info.color = Color{255, 204, 52, 255};
+            break;
+        default:
+            info.icon = "ping_loot";
+            info.label = T("ping.loot", "Loot");
+            break;
+        }
+        return info;
+    }
+    case PingKind::Location:
+    default:
+        info.icon = "ping_location";
+        info.label = T("ping.position", "Position");
+        info.color = Color{90, 228, 255, 255};
+        return info;
+    }
+}
+
+std::string formatPingLabel(const PingDisplayInfo& info) {
+    std::string out;
+    if (info.isHvt) {
+        out += T("ping.hvt_prefix", "HVT");
+        out += " · ";
+    } else if (info.isBoss) {
+        out += T("bosses.boss", "BOSS");
+        out += " · ";
+    }
+    out += info.label;
+    if (info.hpPercent > 0) {
+        out += " (" + std::to_string(info.hpPercent) + "%)";
+    }
+    return out;
 }
 
 std::string playerNameForPing(const HudContext& ctx, int slot) {
@@ -55,7 +275,7 @@ void drawHudPing(const HudContext& ctx) {
 
     // 1. Context-sensitive 3D->2D ping markers (in-view or clamped to screen edge with directional arrow).
     for (const WorldPing& ping : ctx.s.pings) {
-        const PingStyle style = styleForPing(ping.kind);
+        const PingDisplayInfo info = resolvePingInfo(ctx, ping);
         const float fadeIn = std::clamp(ping.age / 0.14f, 0.0f, 1.0f);
         const float fadeOut = std::clamp((ping.duration - ping.age) / 0.55f, 0.0f, 1.0f);
         const float alpha = fadeIn * fadeOut;
@@ -64,7 +284,7 @@ void drawHudPing(const HudContext& ctx) {
         const float dist = length(ping.pos - ctx.camera.eye);
         const int meters = std::max(1, static_cast<int>(std::lround(dist)));
         const std::string distText = Tf("ping.m", "{0} m", {std::to_string(meters)});
-        const std::string typeText = T(style.textKey, style.textFallback);
+        const std::string typeText = formatPingLabel(info);
         const std::string playerTag = playerNameForPing(ctx, ping.player);
 
         const Vec3 d = ping.pos - ctx.camera.eye;
@@ -84,21 +304,21 @@ void drawHudPing(const HudContext& ctx) {
         }
 
         const float pulse = 0.85f + 0.15f * std::sin(static_cast<float>(ctx.gameTime) * 7.5f);
-        const Color color = withAlpha(style.color, alpha);
-        const Color bg = withAlpha(Color{10, 15, 22, 195}, alpha);
+        const Color color = withAlpha(info.color, alpha);
+        const Color bg = withAlpha(Color{10, 15, 22, 198}, alpha);
 
         if (inView) {
-            const float iconH = 22.0f * m;
-            const float ringR = 17.5f * m;
+            const float iconH = (info.isBoss ? 24.0f : 22.0f) * m;
+            const float ringR = (info.isBoss ? 19.5f : 17.5f) * m;
             const float markerY = sy - 18.0f * m;
 
-            // Pulsing outer SDF ring + dark disc + crisp SVG icon
+            // Pulsing outer SDF ring + dark disc + specific entity SVG icon
             ctx.hud.drawCircleAA(Vector2{sx, markerY}, ringR, bg);
             ctx.hud.drawRingAA(Vector2{sx, markerY}, ringR - 2.2f * m, ringR + 1.0f * m, 0.0f, 360.0f,
-                               withAlpha(style.color, alpha * pulse));
-            ico.drawCentered(style.icon, sx, markerY, iconH, color);
+                               withAlpha(info.color, alpha * pulse));
+            ico.drawCentered(info.icon, sx, markerY, iconH, color);
 
-            // Type + distance below as a compact badge
+            // Specific entity label + distance below as a compact badge
             const std::string line = typeText + " · " + distText;
             const float sz = ctx.smallFont * 0.80f;
             const float tw = ctx.hud.textWidth(line, sz);
@@ -107,8 +327,9 @@ void drawHudPing(const HudContext& ctx) {
             const float pillH = sz + 6.0f * m;
             const float pillY = markerY + ringR + 5.0f * m;
             ctx.hud.drawRoundedRectAA(Rectangle{sx - 0.5f * pillW, pillY, pillW, pillH}, 0.28f, 1.2f * m,
-                                      bg, withAlpha(style.color, alpha * 0.72f));
-            ctx.hud.text(line, sx - 0.5f * tw, pillY + 3.0f * m, sz, withAlpha(Color{245, 248, 252, 255}, alpha));
+                                      bg, withAlpha(info.color, alpha * (info.isBoss ? 0.92f : 0.72f)));
+            ctx.hud.text(line, sx - 0.5f * tw, pillY + 3.0f * m, sz,
+                         withAlpha(info.isBoss ? info.color : Color{245, 248, 252, 255}, alpha));
 
             // In co-op, subtly show the player's name above the marker
             if (!playerTag.empty()) {
@@ -118,7 +339,7 @@ void drawHudPing(const HudContext& ctx) {
                              withAlpha(Color{195, 225, 245, 225}, alpha));
             }
         } else {
-            // Outside FOV: clamp to screen edge and draw directional arrow.
+            // Outside FOV: clamp to screen edge and draw directional arrow + specific label & distance.
             float dirX = rx / std::max(halfTan * aspect, 0.1f);
             float dirY = -ry / std::max(halfTan, 0.1f);
             const float norm = std::hypot(dirX, dirY);
@@ -131,8 +352,8 @@ void drawHudPing(const HudContext& ctx) {
             }
             const float cx = 0.5f * w;
             const float cy = 0.5f * h;
-            const float edgeX = 56.0f * m;
-            const float edgeY = 66.0f * m;
+            const float edgeX = 62.0f * m;
+            const float edgeY = 72.0f * m;
             const float maxX = std::max(cx - edgeX, 10.0f);
             const float maxY = std::max(cy - edgeY, 10.0f);
             const float tX = std::fabs(dirX) > 1.0e-4f ? maxX / std::fabs(dirX) : 1.0e9f;
@@ -144,8 +365,8 @@ void drawHudPing(const HudContext& ctx) {
             const float r = 16.0f * m;
             ctx.hud.drawCircleAA(Vector2{ex, ey}, r, bg);
             ctx.hud.drawRingAA(Vector2{ex, ey}, r - 2.0f * m, r + 0.8f * m, 0.0f, 360.0f,
-                               withAlpha(style.color, alpha * pulse));
-            ico.drawCentered(style.icon, ex, ey, 19.0f * m, color);
+                               withAlpha(info.color, alpha * pulse));
+            ico.drawCentered(info.icon, ex, ey, 19.0f * m, color);
 
             // Directional arrow (triangle) on the outer rim of the circle pointing toward the ping
             const float perpX = -dirY;
@@ -157,10 +378,69 @@ void drawHudPing(const HudContext& ctx) {
                                   ey + dirY * (r + 3.0f * m) - perpY * (6.5f * m)};
             ctx.hud.drawTriangleAA(tip, leftPt, rightPt, color);
 
-            // Distance compactly below the edge badge
-            const float sz = ctx.smallFont * 0.72f;
-            const float dw = ctx.hud.textWidth(distText, sz);
-            ctx.hud.text(distText, ex - 0.5f * dw, ey + r + 4.0f * m, sz, withAlpha(Color{240, 244, 248, 255}, alpha));
+            // Specific label + distance compactly below the edge badge (clamped inside screen edges)
+            const std::string edgeLine = info.label + " · " + distText;
+            const float sz = ctx.smallFont * 0.68f;
+            const float dw = ctx.hud.textWidth(edgeLine, sz);
+            const float padX = 6.0f * m;
+            const float pillW = dw + 2.0f * padX;
+            const float pillH = sz + 4.0f * m;
+            const float pillX = std::clamp(ex - 0.5f * pillW, 10.0f * m, std::max(10.0f * m, w - pillW - 10.0f * m));
+            const float pillY = std::clamp(ey + r + 5.0f * m, 10.0f * m, std::max(10.0f * m, h - pillH - 10.0f * m));
+            ctx.hud.drawRoundedRectAA(Rectangle{pillX, pillY, pillW, pillH}, 0.25f, 1.0f * m,
+                                      bg, withAlpha(info.color, alpha * 0.70f));
+            ctx.hud.text(edgeLine, pillX + padX, pillY + 2.0f * m, sz,
+                         withAlpha(info.isBoss ? info.color : Color{240, 244, 248, 255}, alpha));
+        }
+    }
+
+    // 1b. Compact fading ping callout feed above the bottom-left HUD stack (fresh pings < 3.6 s).
+    if (!ctx.s.player.dead && !ctx.extras.scoreboardOpen && !ctx.s.pings.empty()) {
+        constexpr float CALLOUT_DURATION = 3.6f;
+        const float margin = 36.0f * m;
+        float bottomY = ctx.hud.bottomLeftUntil() > 1.0f ? (ctx.hud.bottomLeftUntil() - 8.0f * m)
+                                                         : (h - margin - 130.0f * m);
+        const float sz = std::max(12.0f, std::round(ctx.smallFont * 0.78f));
+        const float rowH = sz + 10.0f * m;
+        const float icoH = std::round(sz * 1.05f);
+        int shown = 0;
+
+        for (auto it = ctx.s.pings.rbegin(); it != ctx.s.pings.rend() && shown < 3; ++it) {
+            const WorldPing& ping = *it;
+            if (ping.age >= CALLOUT_DURATION || ping.age >= ping.duration) continue;
+            const float fadeIn = std::clamp(ping.age / 0.14f, 0.0f, 1.0f);
+            const float fadeOut = std::clamp((CALLOUT_DURATION - ping.age) / 0.55f, 0.0f, 1.0f);
+            const float alpha = fadeIn * fadeOut;
+            if (alpha <= 0.02f) continue;
+
+            const PingDisplayInfo info = resolvePingInfo(ctx, ping);
+            const float dist = length(ping.pos - ctx.camera.eye);
+            const int meters = std::max(1, static_cast<int>(std::lround(dist)));
+            const std::string distText = Tf("ping.m", "{0} m", {std::to_string(meters)});
+            const std::string fullLabel = formatPingLabel(info);
+            const std::string playerTag = playerNameForPing(ctx, ping.player);
+            const std::string callout =
+                !playerTag.empty()
+                    ? Tf("ping.callout_coop", "{0} marked: {1} ({2})", {playerTag, fullLabel, distText})
+                    : Tf("ping.callout_solo", "Marked: {0} ({1})", {fullLabel, distText});
+
+            const float icoW = ico.width(info.icon, icoH);
+            const float tw = ctx.hud.textWidth(callout, sz);
+            const float boxW = icoW + tw + 24.0f * m;
+            const float bx = margin - (1.0f - fadeIn) * 24.0f * m;
+            const float by = bottomY - rowH;
+
+            DrawRectangleRec(Rectangle{bx, by, boxW, rowH}, withAlpha(Color{10, 15, 22, 185}, alpha));
+            DrawRectangleRec(Rectangle{bx, by, std::max(2.5f, 3.0f * m), rowH}, withAlpha(info.color, 0.95f * alpha));
+            ico.draw(info.icon, bx + 9.0f * m, by + 0.5f * (rowH - icoH), icoH, withAlpha(info.color, alpha));
+            ctx.hud.text(callout, bx + 15.0f * m + icoW, by + 0.5f * (rowH - sz), sz,
+                         withAlpha(info.isBoss ? info.color : Color{240, 246, 252, 255}, alpha));
+
+            bottomY = by - 5.0f * m;
+            ++shown;
+        }
+        if (shown > 0) {
+            ctx.hud.occupyBottomLeftUntil(bottomY);
         }
     }
 

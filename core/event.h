@@ -25,7 +25,7 @@ enum class EventKind : std::uint8_t {
     SlideStart,
     Mantle,
     PlayerDamage,
-    PlayerDeath,
+    PlayerDeath,        // value = DownedCause
     Restart,
     ShotSuppressed,     // suppressed shot
     ShotgunShot,        // underbarrel shotgun
@@ -68,7 +68,7 @@ enum class EventKind : std::uint8_t {
     Chamber,            // chambering round (value 0 = pull back, 1 = release)
     HoldBreath,         // ADS breath hold toggled on
     ReleaseBreath,      // breathing again (value 1 = out of breath)
-    PlayerDowned,       // player downed (bleedout timer starts)
+    PlayerDowned,       // player downed (bleedout timer starts; value = DownedCause)
     PlayerRevived,      // downed player revived
     PlayerBledOut,      // player bled out (spectator until next wave)
     EnemyDied,          // enemy died (for client-side ragdolls in co-op)
@@ -105,7 +105,7 @@ enum class EventKind : std::uint8_t {
     MortarIncoming,     // Mortar shell whistling incoming
     MortarImpact,       // Mortar shell impacts
     OverdriveActive,    // Combat Overdrive activated
-    Ping,               // Player ping placed (value = PingKind)
+    Ping,               // Player ping placed (value = PingKind, weapon = detail subtype)
     PyroFlame,          // Pyro: flamethrower jet (pos = muzzle, direction = jet, strength = range)
     PyroTankExplosion,  // Pyro: back tank explodes (pos = tank center, strength = blast radius)
     EnemyDmr,           // Legacy/unused

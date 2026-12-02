@@ -12,9 +12,24 @@ namespace milly {
 
 namespace {
 
-unsigned int pingColorHex(PingKind kind) {
-    switch (kind) {
-    case PingKind::Enemy: return 0xFF3630;
+unsigned int pingColorHex(const GameState& s, const WorldPing& ping) {
+    switch (ping.kind) {
+    case PingKind::Enemy: {
+        EnemyType type = EnemyType::Soldier;
+        if (ping.targetIndex >= 0 && ping.targetIndex < static_cast<int>(s.soldiers.size()) &&
+            s.soldiers[static_cast<std::size_t>(ping.targetIndex)].alive) {
+            type = s.soldiers[static_cast<std::size_t>(ping.targetIndex)].type;
+        } else if (ping.detail < static_cast<std::uint8_t>(ENEMY_TYPE_COUNT)) {
+            type = static_cast<EnemyType>(ping.detail);
+        }
+        if (type == EnemyType::Juggernaut) return 0xFFCE48;
+        if (type == EnemyType::Pyro) return 0xFF8A34;
+        if (type == EnemyType::Phantom) return 0x60F5C8;
+        if (type == EnemyType::Technician) return 0x58C6FF;
+        if (type == EnemyType::CommanderVex) return 0xFF3A30;
+        return 0xFF3630;
+    }
+    case PingKind::Sentry: return 0xFF6048;
     case PingKind::Barrel: return 0xFF8A22;
     case PingKind::Crate: return 0x3CE078;
     case PingKind::LootDrop: return 0xFFD24A;
@@ -41,7 +56,7 @@ void appendSceneCoop(const World& world, const GameState& s, const CameraData& c
 
     // 1. 3D ping markers (glowing pin + pulsing base ring + rotating diamond, shadowless).
     for (const WorldPing& ping : s.pings) {
-        const unsigned int color = pingColorHex(ping.kind);
+        const unsigned int color = pingColorHex(s, ping);
         const float fadeIn = smoothstep(ping.age / 0.14f);
         const float fadeOut = smoothstep((ping.duration - ping.age) / 0.55f);
         const float dist = length(ping.pos - camera.eye);
@@ -52,7 +67,7 @@ void appendSceneCoop(const World& world, const GameState& s, const CameraData& c
         const float bob = 0.10f * std::sin(t * 4.4f);
 
         // Slender vertical light pin
-        const float pinHeight = (ping.kind == PingKind::Enemy ? 0.95f : 1.35f) * sc;
+        const float pinHeight = ((ping.kind == PingKind::Enemy || ping.kind == PingKind::Sentry) ? 0.95f : 1.35f) * sc;
         shadowless.push_back(makeInstance(
             translation(ping.pos + Vec3{0.0f, 0.5f * pinHeight, 0.0f}) * scaling({0.032f * sc, pinHeight, 0.032f * sc}),
             color, InstanceKind::Emissive, Shape::Cylinder));

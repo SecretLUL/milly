@@ -521,6 +521,7 @@ void Game::damagePvpOpponent(int targetSlot, float damage, Vec3 fromPos, Vec3 hi
     bool killed = false;
     {
         const PlayerContextScope ctx(*this, targetSlot);
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::Unknown, EnemyType::Soldier, shooter, true});
         const float hpBefore = std::max(s_.player.health, 0.0f);
         damagePlayer(damage, fromPos);
         const float hpAfter = std::max(s_.player.health, 0.0f);

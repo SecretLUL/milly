@@ -75,9 +75,22 @@ bool playTrackEventCoopPing(const Event& e, const SoundEventContext& ctx) {
     const PingKind kind = static_cast<PingKind>(e.value);
     switch (kind) {
     case PingKind::Enemy:
+        if (e.weapon < static_cast<std::uint8_t>(ENEMY_TYPE_COUNT) &&
+            isBossEnemy(static_cast<EnemyType>(e.weapon))) {
+            // High-priority boss alert triple-chirp (distinct from regular enemies)
+            ctx.audio.play(SoundId::PingSignal, nullptr, 1.0f, 0.92f, 0.0f);
+            ctx.audio.play(SoundId::PingSignal, nullptr, 0.96f, 1.24f, 0.085f);
+            ctx.audio.play(SoundId::PingSignal, nullptr, 0.92f, 1.52f, 0.17f);
+            return true;
+        }
         // Urgent double-chirp for enemy mark
         ctx.audio.play(SoundId::PingSignal, nullptr, 0.95f, 1.28f, 0.0f);
         ctx.audio.play(SoundId::PingSignal, nullptr, 0.90f, 1.44f, 0.095f);
+        return true;
+    case PingKind::Sentry:
+        // Tactical high-tech double-chirp for enemy sentry gun
+        ctx.audio.play(SoundId::PingSignal, nullptr, 0.92f, 1.36f, 0.0f);
+        ctx.audio.play(SoundId::PingSignal, nullptr, 0.88f, 1.56f, 0.085f);
         return true;
     case PingKind::Barrel:
         // Warning double-chirp for explosive barrel

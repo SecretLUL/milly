@@ -143,9 +143,171 @@ const char* sourceIcon(const KillFeedEntry& k) {
         case static_cast<int>(KillstreakKind::JammerPulse): return "streak_jammer_pulse";
         default: return "streak_mortar";
         }
+    case KillSource::PlayerDowned: return "damage_player";
     case KillSource::Other: break;
     }
     return "explosion";
+}
+
+struct DownedFeedInfo {
+    bool hasEnemy = false;
+    const char* causeIcon = "damage_player";
+    std::string causeLabel;
+    Color accent{255, 96, 72, 255};
+};
+
+DownedFeedInfo describeDownedCause(const KillFeedEntry& k) {
+    DownedFeedInfo info;
+    const DownedCause cause = static_cast<DownedCause>(k.weapon);
+    switch (cause) {
+    case DownedCause::EnemyGunfire:
+        info.hasEnemy = true;
+        info.causeIcon = "damage_player";
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyMelee:
+        info.hasEnemy = true;
+        info.causeIcon = "knife";
+        info.causeLabel = k.enemy == EnemyType::Phantom ? T("killfeed.cause_katana", "Katana")
+                                                        : T("killfeed.cause_knife", "Knife");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyGrenade:
+        info.hasEnemy = true;
+        info.causeIcon = k.enemy == EnemyType::Grenadier ? "weapon_grenade_launcher" : "grenade_frag";
+        info.causeLabel = T("killfeed.cause_grenade", "Grenade");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyBomber:
+        info.hasEnemy = true;
+        info.causeIcon = "explosion";
+        info.causeLabel = T("killfeed.cause_explosion", "Explosion");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyFlamethrower:
+        info.hasEnemy = true;
+        info.causeIcon = "weapon_flamethrower";
+        info.causeLabel = T("killfeed.cause_flamethrower", "Flamethrower");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyPyroTank:
+        info.hasEnemy = true;
+        info.causeIcon = "explosion";
+        info.causeLabel = T("killfeed.cause_fuel_tank", "Fuel Tank");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyShuriken:
+        info.hasEnemy = true;
+        info.causeIcon = "knife";
+        info.causeLabel = T("killfeed.cause_shuriken", "Shuriken");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyEmp:
+        info.hasEnemy = true;
+        info.causeIcon = "streak_jammer_pulse";
+        info.causeLabel = T("killfeed.cause_emp", "EMP");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemySentry:
+        info.hasEnemy = true;
+        info.causeIcon = "streak_sentry";
+        info.causeLabel = T("killfeed.cause_sentry", "Sentry");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyFire:
+        info.hasEnemy = true;
+        info.causeIcon = "grenade_molotov";
+        info.causeLabel = T("killfeed.cause_fire", "Fire");
+        info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::VexLaser:
+        info.hasEnemy = true;
+        info.causeIcon = "warning";
+        info.causeLabel = T("killfeed.cause_laser", "Laser");
+        info.accent = enemyAccentColor(EnemyType::CommanderVex);
+        break;
+    case DownedCause::VexRocket:
+        info.hasEnemy = true;
+        info.causeIcon = "weapon_rpg";
+        info.causeLabel = T("killfeed.cause_rocket", "Rocket");
+        info.accent = enemyAccentColor(EnemyType::CommanderVex);
+        break;
+    case DownedCause::VexShockwave:
+        info.hasEnemy = true;
+        info.causeIcon = "explosion";
+        info.causeLabel = T("killfeed.cause_shockwave", "Shockwave");
+        info.accent = enemyAccentColor(EnemyType::CommanderVex);
+        break;
+    case DownedCause::VexNapalm:
+        info.hasEnemy = true;
+        info.causeIcon = "streak_napalm";
+        info.causeLabel = T("killfeed.cause_napalm", "Napalm");
+        info.accent = enemyAccentColor(EnemyType::CommanderVex);
+        break;
+    case DownedCause::Barrel:
+        info.causeIcon = "barrel";
+        info.causeLabel = T("killfeed.cause_barrel", "Explosive Barrel");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfGrenade:
+        info.causeIcon = "grenade_frag";
+        info.causeLabel = T("killfeed.cause_self_grenade", "Own Grenade");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfFire:
+        info.causeIcon = "grenade_molotov";
+        info.causeLabel = T("killfeed.cause_self_fire", "Own Fire");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfC4:
+        info.causeIcon = "grenade_c4";
+        info.causeLabel = T("killfeed.cause_self_c4", "Own C4");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfClaymore:
+        info.causeIcon = "grenade_claymore";
+        info.causeLabel = T("killfeed.cause_self_claymore", "Own Claymore");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfLauncher:
+        info.causeIcon = "weapon_grenade_launcher";
+        info.causeLabel = T("killfeed.cause_self_launcher", "Own Explosive");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfRocket:
+        info.causeIcon = "weapon_rpg";
+        info.causeLabel = T("killfeed.cause_self_rocket", "Own RPG");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfMortar:
+        info.causeIcon = "streak_mortar";
+        info.causeLabel = T("killfeed.cause_self_mortar", "Own Mortar");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::SelfNapalm:
+        info.causeIcon = "streak_napalm";
+        info.causeLabel = T("killfeed.cause_self_napalm", "Own Napalm");
+        info.accent = FIRE_COL;
+        break;
+    case DownedCause::FriendlyFire:
+        info.causeIcon = "warning";
+        info.causeLabel = k.playerName.empty()
+                              ? std::string(T("killfeed.cause_friendly_fire", "Friendly Fire"))
+                              : Tf("killfeed.cause_friendly_fire_by", "{0} (FF)", {k.playerName});
+        info.accent = Color{255, 198, 72, 255};
+        break;
+    case DownedCause::BledOut:
+        info.causeIcon = "health";
+        info.causeLabel = T("killfeed.cause_bled_out", "Bled Out");
+        info.accent = RED_COL;
+        break;
+    case DownedCause::Unknown:
+    default:
+        info.causeIcon = "damage_player";
+        info.accent = RED_COL;
+        break;
+    }
+    return info;
 }
 
 // --- XP chain below crosshair ---
@@ -1073,6 +1235,70 @@ void drawKillFeed(const HudFrame& f) {
         const float fadeIn = smoothstep(k.age / 0.12f);
         const float alpha = fadeIn * (1.0f - smoothstep((k.age - 4.4f) / 0.6f));
         if (alpha <= 0.01f) continue;
+
+        if (k.source == KillSource::PlayerDowned) {
+            const DownedFeedInfo info = describeDownedCause(k);
+            const DownedCause cause = static_cast<DownedCause>(k.weapon);
+            const std::string victim = !k.victimName.empty()
+                                           ? k.victimName
+                                           : (!f.extras.ownName.empty() ? f.extras.ownName
+                                                                        : std::string(T("killfeed.you", "You")));
+            const std::string statusTag = cause == DownedCause::BledOut
+                                              ? std::string(T("killfeed.bled_out_tag", "BLED OUT"))
+                                              : (k.headshot ? std::string(T("killfeed.eliminated_tag", "KILLED"))
+                                                            : std::string(T("killfeed.downed_tag", "DOWNED")));
+            const Color statusCol = (cause == DownedCause::BledOut || k.headshot) ? RED_COL : Color{255, 168, 66, 255};
+            const float tagG = std::max(11.0f, std::round(0.68f * f.smallFont));
+            const float tagW = f.hud.textWidth(statusTag, tagG) + 10.0f * f.m;
+            const float causeG = std::max(12.0f, std::round(0.84f * f.smallFont));
+            const float gap = 7.0f * f.m;
+            const std::string attackerName = info.hasEnemy ? std::string(enemyName(k.enemy, false)) : std::string();
+            const bool isWideIcon = std::string(info.causeIcon).rfind("weapon_", 0) == 0;
+            const float ch = isWideIcon ? wh : ih;
+
+            float total = 0.0f;
+            if (info.hasEnemy) {
+                total += f.ico.width(enemyIcon(k.enemy, false), ih) + 5.0f * f.m +
+                         f.hud.textWidth(attackerName, f.smallFont) + gap;
+            }
+            total += f.ico.width(info.causeIcon, ch) + (info.causeLabel.empty() ? gap : 5.0f * f.m);
+            if (!info.causeLabel.empty()) {
+                total += f.hud.textWidth(info.causeLabel, causeG) + gap + 3.0f * f.m;
+            }
+            total += f.hud.textWidth(victim, f.smallFont) + 7.0f * f.m + tagW;
+
+            float x = right - total + (1.0f - fadeIn) * 40.0f * f.m;
+            DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, total + 20.0f * f.m, rh},
+                             withAlpha(Color{42, 14, 16, 178}, alpha));
+            DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, std::max(2.5f, 3.5f * f.m), rh},
+                             withAlpha(statusCol, 0.95f * alpha));
+
+            const float ty = y + 0.5f * (rh - f.smallFont);
+            if (info.hasEnemy) {
+                const Color ec = withAlpha(info.accent, alpha);
+                x += f.ico.draw(enemyIcon(k.enemy, false), x, y + 0.5f * (rh - ih), ih, ec) + 5.0f * f.m;
+                f.hud.text(attackerName, x, ty, f.smallFont, ec);
+                x += f.hud.textWidth(attackerName, f.smallFont) + gap;
+            }
+            const Color ic = withAlpha(info.hasEnemy ? Color{240, 224, 214, 255} : info.accent, alpha);
+            x += f.ico.draw(info.causeIcon, x, y + 0.5f * (rh - ch), ch, ic) +
+                 (info.causeLabel.empty() ? gap : 5.0f * f.m);
+            if (!info.causeLabel.empty()) {
+                f.hud.text(info.causeLabel, x, y + 0.5f * (rh - causeG), causeG, ic);
+                x += f.hud.textWidth(info.causeLabel, causeG) + gap + 3.0f * f.m;
+            }
+            f.hud.text(victim, x, ty, f.smallFont, withAlpha(Color{135, 224, 255, 255}, alpha));
+            x += f.hud.textWidth(victim, f.smallFont) + 7.0f * f.m;
+
+            const float pillH = tagG + 4.0f * f.m;
+            const float pillY = y + 0.5f * (rh - pillH);
+            DrawRectangleRec(Rectangle{x, pillY, tagW, pillH}, withAlpha(statusCol, 0.24f * alpha));
+            DrawRectangleLinesEx(Rectangle{x, pillY, tagW, pillH}, 1.0f, withAlpha(statusCol, 0.88f * alpha));
+            f.hud.text(statusTag, x + 5.0f * f.m, pillY + 2.0f * f.m, tagG, withAlpha(statusCol, alpha));
+            y += rh + 6.0f * f.m;
+            continue;
+        }
+
         const std::string player =
             k.playerName.empty()
                 ? std::string()

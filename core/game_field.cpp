@@ -290,6 +290,7 @@ void Game::detonateAllC4(int playerSlot) {
 
     emit(EventKind::C4Detonate, eye());
     const SourceScope source(source_, {KillSource::Grenade, -1});
+    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfC4, EnemyType::Soldier});
     const C4Values& c4 = values_->c4;
     const float c4Dmg = pvpActive_ ? values_->pvp.c4Damage : c4.damage;
     const int killsBefore = s_.hud.kills;
@@ -329,6 +330,7 @@ void Game::moveFireZones() {
                     if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
                         std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f &&
                         horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyFire, ff.ownerEnemy});
                         damagePlayer(tickDamage * sf, ff.pos);
                     }
                 } else {
@@ -337,6 +339,7 @@ void Game::moveFireZones() {
                         const PlayerContextScope ctx(*this, p);
                         if (std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f &&
                             horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyFire, ff.ownerEnemy});
                             damagePlayer(tickDamage * sf, ff.pos);
                         }
                     }
@@ -357,6 +360,7 @@ void Game::moveFireZones() {
 
                 if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
                     std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f && horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfFire, EnemyType::Soldier});
                     damagePlayer(tickDamage * mw.selfDamageFactor, ff.pos);
                 }
                 if (canPlayerHitOtherPlayers()) {
@@ -493,6 +497,7 @@ void Game::moveWorldObjects() {
                     float selfFrac = 0.0f;
                     if (!s_.player.dead && !s_.player.downed &&
                         inCone(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &selfFrac)) {
+                        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfClaymore, EnemyType::Soldier});
                         damagePlayer(cw.damage * selfFrac * cw.selfDamageFactor, explPos);
                     }
                     for (Barrel& barrel : s_.barrels) {

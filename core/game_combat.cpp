@@ -496,7 +496,10 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         const bool prevDirect = explosionDirect_;
         const int killsBefore = s_.hud.kills;
         source_ = {KillSource::Other, -1};
-        explode(explPos, bm.deathRadius, bm.deathDamage, 1.0f, false);
+        {
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
+            explode(explPos, bm.deathRadius, bm.deathDamage, 1.0f, false);
+        }
         source_ = prevSource;
         explosionDirect_ = prevDirect;
         if (s_.hud.kills > killsBefore && (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
@@ -760,6 +763,7 @@ void Game::soldierShoots(std::size_t id, float offset) {
 
     Vec3 end = target;
     if (hits) {
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, s_.soldiers[id].type});
         damagePlayer(g.damage, f.pos);
     } else {
         const Vec3 dir = normalized(target - muzzle);

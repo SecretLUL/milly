@@ -670,6 +670,7 @@ void Game::moveShuriken(Grenade& g, bool& removeWithoutDetonation) {
                            : 1.0f;
             if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
             const Vec3 fromPos = g.pos - dir * 1.5f;
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyShuriken, EnemyType::Phantom});
             if (coopActive_) {
                 const PlayerContextScope ctx(*this, hitPlayer);
                 damagePlayer(g.damage * sf, fromPos);
@@ -1205,8 +1206,14 @@ void Game::detonateGrenade(const Grenade& g) {
         const float armFactor = g.damage > 0.0f ? g.armoredDamageFactor : rw.armoredDamageFactor;
         const float unarmFactor = g.damage > 0.0f ? g.unarmoredDamageFactor : rw.unarmoredDamageFactor;
         const std::size_t evStart = events_.size();
-        explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
-                armFactor, unarmFactor, g.directHit && !g.fromEnemy);
+        {
+            const PlayerDamageScope dmgCtx(
+                playerDamage_,
+                g.fromEnemy ? PlayerDamageContext{DownedCause::VexRocket, g.ownerEnemy}
+                            : PlayerDamageContext{DownedCause::SelfRocket, EnemyType::Soldier});
+            explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
+                    armFactor, unarmFactor, g.directHit && !g.fromEnemy);
+        }
         for (std::size_t k = evStart; k < events_.size(); ++k) {
             if (events_[k].kind == EventKind::Explosion) {
                 events_[k].value = EXPLOSION_ROCKET;
@@ -1270,6 +1277,7 @@ void Game::detonateGrenade(const Grenade& g) {
     case GRENADE_BOLT: {
         const ProjectileEffect effect = static_cast<ProjectileEffect>(g.boltEffect);
         if (effect == ProjectileEffect::ExplosiveBolt && g.radius > 0.0f) {
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfLauncher, EnemyType::Soldier});
             explode(g.pos, g.radius, g.damage, g.selfDamageFactor, false, g.burnDamage, g.burnDuration,
                     g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit);
         } else if (effect == ProjectileEffect::FlashBolt) {
@@ -1292,8 +1300,14 @@ void Game::detonateGrenade(const Grenade& g) {
         // A Grenadier's grenade does not hurt enemies (like enemy hand grenades; Ammar, 24.11.2026)
         // and hits players for full damage.
         shotUnderbarrel_ = g.underbarrel;
-        explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
-                g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit && !g.fromEnemy);
+        {
+            const PlayerDamageScope dmgCtx(
+                playerDamage_,
+                g.fromEnemy ? PlayerDamageContext{DownedCause::EnemyGrenade, EnemyType::Grenadier}
+                            : PlayerDamageContext{DownedCause::SelfLauncher, EnemyType::Soldier});
+            explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
+                    g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit && !g.fromEnemy);
+        }
         shotUnderbarrel_ = false;
         break;
     }
@@ -1301,10 +1315,12 @@ void Game::detonateGrenade(const Grenade& g) {
         if (g.fromEnemy) {
             const EnemyGrenadeValues& eg = values_->enemyGrenade;
             // Enemies do not kill each other with their grenades (Ammar, 24.11.2026).
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGrenade, g.ownerEnemy});
             explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, eg.radius, eg.damage, 1.0f, true);
         } else {
             const FragValues& fv = values_->frag;
             const float fragDmg = pvpActive_ ? values_->pvp.fragDamage : fv.damage;
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfGrenade, EnemyType::Soldier});
             explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fv.radius, fragDmg, fv.selfDamageFactor);
         }
         break;
@@ -1707,6 +1723,7 @@ void Game::moveBarrels() {
         {
             const PlayerContextScope ctx(*this, barrelOwner);
             const SourceScope src(source_, {KillSource::Barrel, -1});
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::Barrel, EnemyType::Soldier});
             const int killsBefore = s_.hud.kills;
             explode(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}, b.radius, b.damage, 1.0f);
             if (wasChain && s_.hud.kills - killsBefore >= 2) awardMedal(Medal::ChainReaction);

@@ -537,6 +537,19 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     s.fireZones = snap.firePatches;
     s.worldObjects = snap.worldObjects;
     s.pings = snap.pings;
+    for (WorldPing& pi : s.pings) {
+        if (pi.kind == PingKind::Enemy && pi.targetIndex >= 0 &&
+            pi.targetIndex < static_cast<int>(s.soldiers.size()) &&
+            s.soldiers[static_cast<std::size_t>(pi.targetIndex)].alive) {
+            pi.detail = static_cast<std::uint8_t>(s.soldiers[static_cast<std::size_t>(pi.targetIndex)].type);
+        } else if (pi.kind == PingKind::Sentry) {
+            pi.detail = static_cast<std::uint8_t>(EnemyType::Technician);
+        } else if (pi.kind == PingKind::Crate && pi.targetIndex >= 0 && pi.targetIndex <= 255) {
+            pi.detail = static_cast<std::uint8_t>(pi.targetIndex);
+        } else if (pi.kind == PingKind::LootDrop && pi.targetIndex >= 0) {
+            pi.detail = static_cast<std::uint8_t>(pi.targetIndex & 0x0F);
+        }
+    }
     s.mortarTargets = snap.mortarTargets;
     s.sentries = snap.sentries;
     s.vex = snap.vex;
