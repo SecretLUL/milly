@@ -265,7 +265,7 @@ void Effects::spawnEnemyHit(const World& world, Vec3 pos, Vec3 dir, float streng
         const Vec3 d = b.center - pos;
         const float radius = 0.5f * length(b.size) + range;
         if (dot(d, d) > radius * radius) continue;
-        const float dist = rayHitsBox(pos, flight, b.transform());
+        const float dist = rayHitsBox(pos, flight, b.modelMatrix());
         if (dist >= 0.05f && dist < nearest) {
             nearest = dist;
             wall = &b;

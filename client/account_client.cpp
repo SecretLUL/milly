@@ -182,7 +182,7 @@ HttpResponse httpRequest(const std::string& baseUrl, const std::string& method, 
     (void)path;
     (void)bodyJson;
     (void)bearerToken;
-    res.error = "HTTPS-Client wurde ohne libcurl gebaut.";
+    res.error = "HTTPS client was built without libcurl.";
     return res;
 #endif
 #else
@@ -346,7 +346,7 @@ bool AccountClient::startAutoLogin(const std::string& apiUrl) {
         core_->token = s.token;
         core_->name = s.name;
         core_->status = Status::Working;
-        core_->statusText = "Melde automatisch an …";
+        core_->statusText = "Signing in automatically …";
         core_->error.clear();
     }
 
@@ -372,13 +372,13 @@ bool AccountClient::startAutoLogin(const std::string& apiUrl) {
             k->name.clear();
             k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->error = "Sitzung abgelaufen. Bitte erneut login.";
+            k->error = "Session expired. Please sign in again.";
             return;
         }
         if (res.statusCode != 200 || !jsonOk || fields["ok"] != "true") {
             k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->error = jsonOk && !fields["error"].empty() ? fields["error"] : "Profil konnte nicht geladen werden.";
+            k->error = jsonOk && !fields["error"].empty() ? fields["error"] : "Could not load profile.";
             return;
         }
         checkServerUpdateMeta(fields);
@@ -387,7 +387,7 @@ bool AccountClient::startAutoLogin(const std::string& apiUrl) {
         if (!progressFromText(fields["progress"], &f, &parseError)) {
             k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->error = "Server-Spielrevision unlesbar.";
+            k->error = "Server save data unreadable.";
             return;
         }
         k->name = fields["name"];
@@ -408,7 +408,7 @@ void AccountClient::startAuth(const std::string& apiUrl, const std::string& path
         core_->apiUrl.clear();
         core_->status = Status::LoggedOut;
         core_->statusText.clear();
-        core_->error = "Kein Online-Konto-Server angegeben (Server-Adresse eintragen).";
+        core_->error = "No online account server specified (enter server address).";
         return;
     }
     {
@@ -430,7 +430,7 @@ void AccountClient::startAuth(const std::string& apiUrl, const std::string& path
             k->statusText.clear();
             if (!res.connected) k->error = res.error;
             else if (jsonOk && !fields["error"].empty()) k->error = fields["error"];
-            else k->error = "Anmeldung fehlgeschlagen (HTTP " + std::to_string(res.statusCode) + ").";
+            else k->error = "Sign-in failed (HTTP " + std::to_string(res.statusCode) + ").";
             return;
         }
         const std::string tok = fields["token"];
@@ -446,7 +446,7 @@ void AccountClient::startAuth(const std::string& apiUrl, const std::string& path
             std::lock_guard<std::mutex> lock(k->mutex);
             k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->error = "Anmeldung successreich, aber Spielrevision konnte nicht geladen werden.";
+            k->error = "Sign-in succeeded, but save data could not be loaded.";
             return;
         }
 
@@ -464,11 +464,11 @@ void AccountClient::startAuth(const std::string& apiUrl, const std::string& path
 }
 
 void AccountClient::registerAccount(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    startAuth(apiUrl, "/api/register", name, passwort, "Erstelle Konto …");
+    startAuth(apiUrl, "/api/register", name, passwort, "Creating account …");
 }
 
 void AccountClient::login(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    startAuth(apiUrl, "/api/login", name, passwort, "Melde an …");
+    startAuth(apiUrl, "/api/login", name, passwort, "Signing in …");
 }
 
 void AccountClient::logout() {
@@ -545,7 +545,7 @@ void AccountClient::reloadProfile() {
             k->token.clear();
             k->status = Status::LoggedOut;
             k->sessionLost = true;
-            k->sessionLostReason = "Sitzung abgelaufen. Bitte neu login.";
+            k->sessionLostReason = "Session expired. Please sign in again.";
             return;
         }
         if (res.statusCode != 200 || !jsonParseFlat(res.body, fields) || fields["ok"] != "true") return;
@@ -669,7 +669,7 @@ void AccountClient::requestGameTicket(GameModeRequest mode, bool isPrivate, cons
             res.success = false;
             if (!resp.connected) res.error = resp.error;
             else if (jsonOk && !fields["error"].empty()) res.error = fields["error"];
-            else res.error = "Spiel-Ticket konnte nicht geholt werden.";
+            else res.error = "Could not fetch game ticket.";
         }
         k->ticketResult = std::move(res);
     }).detach();

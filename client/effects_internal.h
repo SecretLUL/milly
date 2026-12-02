@@ -56,7 +56,7 @@ inline bool floorBelow(const std::vector<Block>& blocks, Vec3 p, float* height) 
         const Vec3 d = p - b.center;
         const float halfWidth = 0.5f * std::max(b.size.x, b.size.z) + 0.5f * b.size.y;
         if (std::fabs(d.x) > halfWidth + 0.1f || std::fabs(d.z) > halfWidth + 0.1f) continue;
-        const float dist = rayHitsBox(p, {0.0f, -1.0f, 0.0f}, b.transform());
+        const float dist = rayHitsBox(p, {0.0f, -1.0f, 0.0f}, b.modelMatrix());
         if (dist >= 0.0f && dist < nearest) {
             nearest = dist;
             found = true;

@@ -1128,12 +1128,12 @@ void addShield(std::vector<Instance>& world, const SoldierState& soldier) {
 
 namespace {
 
-constexpr const char* MG_BUILD = "barrel=barrel_heavy,magazine=magazine_drum,underbarrel=bipod";
+constexpr const char* MG_BUILD = "barrel=barrel_heavy,magazine=mag_drum,underbarrel=bipod";
 constexpr float ENEMY_WEAPON_LENGTH[ENEMY_TYPE_COUNT] = {0.80f, 0.86f, 0.95f, 1.04f, 0.74f, 0.68f, 1.16f,
                                                     0.0f,  0.28f, 0.92f, 0.0f,  0.68f, 1.12f};
 static_assert(std::size(ENEMY_WEAPON_LENGTH) == ENEMY_TYPE_COUNT, "Every enemy type needs a weapon length");
-constexpr const char* MP_BUILD = "muzzle=suppressor";
-constexpr const char* ENGINEER_MP_BUILD = "optic=reddot";
+constexpr const char* MP_BUILD = "muzzle=silencer";
+constexpr const char* ENGINEER_MP_BUILD = "optic=red_dot";
 
 const std::vector<WeaponPart>& enemyWeapon(const Values* values, EnemyType type) {
     static std::uint64_t builtFor = 0;

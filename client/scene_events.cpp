@@ -62,7 +62,7 @@ MortarPreview computeMortarPreview(const World& world, const GameState& s, const
         float best = maxDist;
         for (const Block& block : world.blocks()) {
             if (block.kind == BlockKind::Railing || block.kind == BlockKind::Marker) continue;
-            const float d = rayHitsBox(start, dir, block.transform());
+            const float d = rayHitsBox(start, dir, block.modelMatrix());
             if (d >= 0.0f && d < best) best = d;
         }
         return best;

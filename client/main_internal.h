@@ -95,8 +95,8 @@ struct ToggleState {
     void clear() { aim = crouch = sprint = false; }
 };
 
-std::uint32_t heldKeys(const Settings& s, bool isRange, const ToggleState& ts);
-std::uint32_t newlyPressedKeys(const Settings& s, bool isRange, ToggleState& ts);
+std::uint32_t heldKeys(const Settings& s, bool isProbe, const ToggleState& ts);
+std::uint32_t newlyPressedKeys(const Settings& s, bool isProbe, ToggleState& ts);
 
 // --- main_audio.cpp: event sounds, occlusion, reverb, ambient, low health ----------------------------
 class PitchJitter {

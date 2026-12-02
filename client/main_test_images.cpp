@@ -339,12 +339,12 @@ void runTestFlowStep(AppState& a, FrameContext& f) {
                 a.log.line("Flow: workbench opened in main menu (weapon %s, slot muzzle, rotated)", weaponId(a.wb.weapon));
                 break;
             }
-            case 1: a.test.flowImage = "werkbank_test_1_vorher"; break;
+            case 1: a.test.flowImage = "workbench_test_1_vorher"; break;
             case 2: a.test.testRangeClick = true; break; // simulate clicking "Test in Range"
             case 3:
                 a.log.line("Flow: in range (scene %s, test active: %s, loadout: %s)", a.sceneName.c_str(),
                            a.wb.rangeTest.active ? "yes" : "no", toText(a.playerLoadout).c_str());
-                a.test.flowImage = "werkbank_test_2_schiessstand";
+                a.test.flowImage = "workbench_test_2_range";
                 break;
             case 4: // simulate pressing workbench key (B) in range
                 if (a.wb.rangeTest.active && *a.scene == Scene::Range && !a.ui.inMainMenu) {
@@ -358,7 +358,7 @@ void runTestFlowStep(AppState& a, FrameContext& f) {
                            slotId(static_cast<Slot>(a.menu->workbenchSlot())), a.menu->workbenchTab(),
                            static_cast<double>(a.wb.view.yaw), static_cast<double>(a.wb.view.tilt),
                            static_cast<double>(a.wb.view.zoom));
-                a.test.flowImage = "werkbank_test_3_nachher";
+                a.test.flowImage = "workbench_test_3_nachher";
                 break;
             default: a.done = true; break;
             }
@@ -374,7 +374,7 @@ void runTestFlowStep(AppState& a, FrameContext& f) {
                 break;
             case 1: // Open workbench and modify: different primary weapon, smoke grenade, one attachment
                 a.wb.open = true;
-                a.wb.loadout = loadoutFromText("primaer=scharfschuetze;taktisch=rauch;scharfschuetze:muendung=schalldaempfer");
+                a.wb.loadout = loadoutFromText("primary=sniper_rifle;tactical=smoke;sniper_rifle:muzzle=silencer");
                 sanitize(a.wb.loadout, *a.values);
                 a.wb.weapon = a.wb.loadout.primary;
                 a.log.line("Flow: workbench open, modified to %s", toText(a.wb.loadout).c_str());

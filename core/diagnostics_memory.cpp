@@ -131,9 +131,20 @@ std::string anonymizeDiagnosticsText(const std::string& text) {
             }
         }
 
-        // 2. "Online-Konto aktiv: <name> (" -> "Online-Konto aktiv: <ANONYMOUS> ("
+        // 2. "Online account active: <name> (" / legacy "Online-Konto aktiv: <name> ("
+        static constexpr const char* ACCOUNT_EN_PATTERN = "Online account active: ";
+        static constexpr std::size_t ACCOUNT_EN_LEN = 23;
         static constexpr const char* ACCOUNT_PATTERN = "Online-Konto aktiv: ";
         static constexpr std::size_t ACCOUNT_LEN = 20;
+        if (i + ACCOUNT_EN_LEN <= n && text.compare(i, ACCOUNT_EN_LEN, ACCOUNT_EN_PATTERN) == 0) {
+            out += ACCOUNT_EN_PATTERN;
+            out += "<ANONYMOUS>";
+            std::size_t j = i + ACCOUNT_EN_LEN;
+            while (j < n && text[j] != '(' && text[j] != '\r' && text[j] != '\n') ++j;
+            if (j < n && text[j] == '(') out += " ";
+            i = j;
+            continue;
+        }
         if (i + ACCOUNT_LEN <= n && text.compare(i, ACCOUNT_LEN, ACCOUNT_PATTERN) == 0) {
             out += ACCOUNT_PATTERN;
             out += "<ANONYMOUS>";
@@ -144,9 +155,19 @@ std::string anonymizeDiagnosticsText(const std::string& text) {
             continue;
         }
 
-        // 3. "Angemeldet als <name>" -> "Angemeldet als <ANONYMOUS>"
+        // 3. "Logged in as <name>" / legacy "Angemeldet als <name>"
+        static constexpr const char* LOGGED_IN_EN_PATTERN = "Logged in as ";
+        static constexpr std::size_t LOGGED_IN_EN_LEN = 13;
         static constexpr const char* LOGGED_IN_PATTERN = "Angemeldet als ";
         static constexpr std::size_t LOGGED_IN_LEN = 15;
+        if (i + LOGGED_IN_EN_LEN <= n && text.compare(i, LOGGED_IN_EN_LEN, LOGGED_IN_EN_PATTERN) == 0) {
+            out += LOGGED_IN_EN_PATTERN;
+            out += "<ANONYMOUS>";
+            std::size_t j = i + LOGGED_IN_EN_LEN;
+            while (j < n && text[j] != '\r' && text[j] != '\n') ++j;
+            i = j;
+            continue;
+        }
         if (i + LOGGED_IN_LEN <= n && text.compare(i, LOGGED_IN_LEN, LOGGED_IN_PATTERN) == 0) {
             out += LOGGED_IN_PATTERN;
             out += "<ANONYMOUS>";
@@ -156,11 +177,21 @@ std::string anonymizeDiagnosticsText(const std::string& text) {
             continue;
         }
 
-        // 4. "Benutzername geändert zu <name>" / ASCII variant -> "<ANONYMOUS>"
+        // 4. "Username changed to <name>" / legacy "Benutzername geändert zu <name>" -> "<ANONYMOUS>"
+        static constexpr const char* NAME_EN_PATTERN = "Username changed to ";
+        static constexpr std::size_t NAME_EN_LEN = 20;
         static constexpr const char* NAME_AE_PATTERN = "Benutzername ge\xC3\xA4ndert zu ";
         static constexpr std::size_t NAME_AE_LEN = 26;
         static constexpr const char* NAME_ASCII_PATTERN = "Benutzername geaendert zu ";
         static constexpr std::size_t NAME_ASCII_LEN = 26;
+        if (i + NAME_EN_LEN <= n && text.compare(i, NAME_EN_LEN, NAME_EN_PATTERN) == 0) {
+            out += NAME_EN_PATTERN;
+            out += "<ANONYMOUS>";
+            std::size_t j = i + NAME_EN_LEN;
+            while (j < n && text[j] != '\r' && text[j] != '\n') ++j;
+            i = j;
+            continue;
+        }
         if (i + NAME_AE_LEN <= n && text.compare(i, NAME_AE_LEN, NAME_AE_PATTERN) == 0) {
             out += NAME_AE_PATTERN;
             out += "<ANONYMOUS>";

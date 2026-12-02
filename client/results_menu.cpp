@@ -28,6 +28,11 @@ ImFont* regularFont() {
     return style().regular ? style().regular : ImGui::GetFont();
 }
 
+float smooth01(float x) {
+    const float t = std::clamp(x, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 // "Highlight" card: icon on the left, title and value next to it.
 void highlightCard(const char* icon, const std::string& title, const std::string& value, float width, float height) {
     const Style& s = style();
@@ -258,8 +263,8 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                 const Medal md = static_cast<Medal>(i);
                 // Each medal appears shortly after the previous one (small pop-in).
                 const float t = elapsed - 0.25f - 0.12f * static_cast<float>(n);
-                const float pop = 1.0f + 0.5f * (1.0f - std::clamp(t / 0.2f, 0.0f, 1.0f));
-                const float alpha = std::clamp(t / 0.1f, 0.0f, 1.0f);
+                const float pop = 1.0f + 0.5f * (1.0f - smooth01(t / 0.2f));
+                const float alpha = smooth01(t / 0.1f);
                 const int col = n % medalsPerRow;
                 const int row = n / medalsPerRow;
                 const float mx = p.x + r + static_cast<float>(col) * step;
@@ -460,7 +465,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
         const ProgressValues& fw = d.values->progress;
         styleBold(T("results.progress", "PROGRESS"), 0.9f, &s.muted);
         // Bars fill visibly: XP animates over 1.6 s from the pre-match state to the post-match state.
-        const float anim = std::clamp((elapsed - 0.35f) / 1.6f, 0.0f, 1.0f);
+        const float anim = smooth01((elapsed - 0.35f) / 1.6f);
         int rowIdx = 0;
         auto xpRow = [&](const char* icon, const std::string& name, bool isWeapon, int xpBefore, int xpAfter) {
             const int gained = xpAfter - xpBefore;
@@ -478,7 +483,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
             }
             const float sinceLevelUp = static_cast<float>(
                 ImGui::GetTime() - resultsLevelUpAt_[static_cast<std::size_t>(std::min(rowIdx, static_cast<int>(resultsLevelUpAt_.size()) - 1))]);
-            const float flash = after.level > before.level ? 1.0f - std::clamp(sinceLevelUp / 0.9f, 0.0f, 1.0f) : 0.0f;
+            const float flash = after.level > before.level ? 1.0f - smooth01(sinceLevelUp / 0.9f) : 0.0f;
 
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float rowH = std::round(46.0f * m);
@@ -552,7 +557,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                 zl->AddText(regularFont(), s.fontSize * 0.95f, ImVec2(p.x + 50.0f * m, y), styleColor(s.text), Tw(z.text).c_str());
                 zl->PopClipRect();
                 menuBar(zl, ImVec2(p.x + 50.0f * m, y + s.fontSize + 5.0f * m), rightW - 68.0f * m, std::round(6.0f * m),
-                        z.ratio * std::clamp(elapsed - 0.5f, 0.0f, 1.0f), styleColor(s.accent));
+                        z.ratio * smooth01(elapsed - 0.5f), styleColor(s.accent));
             }
             ImGui::Dummy(ImVec2(rightW, boxH));
         }

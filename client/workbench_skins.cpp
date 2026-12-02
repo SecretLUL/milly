@@ -84,7 +84,7 @@ void drawCharmTilePattern(ImDrawList* dl, ImVec2 a, ImVec2 b, const AttachmentVa
     }
 
     const unsigned int hex = part->hasColor ? part->color : 0xD4AF37u;
-    const bool isTrophy = part->id.rfind("trophaee_", 0) == 0;
+    const bool isTrophy = part->id.rfind("trophy_", 0) == 0;
     // Soft background halo in the charm color.
     dl->AddCircleFilled(ImVec2(mx, my), h * 0.30f, hexScale(hex, dim, 52), 28);
     dl->AddCircle(ImVec2(mx, my), h * 0.26f, hexScale(hex, dim, isTrophy ? 190 : 120), 28, isTrophy ? 1.8f : 1.2f);
@@ -690,7 +690,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
         const char* katTag = nullptr;
         if (fokusTeil) {
             if (ctx.charmMode) {
-                const bool istTrophaee = fokusTeil->id.rfind("trophaee_", 0) == 0;
+                const bool istTrophaee = fokusTeil->id.rfind("trophy_", 0) == 0;
                 katTag = istTrophaee ? T("workbench.trophy_charm", "Trophy Charm")
                                      : T("workbench.player_level_charm", "Player Level Charm");
             } else {

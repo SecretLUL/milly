@@ -931,7 +931,7 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
     g.figure.bulk = enemyBulk(type);
     g.figure.pos = pos;
     g.figure.yaw = facing;
-    g.figure.walkPhase = 0.0f;
+    g.figure.stride = 0.0f;
     float speed = values_->soldier.walkSpeed;
     switch (type) {
     case EnemyType::Soldier:

@@ -95,7 +95,7 @@ float ksClipToWorld(const World& world, Vec3 start, Vec3 dir, float maxLen) {
         const Vec3 diff = b.center - start;
         const float r = 0.5f * length(b.size) + best;
         if (dot(diff, diff) > r * r) continue;
-        const float d = rayHitsBox(start, dir, b.transform());
+        const float d = rayHitsBox(start, dir, b.modelMatrix());
         if (d >= 0.08f && d < best) best = d;
     }
     return best;
@@ -406,7 +406,8 @@ void ksBar(const HudContext& ctx, const char* icon, const std::string& text, flo
 void drawHudKsTurret(const HudContext& ctx) {
     const GameState& s = ctx.s;
     const KsTurretWorld& w = s.fieldKs.turret;
-    const PlayerSentryValues* sw = ctx.extras.world ? &ctx.extras.world->values()->killstreaks.sentry : nullptr;
+    const PlayerSentryValues* sw =
+        (ctx.extras.world && ctx.extras.world->values()) ? &ctx.extras.world->values()->killstreaks.sentry : nullptr;
     const Color blue{70, 170, 255, 255};
 
     // 1. Own sentry: remaining time, shots, status

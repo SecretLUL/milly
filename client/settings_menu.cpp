@@ -387,14 +387,14 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
 
     const float spalte2B = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
     ImGui::BeginGroup();
-    zeichneGruppe("Bewegung", T("keys.movement", "Movement"), spalte2B);
-    zeichneGruppe("Ausrüstung", T("keys.equipment", "Equipment"), spalte2B);
+    zeichneGruppe("Movement", T("keys.movement", "Movement"), spalte2B);
+    zeichneGruppe("Equipment", T("keys.equipment", "Equipment"), spalte2B);
     ImGui::EndGroup();
 
     ImGui::SameLine(spalte2B + spaltenAbstand);
     ImGui::BeginGroup();
-    zeichneGruppe("Kampf", T("keys.combat", "Combat"), spalte2B);
-    zeichneGruppe("Menüs", T("keys.menus", "Menus"), spalte2B);
+    zeichneGruppe("Combat", T("keys.combat", "Combat"), spalte2B);
+    zeichneGruppe("Menus", T("keys.menus", "Menus"), spalte2B);
     ImGui::EndGroup();
 }
 

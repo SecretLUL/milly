@@ -35,7 +35,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             const bool controllable = a.live && !a.isOverlayOpen();
             bool useClickAngles = false;
             if (controllable) {
-                input.buttons = heldKeys(a.settings, *a.scene == Scene::Range, a.toggle) | a.keysRemembered;
+                input.buttons = heldKeys(a.settings, *a.scene == Scene::Probe, a.toggle) | a.keysRemembered;
                 if (a.clickAnglesRemembered && (a.keysRemembered & BTN_FIRE)) {
                     useClickAngles = true;
                     a.clickAnglesRemembered = false;
@@ -103,7 +103,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             const float scale =
                 vxEnemy ? std::max(1.0f, vxEnemy->figure.bulk) : enemyBulk(EnemyType::CommanderVex);
             const float shieldBaseMax = std::max(vexGs.vex.shieldMax, vexGame.values().commanderVex.shieldMax);
-            vexGs.hud.damageFlash = 0.0f;
+            vexGs.hud.flashblind = 0.0f;
 
             if (eff == "landing") {
                 vexGs.vex.landingActive = true;

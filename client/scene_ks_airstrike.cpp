@@ -93,7 +93,7 @@ float impactHeight(const World& world, float x, float z, float fromY) {
         if (b.kind == BlockKind::Railing || b.kind == BlockKind::Marker) continue;
         const float half = 0.5f * std::sqrt(b.size.x * b.size.x + b.size.z * b.size.z) + 0.2f;
         if (std::fabs(start.x - b.center.x) > half || std::fabs(start.z - b.center.z) > half) continue;
-        const float d = rayHitsBox(start, {0.0f, -1.0f, 0.0f}, b.transform());
+        const float d = rayHitsBox(start, {0.0f, -1.0f, 0.0f}, b.modelMatrix());
         if (d >= 0.0f && d < best) {
             best = d;
             found = true;
@@ -445,7 +445,7 @@ void drawBurningCarpet(const NapalmZone& f, const std::vector<float>& h, double 
 }
 
 void drawJammerSparks(std::vector<Instance>& target, const SoldierState& g, std::size_t index, float t) {
-    const float scale = std::clamp(g.figure.bulk > 1.5f ? g.figure.bulk : 1.0f, 1.0f, 2.0f);
+    const float scale = std::clamp(g.figure.bulk > 1.5f ? g.figure.bulk : 1.0f, 1.0f, VEX_SCALE_MAX);
     const bool stunned = g.blinded > 0.01f;
     const int count = stunned ? 14 : 6;
     const float tick = std::floor(t * (stunned ? 24.0f : 14.0f));
@@ -482,7 +482,7 @@ int affectedEnemies(const GameState& s) {
     int n = 0;
     const KsAirstrikeWorld& w = s.fieldKs.airstrike;
     for (std::size_t i = 0; i < s.soldiers.size(); ++i) {
-        if (s.soldiers[i].alive && i < w.jammerMask.size() && w.jammerMask[i] != 0) ++n;
+        if (s.soldiers[i].alive && jamPulseAffected(w, i)) ++n;
     }
     return n;
 }
@@ -536,7 +536,7 @@ void appendSceneKsAirstrike(const World& world, const GameState& s, const Camera
     if (!w.jammerMask.empty()) {
         for (std::size_t i = 0; i < s.soldiers.size(); ++i) {
             const SoldierState& g = s.soldiers[i];
-            if (!g.alive || i >= w.jammerMask.size() || w.jammerMask[i] == 0) continue;
+            if (!g.alive || !jamPulseAffected(w, i)) continue;
             drawJammerSparks(shadowless, g, i, t);
         }
     }

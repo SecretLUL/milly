@@ -1543,7 +1543,7 @@ void Game::syncClientReload(bool serverReloading, float serverReloadFraction, in
         float duration = weapon_.reloadTime;
         if (ws.underbarrelActive) {
             duration = (weapon_.underbarrel == UnderbarrelKind::GrenadeLauncher ? values_->grenadeLauncher.reloadTime
-                                                                               : values_->shotgun.reloadTime) *
+                                                                               : values_->underbarrelShotgun.reloadTime) *
                        perk_.reloadFactor;
         } else if (weapon_.singleReload && p_.fieldExtra.smLoadingSpecial) {
             duration = std::max(weapon_.reloadTime * 2.0f, 0.9f);

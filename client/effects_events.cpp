@@ -410,7 +410,7 @@ void Effects::checkImpactSounds(double startTime, double endTime) {
         const double when = m.start + static_cast<double>(m.tLand);
         if (when <= startTime || when > endTime) continue;
         EffectSound snd;
-        snd.sound = SoundId::ImpactMetal;
+        snd.sound = SoundId::MetalStep;
         snd.pos = m.p1;
         snd.volume = 0.38f;
         snd.pitch = m.type == 2 ? 1.25f : 0.85f;

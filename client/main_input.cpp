@@ -12,7 +12,7 @@
 namespace milly::main_internal {
 
 // Keys currently held (rebindable via settings.keys).
-std::uint32_t heldKeys(const Settings& s, bool isRange, const ToggleState& ts) {
+std::uint32_t heldKeys(const Settings& s, bool isProbe, const ToggleState& ts) {
     std::uint32_t keys = 0;
     for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
         const KeyAction act = static_cast<KeyAction>(i);
@@ -35,14 +35,14 @@ std::uint32_t heldKeys(const Settings& s, bool isRange, const ToggleState& ts) {
         }
         if (isKeyCodeDown(s.keys[static_cast<std::size_t>(i)])) keys |= bit;
     }
-    if (isRange && IsKeyDown(KEY_T)) keys |= BTN_TEST_SOUND;
-    else if (!isRange && IsKeyDown(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
+    if (isProbe && IsKeyDown(KEY_T)) keys |= BTN_TEST_SOUND;
+    else if (!isProbe && IsKeyDown(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
     return keys;
 }
 
 // Keys newly pressed since the last frame so clicks shorter than one tick are never lost.
 // Also updates toggle state.
-std::uint32_t newlyPressedKeys(const Settings& s, bool isRange, ToggleState& ts) {
+std::uint32_t newlyPressedKeys(const Settings& s, bool isProbe, ToggleState& ts) {
     std::uint32_t keys = 0;
     for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
         const KeyAction act = static_cast<KeyAction>(i);
@@ -81,8 +81,8 @@ std::uint32_t newlyPressedKeys(const Settings& s, bool isRange, ToggleState& ts)
         const bool firing = isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Fire)]);
         if (!forward || aiming || crouching || firing) ts.sprint = false;
     }
-    if (isRange && IsKeyPressed(KEY_T)) keys |= BTN_TEST_SOUND;
-    else if (!isRange && IsKeyPressed(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
+    if (isProbe && IsKeyPressed(KEY_T)) keys |= BTN_TEST_SOUND;
+    else if (!isProbe && IsKeyPressed(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
     return keys;
 }
 
@@ -136,7 +136,7 @@ void updateLook(AppState& a, double runtime) {
             a.liveYaw -= mouse.x * sens;
             a.livePitch = std::clamp(a.livePitch - mouse.y * sens * yDir, -MAX_PITCH, MAX_PITCH);
         }
-        const std::uint32_t newKeys = newlyPressedKeys(a.settings, *a.scene == Scene::Range, a.toggle);
+        const std::uint32_t newKeys = newlyPressedKeys(a.settings, *a.scene == Scene::Probe, a.toggle);
         if ((newKeys & BTN_FIRE) && !a.clickAnglesRemembered) {
             a.clickAnglesRemembered = true;
             a.clickYaw = a.liveYaw;

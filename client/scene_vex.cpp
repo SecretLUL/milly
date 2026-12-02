@@ -27,7 +27,7 @@ float groundHeightBelow(const World& world, Vec3 pos, float maxDepth = 32.0f) {
         const Vec3 diff = start - b.center;
         const float half = 0.5f * std::max(b.size.x, b.size.z) + 0.5f * b.size.y;
         if (std::fabs(diff.x) > half + 0.2f || std::fabs(diff.z) > half + 0.2f) continue;
-        const float d = rayHitsBox(start, {0.0f, -1.0f, 0.0f}, b.transform());
+        const float d = rayHitsBox(start, {0.0f, -1.0f, 0.0f}, b.modelMatrix());
         if (d >= 0.0f && d < best) {
             best = d;
             found = true;

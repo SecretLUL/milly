@@ -54,7 +54,7 @@ float rayLength(const World& world, Vec3 start, Vec3 dir, float maxDist) {
         const Vec3 diff = block.center - start;
         const float r = 0.5f * length(block.size) + best;
         if (dot(diff, diff) > r * r) continue;
-        const float d = rayHitsBox(start, dir, block.transform());
+        const float d = rayHitsBox(start, dir, block.modelMatrix());
         if (d >= 0.0f && d < best) best = d;
     }
     return best;

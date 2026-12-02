@@ -553,7 +553,7 @@ bool Renderer::start(const RendererSettings& settings, std::string* error) {
     locSkySun_ = GetShaderLocation(sky_, "sunColor");
     locSkyCloud_ = GetShaderLocation(sky_, "cloudColor");
     locSkyCloudShadow_ = GetShaderLocation(sky_, "cloudShadow");
-    locSkyCover_ = GetShaderLocation(sky_, "cloudCover");
+    locSkyCover_ = GetShaderLocation(sky_, "cloudCoverage");
     locSkySunStrength_ = GetShaderLocation(sky_, "sunStrength");
 
     // Upload the six primitive shapes to the GPU.

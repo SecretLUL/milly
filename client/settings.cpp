@@ -334,7 +334,7 @@ Settings loadSettings(const std::string& file) {
         if (name == "mouse_sensitivity") s.mouseSensitivity = num;
         else if (name == "ads_sensitivity") s.adsSensitivity = num;
         else if (name.rfind("zoom_sensitivity_", 0) == 0) {
-            const int key = parseZoomKeyFromTomlName(name.substr(21));
+            const int key = parseZoomKeyFromTomlName(name.substr(17));
             char* end = nullptr;
             const float f = std::strtof(value.c_str(), &end);
             if (key >= 10 && end != value.c_str()) {
@@ -346,8 +346,8 @@ Settings loadSettings(const std::string& file) {
         else if (name == "toggle_crouch") s.toggleCrouch = value == "true";
         else if (name == "toggle_sprint") s.toggleSprint = value == "true";
         else if (name.rfind("key_", 0) == 0) {
-            const std::string id = name.substr(6);
-            if (id == "waffe_messer") weaponKnifeKeyRead = true;
+            const std::string id = name.substr(4);
+            if (id == "weapon_knife") weaponKnifeKeyRead = true;
             for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
                 if (id == actionId(static_cast<KeyAction>(i))) {
                     const int code = keyCodeFromText(text);

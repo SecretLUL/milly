@@ -17,6 +17,7 @@ namespace {
 
 struct ActionInfo {
     const char* id;
+    const char* langKey;
     const char* name;
     const char* group;
     int defaultCode;
@@ -25,44 +26,44 @@ struct ActionInfo {
 
 constexpr ActionInfo ACTIONS[KEY_ACTION_COUNT] = {
     // Movement
-    {"forward", "Move Forward", "Movement", KEY_W, BTN_FORWARD},
-    {"backward", "Move Backward", "Movement", KEY_S, BTN_BACK},
-    {"left", "Move Left", "Movement", KEY_A, BTN_LEFT},
-    {"right", "Move Right", "Movement", KEY_D, BTN_RIGHT},
-    {"jump", "Jump / Mantle", "Movement", KEY_SPACE, BTN_JUMP},
-    {"crouch", "Crouch / Slide", "Movement", KEY_LEFT_CONTROL, BTN_CROUCH},
-    {"sprint", "Sprint / Hold Breath", "Movement", KEY_LEFT_SHIFT, BTN_SPRINT},
+    {"forward", "keys.forward", "Forward", "Movement", KEY_W, BTN_FORWARD},
+    {"backward", "keys.back", "Back", "Movement", KEY_S, BTN_BACK},
+    {"left", "keys.move_left", "Move left", "Movement", KEY_A, BTN_LEFT},
+    {"right", "keys.move_right", "Move right", "Movement", KEY_D, BTN_RIGHT},
+    {"jump", "keys.jump_climb", "Jump / Climb", "Movement", KEY_SPACE, BTN_JUMP},
+    {"crouch", "keys.crouch_slide", "Crouch / Slide", "Movement", KEY_LEFT_CONTROL, BTN_CROUCH},
+    {"sprint", "keys.sprint_hold_breath", "Sprint / Hold Breath", "Movement", KEY_LEFT_SHIFT, BTN_SPRINT},
     // Combat
-    {"fire", "Fire", "Combat", KEY_CODE_MOUSE_LEFT, BTN_FIRE},
-    {"aim", "Aim Down Sights", "Combat", KEY_CODE_MOUSE_RIGHT, BTN_AIM},
-    {"reload", "Reload", "Combat", KEY_R, BTN_RELOAD},
-    {"fire_mode", "Switch Fire Mode", "Combat", KEY_V, BTN_FIRE_MODE},
-    {"underbarrel", "Underbarrel Weapon", "Combat", KEY_X, BTN_UNDERBARREL},
-    {"weapon_1", "Primary Weapon", "Combat", KEY_ONE, BTN_WEAPON_1},
-    {"weapon_2", "Secondary Weapon", "Combat", KEY_TWO, BTN_WEAPON_2},
-    {"weapon_3", "Special Weapon (Gunsmith)", "Combat", KEY_THREE, BTN_WEAPON_3},
-    {"weapon_knife", "Knife (equip)", "Combat", KEY_FOUR, BTN_EQUIP_KNIFE},
-    {"weapon_switch", "Switch Weapon", "Combat", KEY_CODE_WHEEL, BTN_WEAPON_SWAP},
+    {"fire", "keys.fire", "Fire", "Combat", KEY_CODE_MOUSE_LEFT, BTN_FIRE},
+    {"aim", "keys.aim", "Aim", "Combat", KEY_CODE_MOUSE_RIGHT, BTN_AIM},
+    {"reload", "keys.reload", "Reload", "Combat", KEY_R, BTN_RELOAD},
+    {"fire_mode", "keys.switch_fire_mode", "Switch Fire Mode", "Combat", KEY_V, BTN_FIRE_MODE},
+    {"underbarrel", "keys.underbarrel_weapon", "Underbarrel Weapon", "Combat", KEY_X, BTN_UNDERBARREL},
+    {"weapon_1", "keys.primary_weapon", "Primary Weapon", "Combat", KEY_ONE, BTN_WEAPON_1},
+    {"weapon_2", "keys.secondary_weapon", "Secondary Weapon", "Combat", KEY_TWO, BTN_WEAPON_2},
+    {"weapon_3", "keys.special_weapon_gunsmith", "Special Weapon (Gunsmith)", "Combat", KEY_THREE, BTN_WEAPON_3},
+    {"weapon_knife", "keys.knife_equip", "Knife (equip)", "Combat", KEY_FOUR, BTN_EQUIP_KNIFE},
+    {"weapon_switch", "keys.switch_weapon", "Switch Weapon", "Combat", KEY_CODE_WHEEL, BTN_WEAPON_SWAP},
     // Equipment
-    {"plate", "Insert Plate / Revive", "Equipment", KEY_E, BTN_PLATE},
-    {"knife", "Melee / Knife", "Equipment", KEY_F, BTN_KNIFE},
-    {"lethal", "Lethal Equipment", "Equipment", KEY_G, BTN_GRENADE},
-    {"tactical", "Tactical Equipment", "Equipment", KEY_Q, BTN_TACTICAL},
-    {"inspect", "Inspect Weapon", "Equipment", KEY_I, BTN_INSPECT},
+    {"plate", "keys.armor_plate_pick_up", "Armor Plate / Pick Up", "Equipment", KEY_E, BTN_PLATE},
+    {"knife", "keys.knife", "Knife", "Equipment", KEY_F, BTN_KNIFE},
+    {"lethal", "keys.lethal_equipment", "Lethal Equipment", "Equipment", KEY_G, BTN_GRENADE},
+    {"tactical", "keys.tactical_equipment", "Tactical Equipment", "Equipment", KEY_Q, BTN_TACTICAL},
+    {"inspect", "keys.inspect_weapon", "Inspect Weapon", "Equipment", KEY_I, BTN_INSPECT},
     // Menus & Display
-    {"workbench", "Workbench", "Menus", KEY_B, 0u},
-    {"scoreboard", "Scoreboard", "Menus", KEY_TAB, 0u},
-    {"settings", "Settings", "Menus", KEY_F1, 0u},
-    {"screenshot", "Screenshot", "Menus", KEY_F12, 0u},
+    {"workbench", "keys.workbench", "Workbench", "Menus", KEY_B, 0u},
+    {"scoreboard", "keys.scoreboard", "Scoreboard", "Menus", KEY_TAB, 0u},
+    {"settings", "keys.settings", "Settings", "Menus", KEY_F1, 0u},
+    {"screenshot", "keys.screenshot", "Screenshot", "Menus", KEY_F12, 0u},
     // Co-op Wave Risk
-    {"wave_risk", "Accept Wave Risk", "Equipment", KEY_H, BTN_WAVE_RISK},
+    {"wave_risk", "keys.accept_wave_risk", "Accept Wave Risk", "Equipment", KEY_H, BTN_WAVE_RISK},
     // Field Upgrade, Ping, Killstreaks, C4
-    {"field_equipment", "Field Equipment", "Equipment", KEY_C, BTN_FIELD_UPGRADE},
-    {"ping", "Tactical Ping", "Equipment", KEY_CODE_MOUSE_MIDDLE, BTN_PING},
-    {"killstreak_1", "Killstreak Slot 1", "Equipment", KEY_FIVE, BTN_STREAK_1},
-    {"killstreak_2", "Killstreak Slot 2", "Equipment", KEY_SIX, BTN_STREAK_2},
-    {"killstreak_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, BTN_STREAK_3},
-    {"detonate_c4", "Detonate C4", "Equipment", KEY_J, BTN_DETONATE_C4},
+    {"field_equipment", "keys.field_upgrade", "Field Upgrade", "Equipment", KEY_C, BTN_FIELD_UPGRADE},
+    {"ping", "keys.tactical_ping", "Tactical Ping", "Equipment", KEY_CODE_MOUSE_MIDDLE, BTN_PING},
+    {"killstreak_1", "keys.killstreak_slot_1", "Killstreak Slot 1", "Equipment", KEY_FIVE, BTN_STREAK_1},
+    {"killstreak_2", "keys.killstreak_slot_2", "Killstreak Slot 2", "Equipment", KEY_SIX, BTN_STREAK_2},
+    {"killstreak_3", "keys.killstreak_slot_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, BTN_STREAK_3},
+    {"detonate_c4", "keys.detonate_c4", "Detonate C4", "Equipment", KEY_J, BTN_DETONATE_C4},
 };
 
 struct CodeName {
@@ -73,37 +74,37 @@ struct CodeName {
 };
 
 constexpr CodeName SPECIAL_CODES[] = {
-    {KEY_CODE_MOUSE_LEFT, "MouseLeft", "Linksklick", "LMB"},
-    {KEY_CODE_MOUSE_RIGHT, "MouseRight", "Rechtsklick", "RMB"},
-    {KEY_CODE_MOUSE_MIDDLE, "MouseMiddle", "Mittelklick", "MMB"},
-    {KEY_CODE_MOUSE_4, "Mouse4", "Maus 4", "M4"},
-    {KEY_CODE_MOUSE_5, "Mouse5", "Maus 5", "M5"},
-    {KEY_CODE_MOUSE_6, "Mouse6", "Maus 6", "M6"},
-    {KEY_CODE_MOUSE_7, "Mouse7", "Maus 7", "M7"},
-    {KEY_CODE_WHEEL, "MouseWheel", "MouseWheel", "Rad"},
-    {KEY_CODE_WHEEL_UP, "WheelUp", "Mausrad hoch", "Rad+"},
-    {KEY_CODE_WHEEL_DOWN, "WheelDown", "Mausrad runter", "Rad-"},
-    {KEY_SPACE, "Space", "Space", "Leer"},
+    {KEY_CODE_MOUSE_LEFT, "MouseLeft", "Left Click", "LMB"},
+    {KEY_CODE_MOUSE_RIGHT, "MouseRight", "Right Click", "RMB"},
+    {KEY_CODE_MOUSE_MIDDLE, "MouseMiddle", "Middle Click", "MMB"},
+    {KEY_CODE_MOUSE_4, "Mouse4", "Mouse 4", "M4"},
+    {KEY_CODE_MOUSE_5, "Mouse5", "Mouse 5", "M5"},
+    {KEY_CODE_MOUSE_6, "Mouse6", "Mouse 6", "M6"},
+    {KEY_CODE_MOUSE_7, "Mouse7", "Mouse 7", "M7"},
+    {KEY_CODE_WHEEL, "MouseWheel", "Mouse Wheel", "Wheel"},
+    {KEY_CODE_WHEEL_UP, "WheelUp", "Mouse Wheel Up", "Whl+"},
+    {KEY_CODE_WHEEL_DOWN, "WheelDown", "Mouse Wheel Down", "Whl-"},
+    {KEY_SPACE, "Space", "Space", "Space"},
     {KEY_TAB, "Tab", "Tab", "Tab"},
     {KEY_ENTER, "Enter", "Enter", "Ent"},
-    {KEY_BACKSPACE, "Backspace", "Rücktaste", "Rück"},
-    {KEY_INSERT, "Insert", "Insert", "Insert"},
-    {KEY_DELETE, "Delete", "Delete", "Delete"},
+    {KEY_BACKSPACE, "Backspace", "Backspace", "Bksp"},
+    {KEY_INSERT, "Insert", "Insert", "Ins"},
+    {KEY_DELETE, "Delete", "Delete", "Del"},
     {KEY_HOME, "Home", "Home", "Home"},
     {KEY_END, "End", "End", "End"},
-    {KEY_PAGE_UP, "PageUp", "Bild hoch", "Bild+"},
-    {KEY_PAGE_DOWN, "PageDown", "Bild runter", "Bild-"},
-    {KEY_UP, "PfeilHoch", "Pfeil hoch", "Hoch"},
-    {KEY_DOWN, "PfeilRunter", "Pfeil runter", "Runter"},
-    {KEY_LEFT, "PfeilLinks", "Pfeil links", "Links"},
-    {KEY_RIGHT, "PfeilRechts", "Pfeil rechts", "Rechts"},
-    {KEY_LEFT_SHIFT, "UmschaltLinks", "Umschalt links", "Umsch"},
-    {KEY_RIGHT_SHIFT, "UmschaltRechts", "Umschalt rechts", "UmschR"},
-    {KEY_LEFT_CONTROL, "StrgLinks", "Strg links", "Strg"},
-    {KEY_RIGHT_CONTROL, "StrgRechts", "Strg rechts", "StrgR"},
-    {KEY_LEFT_ALT, "AltLinks", "Alt links", "Alt"},
+    {KEY_PAGE_UP, "PageUp", "Page Up", "PgUp"},
+    {KEY_PAGE_DOWN, "PageDown", "Page Down", "PgDn"},
+    {KEY_UP, "PfeilHoch", "Up Arrow", "Up"},
+    {KEY_DOWN, "PfeilRunter", "Down Arrow", "Down"},
+    {KEY_LEFT, "PfeilLinks", "Left Arrow", "Left"},
+    {KEY_RIGHT, "PfeilRechts", "Right Arrow", "Right"},
+    {KEY_LEFT_SHIFT, "UmschaltLinks", "Left Shift", "Shift"},
+    {KEY_RIGHT_SHIFT, "UmschaltRechts", "Right Shift", "RShift"},
+    {KEY_LEFT_CONTROL, "StrgLinks", "Left Ctrl", "Ctrl"},
+    {KEY_RIGHT_CONTROL, "StrgRechts", "Right Ctrl", "RCtrl"},
+    {KEY_LEFT_ALT, "AltLinks", "Left Alt", "Alt"},
     {KEY_RIGHT_ALT, "AltRechts", "AltGr", "AltGr"},
-    {KEY_CAPS_LOCK, "Feststelltaste", "Feststelltaste", "Caps"},
+    {KEY_CAPS_LOCK, "Feststelltaste", "Caps Lock", "Caps"},
     {KEY_COMMA, "Komma", ",", ","},
     {KEY_PERIOD, "Punkt", ".", "."},
     {KEY_MINUS, "Minus", "-", "-"},
@@ -169,8 +170,7 @@ const char* actionId(KeyAction a) {
 
 const char* actionName(KeyAction a) {
     const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
-    const std::string key = std::string("tasten.aktion_") + ACTIONS[i].id;
-    return T(key.c_str(), ACTIONS[i].name);
+    return T(ACTIONS[i].langKey, ACTIONS[i].name);
 }
 
 const char* actionGroup(KeyAction a) {
@@ -239,6 +239,10 @@ int keyCodeFromText(const std::string& text) {
         const int n = std::atoi(k.c_str() + 4);
         if (n > 0 && n <= KEY_CODE_WHEEL_DOWN) return n;
     }
+    if (k.rfind("key", 0) == 0) {
+        const int n = std::atoi(k.c_str() + 3);
+        if (n > 0 && n <= KEY_CODE_WHEEL_DOWN) return n;
+    }
     return KEY_CODE_NONE;
 }
 
@@ -248,7 +252,7 @@ std::string keyDisplayName(int code) {
     for (const CodeName& c : SPECIAL_CODES) {
         if (c.code == code) return Tw(c.display);
     }
-    if (code > 0) return Tw("Taste " + std::to_string(code));
+    if (code > 0) return Tw("Key ") + std::to_string(code);
     return Tw("Unbound");
 }
 

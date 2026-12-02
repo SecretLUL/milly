@@ -334,15 +334,15 @@ int runCoopServer(const Options& o, const std::shared_ptr<const milly::Values>& 
     if (o.coopTestBots > 0 && !accounts) {
         static const char* const NAMES[9] = {"Cobra", "Falcon", "Viper", "Lynx", "Titan", "Nova", "Sarge", "Ghost", "Blitz"};
         static const char* const LOADOUTS[9] = {
-            "primaer=sturmgewehr;sturmgewehr:optik=holo,kosmetik=tarn_magma",
-            "primaer=scharfschuetze;scharfschuetze:optik=zf_4x,muendung=schalldaempfer,kosmetik=tarn_tiger",
-            "primaer=lmg;lmg:optik=rotpunkt,kosmetik=tarn_gold",
-            "primaer=vector;vector:optik=holo,kosmetik=tarn_leopard",
-            "primaer=schrotflinte;schrotflinte:kosmetik=tarn_kohle",
-            "primaer=dmr;dmr:optik=zf_4x,kosmetik=tarn_serien_energie",
-            "primaer=asval;asval:optik=rotpunkt,kosmetik=tarn_eis",
-            "primaer=rpg;rpg:kosmetik=tarn_wueste",
-            "primaer=flammenwerfer;flammenwerfer:kosmetik=tarn_smaragd",
+            "primary=assault_rifle;assault_rifle:optic=holo,cosmetic=camo_magma",
+            "primary=sniper_rifle;sniper_rifle:optic=scope_4x,muzzle=silencer,cosmetic=camo_tiger",
+            "primary=lmg;lmg:optic=red_dot,cosmetic=camo_gold",
+            "primary=vector;vector:optic=holo,cosmetic=camo_leopard",
+            "primary=shotgun;shotgun:cosmetic=camo_carbon",
+            "primary=dmr;dmr:optic=scope_4x,cosmetic=camo_streak_energy",
+            "primary=assault_rifle_silenced;assault_rifle_silenced:optic=red_dot,cosmetic=camo_arctic",
+            "primary=rpg;rpg:cosmetic=camo_sand",
+            "primary=flamethrower;flamethrower:cosmetic=camo_emerald",
         };
         testBots.reserve(static_cast<std::size_t>(o.coopTestBots));
         for (int b = 0; b < o.coopTestBots; ++b) {

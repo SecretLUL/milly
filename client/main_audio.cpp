@@ -84,7 +84,7 @@ bool isSoundOccluded(const std::vector<Block>& blocks, Vec3 listener, Vec3 pos) 
         const Vec3 toBlock = b.center - listener;
         const float proj = dot(toBlock, dir);
         if (proj < -r || proj > maxDist + r) continue;
-        const float d = rayHitsBox(listener, dir, b.transform());
+        const float d = rayHitsBox(listener, dir, b.modelMatrix());
         if (d > 0.25f && d < maxDist) return true;
     }
     return false;
@@ -107,7 +107,7 @@ float roomReverbAmount(Scene scene, const std::vector<Block>& blocks, Vec3 eye) 
     for (const Vec3& dir : dirs) {
         for (const Block& b : blocks) {
             if (b.kind == BlockKind::Marker || b.kind == BlockKind::Floor) continue;
-            const float d = rayHitsBox(eye, dir, b.transform());
+            const float d = rayHitsBox(eye, dir, b.modelMatrix());
             if (d > 0.2f && d < 10.0f) {
                 ++walls;
                 break;
@@ -517,7 +517,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                 }
             }
             break;
-        case EventKind::PlayerRevived: audio.play(SoundId::Revive, nullptr, 1.0f, jitter.pitch(0.05f)); break;
+        case EventKind::Pickup: audio.play(SoundId::Revive, nullptr, 1.0f, jitter.pitch(0.05f)); break;
         case EventKind::WaveStart: audio.play(SoundId::WaveStart); break;
         case EventKind::WaveEnd: audio.play(SoundId::StingerWave); break;
         case EventKind::Checkpoint: audio.play(SoundId::LevelUp, nullptr, 0.95f, 1.05f); break;
@@ -602,6 +602,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             }
             break;
         case EventKind::PlayerDowned: audio.play(SoundId::PlateBreak, nullptr, 1.0f, 0.72f); break;
+        case EventKind::PlayerRevived: audio.play(SoundId::Medal, nullptr, 0.95f, 1.05f); break;
         case EventKind::PlayerBledOut: audio.play(SoundId::Death, nullptr, 0.9f); break;
         case EventKind::FriendlyFireHit:
             // Clear low warning tone for the shooter (victim already hears Damage / PlateBreak).

@@ -1134,7 +1134,7 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
     hudExtras.friendlyFireName = a.banner.lastFfName;
     hudExtras.coopActive = f.coopInGame;
     hudExtras.pingMs = a.coop->pingMs();
-    hudExtras.sandbox = a.coop->isSolo();
+    hudExtras.allUnlocked = a.coop->allUnlocked();
     hudExtras.ownSlot = f.coopInGame ? static_cast<std::int8_t>(a.coop->ownSlot()) : 0;
     hudExtras.roomCode = f.realCoopInGame ? a.coop->roomCode() : std::string{};
     hudExtras.spectatorFirstPerson = a.online.spectatorFirstPerson;
@@ -1551,7 +1551,7 @@ int play(const Options& o) {
         f.coopInGame = a.coop->isInGame();
         f.realCoopInGame = f.coopInGame && !a.coop->isSolo();
         if (a.test.testCoopRound && f.coopInGame && a.test.testCoopInGameSince < 0.0) a.test.testCoopInGameSince = f.runtime;
-        f.activeLock = (a.coop->isActive() && a.coop->isSolo()) ? nullptr : a.lock;
+        f.activeLock = (a.coop->isActive() && a.coop->allUnlocked()) ? nullptr : a.lock;
 
         // Non-blocking background update check
         if (a.realPlay && !o.noUpdate && !a.packageVersion.empty()) {

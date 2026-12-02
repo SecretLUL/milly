@@ -177,14 +177,27 @@ int currentTrophyProgress(const Progress& f, const TrophyChallenge& ta) {
 }
 
 std::string trophyDisplayNameUi(const Values& values, const std::string& id) {
-    const std::string key = "trophaeen." + id + "_name";
+    const char* key = nullptr;
+    if (id == "trophy_juggernaut_helmet") key = "trophies.juggernaut_helmet";
+    else if (id == "trophy_red_barrel") key = "trophies.red_barrel";
+    else if (id == "trophy_sniper_round") key = "trophies.sniper_round";
+    else if (id == "trophy_bomber_detonator") key = "trophies.bomber_fuse";
+    else if (id == "trophy_hardcore_skull") key = "trophies.hardcore_skull";
     const AttachmentValues* a = findAttachment(values, id, WeaponClass::AssaultRifle);
-    return Tw(std::string(T(key.c_str(), a ? a->name.c_str() : id.c_str())));
+    const char* fallback = a ? a->name.c_str() : id.c_str();
+    return key ? std::string(T(key, fallback)) : Tw(std::string(fallback));
 }
 
 std::string trophyDisplayInfoUi(const TrophyChallenge& ta) {
-    const std::string key = "trophaeen." + ta.partId + "_info";
-    return Tf(key.c_str(), "Reach {0} for this trophy.", {std::to_string(std::max(ta.target, 1))});
+    const std::string target = std::to_string(std::max(ta.target, 1));
+    if (ta.partId == "trophy_juggernaut_helmet") return Tf("trophies.eliminate_juggernauts", "Eliminate {0} Juggernauts.", {target});
+    if (ta.partId == "trophy_red_barrel")
+        return Tf("trophies.get_explosion_kills_with_red", "Get {0} explosion kills with red barrels.", {target});
+    if (ta.partId == "trophy_sniper_round") return Tf("trophies.eliminate_snipers", "Eliminate {0} snipers.", {target});
+    if (ta.partId == "trophy_bomber_detonator") return Tf("trophies.eliminate_bombers", "Eliminate {0} Bombers.", {target});
+    if (ta.partId == "trophy_hardcore_skull")
+        return Tf("trophies.reach_wave_in_hardcore_mode", "Reach Wave {0} in Hardcore Mode.", {target});
+    return Tf("trophies.progress", "{0} / {1}", {"0", target});
 }
 
 // Short name for the skin category filter in the Progression menu (-1 = All, 0..4 = SkinCategory).

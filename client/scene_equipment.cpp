@@ -137,7 +137,7 @@ void appendSceneEquipment(const World& world, const GameState& s, const CameraDa
                         const Vec3 diff = b.center - start;
                         const float r = 0.5f * length(b.size) + len;
                         if (dot(diff, diff) > r * r) continue;
-                        const float d = rayHitsBox(start, dir, b.transform());
+                        const float d = rayHitsBox(start, dir, b.modelMatrix());
                         if (d >= 0.02f && d < len) len = d;
                     }
                     if (len > 0.04f) addLineSegment(shadowless, start, start + dir * len, thickness, laserColor);

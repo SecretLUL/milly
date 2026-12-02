@@ -136,7 +136,7 @@ weight_kg       = 0.04
 [quickscope_optic.sniper_rifle]
 name             = "5x Quickscope Scope"
 description     = "Light 5x short scope for quickscoping: extremely fast aim time and snap shots, more wobble when held long."
-model           = "zielfernrohr_quickscope"
+model           = "scope_quickscope"
 optic            = "scope"
 zoom             = 5.0
 ads_time         = -0.28
@@ -148,7 +148,7 @@ weight_kg       = -0.45
 [quickscope_optic.dmr]
 name             = "Scout Quickscope 3x"
 description     = "Compact 3x short scope: faster aim than classic scopes, ideal for quick target switches."
-model           = "zielfernrohr_quickscope"
+model           = "scope_quickscope"
 optic            = "scope"
 zoom             = 3.0
 ads_time         = -0.06

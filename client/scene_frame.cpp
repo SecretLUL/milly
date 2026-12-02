@@ -151,7 +151,7 @@ float laserRange(const World& world, const GameState& s, Vec3 start, Vec3 dir, f
         const float d = rayHitsBox(start, dir, transform);
         if (d >= 0.0f && d < nearest) nearest = d;
     };
-    for (const Block& block : world.blocks()) check(block.transform());
+    for (const Block& block : world.blocks()) check(block.modelMatrix());
     for (const Barrel& barrel : s.barrels) {
         if (!barrel.standing) continue;
         const Mat4 center = translation(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f});
@@ -285,7 +285,7 @@ float coneLengthAgainstWorld(const World& world, Vec3 start, Vec3 dir, float max
         const Vec3 diff = b.center - start;
         const float r = 0.5f * length(b.size) + best;
         if (dot(diff, diff) > r * r) continue;
-        const float d = rayHitsBox(start, dir, b.transform());
+        const float d = rayHitsBox(start, dir, b.modelMatrix());
         if (d >= 0.15f && d < best) best = d;
     }
     return best;
@@ -314,7 +314,7 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
     const Values* values = world.values();
     const WeaponValues* weapon = world.weapon();
     const float adsFov = weapon ? weapon->adsFov : 0.8f;
-    const float respawnDelay = values ? values->waves.prepTime : 3.0f;
+    const float respawnDelay = values ? values->player.restartAfterDeath : 3.0f;
 
     CameraData c;
     c.yaw = (live.active ? live.yaw : p.yaw) + p.recoilYaw;
@@ -528,7 +528,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     } else {
         for (const Block& block : world.blocks()) {
             const bool smooth = block.kind == BlockKind::Marker || block.kind == BlockKind::Target;
-            frame.world.push_back(makeInstance(block.transform(), block.color, smooth ? InstanceKind::Normal : InstanceKind::Grid));
+            frame.world.push_back(makeInstance(block.modelMatrix(), block.color, smooth ? InstanceKind::Normal : InstanceKind::Grid));
         }
     }
 
@@ -674,7 +674,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                                 const Vec3 lDir = normalized(transformDirection(frameM, {0.0f, 0.0f, 1.0f}));
                                 float lDist = 42.0f;
                                 for (const Block& block : world.blocks()) {
-                                    const float d = rayHitsBox(lStart, lDir, block.transform());
+                                    const float d = rayHitsBox(lStart, lDir, block.modelMatrix());
                                     if (d >= 0.05f && d < lDist) lDist = d;
                                 }
                                 if (lDist > 0.2f) {
@@ -1349,7 +1349,7 @@ void buildSceneFrame(const World& world, const WorldState& state, const Settings
 
     for (const Block& block : world.blocks()) {
         const InstanceKind kind = block.kind == BlockKind::Floor ? InstanceKind::Grid : InstanceKind::Normal;
-        frame.world.push_back(makeInstance(block.transform(), block.color, kind));
+        frame.world.push_back(makeInstance(block.modelMatrix(), block.color, kind));
     }
     if (world.scene() == Scene::Probe) {
         const float edge = World::cubeSize();

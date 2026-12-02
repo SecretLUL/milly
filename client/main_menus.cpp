@@ -235,7 +235,7 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
     } else if (*a.scene == Scene::Waves) {
         pd.location = f.coopInGame ? (a.coop->isSolo() ? "Online-Solo" : "Co-op")
                                    : (a.sandbox ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
-        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOCAL" && a.coop->roomCode() != "SOLO") {
+        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOKAL" && a.coop->roomCode() != "SOLO") {
             pd.location += Tw("  ·  Room ") + a.coop->roomCode();
         }
         if (pw.wave >= 1) pd.location += Tw("  ·  Wave ") + std::to_string(pw.wave);

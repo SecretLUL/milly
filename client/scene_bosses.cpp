@@ -40,7 +40,7 @@ float clipRayToWorld(const World& world, Vec3 start, Vec3 dir, float maxLen) {
         const Vec3 diff = b.center - start;
         const float r = 0.5f * length(b.size) + best;
         if (dot(diff, diff) > r * r) continue;
-        const float d = rayHitsBox(start, dir, b.transform());
+        const float d = rayHitsBox(start, dir, b.modelMatrix());
         if (d >= 0.08f && d < best) best = d;
     }
     return best;

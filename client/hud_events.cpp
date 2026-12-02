@@ -227,7 +227,7 @@ void drawSpecialWaveBanner(const HudContext& ctx, float pulse) {
     const float m = ctx.m;
     const float cx = 0.5f * static_cast<float>(ctx.width);
 
-    if ((ws.phase == WavePhase::Prep || ws.phase == WavePhase::Prep) &&
+    if ((ws.phase == WavePhase::Break || ws.phase == WavePhase::Prep) &&
         ws.specialPreview != SpecialWave::None) {
         const SpecialInfo sp = specialInfos(ws.specialPreview, ctx.extras.values);
         const std::string title = Tf("events.special_wave", "SPECIAL WAVE  ·  {0}", {sp.name});
