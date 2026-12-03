@@ -4,6 +4,8 @@
 #include "core/random.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -70,6 +72,7 @@ std::optional<Recording> recordingFromText(const std::string& text, std::string*
     std::size_t count = 0;
     std::string word;
     bool countRead = false;
+    constexpr std::size_t MAX_RECORDING_TICKS = 10'000'000;
     while (!countRead && (in >> word)) {
         if (word == "scene") {
             in >> recording.scene;
@@ -86,7 +89,21 @@ std::optional<Recording> recordingFromText(const std::string& text, std::string*
             in >> change.tick >> change.build;
             recording.buildChanges.push_back(change);
         } else if (word == "ticks") {
-            in >> count;
+            std::string countText;
+            if (!(in >> countText)) break;
+            if (countText.empty() ||
+                !std::all_of(countText.begin(), countText.end(), [](unsigned char ch) { return ch >= '0' && ch <= '9'; })) {
+                setError(error, "Invalid tick count in recording header: " + countText);
+                return std::nullopt;
+            }
+            errno = 0;
+            char* endPtr = nullptr;
+            const unsigned long long parsed = std::strtoull(countText.c_str(), &endPtr, 10);
+            if (errno == ERANGE || endPtr != countText.c_str() + countText.size() || parsed > MAX_RECORDING_TICKS) {
+                setError(error, "Tick count in recording header is out of range: " + countText);
+                return std::nullopt;
+            }
+            count = static_cast<std::size_t>(parsed);
             countRead = true;
         } else {
             setError(error, "Unknown recording header entry: " + word);
@@ -100,7 +117,9 @@ std::optional<Recording> recordingFromText(const std::string& text, std::string*
 
     std::string line;
     std::getline(in, line); // remainder of the 'ticks' line
-    recording.ticks.reserve(count);
+    // Never pre-allocate solely from an unverified header count; every tick line needs at least several bytes.
+    const std::size_t maxPossibleLines = text.size() / 4;
+    recording.ticks.reserve(std::min(count, maxPossibleLines));
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
         Input e;
@@ -110,10 +129,10 @@ std::optional<Recording> recordingFromText(const std::string& text, std::string*
         bool ok = end != start;
         start = end;
         e.yaw = std::strtof(start, &end);
-        ok = ok && end != start;
+        ok = ok && end != start && std::isfinite(e.yaw);
         start = end;
         e.pitch = std::strtof(start, &end);
-        ok = ok && end != start;
+        ok = ok && end != start && std::isfinite(e.pitch);
         if (!ok) {
             setError(error, "Unreadable line in recording: " + line);
             return std::nullopt;

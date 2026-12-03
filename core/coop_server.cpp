@@ -620,7 +620,9 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
     if (msg.kind == NetServer::Message::Kind::Disconnected) {
         std::size_t roomIdx = 0;
         int slot = -1;
-        if (findClient(msg.clientId, &roomIdx, &slot)) {
+        bool removedAny = false;
+        while (findClient(msg.clientId, &roomIdx, &slot)) {
+            removedAny = true;
             Room& room = *rooms_[roomIdx];
             ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
             std::printf("[Server] Player '%s' (Room %s, Slot %d) disconnected\n", c.name.c_str(), room.code.c_str(), slot);
@@ -657,8 +659,8 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 }
                 sendLobbyState(room);
             }
-            cleanupRooms();
         }
+        if (removedAny) cleanupRooms();
         return;
     }
     if (msg.kind != NetServer::Message::Kind::Packet) return;
@@ -669,6 +671,10 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
     if (msg.packetKind == PacketKind::Hello) {
         PacketHello h;
         if (!unpackHello(msg.data.data(), msg.data.size(), h)) return;
+        if (findClient(msg.clientId, nullptr, nullptr)) {
+            // Already registered on this connection: never allocate a second slot.
+            return;
+        }
         PacketWelcome w;
         if (h.version != NET_PROTOCOL_VERSION) {
             w.accepted = false;

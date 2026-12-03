@@ -361,8 +361,8 @@ void Game::step(const Input& input) {
 void Game::movePlayer(const Input& in) {
     const PlayerValues& w = values_->player;
     PlayerState& p = s_.player;
-    p.yaw = in.yaw;
-    p.pitch = std::clamp(in.pitch, -MAX_PITCH, MAX_PITCH);
+    if (std::isfinite(in.yaw)) p.yaw = in.yaw;
+    if (std::isfinite(in.pitch)) p.pitch = std::clamp(in.pitch, -MAX_PITCH, MAX_PITCH);
     const float baseMaxHp = (pvpActive_ || map_.pvp) ? values_->pvp.maxHealth : w.maxHealth;
     const float hpFactor = (!pvpActive_ && !map_.pvp && s_.waves.hardcore) ? values_->hardcore.playerHpFactor : 1.0f;
     p.healthMax = std::max(baseMaxHp * hpFactor, 1.0f);

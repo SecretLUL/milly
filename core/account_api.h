@@ -9,9 +9,11 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 namespace milly {
 
@@ -37,8 +39,15 @@ public:
     void setDiagnosticsRateLimit(bool active) { diagnostics_.setRateLimit(active); }
 
 private:
+    struct WorkerEntry {
+        std::thread thread;
+        std::intptr_t sock = -1;
+        bool finished = false;
+    };
+
     void acceptLoop();
-    void handleConnection(std::intptr_t sock, std::string peerIp);
+    void reapFinishedWorkers();
+    void handleConnection(const std::shared_ptr<WorkerEntry>& entry, std::string peerIp);
     void processRequest(const std::string& method, const std::string& path,
                         const std::unordered_map<std::string, std::string>& headers,
                         const std::string& body, const std::string& sourceIp,
@@ -55,6 +64,8 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<int> activeWorkers_{0};
     std::thread acceptThread_;
+    std::mutex workersMutex_;
+    std::vector<std::shared_ptr<WorkerEntry>> workers_;
 };
 
 } // namespace milly

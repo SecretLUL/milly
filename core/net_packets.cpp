@@ -424,14 +424,16 @@ bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientI
     std::uint8_t nHist = 0;
     if (!r.u8(nHist) || nHist > 3) return false;
     if (!r.u32(p.seq) || !r.u32(p.targetTick) || !r.u8(p.targetTickFrac) || !r.u32(p.input.buttons) ||
-        !r.f(p.input.yaw) || !r.f(p.input.pitch)) {
+        !r.f(p.input.yaw) || !r.f(p.input.pitch) ||
+        !std::isfinite(p.input.yaw) || !std::isfinite(p.input.pitch)) {
         return false;
     }
     p.history.resize(nHist);
     for (std::size_t i = 0; i < nHist; ++i) {
         ClientInputEntry& e = p.history[i];
         if (!r.u32(e.seq) || !r.u32(e.targetTick) || !r.u8(e.targetTickFrac) || !r.u32(e.input.buttons) ||
-            !r.f(e.input.yaw) || !r.f(e.input.pitch)) {
+            !r.f(e.input.yaw) || !r.f(e.input.pitch) ||
+            !std::isfinite(e.input.yaw) || !std::isfinite(e.input.pitch)) {
             return false;
         }
     }

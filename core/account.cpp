@@ -645,12 +645,39 @@ bool AccountStore::loadProfile(const std::string& accountId, AccountProfile* pro
 }
 
 bool AccountStore::saveBuilds(const std::string& accountId, const BuildStore& desired,
-                              BuildStore* sanitized, std::string* error) {
+                              BuildStore* sanitized, std::string* error,
+                              std::uint64_t revision, const std::string& clientId,
+                              bool* staleRejected) {
+    if (staleRejected) *staleRejected = false;
     std::lock_guard<std::mutex> lock(mutex_);
     AccountFile k;
     if (!readAccountFile(accountId, &k)) {
         if (error) *error = "Account not found.";
         return false;
+    }
+    if (revision > 0) {
+        const auto it = buildsRevisions_.find(accountId);
+        if (it != buildsRevisions_.end()) {
+            const BuildsRevTracker& tracker = it->second;
+            if (clientId.empty()) {
+                if (revision <= tracker.defaultRev) {
+                    if (staleRejected) *staleRejected = true;
+                    if (error) *error = "Stale loadout revision.";
+                    return false;
+                }
+            } else {
+                for (const auto& entry : tracker.byClient) {
+                    if (entry.first == clientId) {
+                        if (revision <= entry.second) {
+                            if (staleRejected) *staleRejected = true;
+                            if (error) *error = "Stale loadout revision.";
+                            return false;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
     const std::filesystem::path folder = accountFolder(accountId);
     const ProgressLoadResult loaded = loadProgress((folder / "save.toml").string());
@@ -670,6 +697,28 @@ bool AccountStore::saveBuilds(const std::string& accountId, const BuildStore& de
         clean.appearance = effectiveAppearance(clean.appearance, *values_, &loaded.progress);
     }
     if (!writeFileAtomicHelper((folder / "builds.toml").string(), toText(clean), error)) return false;
+    if (revision > 0) {
+        BuildsRevTracker& tracker = buildsRevisions_[accountId];
+        if (clientId.empty()) {
+            tracker.defaultRev = revision;
+        } else {
+            bool updated = false;
+            for (auto& entry : tracker.byClient) {
+                if (entry.first == clientId) {
+                    entry.second = revision;
+                    updated = true;
+                    break;
+                }
+            }
+            if (!updated) {
+                constexpr std::size_t MAX_TRACKED_CLIENTS_PER_ACCOUNT = 16;
+                if (tracker.byClient.size() >= MAX_TRACKED_CLIENTS_PER_ACCOUNT) {
+                    tracker.byClient.erase(tracker.byClient.begin());
+                }
+                tracker.byClient.emplace_back(clientId, revision);
+            }
+        }
+    }
     if (sanitized) *sanitized = std::move(clean);
     return true;
 }

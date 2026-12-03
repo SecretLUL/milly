@@ -112,6 +112,13 @@ private:
         BuildStore builds;
         bool buildsNew = false;
         std::uint64_t buildsGeneration = 0;
+        std::string buildsClientId;
+        bool buildsSaveWorkerRunning = false;
+        bool buildsSavePending = false;
+        std::string pendingBuildsUrl;
+        std::string pendingBuildsToken;
+        std::string pendingBuildsText;
+        std::uint64_t pendingBuildsGen = 0;
         BuildStore cleanedBuilds;
         bool sessionLost = false;
         std::string sessionLostReason;

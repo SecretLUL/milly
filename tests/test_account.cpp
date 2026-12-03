@@ -995,3 +995,130 @@ TEST_CASE("Account API: returns protocol and update revision in /api/health, /ap
     api.stop();
     server.stop();
 }
+
+TEST_CASE("Account API: stop() cancels slow HTTP connections and joins all workers before destruction") {
+    TempDir tmp("account_shutdown_slow");
+    auto values = loadTestValues();
+    auto accounts = std::make_shared<AccountStore>((tmp.path / "data").string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
+
+    auto api = std::make_unique<AccountApiServer>(accounts, nullptr, values, 27015);
+    REQUIRE(api->start("127.0.0.1", 0, &err));
+    const std::uint16_t apiPort = api->port();
+
+    REQUIRE(netInit());
+#ifdef _WIN32
+    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    REQUIRE(s != INVALID_SOCKET);
+#else
+    int s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    REQUIRE(s >= 0);
+#endif
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(apiPort);
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    REQUIRE(::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == 0);
+
+    // Send only a partial HTTP request so the worker stays blocked waiting for the rest of the header.
+    const std::string partial = "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+    REQUIRE(::send(s, partial.data(), static_cast<int>(partial.size()), 0) == static_cast<int>(partial.size()));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    // Destroy the API server while the slow connection is still open: must stop quickly and join the worker.
+    const auto t0 = std::chrono::steady_clock::now();
+    api->stop();
+    api.reset();
+    const auto elapsedMs =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    CHECK(elapsedMs < 2000);
+
+    // Completing the request after destruction must NOT yield an HTTP 200 OK response (nor UAF under ASan).
+    const std::string tail = "\r\n";
+#ifdef MSG_NOSIGNAL
+    constexpr int sendFlags = MSG_NOSIGNAL;
+#else
+    constexpr int sendFlags = 0;
+#endif
+    (void)::send(s, tail.data(), static_cast<int>(tail.size()), sendFlags);
+    std::string reply;
+    char buf[512];
+    for (;;) {
+        const int n = static_cast<int>(::recv(s, buf, sizeof buf, 0));
+        if (n <= 0) break;
+        reply.append(buf, static_cast<std::size_t>(n));
+    }
+    CHECK(reply.find("200 OK") == std::string::npos);
+
+#ifdef _WIN32
+    closesocket(s);
+#else
+    ::close(s);
+#endif
+    netShutdown();
+}
+
+TEST_CASE("Account API: PUT /api/builds rejects stale out-of-order revisions without overwriting newer loadouts") {
+    TempDir tmp("account_builds_rev");
+    auto values = loadTestValues();
+    auto accounts = std::make_shared<AccountStore>((tmp.path / "data").string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
+
+    AccountApiServer api(accounts, nullptr, values, 27015);
+    REQUIRE(api.start("127.0.0.1", 0, &err));
+    const std::uint16_t apiPort = api.port();
+
+    const auto reg = testHttp(apiPort, "POST", "/api/register", "{\"name\":\"RevTester\",\"password\":\"Secret1234!\"}");
+    REQUIRE(reg.status == 200);
+    std::unordered_map<std::string, std::string> regFields;
+    REQUIRE(jsonParseFlat(reg.body, regFields));
+    const std::string tok = regFields["token"];
+    REQUIRE_FALSE(tok.empty());
+
+    BuildStore slot0;
+    slot0.activeSlot = 0;
+    slot0.occupied[0] = true;
+    slot0.slots[0] = slot0.current;
+
+    BuildStore slot1 = slot0;
+    slot1.activeSlot = 1;
+    slot1.occupied[1] = true;
+    slot1.slots[1] = slot1.current;
+
+    // Newer revision (2, slot 1) arrives first and is persisted.
+    const std::string bodyRev2 = "{\"builds\":\"" + jsonEscape(toText(slot1)) +
+                                 "\",\"revision\":2,\"client_id\":\"clientA\"}";
+    const auto r2 = testHttp(apiPort, "PUT", "/api/builds", bodyRev2, tok);
+    REQUIRE(r2.status == 200);
+
+    // Delayed older revision (1, slot 0) from the same client arrives later -> rejected with 409.
+    const std::string bodyRev1 = "{\"builds\":\"" + jsonEscape(toText(slot0)) +
+                                 "\",\"revision\":1,\"client_id\":\"clientA\"}";
+    const auto r1 = testHttp(apiPort, "PUT", "/api/builds", bodyRev1, tok);
+    CHECK(r1.status == 409);
+
+    // Stored profile on disk must still have slot 1!
+    {
+        const auto prof = testHttp(apiPort, "GET", "/api/profile", {}, tok);
+        REQUIRE(prof.status == 200);
+        std::unordered_map<std::string, std::string> pf;
+        REQUIRE(jsonParseFlat(prof.body, pf));
+        const BuildStore stored = buildStoreFromText(pf["builds"], *values);
+        CHECK(stored.activeSlot == 1);
+    }
+
+    // A restarted client (fresh client_id) starting at revision 1 is still accepted.
+    const std::string bodyRestart = "{\"builds\":\"" + jsonEscape(toText(slot0)) +
+                                    "\",\"revision\":1,\"client_id\":\"clientB\"}";
+    const auto rRestart = testHttp(apiPort, "PUT", "/api/builds", bodyRestart, tok);
+    CHECK(rRestart.status == 200);
+
+    // Legacy client without revision field remains backward-compatible.
+    const std::string bodyLegacy = "{\"builds\":\"" + jsonEscape(toText(slot1)) + "\"}";
+    const auto rLegacy = testHttp(apiPort, "PUT", "/api/builds", bodyLegacy, tok);
+    CHECK(rLegacy.status == 200);
+
+    api.stop();
+}

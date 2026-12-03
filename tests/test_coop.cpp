@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -2734,5 +2735,126 @@ TEST_CASE("Co-op reload sync: dual_mag parity on cancel and snapshot reload pres
         pred.stepClientPrediction({});
         CHECK(pred.state().weapon.reloading);
         CHECK(pred.state().weapon.ammo == 10);
+    }
+}
+
+TEST_CASE("Co-op server: repeated Hello from an already-registered client never allocates ghost slots") {
+    using namespace milly;
+    auto values = testValues();
+    CoopServer server(values, true);
+    std::string err;
+    REQUIRE_MESSAGE(server.start(0, &err), err);
+    const std::uint16_t port = server.port();
+
+    NetClient client;
+    REQUIRE_MESSAGE(client.connect("127.0.0.1", port, &err), err);
+
+    std::vector<NetClient::Message> msgs;
+    bool connected = false;
+    for (int i = 0; i < 60 && !connected; ++i) {
+        server.step();
+        client.poll(msgs);
+        for (const auto& m : msgs) {
+            if (m.kind == NetClient::Message::Kind::Connected) connected = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    REQUIRE(connected);
+    CHECK(server.playerCount() == 0);
+
+    PacketHello h;
+    h.version = NET_PROTOCOL_VERSION;
+    h.name = "GhostTester";
+    h.loadoutText = "primary=assault_rifle";
+
+    // First Hello -> occupies 1 slot.
+    REQUIRE(client.send(packHello(h), true));
+    for (int i = 0; i < 40 && server.playerCount() == 0; ++i) {
+        server.step();
+        client.poll(msgs);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(server.playerCount() == 1);
+
+    // Second and third Hello on the same connection -> must NOT allocate additional slots!
+    REQUIRE(client.send(packHello(h), true));
+    REQUIRE(client.send(packHello(h), true));
+    for (int i = 0; i < 30; ++i) {
+        server.step();
+        client.poll(msgs);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(server.playerCount() == 1);
+
+    // Disconnect -> playerCount must return cleanly to 0 (no ghost slot left behind).
+    client.disconnect();
+    for (int i = 0; i < 60 && server.playerCount() > 0; ++i) {
+        server.step();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(server.playerCount() == 0);
+    server.stop();
+}
+
+TEST_CASE("Co-op protocol & simulation: non-finite view angles (NaN/Inf) are rejected") {
+    using namespace milly;
+    const float nanVal = std::numeric_limits<float>::quiet_NaN();
+    const float infVal = std::numeric_limits<float>::infinity();
+
+    // 1. Main input with NaN yaw/pitch is rejected by unpackClientInput().
+    {
+        PacketClientInput p;
+        p.seq = 1;
+        p.input.yaw = nanVal;
+        p.input.pitch = 0.0f;
+        const auto bytes = packClientInput(p);
+        PacketClientInput out;
+        CHECK_FALSE(unpackClientInput(bytes.data(), bytes.size(), out));
+    }
+    {
+        PacketClientInput p;
+        p.seq = 2;
+        p.input.yaw = 0.0f;
+        p.input.pitch = infVal;
+        const auto bytes = packClientInput(p);
+        PacketClientInput out;
+        CHECK_FALSE(unpackClientInput(bytes.data(), bytes.size(), out));
+    }
+
+    // 2. History entry with NaN/Inf is also rejected by unpackClientInput().
+    {
+        PacketClientInput p;
+        p.seq = 4;
+        p.input.yaw = 0.5f;
+        p.input.pitch = -0.1f;
+        ClientInputEntry hist;
+        hist.seq = 3;
+        hist.input.yaw = 0.25f;
+        hist.input.pitch = nanVal;
+        p.history.push_back(hist);
+        const auto bytes = packClientInput(p);
+        PacketClientInput out;
+        CHECK_FALSE(unpackClientInput(bytes.data(), bytes.size(), out));
+    }
+
+    // 3. Simulation defense-in-depth: Game::movePlayer() ignores non-finite angles.
+    {
+        auto values = testValues();
+        Loadout lo;
+        Game game(buildIndustrialMap(), values, 4242, lo);
+        game.stopWaves();
+        game.step({0u, 1.25f, -0.25f});
+        REQUIRE(game.state().player.yaw == doctest::Approx(1.25f));
+        REQUIRE(game.state().player.pitch == doctest::Approx(-0.25f));
+
+        game.step({0u, nanVal, nanVal});
+        CHECK(std::isfinite(game.state().player.yaw));
+        CHECK(std::isfinite(game.state().player.pitch));
+        CHECK(game.state().player.yaw == doctest::Approx(1.25f));
+        CHECK(game.state().player.pitch == doctest::Approx(-0.25f));
+
+        game.step({0u, infVal, -infVal});
+        CHECK(std::isfinite(game.state().player.yaw));
+        CHECK(std::isfinite(game.state().player.pitch));
     }
 }

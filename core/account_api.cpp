@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -20,17 +21,19 @@
 using SockType = SOCKET;
 inline constexpr SockType INVALID_SOCK = INVALID_SOCKET;
 inline void closeSock(SockType s) { closesocket(s); }
+inline void shutdownSock(SockType s) { ::shutdown(s, SD_BOTH); }
 inline constexpr int SEND_FLAGS = 0;
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <sys/select.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
 using SockType = int;
 inline constexpr SockType INVALID_SOCK = -1;
 inline void closeSock(SockType s) { ::close(s); }
+inline void shutdownSock(SockType s) { ::shutdown(s, SHUT_RDWR); }
 #ifdef MSG_NOSIGNAL
 inline constexpr int SEND_FLAGS = MSG_NOSIGNAL;
 #else
@@ -45,6 +48,44 @@ namespace {
 inline constexpr std::size_t MAX_HEADER_BYTES = 8 * 1024;
 inline constexpr std::size_t MAX_BODY_BYTES = 128 * 1024;
 inline constexpr int MAX_PARALLEL_WORKERS = 16;
+
+int waitReadable(SockType s, int timeoutMs) {
+#ifdef _WIN32
+    fd_set rfds;
+    FD_ZERO(&rfds);
+    FD_SET(s, &rfds);
+    timeval tv{};
+    tv.tv_sec = timeoutMs / 1000;
+    tv.tv_usec = (timeoutMs % 1000) * 1000;
+    return ::select(0, &rfds, nullptr, nullptr, &tv);
+#else
+    pollfd pfd{};
+    pfd.fd = s;
+    pfd.events = POLLIN;
+    return ::poll(&pfd, 1, timeoutMs);
+#endif
+}
+
+int recvWithShutdown(SockType s, char* buf, int len, const std::atomic<bool>& running,
+                     std::chrono::steady_clock::time_point deadline) {
+    while (running.load()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) return -1;
+        const auto remMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        const int waitMs = static_cast<int>(std::clamp<long long>(remMs, 1, 100));
+        const int r = waitReadable(s, waitMs);
+        if (r < 0) {
+#ifndef _WIN32
+            if (errno == EINTR) continue;
+#endif
+            return -1;
+        }
+        if (r == 0) continue;
+        if (!running.load()) return -1;
+        return static_cast<int>(::recv(s, buf, len, 0));
+    }
+    return -1;
+}
 
 std::string statusText(int code) {
     switch (code) {
@@ -321,31 +362,59 @@ void AccountApiServer::stop() {
             closeSock(static_cast<SockType>(listenSock_));
             listenSock_ = -1;
         }
-        // Wait for running workers (at most a few seconds) so no pointers remain dangling.
-        for (int i = 0; i < 600 && activeWorkers_.load() > 0; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::vector<std::shared_ptr<WorkerEntry>> toJoin;
+        {
+            std::lock_guard<std::mutex> lock(workersMutex_);
+            for (auto& entry : workers_) {
+                if (entry->sock != static_cast<std::intptr_t>(INVALID_SOCK) && entry->sock != -1) {
+                    shutdownSock(static_cast<SockType>(entry->sock));
+                }
+            }
+            toJoin.swap(workers_);
+        }
+        for (auto& entry : toJoin) {
+            if (entry->thread.joinable()) entry->thread.join();
         }
         port_ = 0;
         netShutdown();
     }
 }
 
+void AccountApiServer::reapFinishedWorkers() {
+    std::vector<std::shared_ptr<WorkerEntry>> done;
+    {
+        std::lock_guard<std::mutex> lock(workersMutex_);
+        auto it = workers_.begin();
+        while (it != workers_.end()) {
+            if ((*it)->finished) {
+                done.push_back(std::move(*it));
+                it = workers_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    for (auto& entry : done) {
+        if (entry->thread.joinable()) entry->thread.join();
+    }
+}
+
 void AccountApiServer::acceptLoop() {
     const SockType ls = static_cast<SockType>(listenSock_);
     while (running_.load()) {
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(ls, &rfds);
-        timeval tv{};
-        tv.tv_sec = 0;
-        tv.tv_usec = 200000; // 200 ms so stop() finishes promptly
-        const int r = ::select(static_cast<int>(ls) + 1, &rfds, nullptr, nullptr, &tv);
+        const int r = waitReadable(ls, 200); // 200 ms so stop() finishes promptly
+        reapFinishedWorkers();
         if (r <= 0 || !running_.load()) continue;
 
         sockaddr_in peer{};
         socklen_t peerLen = sizeof peer;
         SockType cs = ::accept(ls, reinterpret_cast<sockaddr*>(&peer), &peerLen);
         if (cs == INVALID_SOCK) continue;
+
+        if (!running_.load()) {
+            closeSock(cs);
+            break;
+        }
 
         if (activeWorkers_.load() >= MAX_PARALLEL_WORKERS) {
             setTimeout(cs, 2);
@@ -358,44 +427,61 @@ void AccountApiServer::acceptLoop() {
         ::inet_ntop(AF_INET, &peer.sin_addr, ipBuf, sizeof ipBuf);
         std::string peerIp = ipBuf;
 
+        auto entry = std::make_shared<WorkerEntry>();
+        entry->sock = static_cast<std::intptr_t>(cs);
         ++activeWorkers_;
-        std::thread([this, cs, ip = std::move(peerIp)]() {
-            handleConnection(static_cast<std::intptr_t>(cs), ip);
-            --activeWorkers_;
-        }).detach();
+        {
+            std::lock_guard<std::mutex> lock(workersMutex_);
+            workers_.push_back(entry);
+            entry->thread = std::thread([this, entry, ip = std::move(peerIp)]() {
+                handleConnection(entry, ip);
+                {
+                    std::lock_guard<std::mutex> finishLock(workersMutex_);
+                    entry->finished = true;
+                }
+                --activeWorkers_;
+            });
+        }
     }
 }
 
-void AccountApiServer::handleConnection(std::intptr_t sockInt, std::string peerIp) {
-    const SockType s = static_cast<SockType>(sockInt);
+void AccountApiServer::handleConnection(const std::shared_ptr<WorkerEntry>& entry, std::string peerIp) {
+    const SockType s = static_cast<SockType>(entry->sock);
+    struct SockGuard {
+        AccountApiServer* self;
+        std::shared_ptr<WorkerEntry> entry;
+        SockType sock;
+        ~SockGuard() {
+            {
+                std::lock_guard<std::mutex> lock(self->workersMutex_);
+                entry->sock = static_cast<std::intptr_t>(INVALID_SOCK);
+            }
+            closeSock(sock);
+        }
+    } sockGuard{this, entry, s};
+
     setTimeout(s, 5);
+    const auto readDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 
     std::string buffer;
     buffer.reserve(4096);
     std::size_t headerEnd = std::string::npos;
     char tmp[2048];
     while (headerEnd == std::string::npos && buffer.size() < MAX_HEADER_BYTES) {
-        const int n = static_cast<int>(::recv(s, tmp, sizeof tmp, 0));
-        if (n <= 0) {
-            closeSock(s);
-            return;
-        }
+        const int n = recvWithShutdown(s, tmp, static_cast<int>(sizeof tmp), running_, readDeadline);
+        if (n <= 0) return;
         buffer.append(tmp, static_cast<std::size_t>(n));
         headerEnd = buffer.find("\r\n\r\n");
     }
     if (headerEnd == std::string::npos) {
         sendHttpResponse(s, 400, "{\"ok\":false,\"error\":\"Request header too large or incomplete.\"}");
-        closeSock(s);
         return;
     }
 
     // Parse request line and headers.
     std::istringstream head(buffer.substr(0, headerEnd));
     std::string startLine;
-    if (!std::getline(head, startLine)) {
-        closeSock(s);
-        return;
-    }
+    if (!std::getline(head, startLine)) return;
     if (!startLine.empty() && startLine.back() == '\r') startLine.pop_back();
 
     std::string method, path, proto;
@@ -421,21 +507,18 @@ void AccountApiServer::handleConnection(std::intptr_t sockInt, std::string peerI
     }
     if (contentLen > MAX_BODY_BYTES) {
         sendHttpResponse(s, 413, "{\"ok\":false,\"error\":\"Request too large.\"}");
-        closeSock(s);
         return;
     }
 
     std::string body = buffer.substr(headerEnd + 4);
     while (body.size() < contentLen) {
         const std::size_t rest = std::min<std::size_t>(sizeof tmp, contentLen - body.size());
-        const int n = static_cast<int>(::recv(s, tmp, static_cast<int>(rest), 0));
-        if (n <= 0) {
-            closeSock(s);
-            return;
-        }
+        const int n = recvWithShutdown(s, tmp, static_cast<int>(rest), running_, readDeadline);
+        if (n <= 0) return;
         body.append(tmp, static_cast<std::size_t>(n));
     }
     if (body.size() > contentLen) body.resize(contentLen);
+    if (!running_.load()) return;
 
     // Take real client IP from NPM header (NPM protects X-Real-IP against spoofing).
     std::string sourceIp = peerIp;
@@ -446,8 +529,8 @@ void AccountApiServer::handleConnection(std::intptr_t sockInt, std::string peerI
     int code = 200;
     std::string responseJson;
     processRequest(method, path, headers, body, sourceIp, &code, &responseJson);
+    if (!running_.load()) return;
     sendHttpResponse(s, code, responseJson);
-    closeSock(s);
 }
 
 void AccountApiServer::processRequest(const std::string& method, const std::string& path,
@@ -597,11 +680,34 @@ void AccountApiServer::processRequest(const std::string& method, const std::stri
             errorResponse(400, "Invalid JSON.");
             return;
         }
+        std::uint64_t revision = 0;
+        if (const auto it = fields.find("revision"); it != fields.end() && !it->second.empty()) {
+            const std::string& revText = it->second;
+            const bool allDigits = std::all_of(revText.begin(), revText.end(),
+                                               [](unsigned char ch) { return ch >= '0' && ch <= '9'; });
+            if (!allDigits) {
+                errorResponse(400, "Invalid revision.");
+                return;
+            }
+            errno = 0;
+            char* endPtr = nullptr;
+            const unsigned long long parsed = std::strtoull(revText.c_str(), &endPtr, 10);
+            if (errno == ERANGE || endPtr != revText.c_str() + revText.size()) {
+                errorResponse(400, "Invalid revision.");
+                return;
+            }
+            revision = static_cast<std::uint64_t>(parsed);
+        }
+        std::string clientId;
+        if (const auto it = fields.find("client_id"); it != fields.end()) {
+            clientId = it->second.substr(0, 64);
+        }
         const BuildStore desired = buildStoreFromText(fields["builds"], *values_);
         BuildStore sanitized;
         std::string error;
-        if (!accounts_->saveBuilds(accountId, desired, &sanitized, &error)) {
-            errorResponse(500, error);
+        bool staleRejected = false;
+        if (!accounts_->saveBuilds(accountId, desired, &sanitized, &error, revision, clientId, &staleRejected)) {
+            errorResponse(staleRejected ? 409 : 500, error);
             return;
         }
         *statusCode = 200;

@@ -100,4 +100,38 @@ TEST_CASE("Recording: corrupt files are rejected with a clear error") {
 
     // File does not exist.
     CHECK_FALSE(loadRecording("does/not/exist.txt", &err).has_value());
+
+    // Negative tick count must return a clean parse error instead of throwing via unsigned underflow.
+    err.clear();
+    const std::string negativeTicks =
+        "MILLY-RECORDING 2\nscene trial\nseed 1\nticks_per_second 60\nticks -1\n";
+    CHECK_FALSE(recordingFromText(negativeTicks, &err).has_value());
+    CHECK_FALSE(err.empty());
+
+    // Overflowing or excessively large tick count must be rejected cleanly without huge allocation.
+    err.clear();
+    const std::string overflowTicks =
+        "MILLY-RECORDING 2\nscene trial\nseed 1\nticks_per_second 60\nticks 99999999999999999999\n";
+    CHECK_FALSE(recordingFromText(overflowTicks, &err).has_value());
+    CHECK_FALSE(err.empty());
+
+    err.clear();
+    const std::string tooLargeTicks =
+        "MILLY-RECORDING 2\nscene trial\nseed 1\nticks_per_second 60\nticks 50000000\n";
+    CHECK_FALSE(recordingFromText(tooLargeTicks, &err).has_value());
+    CHECK_FALSE(err.empty());
+
+    // Large (within limit) declared count on tiny input must fail as truncated without allocating gigabytes.
+    err.clear();
+    const std::string forgedLargeTicks =
+        "MILLY-RECORDING 2\nscene trial\nseed 1\nticks_per_second 60\nticks 5000000\n";
+    CHECK_FALSE(recordingFromText(forgedLargeTicks, &err).has_value());
+    CHECK(err.find("truncated") != std::string::npos);
+
+    // Non-finite angles in recording lines must be rejected cleanly.
+    err.clear();
+    const std::string nanLine =
+        "MILLY-RECORDING 2\nscene trial\nseed 1\nticks_per_second 60\nticks 1\n0 nan 0\n";
+    CHECK_FALSE(recordingFromText(nanLine, &err).has_value());
+    CHECK_FALSE(err.empty());
 }

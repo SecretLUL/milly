@@ -5,6 +5,7 @@
 #include "core/text_helpers.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -326,6 +327,17 @@ AccountClient::AccountClient(std::shared_ptr<const Values> values, std::string s
     : core_(std::make_shared<Core>()) {
     core_->values = std::move(values);
     core_->sessionFile = std::move(sessionFile);
+    std::uint8_t raw[8]{};
+    if (!randomBytes(raw, sizeof raw)) {
+        const auto now = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        for (int i = 0; i < 8; ++i) raw[i] = static_cast<std::uint8_t>((now >> (i * 8)) & 0xFFu);
+    }
+    static constexpr char HEX[] = "0123456789abcdef";
+    core_->buildsClientId.reserve(16);
+    for (std::uint8_t b : raw) {
+        core_->buildsClientId.push_back(HEX[(b >> 4) & 0xFu]);
+        core_->buildsClientId.push_back(HEX[b & 0xFu]);
+    }
 }
 
 bool AccountClient::startAutoLogin(const std::string& apiUrl) {
@@ -483,6 +495,9 @@ void AccountClient::logout() {
         core_->statusText.clear();
         core_->error.clear();
         core_->rooms.clear();
+        core_->buildsSavePending = false;
+        core_->pendingBuildsText.clear();
+        ++core_->buildsGeneration;
         deleteSession(core_->sessionFile);
     }
     if (!url.empty() && !tok.empty()) {
@@ -562,25 +577,53 @@ void AccountClient::reloadProfile() {
 }
 
 void AccountClient::saveBuildsAsync(const BuildStore& builds) {
-    std::string url, tok;
-    std::uint64_t gen = 0;
+    const std::string buildsText = toText(builds);
     {
         std::lock_guard<std::mutex> lock(core_->mutex);
         if (core_->status != Status::LoggedIn || core_->token.empty()) return;
-        url = core_->apiUrl;
-        tok = core_->token;
-        gen = ++core_->buildsGeneration;
+        const std::uint64_t gen = ++core_->buildsGeneration;
+        core_->pendingBuildsUrl = core_->apiUrl;
+        core_->pendingBuildsToken = core_->token;
+        core_->pendingBuildsText = buildsText;
+        core_->pendingBuildsGen = gen;
+        core_->buildsSavePending = true;
+        if (core_->buildsSaveWorkerRunning) return; // active worker will coalesce and send latest state
+        core_->buildsSaveWorkerRunning = true;
     }
-    const std::string body = "{\"builds\":\"" + jsonEscape(toText(builds)) + "\"}";
     auto k = core_;
-    std::thread([k, url, tok, body, gen]() {
-        const HttpResponse res = httpRequest(url, "PUT", "/api/builds", body, tok);
-        std::unordered_map<std::string, std::string> fields;
-        if (!res.connected || res.statusCode != 200 || !jsonParseFlat(res.body, fields) || fields["ok"] != "true") return;
-        std::lock_guard<std::mutex> lock(k->mutex);
-        if (k->token != tok || !k->values || k->buildsGeneration != gen) return;
-        k->cleanedBuilds = buildStoreFromText(fields["builds"], *k->values);
-        k->buildsNew = true;
+    std::thread([k]() {
+        for (;;) {
+            std::string url, tok, text, clientId;
+            std::uint64_t gen = 0;
+            {
+                std::lock_guard<std::mutex> lock(k->mutex);
+                if (!k->buildsSavePending || k->status != Status::LoggedIn || k->token.empty() ||
+                    k->token != k->pendingBuildsToken) {
+                    k->buildsSavePending = false;
+                    k->pendingBuildsText.clear();
+                    k->buildsSaveWorkerRunning = false;
+                    return;
+                }
+                url = k->pendingBuildsUrl;
+                tok = k->pendingBuildsToken;
+                text = std::move(k->pendingBuildsText);
+                gen = k->pendingBuildsGen;
+                clientId = k->buildsClientId;
+                k->buildsSavePending = false;
+            }
+            const std::string body = "{\"builds\":\"" + jsonEscape(text) +
+                                     "\",\"revision\":" + std::to_string(gen) +
+                                     ",\"client_id\":\"" + jsonEscape(clientId) + "\"}";
+            const HttpResponse res = httpRequest(url, "PUT", "/api/builds", body, tok);
+            std::unordered_map<std::string, std::string> fields;
+            if (res.connected && res.statusCode == 200 && jsonParseFlat(res.body, fields) && fields["ok"] == "true") {
+                std::lock_guard<std::mutex> lock(k->mutex);
+                if (k->token == tok && k->values && k->buildsGeneration == gen) {
+                    k->cleanedBuilds = buildStoreFromText(fields["builds"], *k->values);
+                    k->buildsNew = true;
+                }
+            }
+        }
     }).detach();
 }
 

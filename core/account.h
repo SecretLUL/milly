@@ -108,8 +108,11 @@ public:
 
     // Saves player's loadout wishes: strictly validates against the real server save,
     // so locked weapons, attachments, smoke grenade, and perks are stripped server-side!
+    // When revision > 0, rejects stale out-of-order requests (<= last accepted revision for this clientId).
     bool saveBuilds(const std::string& accountId, const BuildStore& desired,
-                    BuildStore* sanitized = nullptr, std::string* error = nullptr);
+                    BuildStore* sanitized = nullptr, std::string* error = nullptr,
+                    std::uint64_t revision = 0, const std::string& clientId = {},
+                    bool* staleRejected = nullptr);
 
     // Removes viewed "NEW" badges (client may never increase XP/progress).
     bool markNewSeen(const std::string& accountId, const std::vector<std::string>& keys,
@@ -166,10 +169,16 @@ private:
     std::uint32_t pbkdf2Rounds_ = PBKDF2_DEFAULT_ROUNDS;
     bool rateLimitActive_ = true;
 
+    struct BuildsRevTracker {
+        std::uint64_t defaultRev = 0;
+        std::vector<std::pair<std::string, std::uint64_t>> byClient;
+    };
+
     mutable std::mutex mutex_;
     std::unordered_map<std::string, TicketEntry> tickets_;
     std::unordered_map<std::string, std::deque<std::int64_t>> loginFailures_;
     std::unordered_map<std::string, std::deque<std::int64_t>> registrations_;
+    std::unordered_map<std::string, BuildsRevTracker> buildsRevisions_;
 };
 
 } // namespace milly
