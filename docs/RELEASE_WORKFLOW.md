@@ -40,7 +40,7 @@ After every versioned release (major, minor, or patch), replace the auto-generat
 
 For every major release (`vX.0.0`), update both landing pages before deploying:
 
-1. Add a curated **3-column changelog card** to both `docs/index.html` and `docs/de/index.html`:
+1. Add a curated **3-column changelog card** to `docs/index.html`:
    - Container: `<article class="changelog-entry" data-version="vX.0.0">`
    - Content: 3 `.changelog-group` cards matching `v1.0` / `v2.0.0`
    - Keep mutable counts off the landing page.
