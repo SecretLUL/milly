@@ -22,8 +22,9 @@ bool loadTexts(const std::string& file, std::string* error = nullptr);
 int textCount();
 const std::string& loadedLanguageFile();
 
-// Returns the text for the key (e.g. "main_menu.play"). If the key is missing from the loaded file,
-// it is recorded for diagnostics and `fallback` is returned (or the key itself if `fallback` is empty).
+// Returns the text for the key (e.g. "main_menu.play"). If the key is missing from the active
+// language file, it is recorded in missingTexts() and looked up in the sibling/default en.toml
+// fallback before falling back to `fallback` (or the key itself if `fallback` is null).
 const char* T(const char* key, const char* fallback = nullptr);
 
 // Like T(), also replaces placeholders {0}, {1}, {2}, ... with the given values.

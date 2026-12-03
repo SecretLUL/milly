@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string_view>
@@ -19,11 +21,15 @@ struct TextHash {
 };
 using TextTable = std::unordered_map<std::string, std::string, TextHash, std::equal_to<>>;
 
-// Tables are never freed on language switch, only replaced: old T() pointers remain valid
-// if any caller holds one for a frame (language switches are rare and memory is tiny).
-TextTable* gTextsPtr = new TextTable;
-TextTable* gTermsPtr = new TextTable;
+// Loaded tables stay alive until process exit (owned by gOwnedTables so ASan/LSan sees no leaks):
+// old T()/Tw() pointers remain valid if any caller holds one across a language switch.
+const TextTable gEmptyTable;
+std::vector<std::unique_ptr<TextTable>> gOwnedTables;
+const TextTable* gTextsPtr = &gEmptyTable;
+const TextTable* gFallbackTextsPtr = &gEmptyTable;
+const TextTable* gTermsPtr = &gEmptyTable;
 #define gTexts (*gTextsPtr)
+#define gFallbackTexts (*gFallbackTextsPtr)
 #define gTerms (*gTermsPtr)
 bool gTermsActive = false;
 std::set<std::string> gMissingTerms;
@@ -131,15 +137,13 @@ void recordMissingTerm(std::string_view s) {
     if (gMissingTerms.size() < 2000) gMissingTerms.emplace(s);
 }
 
-} // namespace
-
-bool loadTexts(const std::string& file, std::string* error) {
+bool parseTextFile(const std::string& file, TextTable& out, std::string* error) {
     std::ifstream in(file, std::ios::binary);
     if (!in) {
         if (error) *error = "Language file not found: " + file;
         return false;
     }
-    TextTable next;
+    TextTable parsed;
     std::string section;
     std::string line;
     int lineNum = 0;
@@ -191,17 +195,53 @@ bool loadTexts(const std::string& file, std::string* error) {
             return false;
         }
         const std::string full = section.empty() ? key : (section + "." + key);
-        next[full] = std::move(value);
+        parsed[full] = std::move(value);
+    }
+    out = std::move(parsed);
+    return true;
+}
+
+bool isEnglishFile(const std::string& file) {
+    std::string name = std::filesystem::path(file).filename().string();
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name == "en.toml";
+}
+
+} // namespace
+
+bool loadTexts(const std::string& file, std::string* error) {
+    auto next = std::make_unique<TextTable>();
+    if (!parseTextFile(file, *next, error)) return false;
+
+    // For non-English files, load en.toml (sibling first, then default assets/lang/en.toml) as a
+    // per-key fallback so missing translations gracefully show the current English text.
+    auto fallback = std::make_unique<TextTable>();
+    if (!isEnglishFile(file)) {
+        const std::string sibling = (std::filesystem::path(file).parent_path() / "en.toml").string();
+        if (!parseTextFile(sibling, *fallback, nullptr)) {
+            const std::string defaultEn = languageFileFor("en");
+            if (defaultEn != sibling) parseTextFile(defaultEn, *fallback, nullptr);
+        }
     }
 
-    gTextsPtr = new TextTable(std::move(next)); // old table intentionally kept alive (see above)
     // Terms (names from config/*.toml and hardcoded strings): <lang>_terms.toml next to the language file.
-    TextTable* terms = new TextTable;
+    auto terms = std::make_unique<TextTable>();
     gTermsActive = false;
     if (file.size() > 5 && file.compare(file.size() - 5, 5, ".toml") == 0) {
         gTermsActive = loadTerms(file.substr(0, file.size() - 5) + "_terms.toml", *terms);
     }
-    gTermsPtr = terms;
+
+    gTextsPtr = next.get();
+    gOwnedTables.push_back(std::move(next));
+    if (!fallback->empty()) {
+        gFallbackTextsPtr = fallback.get();
+        gOwnedTables.push_back(std::move(fallback));
+    } else {
+        gFallbackTextsPtr = &gEmptyTable;
+    }
+    gTermsPtr = terms.get();
+    gOwnedTables.push_back(std::move(terms));
     gFile = file;
     gLoaded = true;
     clearMissingTexts();
@@ -224,6 +264,8 @@ const char* T(const char* key, const char* fallback) {
         std::lock_guard<std::mutex> lock(gMissingMutex);
         gMissing.insert(key);
     }
+    const auto fb = gFallbackTexts.find(std::string_view(key));
+    if (fb != gFallbackTexts.end()) return fb->second.c_str();
     return fallback ? fallback : key;
 }
 
