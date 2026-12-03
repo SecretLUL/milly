@@ -630,19 +630,19 @@ void writeScreenshotReport(AppState& a) {
     }
 }
 
-// Weapon check bench (--test-weapon-bench): save seven views of the weapon sequentially.
+// Weapon check bench (--test-weapon-bench): save eight views of the weapon sequentially (incl. studio hands view).
 void saveWeaponCheckBenchView(AppState& a) {
-    static constexpr const char* BENCH_NAMES[7] = {
-        "view_left.png", "view_empty.png",  "view_right.png", "view_top.png",
-        "view_bottom.png", "view_front.png", "view_angle.png",
+    static constexpr const char* BENCH_NAMES[8] = {
+        "view_left.png",   "view_empty.png", "view_right.png", "view_top.png",
+        "view_bottom.png", "view_front.png", "view_angle.png", "view_hands.png",
     };
-    if (a.test.benchStep >= 0 && a.test.benchStep < 7) {
+    if (a.test.benchStep >= 0 && a.test.benchStep < 8) {
         const std::string file = a.output + "/" + BENCH_NAMES[a.test.benchStep];
-        a.log.line("Check bench view %d/7: %s%s", a.test.benchStep + 1, file.c_str(),
+        a.log.line("Check bench view %d/8: %s%s", a.test.benchStep + 1, file.c_str(),
                    saveScreenshot(*a.renderer, file) ? "" : "  (ERROR)");
         ++a.test.benchStep;
     }
-    if (a.test.benchStep >= 7) {
+    if (a.test.benchStep >= 8) {
         // Geometry check (current build + full check) & calibration data for 1 cm grid as JSON.
         WeaponPose pose;
         pose.hands = false;

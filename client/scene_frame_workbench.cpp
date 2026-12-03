@@ -816,7 +816,7 @@ WeaponCheckMeta buildWeaponCheckFrame(const Values& values, const Build& build, 
     frame.effects = FrameEffects{};
 
     WeaponPose pose;
-    pose.hands = false;
+    pose.hands = (viewIndex == 7);
     WeaponModel model;
     if (testBenchSpecialWeapon != SpecialWeaponModel::None) buildSpecialWeaponModel(testBenchSpecialWeapon, pose, model);
     else buildWeaponModel(partsOf(values, build, wClass), pose, model, wClass);
@@ -870,13 +870,18 @@ WeaponCheckMeta buildWeaponCheckFrame(const Values& values, const Build& build, 
         rot = Mat4{};
         imageHeight = std::max({dim.y * 1.40f, (dim.x * 1.50f) / aspect, 0.14f});
         break;
+    case 7:
+        // Calibrated front-left 3/4 elevated view with first-person hands & forearms (pose.hands = true).
+        rot = rotationX(0.28f) * rotationY(0.5f * PI - 0.55f);
+        imageHeight = std::max({dim.y * 1.45f, (dim.z * 1.15f + dim.x * 0.55f) / aspect, 0.20f});
+        break;
     default:
         rot = rotationX(0.24f) * rotationY(0.5f * PI - 0.50f);
         imageHeight = std::max({dim.y * 1.35f, (dim.z * 1.06f) / aspect, 0.16f});
         break;
     }
 
-    const float dist = (viewIndex == 6) ? 2.8f : (viewIndex == 5 ? 8.0f : 6.0f);
+    const float dist = (viewIndex == 6 || viewIndex == 7) ? 2.8f : (viewIndex == 5 ? 8.0f : 6.0f);
     const float fovDeg = 2.0f * std::atan(0.5f * imageHeight / dist) * (180.0f / PI);
 
     CameraData c;

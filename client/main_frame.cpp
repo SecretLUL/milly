@@ -44,7 +44,7 @@ void syncWorkbenchStage(WorkbenchView& view, WorkbenchPage page, bool instant, f
 // Build the scene for this frame: weapon check bench, weapon shape, workbench, menu scene, or the game.
 void buildFrameScene(AppState& a, FrameContext& f) {
     if (a.wb.open && a.o.testWeaponBench) {
-        // Weapon check bench: 7 calibrated views with neutral studio lighting.
+        // Weapon check bench: 8 calibrated views with neutral studio lighting (incl. studio hands view).
         const WeaponCheckMeta m = buildWeaponCheckFrame(*a.values, a.wb.loadout.buildOf(a.wb.weapon), a.wb.weapon,
                                                         a.test.benchStep, a.aspectRatio, a.frame, &f.workbenchLight);
         f.hasWorkbenchLight = true;

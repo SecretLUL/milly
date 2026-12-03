@@ -103,7 +103,7 @@ struct Options {
     bool testNoEffects = false;        // do not draw bullet holes, particles, and casings
     bool testShapes = false;           // show primitive shapes side by side
     int testWeaponShape = 0;           // with --test-workbench: bare weapon side view (1) or without it (2)
-    bool testWeaponBench = false;      // weapon pipeline: render 6 standard views + empty mask + pruefbank_meta.json
+    bool testWeaponBench = false;      // weapon pipeline: render 6 standard views + empty mask + hands view + bench_meta.json
     std::string checkWeaponsFilter;    // for --check-weapons (empty/"all" = all weapons, otherwise id)
     bool testManyWeapons = false;      // workbench weapon selector shows 8 extra placeholders per category
     bool testScoreboard = false;       // scoreboard (Tab) open in every frame

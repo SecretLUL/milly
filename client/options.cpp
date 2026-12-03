@@ -69,7 +69,7 @@ const char* helpText() {
            "  --test-killstreak-select P    expand killstreak picker for slot P (1..3) in loadout\n"
            "  --test-workbench-preview T    simulate hover preview for attachment T in selected slot\n"
            "  --test-workbench-random [S]   apply random build (seed S) when opening workbench\n"
-           "  --test-weapon-bench           render 7 inspection views + bench_meta.json (for tools/weapon_check.py)\n"
+           "  --test-weapon-bench           render 8 inspection views (incl. hands) + bench_meta.json (for tools/weapon_check.py)\n"
            "  --test-popup                  show sample popups (level up, challenge...) at start\n"
            "  --test-results                show match results screen immediately and save screenshot\n"
            "  --test-buttons N              held button bitmask (256 = aim, 32 = crouch, 128 = fire)\n"

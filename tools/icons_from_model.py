@@ -1,20 +1,24 @@
-# Zeichnet die Waffen-Symbole vom Waffenmodell des Spiels ab (M5d, Ammar 24.11.2026: „so gut es geht 1:1 an die
-# Silhouette der Waffe halten“).
-#
-# Für jede Waffe: Das Spiel zeigt die nackte Waffe genau von der Seite (Lauf nach rechts, fast ohne Perspektive),
-# einmal mit und einmal ohne Waffe. Der Unterschied der beiden Bilder ist der Umriss. Er wird nachgezogen, zu
-# geraden Strecken vereinfacht und als SVG nach assets\icons\waffe_<kennung>.svg geschrieben (Löcher wie der
-# Abzugsbügel bleiben offen). Zur Kontrolle wird das Symbol wieder ausgemalt und mit dem Bild des Modells
-# verglichen (Deckung in Prozent), und ein Blatt mit Modell oben und Symbol unten entsteht.
-#
-#   python tools\icons_from_model.py                 alle Waffen
-#   python tools\icons_from_model.py mp pistol      nur diese (Kennungen wie in weapons.toml)
-#
-# Kommt später eine Waffe dazu: ihre Kennung unten in WAFFEN eintragen und das Skript laufen lassen.
-# Achtung: Das Skript überschreibt assets\icons\waffe_<kennung>.svg. Wer ein Symbol von Hand nachgebessert
-# hat, lässt es für diese Waffe nicht noch einmal laufen.
-# (Ohne Umlaute in den Meldungen, damit jede Konsole sie richtig zeigt.)
+#!/usr/bin/env python3
+"""Trace monochrome weapon SVG icons directly from Milly's 3D weapon models.
+
+For each weapon: launches Milly silently & sandboxed to render the bare side profile
+(muzzle pointing right, near-orthographic FOV) once with the weapon and once empty.
+The silhouette difference is traced into simplified polygons and written to:
+  assets/icons/weapon_<id>.svg  (interior holes such as trigger guards stay open).
+
+Hand-crafted icons (SVGs without the "(tools/icons_from_model.py)" header marker, such as
+weapon_assault_rifle_silenced.svg, weapon_crossbow.svg, and weapon_revolver.svg) are skipped
+automatically unless --force is passed.
+
+Usage:
+  python tools/icons_from_model.py                         # all traced weapons + special weapons
+  python tools/icons_from_model.py assault_rifle minigun   # selected weapon IDs only
+  python tools/icons_from_model.py minigun --output-dir output/icon_test
+"""
+
+import argparse
 import os
+import shutil
 import subprocess
 import sys
 
@@ -22,219 +26,370 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MILLY = os.path.join(WURZEL, "build", "release", "bin", "milly.exe")
-AUS = os.path.join(WURZEL, "output", "icons_aus_modell")
-ZIEL = os.path.join(WURZEL, "assets", "icons")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK_DIR = os.path.join(ROOT, "output", "icons_from_model")
+DEFAULT_ICON_DIR = os.path.join(ROOT, "assets", "icons")
+
+REGULAR_WEAPONS = [
+    "assault_rifle",
+    "smg",
+    "shotgun",
+    "pistol",
+    "sniper_rifle",
+    "lmg",
+    "grenade_launcher",
+    "dmr",
+    "assault_rifle_silenced",
+    "deagle",
+    "revolver",
+    "aa12",
+    "p90",
+    "vector",
+    "crossbow",
+    "rpg",
+    "flamethrower",
+]
+SPECIAL_WEAPONS = ["minigun"]
+ALL_WEAPONS = REGULAR_WEAPONS + SPECIAL_WEAPONS
+
+GENERATED_MARKER = "tools/icons_from_model.py"
+FILL_COLOR = "#20252c"
+SVG_HEIGHT = 24.0  # SVG canvas height in viewBox units
+SVG_MARGIN = 1.0   # top & bottom padding in viewBox units
 
 
-def symbol_datei(kennung):
-    """Map icon ID directly to its SVG filename in assets/icons/."""
-    return kennung + ".svg"
-WAFFEN = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced",
-          "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
-FARBE = "#20252c"
-HOEHE = 24.0   # Hoehe der Zeichenflaeche in SVG-Einheiten
-RAND = 1.0     # freier Rand oben und unten
+def find_milly_binary(explicit_path=""):
+    """Locate the Milly client executable across Windows and Linux build layouts."""
+    candidates = []
+    if explicit_path:
+        candidates.append(explicit_path)
+    env_bin = os.environ.get("MILLY_BIN", "").strip()
+    if env_bin:
+        candidates.append(env_bin)
+
+    win_candidates = [
+        os.path.join(ROOT, "build", "release", "bin", "milly.exe"),
+        os.path.join(ROOT, "Milly.exe"),
+        os.path.join(ROOT, "build", "debug", "bin", "milly.exe"),
+    ]
+    linux_candidates = [
+        os.path.join(ROOT, "Milly"),
+        os.path.join(ROOT, "build", "linux-release", "bin", "milly"),
+        os.path.join(ROOT, "build", "release", "bin", "milly"),
+        os.path.join(ROOT, "build", "linux-debug", "bin", "milly"),
+        os.path.join(ROOT, "build", "linux-asan", "bin", "milly"),
+    ]
+    if sys.platform == "win32":
+        candidates.extend(win_candidates + linux_candidates)
+    else:
+        candidates.extend(linux_candidates + win_candidates)
+
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return os.path.abspath(path)
+
+    hint = (
+        "tools\\build.bat release --no-linux --no-nas"
+        if sys.platform == "win32"
+        else "./tools/build_linux.sh release"
+    )
+    raise SystemExit(
+        f"ERROR: Milly executable not found. Build first ({hint}) or pass --milly PATH."
+    )
 
 
-def rendere(kennung, nummer):
-    """Laesst das Spiel die Vorlage zeichnen: 1 = mit Waffe, 2 = ohne."""
-    ordner = os.path.join(AUS, f"{kennung}_{nummer}")
-    os.makedirs(ordner, exist_ok=True)
-    bild = os.path.join(ordner, "werkbank_waffe.png")
-    if os.path.exists(bild):
-        os.remove(bild)
-    subprocess.run([MILLY, "--scene", "range", "--test-workbench", "--test-workbench-weapon", kennung,
-                    "--test-weapon-shape", str(nummer), "--hidden", "--mute", "--window", "1920x1080",
-                    "--resolution", "2560x1440", "--builds", os.path.join(AUS, "bauten_leer.toml"), "--output", ordner],
-                   cwd=WURZEL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    if not os.path.exists(bild):
-        raise SystemExit(f"FEHLER: kein Bild fuer {kennung} ({bild}). Ist das Spiel gebaut?")
-    return np.asarray(Image.open(bild).convert("RGB")).astype(np.int16)
+def icon_filename(weapon_id):
+    return f"weapon_{weapon_id}.svg"
 
 
-def maske_aus(mit, ohne):
-    """Wo sich die beiden Bilder unterscheiden, ist die Waffe."""
-    unterschied = np.abs(mit - ohne).sum(axis=2)
-    maske = unterschied > 24
-    # Haarfeine Spalten zwischen zwei Teilen schliessen, einzelne Bildpunkte entfernen.
-    maske = ndimage.binary_closing(maske, structure=np.ones((3, 3), bool), iterations=2)
-    marken, anzahl = ndimage.label(maske)
-    if anzahl == 0:
-        raise SystemExit("FEHLER: Im Bild ist keine Waffe zu sehen.")
-    groessen = ndimage.sum(maske, marken, range(1, anzahl + 1))
-    gross = groessen.max()
-    behalten = np.zeros_like(maske)
-    for nr, g in enumerate(groessen, start=1):
-        if g >= 0.004 * gross:  # winzige Inseln (z. B. die Zeile "Bildrate") fallen weg
-            behalten |= marken == nr
-    # Nur Teile, die mit der Waffe zusammenhaengen oder dicht bei ihr liegen: alles weit weg ist kein Teil der Waffe.
-    ys, xs = np.where(marken == (int(np.argmax(groessen)) + 1))
+def is_handcrafted_icon(svg_path):
+    """Return True if an existing SVG icon was hand-crafted rather than generated by this script."""
+    if not os.path.isfile(svg_path):
+        return False
+    try:
+        with open(svg_path, "r", encoding="utf-8") as f:
+            header = f.read(512)
+        return GENERATED_MARKER not in header
+    except OSError:
+        return False
+
+
+def render_shape(milly_bin, weapon_id, mode):
+    """Render side-profile template via Milly: mode 1 = with weapon, mode 2 = empty backdrop."""
+    folder = os.path.join(WORK_DIR, f"{weapon_id}_{mode}")
+    os.makedirs(folder, exist_ok=True)
+    image_path = os.path.join(folder, "werkbank_waffe.png")
+    if os.path.exists(image_path):
+        os.remove(image_path)
+
+    cmd = [
+        milly_bin,
+        "--scene",
+        "range",
+        "--test-workbench",
+        "--test-workbench-weapon",
+        weapon_id,
+        "--test-weapon-shape",
+        str(mode),
+        "--hidden",
+        "--mute",
+        "--sandbox",
+        "--window",
+        "1920x1080",
+        "--resolution",
+        "2560x1440",
+        "--builds",
+        os.path.join(WORK_DIR, "builds_empty.toml"),
+        "--output",
+        folder,
+    ]
+    if sys.platform != "win32" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
+        cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24"] + cmd
+
+    res = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if res.returncode != 0 or not os.path.exists(image_path):
+        if res.stdout:
+            print(res.stdout)
+        raise SystemExit(f"ERROR: Failed to render side silhouette for '{weapon_id}' ({image_path}).")
+    return np.asarray(Image.open(image_path).convert("RGB")).astype(np.int16)
+
+
+def extract_mask(with_weapon, without_weapon):
+    """Compute cleaned foreground mask from the pixel difference of the two renders."""
+    diff = np.abs(with_weapon - without_weapon).sum(axis=2)
+    mask = diff > 24
+    # Close hairline seams between adjacent primitives and drop isolated specks.
+    mask = ndimage.binary_closing(mask, structure=np.ones((3, 3), bool), iterations=2)
+    labels, count = ndimage.label(mask)
+    if count == 0:
+        raise SystemExit("ERROR: No weapon silhouette detected in rendered image.")
+    sizes = ndimage.sum(mask, labels, range(1, count + 1))
+    largest = sizes.max()
+    kept = np.zeros_like(mask)
+    for idx, sz in enumerate(sizes, start=1):
+        if sz >= 0.004 * largest:
+            kept |= labels == idx
+
+    # Keep only components inside a generous bounding window around the main weapon body.
+    ys, xs = np.where(labels == (int(np.argmax(sizes)) + 1))
     y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
-    rahmen = np.zeros_like(maske)
-    rahmen[max(y0 - 60, 0):y1 + 60, max(x0 - 60, 0):x1 + 60] = True
-    maske = behalten & rahmen
-    # Kleine Loecher (Luecken zwischen zwei Quadern) fuellen; grosse (Abzugsbuegel, Schaft) bleiben offen.
-    loecher, anzahl = ndimage.label(~maske)
-    groessen = ndimage.sum(~maske, loecher, range(1, anzahl + 1))
-    for nr, g in enumerate(groessen, start=1):
-        if g < 0.0025 * maske.sum():
-            maske |= loecher == nr
-    return maske
+    window = np.zeros_like(mask)
+    window[max(y0 - 60, 0):y1 + 60, max(x0 - 60, 0):x1 + 60] = True
+    mask = kept & window
+
+    # Fill tiny pinhole artifacts while preserving real cutouts (trigger guard, stock opening, etc.).
+    holes, count = ndimage.label(~mask)
+    sizes = ndimage.sum(~mask, holes, range(1, count + 1))
+    for idx, sz in enumerate(sizes, start=1):
+        if sz < 0.0025 * mask.sum():
+            mask |= holes == idx
+    return mask
 
 
-def umrisse(maske):
-    """Zieht die Raender der Maske nach: geschlossene Linienzuege entlang der Bildpunkt-Kanten."""
-    m = np.pad(maske, 1)
-    kanten = {}
+def trace_contours(mask):
+    """Trace closed pixel-edge loops around the boolean mask."""
+    m = np.pad(mask, 1)
+    edges = {}
 
-    def merke(von, nach):
-        kanten.setdefault(von, []).append(nach)
+    def add_edge(src, dst):
+        edges.setdefault(src, []).append(dst)
 
     ys, xs = np.where(m)
     for y, x in zip(ys.tolist(), xs.tolist()):
         if not m[y - 1, x]:
-            merke((x, y), (x + 1, y))
+            add_edge((x, y), (x + 1, y))
         if not m[y, x + 1]:
-            merke((x + 1, y), (x + 1, y + 1))
+            add_edge((x + 1, y), (x + 1, y + 1))
         if not m[y + 1, x]:
-            merke((x + 1, y + 1), (x, y + 1))
+            add_edge((x + 1, y + 1), (x, y + 1))
         if not m[y, x - 1]:
-            merke((x, y + 1), (x, y))
-    zuege = []
-    while kanten:
-        start = next(iter(kanten))
-        zug = [start]
-        punkt = start
-        vorher = None
+            add_edge((x, y + 1), (x, y))
+
+    loops = []
+    while edges:
+        start = next(iter(edges))
+        loop = [start]
+        point = start
+        prev = None
         while True:
-            ziele = kanten[punkt]
-            if len(ziele) == 1 or vorher is None:
-                nach = ziele.pop(0)
+            targets = edges[point]
+            if len(targets) == 1 or prev is None:
+                nxt = targets.pop(0)
             else:
-                # Zwei Bildpunkte beruehren sich nur an der Ecke: rechts abbiegen (dann bleiben es zwei Zuege).
-                dx, dy = punkt[0] - vorher[0], punkt[1] - vorher[1]
-                rechts = (punkt[0] - dy, punkt[1] + dx)
-                nach = rechts if rechts in ziele else ziele[0]
-                ziele.remove(nach)
-            if not ziele:
-                del kanten[punkt]
-            vorher, punkt = punkt, nach
-            if punkt == start:
+                # Corner-touching pixels: turn right to keep loops separate.
+                dx, dy = point[0] - prev[0], point[1] - prev[1]
+                right_turn = (point[0] - dy, point[1] + dx)
+                nxt = right_turn if right_turn in targets else targets[0]
+                targets.remove(nxt)
+            if not targets:
+                del edges[point]
+            prev, point = point, nxt
+            if point == start:
                 break
-            zug.append(punkt)
-        zuege.append(np.array(zug, dtype=float) - 1.0)  # der Rand von np.pad wieder ab
-    return zuege
+            loop.append(point)
+        loops.append(np.array(loop, dtype=float) - 1.0)
+    return loops
 
 
-def flaeche(zug):
-    x, y = zug[:, 0], zug[:, 1]
+def polygon_area(loop):
+    x, y = loop[:, 0], loop[:, 1]
     return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
 
 
-def vereinfache_offen(punkte, toleranz):
-    """Douglas-Peucker fuer einen offenen Linienzug."""
-    if len(punkte) < 3:
-        return punkte
-    a, b = punkte[0], punkte[-1]
+def simplify_open(points, tolerance):
+    """Douglas-Peucker simplification for an open polyline."""
+    if len(points) < 3:
+        return points
+    a, b = points[0], points[-1]
     ab = b - a
-    laenge = np.hypot(ab[0], ab[1])
-    if laenge < 1e-9:
-        abstand = np.hypot(punkte[:, 0] - a[0], punkte[:, 1] - a[1])
+    seg_len = np.hypot(ab[0], ab[1])
+    if seg_len < 1e-9:
+        dist = np.hypot(points[:, 0] - a[0], points[:, 1] - a[1])
     else:
-        abstand = np.abs(ab[0] * (punkte[:, 1] - a[1]) - ab[1] * (punkte[:, 0] - a[0])) / laenge
-    i = int(np.argmax(abstand))
-    if abstand[i] <= toleranz:
+        dist = np.abs(ab[0] * (points[:, 1] - a[1]) - ab[1] * (points[:, 0] - a[0])) / seg_len
+    i = int(np.argmax(dist))
+    if dist[i] <= tolerance:
         return np.array([a, b])
-    links = vereinfache_offen(punkte[:i + 1], toleranz)
-    rechts = vereinfache_offen(punkte[i:], toleranz)
-    return np.vstack([links[:-1], rechts])
+    left = simplify_open(points[:i + 1], tolerance)
+    right = simplify_open(points[i:], tolerance)
+    return np.vstack([left[:-1], right])
 
 
-def vereinfache(zug, toleranz):
-    """Geschlossener Zug: an den zwei am weitesten entfernten Punkten teilen, beide Haelften vereinfachen."""
-    i = int(np.argmin(zug[:, 0] + zug[:, 1]))
-    j = int(np.argmax(zug[:, 0] + zug[:, 1]))
+def simplify_closed(loop, tolerance):
+    """Split closed polygon at two extreme points and simplify both halves."""
+    i = int(np.argmin(loop[:, 0] + loop[:, 1]))
+    j = int(np.argmax(loop[:, 0] + loop[:, 1]))
     if i > j:
         i, j = j, i
-    eins = vereinfache_offen(zug[i:j + 1], toleranz)
-    zwei = vereinfache_offen(np.vstack([zug[j:], zug[:i + 1]]), toleranz)
-    return np.vstack([eins[:-1], zwei[:-1]])
+    first = simplify_open(loop[i:j + 1], tolerance)
+    second = simplify_open(np.vstack([loop[j:], loop[:i + 1]]), tolerance)
+    return np.vstack([first[:-1], second[:-1]])
 
 
-def zeichne(kennung, toleranz=2.0):
+def trace_weapon(milly_bin, weapon_id, icon_dir, force=False, tolerance=2.0):
+    filename = icon_filename(weapon_id)
+    out_path = os.path.join(icon_dir, filename)
+    if not force and is_handcrafted_icon(out_path):
+        print(f"SKIP {filename}: hand-crafted icon detected (pass --force to overwrite).")
+        return None
+
     sys.setrecursionlimit(20000)
-    mit = rendere(kennung, 1)
-    ohne = rendere(kennung, 2)
-    maske = maske_aus(mit, ohne)
-    ys, xs = np.where(maske)
+    with_weapon = render_shape(milly_bin, weapon_id, 1)
+    without_weapon = render_shape(milly_bin, weapon_id, 2)
+    mask = extract_mask(with_weapon, without_weapon)
+
+    ys, xs = np.where(mask)
     x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-    mass = (HOEHE - 2.0 * RAND) / float(y1 - y0)
-    breite = (x1 - x0) * mass + 2.0 * RAND
+    scale = (SVG_HEIGHT - 2.0 * SVG_MARGIN) / float(y1 - y0)
+    svg_width = (x1 - x0) * scale + 2.0 * SVG_MARGIN
 
-    zuege = []
-    for zug in umrisse(maske):
-        if abs(flaeche(zug)) < 40.0:
+    loops = []
+    for loop in trace_contours(mask):
+        if abs(polygon_area(loop)) < 40.0:
             continue
-        einfach = vereinfache(zug, toleranz)
-        if len(einfach) >= 3:
-            zuege.append(einfach)
+        simplified = simplify_closed(loop, tolerance)
+        if len(simplified) >= 3:
+            loops.append(simplified)
 
-    teile = []
-    for zug in zuege:
-        punkte = [(RAND + (x - x0) * mass, RAND + (y - y0) * mass) for x, y in zug]
-        teile.append("M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in punkte) + " Z")
-    svg = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-           f'<!-- Milly icon "{os.path.splitext(symbol_datei(f"waffe_{kennung}"))[0]}". Traced from the in-game weapon model '
-           f'(tools/icons_from_model.py). Monochrome: the game uses only the shape and tints it dynamically. -->\n'
-           f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {breite:.2f} {HOEHE:.0f}" '
-           f'width="{breite * 8:.0f}" height="{HOEHE * 8:.0f}">\n'
-           f'<path fill="{FARBE}" fill-rule="evenodd" d="{" ".join(teile)}"/>\n</svg>\n')
-    with open(os.path.join(ZIEL, symbol_datei(f"waffe_{kennung}")), "w", encoding="utf-8", newline="\n") as f:
+    path_parts = []
+    for loop in loops:
+        pts = [(SVG_MARGIN + (x - x0) * scale, SVG_MARGIN + (y - y0) * scale) for x, y in loop]
+        path_parts.append("M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + " Z")
+
+    icon_id = os.path.splitext(filename)[0]
+    svg = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<!-- Milly icon "{icon_id}". Traced from the in-game weapon model '
+        f'({GENERATED_MARKER}). Monochrome: the game uses only the shape and tints it dynamically. -->\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_width:.2f} {SVG_HEIGHT:.0f}" '
+        f'width="{svg_width * 8:.0f}" height="{SVG_HEIGHT * 8:.0f}">\n'
+        f'<path fill="{FILL_COLOR}" fill-rule="evenodd" d="{" ".join(path_parts)}"/>\n</svg>\n'
+    )
+    os.makedirs(icon_dir, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(svg)
 
-    # Kontrolle: das Symbol wieder ausmalen (gerade/ungerade wie im SVG) und mit der Maske vergleichen.
-    probe = Image.new("1", (maske.shape[1], maske.shape[0]), 0)
-    stift = ImageDraw.Draw(probe)
-    for zug in sorted(zuege, key=lambda z: -abs(flaeche(z))):
-        innen = flaeche(zug) < 0  # Loecher laufen andersherum
-        stift.polygon([(float(x), float(y)) for x, y in zug], fill=0 if innen else 1)
-    gemalt = np.asarray(probe).astype(bool)
-    deckung = 100.0 * (gemalt & maske).sum() / max((gemalt | maske).sum(), 1)
-    ecken = sum(len(z) for z in zuege)
-    loecher = sum(1 for z in zuege if flaeche(z) < 0)
-    print(f"waffe_{kennung}.svg: {ecken} Ecken, {loecher} Loecher, Seitenverhaeltnis {breite / HOEHE:.2f}, "
-          f"Deckung mit dem Modell {deckung:.1f} %")
-    ausschnitt = (max(x0 - 30, 0), max(y0 - 30, 0), min(x1 + 30, maske.shape[1]), min(y1 + 30, maske.shape[0]))
-    return {"kennung": kennung, "modell": Image.fromarray(mit.astype(np.uint8)).crop(ausschnitt),
-            "symbol": Image.fromarray((gemalt * 255).astype(np.uint8)).crop(ausschnitt), "deckung": deckung}
+    # Verify accuracy by rasterizing the simplified SVG loops back and computing IoU coverage.
+    probe = Image.new("1", (mask.shape[1], mask.shape[0]), 0)
+    painter = ImageDraw.Draw(probe)
+    for loop in sorted(loops, key=lambda l: -abs(polygon_area(l))):
+        is_hole = polygon_area(loop) < 0
+        painter.polygon([(float(x), float(y)) for x, y in loop], fill=0 if is_hole else 1)
+    rasterized = np.asarray(probe).astype(bool)
+    coverage = 100.0 * (rasterized & mask).sum() / max((rasterized | mask).sum(), 1)
+    vertices = sum(len(l) for l in loops)
+    holes = sum(1 for l in loops if polygon_area(l) < 0)
+    print(
+        f"{filename}: {vertices} vertices, {holes} holes, aspect {svg_width / SVG_HEIGHT:.2f}, "
+        f"model coverage {coverage:.1f}%"
+    )
+    crop_box = (max(x0 - 30, 0), max(y0 - 30, 0), min(x1 + 30, mask.shape[1]), min(y1 + 30, mask.shape[0]))
+    return {
+        "weapon_id": weapon_id,
+        "model": Image.fromarray(with_weapon.astype(np.uint8)).crop(crop_box),
+        "icon": Image.fromarray((rasterized * 255).astype(np.uint8)).crop(crop_box),
+        "coverage": coverage,
+    }
 
 
-def blatt(output):
-    """Ein Bild zur Kontrolle: je Waffe oben das Modell, darunter das Symbol."""
-    breite = max(e["modell"].width for e in output) + 40
-    hoehe = sum(2 * e["modell"].height + 30 for e in output) + 20
-    bild = Image.new("RGB", (breite, hoehe), (20, 24, 29))
+def write_comparison_sheet(results):
+    """Generate a visual comparison sheet (rendered model above, traced icon below)."""
+    if not results:
+        return
+    width = max(r["model"].width for r in results) + 40
+    height = sum(2 * r["model"].height + 30 for r in results) + 20
+    canvas = Image.new("RGB", (width, height), (20, 24, 29))
     y = 10
-    for e in output:
-        bild.paste(e["modell"], (20, y))
-        y += e["modell"].height + 6
-        symbol = Image.new("RGB", e["symbol"].size, (26, 32, 40))
-        symbol.paste(Image.new("RGB", e["symbol"].size, (238, 240, 242)), mask=e["symbol"])
-        bild.paste(symbol, (20, y))
-        y += e["modell"].height + 24
-    faktor = min(1.0, 1800.0 / breite)
-    bild = bild.resize((int(breite * faktor), int(hoehe * faktor)))
-    datei = os.path.join(AUS, "vorlage_und_symbol.png")
-    bild.save(datei)
-    print("Kontrollblatt:", datei)
+    for r in results:
+        canvas.paste(r["model"], (20, y))
+        y += r["model"].height + 6
+        icon_tile = Image.new("RGB", r["icon"].size, (26, 32, 40))
+        icon_tile.paste(Image.new("RGB", r["icon"].size, (238, 240, 242)), mask=r["icon"])
+        canvas.paste(icon_tile, (20, y))
+        y += r["model"].height + 24
+    factor = min(1.0, 1800.0 / width)
+    canvas = canvas.resize((int(width * factor), int(height * factor)))
+    sheet_path = os.path.join(WORK_DIR, "model_and_icons.png")
+    canvas.save(sheet_path)
+    print("Comparison sheet:", sheet_path)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Trace monochrome weapon_<id>.svg icons from Milly's 3D weapon models."
+    )
+    parser.add_argument(
+        "weapons",
+        nargs="*",
+        help="Weapon IDs to trace (default: all regular + special weapons; hand-crafted icons are skipped unless --force)",
+    )
+    parser.add_argument(
+        "--milly",
+        default="",
+        help="Optional explicit path to the milly executable (auto-detected across Windows/Linux if omitted)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=DEFAULT_ICON_DIR,
+        help="Target directory for weapon_<id>.svg files (default: assets/icons)",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing hand-crafted SVG icons that were not generated by this script",
+    )
+    args = parser.parse_args()
+
+    milly_bin = find_milly_binary(args.milly)
+    os.makedirs(WORK_DIR, exist_ok=True)
+    selected = args.weapons or ALL_WEAPONS
+    results = []
+    for weapon_id in selected:
+        entry = trace_weapon(milly_bin, weapon_id.strip(), args.output_dir, force=args.force)
+        if entry is not None:
+            results.append(entry)
+    write_comparison_sheet(results)
 
 
 if __name__ == "__main__":
-    if not os.path.exists(MILLY):
-        raise SystemExit(f"FEHLER: {MILLY} fehlt. Bitte zuerst tools\\build.bat laufen lassen.")
-    os.makedirs(AUS, exist_ok=True)
-    gewaehlt = sys.argv[1:] or WAFFEN
-    output = [zeichne(k) for k in gewaehlt]
-    blatt(output)
+    main()
