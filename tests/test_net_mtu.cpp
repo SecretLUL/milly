@@ -1,0 +1,641 @@
+#include <doctest/doctest.h>
+
+#include "core/net.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace milly;
+
+// Compile-time guards on fixed-layout packet structs and wire-size constants.
+// Unreliable ENet packets must stay strictly under NET_MTU_BUDGET_BYTES (1,350 B) to avoid UDP fragmentation.
+static_assert(NET_MTU_BUDGET_BYTES == 1350, "ENet UDP MTU budget must remain 1,350 bytes");
+static_assert(sizeof(NetAppearance) == 7, "NetAppearance grew beyond 7 fixed bytes");
+static_assert(sizeof(PacketStatusResponse) < NET_MTU_BUDGET_BYTES, "PacketStatusResponse struct exceeds MTU budget");
+static_assert(sizeof(PacketRoundStart) < NET_MTU_BUDGET_BYTES, "PacketRoundStart struct exceeds MTU budget");
+static_assert(sizeof(PacketLobbyAction) < NET_MTU_BUDGET_BYTES, "PacketLobbyAction struct exceeds MTU budget");
+static_assert(sizeof(ClientInputEntry) < NET_MTU_BUDGET_BYTES, "ClientInputEntry struct exceeds MTU budget");
+static_assert(sizeof(PvpState) < NET_MTU_BUDGET_BYTES, "PvpState struct exceeds MTU budget");
+
+static_assert(NET_WIRE_STATUS_REQUEST_BYTES < NET_MTU_BUDGET_BYTES, "StatusRequest wire size exceeds MTU budget");
+static_assert(NET_WIRE_STATUS_RESPONSE_BYTES < NET_MTU_BUDGET_BYTES, "StatusResponse wire size exceeds MTU budget");
+static_assert(NET_WIRE_ROUND_START_BYTES < NET_MTU_BUDGET_BYTES, "RoundStart wire size exceeds MTU budget");
+static_assert(NET_WIRE_LOBBY_ACTION_BYTES < NET_MTU_BUDGET_BYTES, "LobbyAction wire size exceeds MTU budget");
+static_assert(NET_WIRE_APPEARANCE_UPDATE_BYTES < NET_MTU_BUDGET_BYTES, "AppearanceUpdate wire size exceeds MTU budget");
+static_assert(NET_WIRE_CLIENT_INPUT_MAX_BYTES < NET_MTU_BUDGET_BYTES, "ClientInput max wire size exceeds MTU budget");
+
+void checkUnderMtu(const char* scenario, const std::vector<std::uint8_t>& raw) {
+    const std::string name(scenario);
+    const std::size_t bytes = raw.size();
+    const std::size_t over = bytes >= NET_MTU_BUDGET_BYTES ? (bytes - NET_MTU_BUDGET_BYTES + 1) : 0;
+    CHECK_MESSAGE(bytes < NET_MTU_BUDGET_BYTES,
+                  "ENet MTU budget exceeded in [" << name << "]: " << bytes << " B >= " << NET_MTU_BUDGET_BYTES
+                                                  << " B (over strict <1350 B limit by " << over << " B)");
+    MESSAGE("MTU [" << name << "]: " << bytes << " / " << NET_MTU_BUDGET_BYTES << " B ("
+                    << (bytes < NET_MTU_BUDGET_BYTES ? NET_MTU_BUDGET_BYTES - bytes : 0) << " B headroom)");
+}
+
+TeammateState makeFullTeammate(int slot, bool downed, bool rental) {
+    TeammateState tm;
+    tm.slot = slot;
+    tm.name = "Player" + std::to_string(slot);
+    tm.pos = {static_cast<float>(slot) * 2.5f, 0.0f, -4.0f};
+    tm.vel = {2.1f, 0.0f, -1.2f};
+    tm.yaw = 1.25f;
+    tm.pitch = -0.15f;
+    tm.crouchRatio = 0.5f;
+    tm.sprintRatio = 0.8f;
+    tm.adsRatio = 0.7f;
+    tm.muzzleFlash = 0.4f;
+    tm.onGround = true;
+    tm.laserOn = true;
+    tm.downed = downed;
+    if (downed) {
+        tm.bleedoutRemaining = 14.5f;
+        tm.reviveProgress = 0.35f;
+        tm.reviveShieldRemaining = 2.0f;
+    }
+    tm.health = downed ? 0.0f : 150.0f;
+    tm.healthMax = 150.0f;
+    tm.armor = 150.0f;
+    tm.armorMax = 150.0f;
+    tm.shotNumber = 120 + slot * 17;
+    tm.stepPhase = 2.2f;
+    tm.sparePlates = 3;
+    tm.kills = 18 + slot * 5;
+    tm.headshots = 6 + slot;
+    tm.revives = 2;
+    tm.pingMs = 35 + slot * 4;
+    tm.damage = 4200 + slot * 300;
+    tm.assists = 5;
+    tm.saviorKills = 2;
+    tm.explosionKills = 3;
+    tm.specialistKills = 4;
+    tm.damageTaken = 380;
+    tm.activeWeaponKind = static_cast<std::uint8_t>(slot % WEAPON_COUNT);
+    tm.hasRentalWeapon = rental;
+    tm.rentalWeaponSeed = rental ? static_cast<std::uint32_t>(0x12345678u + slot) : 0u;
+    tm.fieldNewBits = 3;
+    tm.ksAirstrikeBits = 1;
+    tm.ksTurretBits = 1;
+    tm.ksJuggernautBits = 2;
+    tm.active = true;
+    return tm;
+}
+
+PacketSnapshot makeBaseCoopSnapshot() {
+    PacketSnapshot snap;
+    snap.serverTick = 12000;
+    snap.ackedSeq = 11998;
+    snap.waves.phase = WavePhase::Combat;
+    snap.waves.wave = 15;
+    snap.waves.total = 40;
+    snap.waves.left = 24;
+    snap.waves.remaining = 24.0f;
+    snap.waves.time = 640.0f;
+    snap.waves.riskOffer = WaveRisk::MoreSpecialists;
+    snap.waves.riskActive = WaveRisk::Aggressive;
+    snap.waves.riskAccepted = true;
+    snap.waves.riskVotesMask = 0x03FFu;
+    snap.waves.riskRequired = 6;
+    snap.waves.specialPreview = SpecialWave::Blackout;
+    snap.waves.specialActive = SpecialWave::Ambush;
+    snap.waves.hardcore = true;
+    snap.waves.uavRemaining = 22.0f;
+    snap.waves.uavOwner = 0;
+    snap.waves.contractKind = MiniContractKind::Hvt;
+    snap.waves.contractActive = true;
+    snap.waves.contractTargetIndex = 0;
+    snap.waves.contractPos = {14.0f, 0.0f, -12.0f};
+    snap.waves.contractRemaining = 28.0f;
+    snap.waves.contractDuration = 45.0f;
+    snap.waves.contractProgress = 0.5f;
+
+    snap.weaponCount = STATE_WEAPON_SLOTS;
+    snap.activeWeapon = 0;
+    for (int i = 0; i < STATE_WEAPON_SLOTS; ++i) {
+        snap.weaponSlots[static_cast<std::size_t>(i)].weaponClass = i;
+        snap.weaponSlots[static_cast<std::size_t>(i)].magazine = 24;
+        snap.weaponSlots[static_cast<std::size_t>(i)].reserve = 120;
+    }
+
+    snap.player.pos = {4.0f, 0.0f, -2.0f};
+    snap.player.vel = {3.2f, 0.0f, 1.1f};
+    snap.player.health = 110.0f;
+    snap.player.healthMax = 150.0f;
+    snap.player.armor = 120.0f;
+    snap.player.armorMax = 180.0f;
+    snap.player.sparePlates = 4;
+    snap.player.fieldKind = static_cast<std::uint8_t>(FieldUpgradeKind::MedicStation);
+    snap.player.killstreak = 280;
+    snap.player.stunRemaining = 0.4f;
+    snap.player.empRemaining = 2.5f;
+    snap.player.sentryLockActive = true;
+    snap.player.reviveShieldRemaining = 2.2f;
+    snap.player.vexBuffKind = VexBuffKind::Damage;
+    snap.player.vexBuffWaves = 2;
+
+    snap.kills = 85;
+    snap.headshots = 32;
+    snap.xpTotal = 14200;
+    snap.streak = 18;
+    snap.bestStreak = 25;
+    for (int i = 0; i < 6; ++i) snap.medals[static_cast<std::size_t>(i)] = i + 1;
+    snap.weaponCounters[0] = {420, 290};
+    snap.weaponCounters[1] = {60, 44};
+    snap.weaponCounters[2] = {15, 11};
+    snap.hasFieldKs = true;
+    return snap;
+}
+
+} // namespace
+
+TEST_CASE("ENet MTU budget: fixed-layout packets match wire-size constants and stay under 1350 B") {
+    const auto statusReq = packStatusRequest();
+    CHECK(statusReq.size() == NET_WIRE_STATUS_REQUEST_BYTES);
+    checkUnderMtu("StatusRequest", statusReq);
+    CHECK(unpackStatusRequest(statusReq.data(), statusReq.size()));
+
+    PacketStatusResponse statusResp;
+    statusResp.players = MAX_COOP_PLAYERS;
+    statusResp.maxPlayers = MAX_COOP_PLAYERS;
+    statusResp.inGame = true;
+    statusResp.wave = 25;
+    statusResp.accountRequired = true;
+    statusResp.activeRooms = MAX_COOP_ROOMS;
+    const auto statusRespRaw = packStatusResponse(statusResp);
+    CHECK(statusRespRaw.size() == NET_WIRE_STATUS_RESPONSE_BYTES);
+    checkUnderMtu("StatusResponse", statusRespRaw);
+    PacketStatusResponse statusRespOut;
+    CHECK(unpackStatusResponse(statusRespRaw.data(), statusRespRaw.size(), statusRespOut));
+
+    PacketRoundStart roundStart;
+    roundStart.seed = 0xDEADBEEFCAFE1234ull;
+    roundStart.openMode = true;
+    roundStart.ownSlot = 9;
+    roundStart.hardcore = true;
+    roundStart.isPvp1v1 = true;
+    roundStart.mirrorRandom = true;
+    const auto roundStartRaw = packRoundStart(roundStart);
+    CHECK(roundStartRaw.size() == NET_WIRE_ROUND_START_BYTES);
+    checkUnderMtu("RoundStart", roundStartRaw);
+    PacketRoundStart roundStartOut;
+    CHECK(unpackRoundStart(roundStartRaw.data(), roundStartRaw.size(), roundStartOut));
+
+    PacketLobbyAction lobbyAct;
+    lobbyAct.ready = true;
+    lobbyAct.start = true;
+    lobbyAct.setHardcore = true;
+    lobbyAct.hardcore = true;
+    lobbyAct.setMirrorRandom = true;
+    lobbyAct.mirrorRandom = true;
+    lobbyAct.rematchVote = true;
+    const auto lobbyActRaw = packLobbyAction(lobbyAct);
+    CHECK(lobbyActRaw.size() == NET_WIRE_LOBBY_ACTION_BYTES);
+    checkUnderMtu("LobbyAction", lobbyActRaw);
+    PacketLobbyAction lobbyActOut;
+    CHECK(unpackLobbyAction(lobbyActRaw.data(), lobbyActRaw.size(), lobbyActOut));
+
+    NetAppearance app{50, 3, 2, 1, 2, 4, 5};
+    const auto appRaw = packAppearanceUpdate(app);
+    CHECK(appRaw.size() == NET_WIRE_APPEARANCE_UPDATE_BYTES);
+    checkUnderMtu("AppearanceUpdate", appRaw);
+    NetAppearance appOut;
+    CHECK(unpackAppearanceUpdate(appRaw.data(), appRaw.size(), appOut));
+    CHECK(appOut == app);
+
+    PacketClientInput ci;
+    ci.seq = 99999;
+    ci.targetTick = 99990;
+    ci.targetTickFrac = 200;
+    ci.input.buttons = 0xFFFFFFFFu;
+    ci.input.yaw = 1.5f;
+    ci.input.pitch = -0.35f;
+    ci.spectatorSlot = MAX_COOP_PLAYERS - 1;
+    for (int i = 0; i < 3; ++i) {
+        ClientInputEntry e;
+        e.seq = ci.seq - static_cast<std::uint32_t>(i + 1);
+        e.targetTick = ci.targetTick - static_cast<std::uint32_t>(i + 1);
+        e.targetTickFrac = 128;
+        e.input = ci.input;
+        ci.history.push_back(e);
+    }
+    const auto ciRaw = packClientInput(ci);
+    CHECK(ciRaw.size() == NET_WIRE_CLIENT_INPUT_MAX_BYTES);
+    checkUnderMtu("ClientInput (max 3 history + spectator)", ciRaw);
+    PacketClientInput ciOut;
+    REQUIRE(unpackClientInput(ciRaw.data(), ciRaw.size(), ciOut));
+    CHECK(ciOut.history.size() == 3);
+    CHECK(ciOut.spectatorSlot == MAX_COOP_PLAYERS - 1);
+}
+
+TEST_CASE("ENet MTU budget: worst-case PacketSnapshot scenarios stay strictly under 1350 B") {
+    SUBCASE("4-player co-op full combat (3 teammates, 21 enemies, projectiles, world objects, pings, mortars)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        for (int p = 1; p < 4; ++p) {
+            snap.teammates.push_back(makeFullTeammate(p, p == 1, p == 2));
+        }
+        static constexpr EnemyType MIX[] = {
+            EnemyType::Soldier, EnemyType::Rusher, EnemyType::Armored, EnemyType::Infiltrator,
+            EnemyType::Grenadier, EnemyType::Sniper, EnemyType::Bomber, EnemyType::Shieldbearer,
+        };
+        for (std::uint16_t i = 0; i < 21; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = MIX[i % (sizeof(MIX) / sizeof(MIX[0]))];
+            ee.state.health = 140.0f;
+            ee.state.helmet = (i % 3 == 0);
+            ee.state.armored = (i % 2 == 0);
+            ee.state.figure.pos = {static_cast<float>(i) * 1.5f, 0.0f, 12.0f};
+            snap.enemies.push_back(ee);
+        }
+        for (int i = 0; i < 3; ++i) {
+            Grenade g;
+            g.kind = i;
+            g.pos = {static_cast<float>(i) * 2.0f, 1.5f, 4.0f};
+            g.vel = {3.0f, 4.0f, -8.0f};
+            g.fuse = 1.8f;
+            snap.grenades.push_back(g);
+        }
+        snap.smoke.push_back(SmokeCloud{{3.0f, 0.0f, 6.0f}, 2.0f, 12.0f, 4.5f});
+        snap.firePatches.push_back(FireField{{5.0f, 0.0f, 7.0f}, 3.6f, 1.2f, 7.0f, 48.0f, 0, EnemyType::Pyro});
+        for (int i = 0; i < 3; ++i) {
+            LootDrop l;
+            l.kind = (i == 2) ? LOOT_RENTAL_WEAPON : LOOT_PLATE;
+            l.rarity = LootRarity::Epic;
+            l.weapon = (i == 2) ? static_cast<int>(WeaponClass::Vector) : -1;
+            l.seed = (i == 2) ? 0xCAFEBABEu : 0u;
+            l.pos = {static_cast<float>(i) * 2.0f, 0.1f, 3.0f};
+            l.age = 4.0f;
+            snap.loot.push_back(l);
+        }
+        for (int i = 0; i < 3; ++i) {
+            WorldObject wo;
+            wo.kind = static_cast<WorldObjectKind>(i);
+            wo.owner = static_cast<std::int8_t>(i);
+            wo.pos = {-2.0f * static_cast<float>(i), 0.0f, 2.0f};
+            wo.charges = 6;
+            wo.usedMask = 0x000Fu;
+            snap.worldObjects.push_back(wo);
+        }
+        for (int i = 0; i < 3; ++i) {
+            WorldPing pi;
+            pi.kind = PingKind::Enemy;
+            pi.player = static_cast<std::int8_t>(i);
+            pi.pos = {static_cast<float>(i) * 4.0f, 1.2f, 10.0f};
+            pi.targetIndex = i;
+            pi.age = 1.0f;
+            pi.duration = 8.0f;
+            snap.pings.push_back(pi);
+        }
+        snap.mortarTargets.push_back(MortarTarget{{8.0f, 0.0f, 14.0f}, 1.4f, 2.5f, 6.5f, 0});
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("4p co-op full combat (21 enemies + projectiles + world objects)", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.teammates.size() == 3);
+        CHECK(out.enemies.size() == 21);
+        CHECK(out.grenades.size() == 3);
+    }
+
+    SUBCASE("10-player co-op heavy combat (9 full-stat teammates, 11 enemies, projectiles, world objects, pings)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+            snap.teammates.push_back(makeFullTeammate(p, p == 1, p == 2));
+        }
+        static constexpr EnemyType MIX[] = {
+            EnemyType::Soldier, EnemyType::Rusher, EnemyType::Armored, EnemyType::Infiltrator,
+            EnemyType::Grenadier, EnemyType::Sniper, EnemyType::Bomber, EnemyType::Shieldbearer,
+        };
+        for (std::uint16_t i = 0; i < 11; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = MIX[i % (sizeof(MIX) / sizeof(MIX[0]))];
+            ee.state.health = 140.0f;
+            ee.state.helmet = (i % 3 == 0);
+            ee.state.armored = (i % 2 == 0);
+            ee.state.figure.pos = {static_cast<float>(i) * 1.5f, 0.0f, 12.0f};
+            snap.enemies.push_back(ee);
+        }
+        for (int i = 0; i < 2; ++i) {
+            Grenade g;
+            g.kind = i;
+            g.pos = {static_cast<float>(i) * 2.0f, 1.5f, 4.0f};
+            g.vel = {3.0f, 4.0f, -8.0f};
+            g.fuse = 1.8f;
+            snap.grenades.push_back(g);
+        }
+        snap.smoke.push_back(SmokeCloud{{3.0f, 0.0f, 6.0f}, 2.0f, 12.0f, 4.5f});
+        snap.firePatches.push_back(FireField{{5.0f, 0.0f, 7.0f}, 3.6f, 1.2f, 7.0f, 48.0f, 0, EnemyType::Pyro});
+        for (int i = 0; i < 2; ++i) {
+            LootDrop l;
+            l.kind = (i == 1) ? LOOT_RENTAL_WEAPON : LOOT_PLATE;
+            l.rarity = LootRarity::Epic;
+            l.weapon = (i == 1) ? static_cast<int>(WeaponClass::Vector) : -1;
+            l.seed = (i == 1) ? 0xCAFEBABEu : 0u;
+            l.pos = {static_cast<float>(i) * 2.0f, 0.1f, 3.0f};
+            l.age = 4.0f;
+            snap.loot.push_back(l);
+        }
+        for (int i = 0; i < 2; ++i) {
+            WorldObject wo;
+            wo.kind = static_cast<WorldObjectKind>(i);
+            wo.owner = static_cast<std::int8_t>(i);
+            wo.pos = {-2.0f * static_cast<float>(i), 0.0f, 2.0f};
+            wo.charges = 6;
+            wo.usedMask = 0x000Fu;
+            snap.worldObjects.push_back(wo);
+        }
+        for (int i = 0; i < 2; ++i) {
+            WorldPing pi;
+            pi.kind = PingKind::Enemy;
+            pi.player = static_cast<std::int8_t>(i);
+            pi.pos = {static_cast<float>(i) * 4.0f, 1.2f, 10.0f};
+            pi.targetIndex = i;
+            pi.age = 1.0f;
+            pi.duration = 8.0f;
+            snap.pings.push_back(pi);
+        }
+        snap.mortarTargets.push_back(MortarTarget{{8.0f, 0.0f, 14.0f}, 1.4f, 2.5f, 6.5f, 0});
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("10p co-op heavy combat (9 teammates + 11 enemies + projectiles + world)", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.teammates.size() == 9);
+        CHECK(out.enemies.size() == 11);
+        CHECK(out.grenades.size() == 2);
+    }
+
+    SUBCASE("10-player Commander VEX boss wave (all telegraphs + blackout + all local field/KS blocks)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        snap.waves.wave = 30;
+        snap.waves.bossBlackoutRemaining = 14.0f;
+        for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+            snap.teammates.push_back(makeFullTeammate(p, false, false));
+        }
+        for (std::uint16_t i = 0; i < 18; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = (i == 0) ? EnemyType::CommanderVex : EnemyType::Soldier;
+            ee.state.health = (i == 0) ? 48000.0f : 130.0f;
+            ee.state.figure.pos = {static_cast<float>(i), 0.0f, 15.0f};
+            snap.enemies.push_back(ee);
+        }
+        snap.vex.active = true;
+        snap.vex.soldierIndex = 0;
+        snap.vex.phase = 3;
+        snap.vex.overheated = true;
+        snap.vex.shieldActive = true;
+        snap.vex.health = 48000.0f;
+        snap.vex.healthMax = 60600.0f;
+        snap.vex.shield = 9500.0f;
+        snap.vex.shieldMax = 12000.0f;
+        snap.vex.moduleMask = 0x0Fu;
+        snap.vex.warnLaserActive = true;
+        snap.vex.warnLaserFrom = {0.0f, 2.4f, 15.0f};
+        snap.vex.warnLaserTo = {4.0f, 1.3f, -2.0f};
+        snap.vex.rocketLaserActive = true;
+        snap.vex.rocketTargets = {Vec3{2, 0, 0}, Vec3{4, 0, -2}, Vec3{6, 0, 1}};
+        snap.vex.flareActive = true;
+        snap.vex.flarePos = {-6.0f, 0.0f, 8.0f};
+        snap.vex.napalmActive = true;
+        snap.vex.napalmStart = {-5.0f, 0.0f, 4.0f};
+        snap.vex.napalmEnd = {7.0f, 0.0f, 4.0f};
+        snap.vex.napalmRem = 6.0f;
+        // All local-player field & killstreak blocks active simultaneously
+        snap.player.fieldExtra.specialMagRounds = 200;
+        snap.player.fieldExtra.adrenalineShieldRem = 1.5f;
+        snap.player.fieldExtra.reviveFraction = 0.5f;
+        snap.player.fieldExtra.inHealRing = true;
+        snap.player.ksAirstrike.napalmAiming = true;
+        snap.player.ksTurret.sentryPreview = true;
+        snap.player.ksTurret.previewClear = true;
+        snap.player.ksTurret.hint = KS_TURRET_HINT_AIRSPACE_FULL;
+        snap.player.ksJuggernaut.suitActive = true;
+        snap.player.ksJuggernaut.ammo = 250;
+        snap.player.ksJuggernaut.armor = 600.0f;
+        snap.player.ksJuggernaut.armorMax = 600.0f;
+        snap.player.ksJuggernaut.spinUp = 1.0f;
+        snap.player.ksJuggernaut.remaining = 30.0f;
+        snap.player.ksJuggernaut.firing = true;
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("10p Commander VEX boss wave (all telegraphs + 18 enemies + all field/KS)", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.vex.active);
+        CHECK(out.vex.napalmActive);
+        CHECK(out.player.ksJuggernaut.suitActive);
+    }
+
+    SUBCASE("10-player Phase 1 mini-boss wave (4 mini-bosses + 3 active sentries + 3 shurikens + 8 escorts)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+            snap.teammates.push_back(makeFullTeammate(p, false, false));
+        }
+        const EnemyType bosses[4] = {EnemyType::Pyro, EnemyType::Phantom, EnemyType::Technician, EnemyType::Juggernaut};
+        for (std::uint16_t i = 0; i < 4; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = bosses[i];
+            ee.state.health = (bosses[i] == EnemyType::Juggernaut) ? 9500.0f : 1200.0f;
+            ee.state.maxHealth = (bosses[i] == EnemyType::Juggernaut) ? 15000.0f : 1600.0f;
+            ee.state.tankIntact = true;
+            ee.state.flameActive = true;
+            ee.state.droneActive = true;
+            ee.state.shieldFieldActive = true;
+            ee.state.figure.pos = {static_cast<float>(i) * 3.0f, 0.0f, 12.0f};
+            snap.enemies.push_back(ee);
+        }
+        for (std::uint16_t i = 4; i < 12; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = EnemyType::Soldier;
+            ee.state.health = 100.0f;
+            ee.state.figure.pos = {static_cast<float>(i), 0.0f, 14.0f};
+            snap.enemies.push_back(ee);
+        }
+        for (int i = 0; i < 3; ++i) {
+            SentryState s;
+            s.id = static_cast<std::uint16_t>(10 + i);
+            s.ownerEngineer = 2;
+            s.pos = {static_cast<float>(i) * 3.0f, 0.0f, 6.0f};
+            s.health = 130.0f;
+            s.healthMax = 130.0f;
+            s.laserOn = true;
+            s.laserEnd = {1.0f, 1.2f, -4.0f};
+            s.targetPlayer = i;
+            s.prioPlayerId = i;
+            s.prioActive = true;
+            snap.sentries.push_back(s);
+        }
+        for (int k = 0; k < 3; ++k) {
+            Grenade sh;
+            sh.kind = GRENADE_SHURIKEN;
+            sh.pos = {static_cast<float>(k), 1.3f, 5.0f};
+            sh.vel = {0.0f, 0.0f, -30.0f};
+            sh.fromEnemy = true;
+            sh.spin = 2.0f;
+            snap.grenades.push_back(sh);
+        }
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("10p Phase 1 mini-boss wave (4 bosses + 8 escorts + 3 sentries + 3 shurikens)", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.enemies.size() == 12);
+        CHECK(out.sentries.size() == 3);
+        CHECK(out.grenades.size() == 3);
+    }
+
+    SUBCASE("10-player bled-out spectator snapshot (full 3-weapon spectator state + 13 enemies)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        snap.player.bledOut = true;
+        for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+            snap.teammates.push_back(makeFullTeammate(p, false, false));
+        }
+        for (std::uint16_t i = 0; i < 13; ++i) {
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = EnemyType::Soldier;
+            ee.state.health = 100.0f;
+            ee.state.figure.pos = {static_cast<float>(i), 0.0f, 10.0f};
+            snap.enemies.push_back(ee);
+        }
+        snap.spectator.active = true;
+        snap.spectator.slot = 1;
+        snap.spectator.player = snap.player;
+        snap.spectator.player.bledOut = false;
+        snap.spectator.weaponCount = STATE_WEAPON_SLOTS;
+        snap.spectator.activeWeapon = 1;
+        snap.spectator.weaponSlots = snap.weaponSlots;
+        snap.spectator.view.cameraRoll = 0.08f;
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("10p bled-out spectator (3 spectator weapons + 13 enemies)", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.spectator.active);
+        CHECK(out.spectator.slot == 1);
+    }
+
+    SUBCASE("1v1 PvP Duel worst-case snapshot (Killhouse overtime + killer card + projectiles)") {
+        PacketSnapshot snap = makeBaseCoopSnapshot();
+        snap.waves = WaveState{};
+        snap.hasFieldKs = false;
+        snap.teammates.push_back(makeFullTeammate(1, false, false));
+        snap.pvp.active = true;
+        snap.pvp.mirrorRandom = true;
+        snap.pvp.phase = PvpPhase::Overtime;
+        snap.pvp.round = 13;
+        snap.pvp.roundsToWin = 7;
+        snap.pvp.score = {6, 6};
+        snap.pvp.deaths = {6, 6};
+        snap.pvp.timer = 11.4f;
+        snap.pvp.captureProgress = 0.65f;
+        snap.pvp.captureHolder = 0;
+        snap.pvp.captureContested = true;
+        snap.pvp.sidesSwapped = true;
+        snap.pvp.killerSlot = 1;
+        snap.pvp.killerWeapon = static_cast<std::int8_t>(WeaponClass::Sniper);
+        snap.pvp.killerSource = KillSource::Weapon;
+        snap.pvp.killerRemainingHp = 42.5f;
+        snap.pvp.killerHeadshot = true;
+        snap.pvp.enemyShotBlipTimer = 1.2f;
+        snap.pvp.enemyShotBlipYaw = 2.1f;
+        for (int i = 0; i < 4; ++i) {
+            Grenade g;
+            g.kind = i % 3;
+            g.pos = {static_cast<float>(i), 1.0f, 2.0f};
+            g.vel = {2.0f, 3.0f, -5.0f};
+            snap.grenades.push_back(g);
+        }
+        snap.smoke.push_back(SmokeCloud{{0.0f, 0.0f, 0.0f}, 3.0f, 12.0f, 4.0f});
+        snap.firePatches.push_back(FireField{{2.0f, 0.0f, -2.0f}, 3.6f, 2.0f, 7.0f, 48.0f, 0, EnemyType::Pyro});
+        snap.pings.push_back(WorldPing{PingKind::Location, 0, {1.0f, 0.0f, 3.0f}, -1, 1.0f, 8.0f, 0});
+
+        const auto raw = packSnapshot(snap);
+        checkUnderMtu("1v1 PvP Duel worst-case", raw);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.pvp.active);
+        CHECK(out.pvp.captureContested);
+        CHECK(out.pvp.killerHeadshot);
+    }
+}
+
+TEST_CASE("ENet MTU budget: PacketFieldKsWorld absolute hard-cap worst case stays strictly under 1350 B") {
+    PacketFieldKsWorld pkt;
+    pkt.serverTick = 54321;
+    FieldKsWorld& w = pkt.world;
+
+    for (std::size_t i = 0; i < MAX_MEDIC_STATIONS; ++i) {
+        MedicStation st;
+        st.owner = static_cast<std::int8_t>(i);
+        st.pos = {static_cast<float>(i) * 2.0f, 0.0f, 3.0f};
+        st.yaw = 0.75f;
+        st.age = 4.0f;
+        st.duration = 20.0f;
+        st.health = 250.0f;
+        w.field.stations.push_back(st);
+    }
+    w.airstrike.jammerIncoming = 1.5f;
+    w.airstrike.jammerRemaining = 16.0f;
+    w.airstrike.jammerOwner = 9;
+    w.airstrike.jammerMask.assign(MAX_JAMMER_MASK_BYTES, 0xFFu);
+    for (std::size_t i = 0; i < MAX_NAPALM_ZONES; ++i) {
+        NapalmZone z;
+        z.owner = static_cast<std::int8_t>(i);
+        z.center = {12.0f, 0.0f, static_cast<float>(i) * 4.0f};
+        z.dir = -0.5f;
+        z.length = 22.0f;
+        z.width = 6.0f;
+        z.warning = 1.0f;
+        z.age = 3.0f;
+        z.duration = 12.0f;
+        w.airstrike.napalm.push_back(z);
+    }
+    for (std::size_t i = 0; i < MAX_PLAYER_SENTRIES; ++i) {
+        PlayerSentry s;
+        s.id = static_cast<std::uint16_t>(100 + i);
+        s.owner = static_cast<std::int8_t>(i);
+        s.pos = {-6.0f, 0.0f, static_cast<float>(i) * 2.0f};
+        s.yaw = 1.8f;
+        s.pitch = -0.1f;
+        s.health = 350.0f;
+        s.healthMax = 400.0f;
+        s.ammo = 150;
+        s.remaining = 45.0f;
+        s.deployFraction = 1.0f;
+        s.targetEnemy = 42;
+        s.muzzleFlash = 0.6f;
+        w.turret.sentries.push_back(s);
+    }
+    for (std::size_t i = 0; i < MAX_HUNTER_DRONES; ++i) {
+        HunterDrone d;
+        d.id = static_cast<std::uint16_t>(500 + i);
+        d.owner = static_cast<std::int8_t>(i % MAX_COOP_PLAYERS);
+        d.pos = {2.0f, 7.0f, static_cast<float>(i)};
+        d.vel = {1.0f, -2.5f, 15.0f};
+        d.targetEnemy = static_cast<std::int16_t>(i);
+        d.phase = 2;
+        d.age = 2.5f;
+        w.turret.drones.push_back(d);
+    }
+
+    const auto raw = packFieldKsWorld(pkt);
+    checkUnderMtu("PacketFieldKsWorld (all MAX_* lists full)", raw);
+    PacketFieldKsWorld out;
+    REQUIRE(unpackFieldKsWorld(raw.data(), raw.size(), out));
+    CHECK(out.world.field.stations.size() == MAX_MEDIC_STATIONS);
+    CHECK(out.world.airstrike.jammerMask.size() == MAX_JAMMER_MASK_BYTES);
+    CHECK(out.world.airstrike.napalm.size() == MAX_NAPALM_ZONES);
+    CHECK(out.world.turret.sentries.size() == MAX_PLAYER_SENTRIES);
+    CHECK(out.world.turret.drones.size() == MAX_HUNTER_DRONES);
+}

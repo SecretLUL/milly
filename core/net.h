@@ -8,6 +8,7 @@
 #include "core/game_state.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -49,6 +50,24 @@ inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;
 inline constexpr int NET_CHANNEL_COUNT = 2;
+
+// Single-UDP-packet payload budget for unreliable ENet packets (Snapshots, FieldKsWorld, ClientInput).
+// Staying strictly under 1,350 bytes avoids IP/UDP fragmentation across typical 1,400..1,500 B internet MTUs.
+inline constexpr std::size_t NET_MTU_BUDGET_BYTES = 1350;
+// Exact / upper-bound wire sizes for fixed-layout packets (verified against pack*() in tests/test_net_mtu.cpp).
+inline constexpr std::size_t NET_WIRE_STATUS_REQUEST_BYTES = 1;
+inline constexpr std::size_t NET_WIRE_STATUS_RESPONSE_BYTES = 13;
+inline constexpr std::size_t NET_WIRE_ROUND_START_BYTES = 15;
+inline constexpr std::size_t NET_WIRE_LOBBY_ACTION_BYTES = 12;
+inline constexpr std::size_t NET_WIRE_APPEARANCE_UPDATE_BYTES = 8;
+inline constexpr std::size_t NET_WIRE_CLIENT_INPUT_MAX_BYTES = 87;
+
+static_assert(NET_WIRE_STATUS_REQUEST_BYTES < NET_MTU_BUDGET_BYTES, "StatusRequest exceeds ENet MTU budget");
+static_assert(NET_WIRE_STATUS_RESPONSE_BYTES < NET_MTU_BUDGET_BYTES, "StatusResponse exceeds ENet MTU budget");
+static_assert(NET_WIRE_ROUND_START_BYTES < NET_MTU_BUDGET_BYTES, "RoundStart exceeds ENet MTU budget");
+static_assert(NET_WIRE_LOBBY_ACTION_BYTES < NET_MTU_BUDGET_BYTES, "LobbyAction exceeds ENet MTU budget");
+static_assert(NET_WIRE_APPEARANCE_UPDATE_BYTES < NET_MTU_BUDGET_BYTES, "AppearanceUpdate exceeds ENet MTU budget");
+static_assert(NET_WIRE_CLIENT_INPUT_MAX_BYTES < NET_MTU_BUDGET_BYTES, "ClientInput exceeds ENet MTU budget");
 
 enum class PacketKind : std::uint8_t {
     Hello = 1,

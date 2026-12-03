@@ -40,6 +40,8 @@ add_executable(milly_tests
   test_fall_over.cpp
   test_update.cpp
   test_text.cpp
+  test_icons.cpp
+  test_net_mtu.cpp
   ../client/text.cpp
   test_weapon.cpp
   test_weapons.cpp
