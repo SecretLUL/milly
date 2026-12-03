@@ -17,7 +17,7 @@ Native **C++20** first-person PvE/PvP shooter without an engine (`raylib`, `Jolt
 2. **Silent automated runs:** Always pass `--mute --hidden` (or `--volume 0`) for automated `milly` runs.
 3. **Core determinism:** Inside `core/`, never use wall clocks (`std::chrono` for sim), `std::random_device`, or pointer-address ordering. Use `Random` in `core/`; keep visual randomness in `client/` (`visualTime`).
 4. **Local multiplayer only:** Never run automated tests against live servers—test offline, in sandbox, or against local `milly_server --coop` (`127.0.0.1`). Coordinate protocol changes beforehand.
-5. **Localization & deps:** Do **not** update `assets/lang/de.toml` or `docs/de/` unless explicitly asked. Ask before adding third-party libraries.
+5. **Localization & deps:** Do **not** update any language other than english in `assets/lang/` or `docs/` unless explicitly asked. Ask before adding third-party libraries.
 
 ## Build, Test & Git
 
