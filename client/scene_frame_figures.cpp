@@ -481,7 +481,7 @@ void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion
     Vec3 handLocal = isMg ? Vec3{0.02f, -0.045f, 0.15f} : (isShotgun ? Vec3{0.01f, -0.035f, 0.12f} : Vec3{0.01f, -0.030f, 0.12f});
     if (isJuggernaut) {
         gripLocal = {-0.02f, 0.03f, -0.34f}; // rear trigger grip of Minigun
-        handLocal = {0.06f, 0.15f, 0.04f};   // top chainsaw carry handle
+        handLocal = {0.02f, 0.165f, 0.105f}; // top transverse chainsaw carry handle
     } else if (isVex) {
         gripLocal = {0.0f, -0.085f, -0.22f}; // pistol grip of combo rifle
         handLocal = {0.01f, -0.065f, 0.16f}; // foregrip of combo rifle

@@ -21,6 +21,9 @@ constexpr unsigned int LASER = 0x16181A;       // targeting laser module (enemy 
 constexpr float BARREL_CIRCLE = 0.043f;        // radius of the 6-barrel circle
 constexpr float BARREL_D = 0.021f;
 constexpr float RING_Z = -0.072f, RING_R = 0.104f;
+// Front transverse carry handle (X-Y plane, horizontal top grip bar along X)
+constexpr float HANDLE_Z = 0.046f;
+constexpr float HANDLE_TOP_Y = 0.203f;
 // Pistol grip: center and tilt (top forward)
 constexpr Vec3 GRIP_CENTER{0.0f, 0.158f, -0.373f};
 constexpr float GRIP_TILT = 0.30f;
@@ -100,12 +103,16 @@ void buildFixedParts(WeaponBuilder& b) {
         b.steel({0.0f, 0.086f, z}, {0.020f, 0.044f, 0.016f}, FRAME);
     }
 
-    // 4. Carry handle: closed loop in Y-Z plane, front on frame (left hand grips top)
-    for (float z : {-0.085f, 0.035f}) b.steel({0.0f, 0.128f, z}, {0.140f, 0.012f, 0.016f}, FRAME); // base crossbars
-    for (float z : {-0.085f, 0.035f}) b.steel({0.0f, 0.152f, z}, {0.016f, 0.042f, 0.016f}, FRAME); // uprights
-    b.arc({0.0f, 0.170f, -0.085f}, {0.0f, 0.192f, -0.085f}, {0.0f, 0.192f, -0.063f}, 0.016f, 0.016f, 4, FRAME);
-    b.arc({0.0f, 0.192f, 0.013f}, {0.0f, 0.192f, 0.035f}, {0.0f, 0.170f, 0.035f}, 0.016f, 0.016f, 4, FRAME);
-    b.steel({0.0f, 0.192f, -0.025f}, {0.016f, 0.016f, 0.080f}, FRAME); // top grip bar
+    // 4. Carry handle: transverse inverted-U loop in X-Y plane at front of frame (horizontal top grip bar along X)
+    b.steel({0.0f, 0.128f, HANDLE_Z}, {0.140f, 0.012f, 0.024f}, FRAME); // base mounting crossbar across frame rails
+    for (float x : {-0.060f, 0.060f}) {
+        b.steel({x, 0.158f, HANDLE_Z}, {0.0164f, 0.052f, 0.0204f}, FRAME); // left/right uprights on frame rails
+    }
+    b.arc({-0.060f, 0.183f, HANDLE_Z}, {-0.060f, HANDLE_TOP_Y, HANDLE_Z}, {-0.040f, HANDLE_TOP_Y, HANDLE_Z},
+          0.020f, 0.016f, 5, FRAME); // left rounded corner
+    b.arc({0.040f, HANDLE_TOP_Y, HANDLE_Z}, {0.060f, HANDLE_TOP_Y, HANDLE_Z}, {0.060f, 0.183f, HANDLE_Z},
+          0.020f, 0.016f, 5, FRAME); // right rounded corner
+    b.steel({0.0f, HANDLE_TOP_Y, HANDLE_Z}, {0.082f, 0.0164f, 0.0204f}, FRAME); // horizontal top grip bar along X
 
     // 5. Rear upper pistol grip (rubberized, finger grooves front, thumb fire button on top)
     const Mat4 grip = translation(GRIP_CENTER) * rotationX(GRIP_TILT);
@@ -170,7 +177,7 @@ void buildBarrelCluster(WeaponBuilder& b) {
     b.cylinderZ({0.0f, 0.0f, 0.5285f}, 0.032f, 0.006f, BORE, InstanceKind::Normal); // center hole
 }
 
-// --- Hands: right on pistol grip, left on top of carry handle --------------
+// --- Hands: right on pistol grip, left overhand across horizontal top carry handle ---
 void buildHands(WeaponBuilder& b) {
     using namespace minigun_parts;
     const Mat4 grip = translation(GRIP_CENTER) * rotationX(GRIP_TILT);
@@ -184,13 +191,16 @@ void buildHands(WeaponBuilder& b) {
     const Vec3 rElbow{0.090f, 0.010f, -0.640f};
     drawPlayerForearm(b, lerp(rElbow, rHand, 0.52f), lookToward(rHand - rElbow), 0.30f, 0.062f, false);
 
-    const Vec3 lHand{-0.004f, 0.199f, -0.022f};
-    b.polymer(lHand, {0.050f, 0.036f, 0.078f}, GLOVE);
-    b.polymer(lHand + Vec3{-0.026f, 0.006f, 0.012f}, {0.008f, 0.026f, 0.050f}, KNUCKLE);
-    b.polymer(lHand + Vec3{0.020f, -0.020f, 0.004f}, {0.016f, 0.024f, 0.070f}, GLOVE); // fingers around bar
-    const Vec3 lElbow{-0.250f, 0.060f, -0.300f};
-    const Vec3 lWrist = lHand + Vec3{-0.018f, -0.012f, -0.030f};
-    drawPlayerForearm(b, lerp(lElbow, lWrist, 0.52f), lookToward(lWrist - lElbow), 0.32f, 0.062f, true);
+    // Left hand grasps the horizontal transverse bar overhand (width along X, fingers curled over front +Z)
+    const Vec3 lHand{0.0f, HANDLE_TOP_Y + 0.008f, HANDLE_Z - 0.002f};
+    b.polymer(lHand, {0.072f, 0.034f, 0.048f}, GLOVE);
+    b.polymer(lHand + Vec3{0.0f, 0.014f, 0.013f}, {0.064f, 0.010f, 0.022f}, KNUCKLE);
+    b.polymer(lHand + Vec3{0.001f, -0.015f, 0.021f}, {0.066f, 0.028f, 0.017f}, GLOVE); // fingers over front of bar
+    b.polymer(lHand + Vec3{0.001f, -0.023f, 0.005f}, {0.062f, 0.015f, 0.023f}, GLOVE); // fingertips curled under bar
+    b.polymer(lHand + Vec3{0.034f, -0.010f, -0.013f}, {0.019f, 0.019f, 0.026f}, GLOVE, rotationY(-0.25f)); // thumb
+    const Vec3 lElbow{-0.265f, 0.030f, -0.250f};
+    const Vec3 lWrist = lHand + Vec3{-0.014f, -0.006f, -0.026f};
+    drawPlayerForearm(b, lerp(lElbow, lWrist, 0.58f), lookToward(lWrist - lElbow), 0.36f, 0.062f, true);
 }
 
 void setMinigunPoints(WeaponModel& model) {
