@@ -79,6 +79,14 @@ void drawTeammateMarkers(const HudFrame& f) {
     }
 }
 
+std::string fitHudName(const HudFrame& f, const std::string& name, float fontSize, float maxWidth) {
+    if (f.hud.textWidth(name, fontSize) <= maxWidth) return name;
+    std::string shortName = name;
+    while (shortName.size() > 3 && f.hud.textWidth(shortName + "…", fontSize) > maxWidth) shortName.pop_back();
+    if (shortName != name) shortName += "…";
+    return shortName;
+}
+
 void drawTeamCardsFull(const HudFrame& f, const std::vector<const TeammateState*>& activeList) {
     float ty = f.hud.topLeftUntil();
     const float boxW = 256.0f * f.m, boxH = 54.0f * f.m;
@@ -97,11 +105,8 @@ void drawTeamCardsFull(const HudFrame& f, const std::vector<const TeammateState*
 
         const float textX = f.margin + 10.0f * f.m;
         const float nameG = f.smallFont * 0.84f;
-        const std::string line = tm.name + "  (" + std::to_string(tm.kills) + " K)";
-        f.hud.text(line, textX, ty + 5.0f * f.m, nameG, Color{168, 228, 255, 255});
-
+        float rx = f.margin + boxW - 8.0f * f.m;
         if (!tm.downed && !spec) {
-            float rx = f.margin + boxW - 8.0f * f.m;
             if (tm.armorMax > 0.0f) {
                 const float eg = f.smallFont * 0.72f;
                 const float eh = std::round(13.5f * f.m);
@@ -115,9 +120,14 @@ void drawTeamCardsFull(const HudFrame& f, const std::vector<const TeammateState*
             }
             if (tm.reviveShieldRemaining > 0.01f) {
                 const float shS = std::round(14.0f * f.m);
-                f.ico.drawWithShadow("plate", rx - shS, ty + 5.0f * f.m, shS, Color{160, 240, 255, 255});
+                rx -= shS;
+                f.ico.drawWithShadow("plate", rx, ty + 5.0f * f.m, shS, Color{160, 240, 255, 255});
+                rx -= 6.0f * f.m;
             }
         }
+        const float maxNameW = std::max(rx - textX - 4.0f * f.m, 24.0f * f.m);
+        const std::string displayName = fitHudName(f, tm.name, nameG, maxNameW);
+        f.hud.text(displayName, textX, ty + 5.0f * f.m, nameG, Color{168, 228, 255, 255});
 
         if (tm.downed) {
             const std::string st = Tw("DOWNED! ") + std::to_string(static_cast<int>(std::ceil(tm.bleedoutRemaining))) + "s";
@@ -210,15 +220,8 @@ void drawTeamCardsCompact(const HudFrame& f, const std::vector<const TeammateSta
             rx -= 6.0f * f.m;
         }
         // Truncate name on the left so it never overlaps status/plates.
-        std::string shortName = tm.name;
         const float maxNameW = std::max(rx - tx - 4.0f * f.m, 24.0f * f.m);
-        const std::string killSuffix = " (" + std::to_string(tm.kills) + ")";
-        if (f.hud.textWidth(shortName + killSuffix, nameG) <= maxNameW) {
-            shortName += killSuffix;
-        } else {
-            while (shortName.size() > 3 && f.hud.textWidth(shortName + "…", nameG) > maxNameW) shortName.pop_back();
-            if (shortName != tm.name) shortName += "…";
-        }
+        const std::string shortName = fitHudName(f, tm.name, nameG, maxNameW);
         f.hud.text(shortName, tx, by + 3.0f * f.m, nameG, Color{168, 228, 255, 255});
 
         // Slim armor plates & HP bars in the lower half.

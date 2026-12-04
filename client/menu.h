@@ -224,6 +224,7 @@ struct SandboxResult {
     bool toggleInvulnerable = false;
     bool healAndPlates = false;
     bool ammoAndGrenades = false;
+    bool allKillstreaks = false;
 };
 
 // Which sounds the menu triggers this frame (main program plays them).

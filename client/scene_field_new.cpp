@@ -320,7 +320,8 @@ void drawHudFieldNew(const HudContext& ctx) {
     const WeaponState& w = s.weapon;
     const bool underbarrel = !p.knifeEquipped && w.underbarrelActive && w.underbarrelKind != 0;
     const int specialCount = std::min(f.specialMagRounds, s.weapon.ammo);
-    if (alive && specialCount > 0 && !ctx.hardcore && !p.knifeEquipped && !underbarrel && p.empRemaining <= 0.01f) {
+    if (alive && !p.ksJuggernaut.suitActive && specialCount > 0 && !ctx.hardcore && !p.knifeEquipped && !underbarrel &&
+        p.empRemaining <= 0.01f) {
         const float margin = 36.0f * m;
         const float right = static_cast<float>(ctx.width) - margin;
         const float bottom = static_cast<float>(ctx.height) - margin;
@@ -347,7 +348,7 @@ void drawHudFieldNew(const HudContext& ctx) {
     }
 
     // --- 5. Field circle hints: Adrenaline ready/jammed, Special Magazine not with this weapon ---
-    if (alive && !p.downed && p.fieldCharge >= 0.999f) {
+    if (alive && !p.downed && !p.ksJuggernaut.suitActive && p.fieldCharge >= 0.999f) {
         if (fieldKind == FieldUpgradeKind::EmergencyAdrenaline) {
             if (p.empRemaining > 0.01f) {
                 pillBottomRight(ctx, "field_adrenaline",

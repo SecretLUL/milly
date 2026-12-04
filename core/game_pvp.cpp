@@ -218,6 +218,7 @@ void Game::teleportCoopPlayer(int slot, Vec3 pos, float yaw) {
 
 void Game::startPvpMatch() {
     if (!pvpActive_) return;
+    s_.waves.time = 0.0f;
     s_.pvp.score = {0, 0};
     s_.pvp.deaths = {0, 0};
     s_.pvp.matchWinner = -1;
@@ -436,7 +437,6 @@ void Game::checkPvpRoundElimination() {
 void Game::updatePvpTick() {
     if (!pvpActive_) return;
     const PvpValues& pv = values_->pvp;
-    s_.waves.time += DT;
 
     // Decay per-player compass shot blips
     for (int slot = 0; slot < 2; ++slot) {
@@ -445,6 +445,9 @@ void Game::updatePvpTick() {
             sl.enemyShotBlipTimer = std::max(0.0f, sl.enemyShotBlipTimer - DT);
         }
     }
+
+    if (s_.pvp.phase == PvpPhase::MatchEnd || s_.pvp.phase == PvpPhase::Off) return;
+    s_.waves.time += DT;
 
     switch (s_.pvp.phase) {
     case PvpPhase::Freeze:

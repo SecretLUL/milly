@@ -155,7 +155,7 @@ void Game::handleEquipment(const Input& in) {
     // --- Insert armor plate (holding E inserts more sequentially; also works while sprinting) ---
     const ArmorValues& a = values_->armor;
     if (p.plateRatio > 0.0f) {
-        if (p.dead || p.downed || p.bledOut || p.mantling || p_.knifeTime >= 0.0f) {
+        if (p.dead || p.downed || p.bledOut || p.mantling || p_.knifeTime >= 0.0f || p.ksJuggernaut.suitActive) {
             p.plateRatio = 0.0f;
         } else {
             p.plateRatio += DT / std::max(a.insertDuration * perk_.plateFactor, 0.05f);
@@ -167,8 +167,9 @@ void Game::handleEquipment(const Input& in) {
                 emit(EventKind::PlateDone, p.pos);
             }
         }
-    } else if ((in.buttons & BTN_PLATE) && !p_.ePlateLock && free && p.sparePlates > 0 &&
-               p.armor < p.armorMax - 0.01f && p_.knifeTime < 0.0f && p.grenadeInHand == 0) {
+    } else if ((in.buttons & BTN_PLATE) && !p_.ePlateLock && free && !p.ksJuggernaut.suitActive &&
+               p.sparePlates > 0 && p.armor < p.armorMax - 0.01f && p_.knifeTime < 0.0f &&
+               p.grenadeInHand == 0) {
         p.plateRatio = 1.0e-4f;
         ws.reloading = false;
         ws.reloadRatio = 0.0f;

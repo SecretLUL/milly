@@ -1301,6 +1301,16 @@ TEST_CASE("VEX M2 Bodyguard Scaling (W10/W20 Solo vs Co-op), Phantom Blackout Pr
             callsP2 += countEvents(w20Coop, EventKind::VexBodyguardCall);
         }
         CHECK(callsP2 == 1);
+        CHECK(w20Coop.vexBodyguardCap(2) == 1);
+        CHECK(w20Coop.livingVexBodyguards() == 1);
+        // Clear the living P2 bodyguard before Phase 3 so the 2-player concurrent cap (1) allows the P3 bodyguard call.
+        for (SoldierState& s : w20Coop.mutableState().soldiers) {
+            if (s.alive && isBossEnemy(s.type) && s.type != EnemyType::CommanderVex) {
+                s.alive = false;
+                s.health = 0.0f;
+            }
+        }
+        CHECK(w20Coop.livingVexBodyguards() == 0);
         w20Coop.mutableState().soldiers[static_cast<std::size_t>(vIdx)].health =
             w20Coop.state().vex.healthMax * 0.30f;
         int callsP3 = 0;
@@ -1309,6 +1319,7 @@ TEST_CASE("VEX M2 Bodyguard Scaling (W10/W20 Solo vs Co-op), Phantom Blackout Pr
             callsP3 += countEvents(w20Coop, EventKind::VexBodyguardCall);
         }
         CHECK(callsP3 == 1);
+        CHECK(w20Coop.livingVexBodyguards() == 1);
         // Bodyguard has ~55% of regular mini-boss HP * co-op factor (NOT 55% of VEX's 20,000+ HP, Bug #7!).
         const float coopMod2 = 1.0f + values->bossWave.coopShieldModuleFactorPerPlayer;
         int guardIdx = -1;

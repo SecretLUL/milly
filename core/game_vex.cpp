@@ -26,10 +26,16 @@ constexpr std::size_t VEX_MAX_MORTAR_TARGETS = 8;
 constexpr int VEX_MAX_CIRCLES_PER_SALVO = 4;
 
 // Global breather pause (seconds) between two special abilities (slow-paced colossus pacing).
-float vexGlobalPause(std::uint8_t phase) {
-    if (phase >= 3) return 5.5f;
-    if (phase == 2) return 6.5f;
-    return 7.5f;
+float vexGlobalPause(std::uint8_t phase, float t, float maxReduction) {
+    float base = 7.5f;
+    if (phase >= 3) base = 5.5f;
+    else if (phase == 2) base = 6.5f;
+    if (t <= 0.0f) return base;
+    return std::max(base * (1.0f - maxReduction * t), 0.5f);
+}
+
+bool isPlayerActivelyReviving(const PlayerState& p) {
+    return p.revivingTarget >= 0 || p.revivingRatio > 0.0f;
 }
 
 float distPointToSegmentFlat(Vec3 p, Vec3 a, Vec3 b) {
@@ -53,6 +59,54 @@ float enemyDamageScalar(const GameState& s, const Values& w) {
 }
 
 } // namespace
+
+float Game::vexCoopOffenseFactor(int players) const {
+    if (players <= 1) return 0.0f;
+    const BossWaveValues& bw = values_->bossWave;
+    const float s = std::clamp(bw.coopOffenseTwoPlayerShare, 0.01f, 0.99f);
+    const int cap = std::max(bw.coopOffenseCapPlayers, 2);
+    if (players >= cap) return 1.0f;
+    const float raw = 1.0f - std::pow(1.0f - s, static_cast<float>(players - 1));
+    const float capRaw = 1.0f - std::pow(1.0f - s, static_cast<float>(cap - 1));
+    if (capRaw <= 1.0e-6f) return 1.0f;
+    return std::clamp(raw / capRaw, 0.0f, 1.0f);
+}
+
+float Game::vexCoopOffenseFactor() const {
+    if (!coopActive_) return 0.0f;
+    const int players = s_.vex.active ? vexInternal_.coopPlayers : coopPlayerCount();
+    return vexCoopOffenseFactor(players);
+}
+
+int Game::vexBodyguardCap(int players) const {
+    if (players <= 1) return 0;
+    const BossWaveValues& bw = values_->bossWave;
+    if (players <= 3) return std::max(bw.coopBodyguardCapSmall, 0);
+    if (players <= 6) return std::max(bw.coopBodyguardCapMedium, 0);
+    return std::max(bw.coopBodyguardCapLarge, 0);
+}
+
+int Game::livingVexBodyguards() const {
+    int count = 0;
+    const std::size_t n = std::min(s_.soldiers.size(), soldiers_.size());
+    for (std::size_t i = 0; i < n; ++i) {
+        if (s_.soldiers[i].alive && soldiers_[i].isBodyguard) ++count;
+    }
+    return count;
+}
+
+float Game::vexMoveSpeedForPhase(std::uint8_t phase) const {
+    const CommanderVexValues& cv = values_->commanderVex;
+    float speed = phase >= 3 ? cv.phase3Speed : (phase == 2 ? cv.phase2Speed : cv.walkSpeed);
+    const float t = vexCoopOffenseFactor();
+    if (t > 0.0f) {
+        speed *= 1.0f + values_->bossWave.coopMoveSpeedMaxBonus * t;
+    }
+    if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+        speed *= values_->waveRisk.aggressiveSpeedFactor;
+    }
+    return speed;
+}
 
 void Game::resetVexState() {
     s_.vex = VexState{};
@@ -90,10 +144,9 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
     vexInternal_.moduleRightHp = cv.moduleRightHp * moduleScale;
     vexInternal_.moduleArmorHp = cv.moduleArmorHp * moduleScale;
 
-    const float aggroFactor =
-        (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
-            ? values_->waveRisk.aggressiveSpeedFactor
-            : 1.0f;
+    const float tOffense = vexCoopOffenseFactor();
+    const float coopCdFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - bw.coopAbilityCooldownMaxReduction * tOffense, 0.25f) : 1.0f;
 
     if (s_.vex.phase == 2) {
         g.health = std::min(g.health, s_.vex.healthMax * std::max(cv.phase2Threshold - 0.04f, 0.1f));
@@ -101,7 +154,8 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
         vexInternal_.moduleArmorHp = 0.0f;
         vexInternal_.phase2Switched = true;
         if (map_.waves && intern.agent >= 0) {
-            navForSoldier(static_cast<std::size_t>(soldierIdx)).setSpeed(intern.agent, cv.phase2Speed * aggroFactor);
+            navForSoldier(static_cast<std::size_t>(soldierIdx))
+                .setSpeed(intern.agent, vexMoveSpeedForPhase(2));
         }
     } else if (s_.vex.phase >= 3) {
         g.health = std::min(g.health, s_.vex.healthMax * std::max(cv.phase3Threshold - 0.04f, 0.05f));
@@ -111,8 +165,12 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
         vexInternal_.phase2Switched = true;
         vexInternal_.phase3Switched = true;
         if (map_.waves && intern.agent >= 0) {
-            navForSoldier(static_cast<std::size_t>(soldierIdx)).setSpeed(intern.agent, cv.phase3Speed * aggroFactor);
+            navForSoldier(static_cast<std::size_t>(soldierIdx))
+                .setSpeed(intern.agent, vexMoveSpeedForPhase(3));
         }
+    } else if (tOffense > 0.0f && map_.waves && intern.agent >= 0) {
+        navForSoldier(static_cast<std::size_t>(soldierIdx))
+            .setSpeed(intern.agent, vexMoveSpeedForPhase(1));
     }
     s_.vex.health = std::max(g.health, 1.0f);
 
@@ -126,17 +184,21 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
     } else {
         s_.vex.landingActive = false;
         vexInternal_.attackWait = 0.5f;
+        if (coopActive_ && vexInternal_.coopPlayers >= 2 && s_.vex.phase == 1) {
+            vexInternal_.bodyguardP1DelayRem = bw.coopBodyguardPhase1Delay;
+        }
     }
 
-    const float cdFactor = s_.vex.phase >= 3 ? cv.overdriveCooldownFactor : 1.0f;
+    const float cdFactor =
+        (s_.vex.phase >= 3 ? cv.overdriveCooldownFactor : 1.0f) * (tOffense > 0.0f ? coopCdFactor : 1.0f);
     vexInternal_.laserCd = 3.0f * cdFactor;
     vexInternal_.mortarCd = 5.0f * cdFactor;
     vexInternal_.flareCd = 9.0f * cdFactor;
     vexInternal_.rocketCd = 4.0f * cdFactor;
     vexInternal_.overloadCd = 8.0f * cdFactor;
     vexInternal_.blackoutCd = 10.0f * cdFactor;
-    vexInternal_.napalmCd = 4.0f;
-    vexInternal_.jumpCd = 7.0f;
+    vexInternal_.napalmCd = (tOffense > 0.0f) ? (4.0f * coopCdFactor) : 4.0f;
+    vexInternal_.jumpCd = (tOffense > 0.0f) ? (7.0f * coopCdFactor) : 7.0f;
 }
 
 // Co-op: if someone joins or leaves mid-VEX fight, health, shield, and modules are
@@ -173,6 +235,14 @@ void Game::adaptVexToPlayerCount() {
     vexInternal_.moduleLeftHp *= moduleFactor;
     vexInternal_.moduleRightHp *= moduleFactor;
     vexInternal_.moduleArmorHp *= moduleFactor;
+
+    if (g.alive && map_.waves && intern.agent >= 0) {
+        navForSoldier(idx).setSpeed(intern.agent, vexMoveSpeedForPhase(s_.vex.phase) * ksJamPulseSpeedFactor(idx));
+    }
+    if (oldCount <= 1 && newCount >= 2 && coopActive_ && s_.vex.phase == 1 && !s_.vex.landingActive &&
+        !vexInternal_.bodyguardP1Called && vexInternal_.bodyguardP1DelayRem <= 0.0f) {
+        vexInternal_.bodyguardP1DelayRem = bw.coopBodyguardPhase1Delay;
+    }
 }
 
 std::uint8_t Game::vexModuleMaskFor(std::size_t index) const {
@@ -348,6 +418,16 @@ int Game::chooseVexTargetPlayer(std::size_t index) const {
     }
     const SoldierState& g = s_.soldiers[index];
     const SoldierInternal& intern = soldiers_[index];
+    const float t = vexCoopOffenseFactor();
+
+    float maxDmg = 0.0f;
+    if (t > 0.0f) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (!isPlayerTargetable(p)) continue;
+            maxDmg = std::max(maxDmg, intern.damageFromPlayer[static_cast<std::size_t>(p)]);
+        }
+    }
+
     int best = -1;
     float bestScore = 1.0e9f;
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
@@ -356,14 +436,69 @@ int Game::chooseVexTargetPlayer(std::size_t index) const {
         float d = length(sl.player.pos - g.figure.pos);
         const Vec3 pEye = sl.player.pos + Vec3{0.0f, sl.player.eyeHeight, 0.0f};
         if (lineOfSightClear(enemyEye(index), pEye)) d *= 0.72f;
-        if (p == intern.targetPlayer) d *= 0.85f;
-        if (intern.damageFromPlayer[static_cast<std::size_t>(p)] > 150.0f) d *= 0.88f;
+        if (t > 0.0f) {
+            // Co-op: lower target stickiness, stronger threat weight on top damage dealers,
+            // and strong revive-punishment priority so revives require cover/distraction.
+            if (p == intern.targetPlayer) d *= lerp(0.85f, 0.95f, t);
+            const float dmg = intern.damageFromPlayer[static_cast<std::size_t>(p)];
+            if (dmg > 50.0f) {
+                const float dmgRatio = std::clamp(dmg / std::max(maxDmg, 150.0f), 0.0f, 1.0f);
+                d *= lerp(1.0f, 0.62f, dmgRatio * (0.5f + 0.5f * t));
+            }
+            if (isPlayerActivelyReviving(sl.player)) {
+                d *= 0.42f;
+            }
+        } else {
+            if (p == intern.targetPlayer) d *= 0.85f;
+            if (intern.damageFromPlayer[static_cast<std::size_t>(p)] > 150.0f) d *= 0.88f;
+        }
         if (d < bestScore) {
             bestScore = d;
             best = p;
         }
     }
     return best;
+}
+
+int Game::chooseVexAbilityTarget(std::size_t index, int primarySlot) const {
+    if (!coopActive_) {
+        if (s_.player.dead || s_.player.downed || s_.player.bledOut) return -1;
+        return 0;
+    }
+    const bool primaryValid = primarySlot >= 0 && primarySlot < MAX_COOP_PLAYERS && isPlayerTargetable(primarySlot);
+    if (vexCoopOffenseFactor() <= 0.0f) {
+        if (primaryValid) return primarySlot;
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (isPlayerTargetable(p)) return p;
+        }
+        return -1;
+    }
+
+    const SoldierState& g = s_.soldiers[index];
+    const SoldierInternal& intern = soldiers_[index];
+    int bestOther = -1;
+    float bestScore = -1.0e9f;
+    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+        if (p == primarySlot || !isPlayerTargetable(p)) continue;
+        const PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+        float score = 0.0f;
+        if (isPlayerActivelyReviving(sl.player)) {
+            score += 100000.0f;
+        }
+        const float dmg = intern.damageFromPlayer[static_cast<std::size_t>(p)];
+        score += std::min(dmg, 10000.0f) * 2.0f;
+        if (p != vexInternal_.lastAbilityTarget) {
+            score += 150.0f;
+        }
+        const float dist = length(sl.player.pos - g.figure.pos);
+        score -= 0.5f * dist;
+        if (score > bestScore) {
+            bestScore = score;
+            bestOther = p;
+        }
+    }
+    if (bestOther >= 0) return bestOther;
+    return primaryValid ? primarySlot : -1;
 }
 
 Vec3 Game::vexTargetPosFor(std::size_t index) const {
@@ -528,7 +663,10 @@ void Game::callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, i
         return idx;
     };
 
-    if (withBodyguard) {
+    const bool isCoopScaled = coopActive_ && vexInternal_.coopPlayers >= 2;
+    const bool allowBodyguard =
+        withBodyguard && (!isCoopScaled || livingVexBodyguards() < vexBodyguardCap(vexInternal_.coopPlayers));
+    if (allowBodyguard) {
         std::array<EnemyType, 4> candidates{};
         int nCand = 0;
         candidates[nCand++] = EnemyType::Pyro;
@@ -564,7 +702,22 @@ void Game::callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, i
     const int spawnCount = std::min(std::max(count, 0), freeLimit);
     for (int k = 0; k < spawnCount; ++k) {
         EnemyType t = EnemyType::Soldier;
-        if (phase <= 1) {
+        if (isCoopScaled) {
+            if (phase <= 1) {
+                static constexpr std::array<EnemyType, 4> P1_ELITE = {
+                    EnemyType::Armored, EnemyType::Infiltrator, EnemyType::Rusher, EnemyType::Soldier};
+                t = P1_ELITE[static_cast<std::size_t>(k) % P1_ELITE.size()];
+            } else if (phase == 2) {
+                static constexpr std::array<EnemyType, 4> P2_ELITE = {
+                    EnemyType::Grenadier, EnemyType::Shieldbearer, EnemyType::Bomber, EnemyType::Infiltrator};
+                t = P2_ELITE[static_cast<std::size_t>(k) % P2_ELITE.size()];
+            } else {
+                static constexpr std::array<EnemyType, 5> P3_ELITE = {
+                    EnemyType::Armored, EnemyType::Grenadier, EnemyType::Shieldbearer, EnemyType::Bomber,
+                    EnemyType::Infiltrator};
+                t = P3_ELITE[static_cast<std::size_t>(k) % P3_ELITE.size()];
+            }
+        } else if (phase <= 1) {
             t = (k % 2 == 0) ? EnemyType::Rusher : EnemyType::Soldier;
         } else if (phase == 2) {
             if (k % 3 == 0) t = EnemyType::Infiltrator;
@@ -589,12 +742,11 @@ void Game::triggerVexPhase2Transition(std::size_t index) {
     s_.vex.moduleMask = static_cast<std::uint8_t>(s_.vex.moduleMask & ~0x08u);
     vexInternal_.moduleArmorHp = 0.0f;
 
-    const float aggroFactor =
-        (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
-            ? values_->waveRisk.aggressiveSpeedFactor
-            : 1.0f;
+    const float tOffense = vexCoopOffenseFactor();
+    const float coopCdFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - values_->bossWave.coopAbilityCooldownMaxReduction * tOffense, 0.25f) : 1.0f;
     if (map_.waves && intern.agent >= 0) {
-        navForSoldier(index).setSpeed(intern.agent, cv.phase2Speed * aggroFactor);
+        navForSoldier(index).setSpeed(intern.agent, vexMoveSpeedForPhase(2) * ksJamPulseSpeedFactor(index));
     }
 
     // Smoke and flashblind salvo on transition (without blinding VEX himself).
@@ -646,20 +798,20 @@ void Game::triggerVexPhase2Transition(std::size_t index) {
     if (hpFrac > cv.phase3Threshold && (s_.vex.moduleMask & 0x06u) != 0u && s_.vex.shieldMax > 0.0f) {
         s_.vex.shieldActive = true;
         s_.vex.shield = s_.vex.shieldMax;
-        vexInternal_.overloadCd = cv.overloadCooldown;
+        vexInternal_.overloadCd = (tOffense > 0.0f) ? (cv.overloadCooldown * coopCdFactor) : cv.overloadCooldown;
         emit(EventKind::VexShieldOverload, g.figure.pos, 1.0f);
         if (coopActive_) events_.back().player = -1;
     }
     vexInternal_.attackWait = std::max(vexInternal_.attackWait, 5.0f);
-    vexInternal_.rocketCd = 6.0f;
-    vexInternal_.blackoutCd = 15.0f;
+    vexInternal_.rocketCd = (tOffense > 0.0f) ? (6.0f * coopCdFactor) : 6.0f;
+    vexInternal_.blackoutCd = (tOffense > 0.0f) ? (15.0f * coopCdFactor) : 15.0f;
 
     emit(EventKind::VexPhaseChange, g.figure.pos, 1.0f);
     events_.back().value = 2;
     if (coopActive_) events_.back().player = -1;
 
-    // From Wave 20+ in co-op (2+ players), also call a bodyguard in Phase 2.
-    if (s_.waves.wave >= 20 && coopActive_ && vexInternal_.coopPlayers >= 2 && !vexInternal_.bodyguardP2Called) {
+    // Co-op (2+ players): call a bodyguard on Phase 2 transition (even on Wave 10).
+    if (coopActive_ && vexInternal_.coopPlayers >= 2 && !vexInternal_.bodyguardP2Called) {
         vexInternal_.bodyguardP2Called = true;
         const Vec3 pos = g.figure.pos; // copy before vector reallocation in callVexReinforcements
         callVexReinforcements(pos, 0, true, 2);
@@ -678,12 +830,11 @@ void Game::triggerVexPhase3Transition(std::size_t index) {
     s_.vex.moduleMask = static_cast<std::uint8_t>(s_.vex.moduleMask & ~0x08u);
     vexInternal_.moduleArmorHp = 0.0f;
 
-    const float aggroFactor =
-        (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
-            ? values_->waveRisk.aggressiveSpeedFactor
-            : 1.0f;
+    const float tOffense = vexCoopOffenseFactor();
+    const float coopCdFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - values_->bossWave.coopAbilityCooldownMaxReduction * tOffense, 0.25f) : 1.0f;
     if (map_.waves && intern.agent >= 0) {
-        navForSoldier(index).setSpeed(intern.agent, cv.phase3Speed * aggroFactor);
+        navForSoldier(index).setSpeed(intern.agent, vexMoveSpeedForPhase(3) * ksJamPulseSpeedFactor(index));
     }
 
     const float cdF = std::clamp(cv.overdriveCooldownFactor, 0.25f, 1.0f);
@@ -694,8 +845,8 @@ void Game::triggerVexPhase3Transition(std::size_t index) {
     vexInternal_.overloadCd *= cdF;
     vexInternal_.blackoutCd *= cdF;
     vexInternal_.attackWait = std::max(vexInternal_.attackWait, 4.5f);
-    vexInternal_.napalmCd = 6.0f;
-    vexInternal_.jumpCd = 11.0f;
+    vexInternal_.napalmCd = (tOffense > 0.0f) ? (6.0f * coopCdFactor) : 6.0f;
+    vexInternal_.jumpCd = (tOffense > 0.0f) ? (11.0f * coopCdFactor) : 11.0f;
 
     emit(EventKind::VexPhaseChange, g.figure.pos, 1.0f);
     events_.back().value = 3;
@@ -715,13 +866,24 @@ void Game::triggerVexPhase3Transition(std::size_t index) {
 void Game::updateVexWorld() {
     if (!s_.vex.active) return;
     const CommanderVexValues& cv = values_->commanderVex;
+    const BossWaveValues& bw = values_->bossWave;
+    const float tOffense = vexCoopOffenseFactor();
+    const float coopDmgFactor = (tOffense > 0.0f) ? (1.0f + bw.coopAbilityDamageMaxBonus * tOffense) : 1.0f;
+    const float coopCdFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - bw.coopAbilityCooldownMaxReduction * tOffense, 0.25f) : 1.0f;
+    const float telegraphFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - bw.coopTelegraphMaxReduction * tOffense, 0.35f) : 1.0f;
+    const float rocketSpeed =
+        (tOffense > 0.0f) ? (VEX_ROCKET_SPEED * (1.0f + bw.coopRocketSpeedMaxBonus * tOffense)) : VEX_ROCKET_SPEED;
 
     // 1. Update burning napalm carpet globally (solo & all co-op players).
     if (s_.vex.napalmActive && s_.vex.napalmRem > 0.0f) {
         s_.vex.napalmRem = std::max(s_.vex.napalmRem - DT, 0.0f);
         const float halfWidth = std::max(cv.napalmWidth * 0.5f, 0.6f);
         const float lineY = 0.5f * (s_.vex.napalmStart.y + s_.vex.napalmEnd.y);
-        const float tickDamage = cv.napalmDps * enemyDamageScalar(s_, *values_) * DT;
+        const float tickDamage = (tOffense > 0.0f)
+                                     ? (cv.napalmDps * coopDmgFactor * enemyDamageScalar(s_, *values_) * DT)
+                                     : (cv.napalmDps * enemyDamageScalar(s_, *values_) * DT);
         auto burnActive = [&]() {
             if (s_.player.dead || s_.player.downed || s_.player.bledOut) return;
             if (std::fabs(s_.player.pos.y - lineY) > 1.8f) return;
@@ -784,6 +946,9 @@ void Game::updateVexWorld() {
                 emit(EventKind::VexLanding, vexInternal_.landingGroundPos, 1.0f);
                 if (coopActive_) events_.back().player = -1;
                 vexInternal_.attackWait = std::max(vexInternal_.attackWait, 4.0f);
+                if (coopActive_ && vexInternal_.coopPlayers >= 2 && s_.vex.phase == 1 && !vexInternal_.bodyguardP1Called) {
+                    vexInternal_.bodyguardP1DelayRem = bw.coopBodyguardPhase1Delay;
+                }
                 if (map_.waves) startCombat(idx, true);
             }
             return;
@@ -806,11 +971,14 @@ void Game::updateVexWorld() {
                 if (map_.waves && intern.agent >= 0) {
                     navForSoldier(idx).teleportAgent(intern.agent, vexInternal_.jumpTarget);
                 }
-                applyVexShockwave(vexInternal_.jumpTarget, cv.jumpRadius, cv.jumpDamage, 1.8f, true);
+                const float jumpDmg = (tOffense > 0.0f) ? (cv.jumpDamage * coopDmgFactor) : cv.jumpDamage;
+                applyVexShockwave(vexInternal_.jumpTarget, cv.jumpRadius, jumpDmg, 1.8f, true);
                 emit(EventKind::VexExoJump, vexInternal_.jumpTarget, 1.0f);
                 if (coopActive_) events_.back().player = -1;
-                vexInternal_.jumpCd = cv.jumpCooldown * cv.overdriveCooldownFactor;
-                vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+                vexInternal_.jumpCd = (tOffense > 0.0f)
+                                          ? (cv.jumpCooldown * cv.overdriveCooldownFactor * coopCdFactor)
+                                          : (cv.jumpCooldown * cv.overdriveCooldownFactor);
+                vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
             }
             return;
         }
@@ -818,9 +986,18 @@ void Game::updateVexWorld() {
         hpFrac = g.health / std::max(s_.vex.healthMax, 1.0f);
     }
 
-    // 5. Phase transitions (66% and 33% HP).
+    // 5. Phase transitions (66% and 33% HP) and co-op Phase 1 delayed bodyguard (~4.5s after landing).
     // Important: callVexReinforcements() inside transitions may reallocate s_.soldiers / soldiers_,
     // so fetch g & intern from the vector again after transitions.
+    if (coopActive_ && vexInternal_.coopPlayers >= 2 && !vexInternal_.bodyguardP1Called &&
+        vexInternal_.bodyguardP1DelayRem > 0.0f) {
+        vexInternal_.bodyguardP1DelayRem = std::max(vexInternal_.bodyguardP1DelayRem - DT, 0.0f);
+        if (vexInternal_.bodyguardP1DelayRem <= 0.0f) {
+            vexInternal_.bodyguardP1Called = true;
+            const Vec3 pos = s_.soldiers[idx].figure.pos; // copy before vector reallocation
+            callVexReinforcements(pos, 0, true, 1);
+        }
+    }
     if (s_.vex.phase < 2 && !vexInternal_.phase2Switched && hpFrac <= cv.phase2Threshold) {
         triggerVexPhase2Transition(idx);
     }
@@ -858,7 +1035,8 @@ void Game::updateVexWorld() {
         vexInternal_.jumpCd = std::max(vexInternal_.jumpCd - DT, 0.0f);
     }
 
-    const float cdFactor = s_.vex.phase >= 3 ? std::clamp(cv.overdriveCooldownFactor, 0.25f, 1.0f) : 1.0f;
+    const float baseCdFactor = s_.vex.phase >= 3 ? std::clamp(cv.overdriveCooldownFactor, 0.25f, 1.0f) : 1.0f;
+    const float cdFactor = (tOffense > 0.0f) ? (baseCdFactor * coopCdFactor) : baseCdFactor;
     const float sf = enemyDamageScalar(s_, *values_);
     const bool blocked = intern.staggerTimer > 0.0f || enemyBlinded(idx);
     const Vec3 targetPos = vexTargetPosFor(idx);
@@ -870,8 +1048,16 @@ void Game::updateVexWorld() {
     if (s_.vex.warnLaserActive) {
         vexInternal_.laserChargeRem -= DT;
         s_.vex.warnLaserFrom = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
-        if (vexInternal_.laserChargeRem > cv.laserCharge * 0.35f && hasLivingPlayer) {
-            s_.vex.warnLaserTo = targetPos + Vec3{0.0f, 1.35f, 0.0f};
+        const float laserTotalCharge = (tOffense > 0.0f) ? (cv.laserCharge * telegraphFactor) : cv.laserCharge;
+        const float freezeFrac = (tOffense > 0.0f) ? lerp(0.35f, 0.20f, tOffense) : 0.35f;
+        if (vexInternal_.laserChargeRem > laserTotalCharge * freezeFrac && hasLivingPlayer) {
+            Vec3 laserTrackPos = targetPos;
+            if (coopActive_ && tOffense > 0.0f && vexInternal_.lastAbilityTarget >= 0 &&
+                vexInternal_.lastAbilityTarget < MAX_COOP_PLAYERS &&
+                isPlayerTargetable(vexInternal_.lastAbilityTarget)) {
+                laserTrackPos = slots_[static_cast<std::size_t>(vexInternal_.lastAbilityTarget)].player.pos;
+            }
+            s_.vex.warnLaserTo = laserTrackPos + Vec3{0.0f, 1.35f, 0.0f};
         }
         if (blocked) {
             s_.vex.warnLaserActive = false;
@@ -885,6 +1071,7 @@ void Game::updateVexWorld() {
             const RayHit wall = physics_.raycast(from, dir, cv.laserRange);
             const float beamLen = wall.hit ? std::min(wall.distance + 0.8f, cv.laserRange) : cv.laserRange;
             const Vec3 end = from + dir * beamLen;
+            const float laserDmg = (tOffense > 0.0f) ? (cv.laserDamage * coopDmgFactor * sf) : (cv.laserDamage * sf);
 
             auto checkLaserHit = [&]() {
                 if (s_.player.dead || s_.player.downed || s_.player.bledOut) return;
@@ -893,7 +1080,7 @@ void Game::updateVexWorld() {
                 const Vec3 point = from + dir * along;
                 if (length(m - point) <= 0.65f) {
                     const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::VexLaser, EnemyType::CommanderVex});
-                    damagePlayer(cv.laserDamage * sf, from);
+                    damagePlayer(laserDmg, from);
                 }
             };
             if (!coopActive_) {
@@ -911,7 +1098,7 @@ void Game::updateVexWorld() {
             s_.vex.warnLaserActive = false;
             vexInternal_.laserChargeRem = 0.0f;
             vexInternal_.laserCd = cv.laserCooldown * cdFactor;
-            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         }
     }
 
@@ -925,6 +1112,7 @@ void Game::updateVexWorld() {
             const VexModuleGeometry rl = computeVexRocketPod(g.figure);
             const Vec3 start = rl.center + Vec3{0.0f, 0.15f * vexScale, 0.0f};
             const int count = std::clamp(cv.rocketCount, 1, 3);
+            const float rocketDmg = (tOffense > 0.0f) ? (cv.rocketDamage * coopDmgFactor * sf) : (cv.rocketDamage * sf);
             for (int r = 0; r < count; ++r) {
                 const Vec3 tPoint = s_.vex.rocketTargets[static_cast<std::size_t>(r)];
                 const Vec3 diff = tPoint - start;
@@ -933,11 +1121,11 @@ void Game::updateVexWorld() {
                 Grenade gr;
                 gr.kind = GRENADE_ROCKET;
                 gr.pos = start + dir * (0.45f * vexScale);
-                gr.vel = dir * VEX_ROCKET_SPEED;
+                gr.vel = dir * rocketSpeed;
                 gr.fromEnemy = true;
                 gr.owner = -1;
                 gr.ownerEnemy = EnemyType::CommanderVex;
-                gr.damage = cv.rocketDamage * sf;
+                gr.damage = rocketDmg;
                 gr.radius = cv.rocketRadius;
                 gr.gravity = 0.01f;
                 gr.selfDamageFactor = 1.0f;
@@ -948,7 +1136,7 @@ void Game::updateVexWorld() {
             s_.vex.rocketLaserActive = false;
             vexInternal_.rocketChargeRem = 0.0f;
             vexInternal_.rocketCd = cv.rocketCooldown * cdFactor;
-            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         }
     }
 
@@ -959,30 +1147,50 @@ void Game::updateVexWorld() {
 
     // 10. Trigger abilities (one by priority per tick, then global slow-paced pause).
     const float dist = length(targetPos - g.figure.pos);
+    const int splitSlot = (coopActive_ && tOffense > 0.0f) ? chooseVexAbilityTarget(idx, intern.targetPlayer) : -1;
+    const Vec3 splitPos = (splitSlot >= 0 && splitSlot < MAX_COOP_PLAYERS && isPlayerTargetable(splitSlot))
+                              ? slots_[static_cast<std::size_t>(splitSlot)].player.pos
+                              : targetPos;
 
     const Navigation& vNav = navForSoldier(idx);
     if (s_.vex.phase >= 3 && vexInternal_.jumpCd <= 0.0f && !s_.vex.warnLaserActive && !s_.vex.rocketLaserActive &&
-        !enemiesStandStill_ && !inBuilding(targetPos) && dist >= 4.0f && dist <= 32.0f && vNav.ready()) {
-        Vec3 wish = targetPos;
-        const Vec3 dir = horizontal(g.figure.pos - targetPos);
-        if (length(dir) > 0.1f) wish = targetPos + normalized(dir) * 3.0f;
-        std::optional<Vec3> landed = vNav.nearestPoint(wish, 3.0f, false, true);
-        if (!landed) landed = vNav.nearestPoint(targetPos, 3.5f, false, true);
-        if (landed && horizontalDistance(g.figure.pos, *landed) >= 3.0f &&
-            vexJumpPathClear(g.figure.pos, *landed)) {
-            s_.vex.jumpActive = true;
-            vexInternal_.jumpTimer = 0.0f;
-            vexInternal_.jumpStart = g.figure.pos;
-            vexInternal_.jumpTarget = *landed;
-            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
-            if (intern.agent >= 0) navForSoldier(idx).stopAgent(intern.agent);
-            return;
+        !enemiesStandStill_ && vNav.ready()) {
+        int jumpSlot = intern.targetPlayer;
+        Vec3 jumpGoalPos = targetPos;
+        if (coopActive_ && tOffense > 0.0f && splitSlot >= 0) {
+            const float splitDist = length(splitPos - g.figure.pos);
+            if (!inBuilding(splitPos) && splitDist >= 4.0f && splitDist <= 32.0f) {
+                jumpSlot = splitSlot;
+                jumpGoalPos = splitPos;
+            }
+        }
+        const float jumpDist = length(jumpGoalPos - g.figure.pos);
+        if (!inBuilding(jumpGoalPos) && jumpDist >= 4.0f && jumpDist <= 32.0f) {
+            Vec3 wish = jumpGoalPos;
+            const Vec3 dir = horizontal(g.figure.pos - jumpGoalPos);
+            if (length(dir) > 0.1f) wish = jumpGoalPos + normalized(dir) * 3.0f;
+            std::optional<Vec3> landed = vNav.nearestPoint(wish, 3.0f, false, true);
+            if (!landed) landed = vNav.nearestPoint(jumpGoalPos, 3.5f, false, true);
+            if (landed && horizontalDistance(g.figure.pos, *landed) >= 3.0f &&
+                vexJumpPathClear(g.figure.pos, *landed)) {
+                s_.vex.jumpActive = true;
+                vexInternal_.jumpTimer = 0.0f;
+                vexInternal_.jumpStart = g.figure.pos;
+                vexInternal_.jumpTarget = *landed;
+                if (coopActive_ && tOffense > 0.0f && jumpSlot >= 0) {
+                    vexInternal_.lastAbilityTarget = jumpSlot;
+                }
+                vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
+                if (intern.agent >= 0) navForSoldier(idx).stopAgent(intern.agent);
+                return;
+            }
         }
     }
 
     if (s_.vex.phase >= 3 && vexInternal_.napalmCd <= 0.0f && !s_.vex.napalmActive) {
-        const Vec3 dir = length(horizontal(targetPos - g.figure.pos)) > 0.1f
-                             ? normalized(horizontal(targetPos - g.figure.pos))
+        const Vec3 napalmGoalPos = (coopActive_ && tOffense > 0.0f && splitSlot >= 0) ? splitPos : targetPos;
+        const Vec3 dir = length(horizontal(napalmGoalPos - g.figure.pos)) > 0.1f
+                             ? normalized(horizontal(napalmGoalPos - g.figure.pos))
                              : Vec3{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
         Vec3 nStart = g.figure.pos + dir * 1.2f;
         Vec3 nEnd = nStart + dir * cv.napalmLength;
@@ -994,19 +1202,22 @@ void Game::updateVexWorld() {
         s_.vex.napalmStart = nStart;
         s_.vex.napalmEnd = nEnd;
         s_.vex.napalmRem = cv.napalmDuration;
+        if (coopActive_ && tOffense > 0.0f && splitSlot >= 0) {
+            vexInternal_.lastAbilityTarget = splitSlot;
+        }
         vexInternal_.napalmCd = cv.napalmCooldown * cdFactor;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         return;
     }
 
     if (s_.vex.phase >= 2 && vexInternal_.blackoutCd <= 0.0f) {
         s_.waves.bossBlackoutRemaining = std::max(s_.waves.bossBlackoutRemaining, cv.blackoutDuration);
         vexInternal_.blackoutCd = cv.blackoutCooldown * cdFactor;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         const Vec3 pos = g.figure.pos; // copy before vector reallocation in callVexReinforcements
         emit(EventKind::VexBlackoutHack, pos, 1.0f);
         if (coopActive_) events_.back().player = -1;
-        const int extra = values_->bossWave.coopReinforcePerPlayer * (std::max(vexInternal_.coopPlayers, 1) - 1);
+        const int extra = bw.coopReinforcePerPlayer * (std::max(vexInternal_.coopPlayers, 1) - 1);
         callVexReinforcements(pos, 2 + extra, false, 2);
         return;
     }
@@ -1016,8 +1227,10 @@ void Game::updateVexWorld() {
         s_.vex.shieldActive = true;
         s_.vex.shield = s_.vex.shieldMax;
         vexInternal_.overloadCd = cv.overloadCooldown * cdFactor;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
-        applyVexShockwave(g.figure.pos, cv.overloadRadius, cv.overloadShockDamage, 1.6f, false);
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
+        const float overloadDmg =
+            (tOffense > 0.0f) ? (cv.overloadShockDamage * coopDmgFactor) : cv.overloadShockDamage;
+        applyVexShockwave(g.figure.pos, cv.overloadRadius, overloadDmg, 1.6f, false);
         emit(EventKind::VexShieldOverload, g.figure.pos, 1.0f);
         if (coopActive_) events_.back().player = -1;
         return;
@@ -1069,24 +1282,45 @@ void Game::updateVexWorld() {
             s_.vex.rocketTargets[static_cast<std::size_t>(r)] = tp;
         }
         s_.vex.rocketLaserActive = true;
-        vexInternal_.rocketChargeRem = cv.rocketCharge;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+        vexInternal_.rocketChargeRem = (tOffense > 0.0f) ? (cv.rocketCharge * telegraphFactor) : cv.rocketCharge;
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         emit(EventKind::VexRocketSalvo, computeVexRocketPod(g.figure).center, 1.0f);
         if (coopActive_) events_.back().player = -1;
         return;
     }
 
-    if (vexInternal_.laserCd <= 0.0f && !s_.vex.warnLaserActive && !s_.vex.rocketLaserActive &&
-        dist <= cv.laserRange && lineOfSightClear(enemyEye(idx), targetPos + Vec3{0.0f, 1.35f, 0.0f})) {
-        s_.vex.warnLaserActive = true;
-        vexInternal_.laserChargeRem = cv.laserCharge;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
-        s_.vex.warnLaserFrom = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
-        s_.vex.warnLaserTo = targetPos + Vec3{0.0f, 1.35f, 0.0f};
-        emit(EventKind::VexLaserWarn, s_.vex.warnLaserFrom, 1.0f);
-        events_.back().direction = normalized(s_.vex.warnLaserTo - s_.vex.warnLaserFrom);
-        if (coopActive_) events_.back().player = -1;
-        return;
+    if (vexInternal_.laserCd <= 0.0f && !s_.vex.warnLaserActive && !s_.vex.rocketLaserActive) {
+        int laserSlot = intern.targetPlayer;
+        Vec3 laserGoalPos = targetPos;
+        bool laserReady = false;
+        if (coopActive_ && tOffense > 0.0f && splitSlot >= 0) {
+            const float splitDist = length(splitPos - g.figure.pos);
+            if (splitDist <= cv.laserRange && lineOfSightClear(enemyEye(idx), splitPos + Vec3{0.0f, 1.35f, 0.0f})) {
+                laserSlot = splitSlot;
+                laserGoalPos = splitPos;
+                laserReady = true;
+            }
+        }
+        if (!laserReady && dist <= cv.laserRange &&
+            lineOfSightClear(enemyEye(idx), targetPos + Vec3{0.0f, 1.35f, 0.0f})) {
+            laserSlot = intern.targetPlayer;
+            laserGoalPos = targetPos;
+            laserReady = true;
+        }
+        if (laserReady) {
+            s_.vex.warnLaserActive = true;
+            vexInternal_.laserChargeRem = (tOffense > 0.0f) ? (cv.laserCharge * telegraphFactor) : cv.laserCharge;
+            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
+            if (coopActive_ && tOffense > 0.0f && laserSlot >= 0) {
+                vexInternal_.lastAbilityTarget = laserSlot;
+            }
+            s_.vex.warnLaserFrom = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
+            s_.vex.warnLaserTo = laserGoalPos + Vec3{0.0f, 1.35f, 0.0f};
+            emit(EventKind::VexLaserWarn, s_.vex.warnLaserFrom, 1.0f);
+            events_.back().direction = normalized(s_.vex.warnLaserTo - s_.vex.warnLaserFrom);
+            if (coopActive_) events_.back().player = -1;
+            return;
+        }
     }
 
     if (vexInternal_.mortarCd <= 0.0f && s_.mortarTargets.size() < VEX_MAX_MORTAR_TARGETS) {
@@ -1103,6 +1337,7 @@ void Game::updateVexWorld() {
             std::clamp(cv.mortarCount + (s_.vex.phase >= 3 ? 1 : 0), 1, VEX_MAX_CIRCLES_PER_SALVO);
         const int circleCount = std::clamp(std::max(baseCircles, nLiv), 1, VEX_MAX_CIRCLES_PER_SALVO);
         const int startPlayer = nLiv > 0 ? vexInternal_.mortarOffset % nLiv : 0;
+        const float mortarWarn = (tOffense > 0.0f) ? (cv.mortarWarning * telegraphFactor) : cv.mortarWarning;
         Vec3 firstPos = targetPos;
         bool placed = false;
         for (int m = 0; m < circleCount && s_.mortarTargets.size() < VEX_MAX_MORTAR_TARGETS; ++m) {
@@ -1120,7 +1355,7 @@ void Game::updateVexWorld() {
             if (ground.hit) point.y = ground.pos.y;
             MortarTarget mt;
             mt.pos = point;
-            mt.remaining = cv.mortarWarning + static_cast<float>(m) * 0.2f;
+            mt.remaining = mortarWarn + static_cast<float>(m) * 0.2f;
             mt.duration = mt.remaining;
             mt.radius = cv.mortarRadius;
             mt.owner = -1;
@@ -1137,7 +1372,7 @@ void Game::updateVexWorld() {
         // 2520 = lcm(1..10): modulo stays even for every player count up to 10.
         vexInternal_.mortarOffset = (vexInternal_.mortarOffset + circleCount) % 2520;
         vexInternal_.mortarCd = cv.mortarCooldown * cdFactor;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         return;
     }
 
@@ -1150,14 +1385,15 @@ void Game::updateVexWorld() {
         s_.vex.flarePos = flare;
         vexInternal_.flareRem = 3.0f;
         vexInternal_.flareCd = cv.flareCooldown * cdFactor;
-        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase);
+        vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         emit(EventKind::VexFlare, flare, 1.0f);
         if (coopActive_) events_.back().player = -1;
 
-        const BossWaveValues& bw = values_->bossWave;
         const int squadSize =
             bw.reinforcePerSquad + bw.coopReinforcePerPlayer * (std::max(vexInternal_.coopPlayers, 1) - 1);
-        callVexReinforcements(flare, squadSize, false, s_.vex.phase);
+        const bool callGuard = coopActive_ && vexInternal_.coopPlayers >= 2 &&
+                               livingVexBodyguards() < vexBodyguardCap(vexInternal_.coopPlayers);
+        callVexReinforcements(flare, squadSize, callGuard, s_.vex.phase);
     }
 }
 
@@ -1180,11 +1416,14 @@ void Game::thinkVex(std::size_t index) {
         return;
     }
 
-    const Vec3 targetPos = isActiveVex ? vexTargetPosFor(index) : s_.player.pos;
     if (isActiveVex && coopActive_) {
         const int newTarget = chooseVexTargetPlayer(index);
-        if (newTarget >= 0) intern.targetPlayer = newTarget;
+        if (newTarget >= 0 && newTarget != intern.targetPlayer) {
+            intern.targetPlayer = newTarget;
+            intern.lastPos = slots_[static_cast<std::size_t>(newTarget)].player.pos;
+        }
     }
+    const Vec3 targetPos = isActiveVex ? vexTargetPosFor(index) : s_.player.pos;
     const float dist = horizontalDistance(g.figure.pos, targetPos);
     const float desiredDist = s_.vex.phase >= 3 ? cv.combatDistance * 0.7f : cv.combatDistance;
     if (dist > desiredDist || !intern.sees) {
@@ -1215,12 +1454,27 @@ void Game::moveVex(std::size_t index) {
 
     f.aim = approach(f.aim, 1.0f, 5.0f * DT);
     const Vec3 targetPos = intern.sees ? s_.player.pos : intern.lastPos;
-    turnEnemyToward(index, targetPos, cv.turnSpeed);
+    const float tOffense = isActiveVex ? vexCoopOffenseFactor() : 0.0f;
+    const BossWaveValues& bw = values_->bossWave;
+    const float turnSpeed =
+        (tOffense > 0.0f) ? (cv.turnSpeed * (1.0f + bw.coopTurnSpeedMaxBonus * tOffense)) : cv.turnSpeed;
+    turnEnemyToward(index, targetPos, turnSpeed);
 
     if (isActiveVex && s_.vex.warnLaserActive) return;
     if (!intern.sees || s_.player.dead || s_.player.downed || s_.player.bledOut) return;
 
     const float pauseFactor = (isActiveVex && s_.vex.phase >= 3) ? cv.overdriveCooldownFactor : 1.0f;
+    const float coopPauseFactor =
+        (tOffense > 0.0f) ? std::max(1.0f - bw.coopGunPauseMaxReduction * tOffense, 0.25f) : 1.0f;
+    const float fireRate =
+        (tOffense > 0.0f) ? (cv.fireRate * (1.0f + bw.coopGunFireRateMaxBonus * tOffense)) : cv.fireRate;
+    const int burstCount =
+        (tOffense > 0.0f)
+            ? (cv.burstCount + static_cast<int>(std::lround(static_cast<float>(bw.coopGunBurstExtraMax) * tOffense)))
+            : cv.burstCount;
+    const float burstPause =
+        (tOffense > 0.0f) ? (cv.burstPause * pauseFactor * coopPauseFactor) : (cv.burstPause * pauseFactor);
+
     if (intern.reaction > 0.0f) {
         intern.reaction -= DT;
     } else if (intern.pause > 0.0f) {
@@ -1230,10 +1484,10 @@ void Game::moveVex(std::size_t index) {
         while (intern.shotTimer <= 0.0f && !s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
                intern.staggerTimer <= 0.0f) {
             enemyShoots(index, std::clamp(intern.shotTimer + DT, 0.0f, DT));
-            intern.shotTimer += 60.0f / std::max(cv.fireRate, 10.0f);
-            if (++intern.inBurst >= cv.burstCount) {
+            intern.shotTimer += 60.0f / std::max(fireRate, 10.0f);
+            if (++intern.inBurst >= burstCount) {
                 intern.inBurst = 0;
-                intern.pause = cv.burstPause * pauseFactor;
+                intern.pause = burstPause;
                 intern.shotTimer = 0.0f;
                 break;
             }

@@ -68,9 +68,15 @@ void closeWorkbench(AppState& a, const FrameContext& f) {
         a.sceneSwitch = 0;
         a.coop->sendLoadout(effective);
         if (f.coopInGame) {
-            a.world->setLoadout(effective);
-            a.prev = a.world->state();
-            if (a.coop->isSolo() && a.world->state().game.waves.phase == WavePhase::End) {
+            const WavePhase ph = a.world->state().game.waves.phase;
+            const bool serverAcceptsLoadout =
+                !a.coop->isPvp1v1() && !a.world->state().game.pvp.active &&
+                (ph == WavePhase::Prep || ph == WavePhase::End);
+            if (serverAcceptsLoadout) {
+                a.world->setLoadout(effective);
+                a.prev = a.world->state();
+            }
+            if (a.coop->isSolo() && ph == WavePhase::End) {
                 a.coop->restartSolo();
             }
         }

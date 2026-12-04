@@ -492,63 +492,9 @@ void drawHudKsJuggernaut(const HudContext& ctx) {
                                   j.remaining / maxDur, critical ? REDWARN : AMBER, m, ctx.smallFont);
     }
 
-    // --- Bottom-right panel: replaces loadout weapon ammo while the suit is active ---
-    Icons& ico = icons();
-    const float margin = 24.0f * m;
-    const float pw = 330.0f * m, ph = ctx.largeFont + 92.0f * m;
-    const float px = W - margin - pw + 6.0f * m, py = H - margin - ph + 6.0f * m;
-    ctx.hud.occupyBottomRightUntil(py - 12.0f * m);
-    ctx.hud.drawRoundedRectAA(Rectangle{px, py, pw, ph}, 0.10f, 1.6f * m, Color{9, 11, 14, 255}, line);
-    const float inner = px + 14.0f * m;
-    const float right = px + pw - 14.0f * m;
-    float y = py + 10.0f * m;
-    // Title + icon
-    const float icoH = std::round(22.0f * m);
-    float tx = inner;
-    if (ico.has("streak_juggernaut")) tx += ico.drawWithShadow("streak_juggernaut", tx, y, icoH, AMBER) + 8.0f * m;
-    const std::string title = T("events.juggernaut_2", "JUGGERNAUT");
-    ctx.hud.text(title, tx, y + 0.5f * (icoH - 0.86f * ctx.smallFont), 0.86f * ctx.smallFont, AMBER);
-    if (j.remaining > 0.0f) {
-        const std::string rem = Tf("events.s_2", "{0} s", {std::to_string(static_cast<int>(std::ceil(j.remaining)))});
-        const float g = 0.80f * ctx.smallFont;
-        ctx.hud.text(rem, right - ctx.hud.textWidth(rem, g), y + 0.5f * (icoH - g), g, Color{230, 230, 230, 255});
-    }
-    y += icoH + 8.0f * m;
-    // Suit armor
-    const float bh = 10.0f * m;
-    const float lg = 0.70f * ctx.smallFont;
-    const std::string armorText = T("events.suit", "SUIT");
-    ctx.hud.text(armorText, inner, y, lg, Color{200, 214, 228, 255});
-    const float bx = inner + 70.0f * m, bw = right - bx;
-    DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw, bh}, Color{40, 44, 52, 255});
-    DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw * armorRatio, bh},
-                     critical ? withAlpha(REDWARN, 0.7f + 0.3f * pulse) : Color{120, 186, 255, 255});
-    y += lg + 8.0f * m;
-    // Spin-up
-    const std::string spinText = T("events.spin_up", "SPIN-UP");
-    ctx.hud.text(spinText, inner, y, lg, Color{200, 214, 228, 255});
-    DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw, bh}, Color{40, 44, 52, 255});
-    const float spinUp = std::clamp(j.spinUp, 0.0f, 1.0f);
-    DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw * spinUp, bh},
-                     j.firing ? Color{255, 120, 40, 255} : withAlpha(AMBER, 0.9f));
-    y += lg + 6.0f * m;
-    // Ammo large
-    const std::string num = std::to_string(std::max(j.ammo, 0));
-    const int full = values ? values->killstreaks.juggernaut.ammo : 300;
-    const std::string fullText = " / " + std::to_string(full);
-    const float wNum = ctx.hud.textWidth(num, ctx.largeFont), wFull = ctx.hud.textWidth(fullText, ctx.mediumFont);
-    const bool low = j.ammo <= full / 5;
-    ctx.hud.text(fullText, right - wFull, py + ph - ctx.mediumFont - 10.0f * m, ctx.mediumFont, withAlpha(WHITE, 0.8f));
-    ctx.hud.text(num, right - wFull - wNum, py + ph - ctx.largeFont - 6.0f * m, ctx.largeFont,
-                     low ? withAlpha(REDWARN, 0.6f + 0.4f * pulse) : WHITE);
-    const float wsH = std::round(30.0f * m);
-    if (ico.has("weapon_minigun")) {
-        ico.drawWithShadow("weapon_minigun", inner, py + ph - wsH - 14.0f * m, wsH, WHITE);
-    } else {
-        ctx.hud.text(T("events.minigun", "MINIGUN"), inner, py + ph - lg - 16.0f * m, lg, WHITE);
-    }
-
     // --- Bottom-center hints: equipping / firing / empty ---
+    const int full = values ? std::max(values->killstreaks.juggernaut.ammo, 1) : 450;
+    const float margin = 24.0f * m;
     std::string hint;
     Color hc = Color{235, 235, 235, 255};
     if (equip < 0.999f) {

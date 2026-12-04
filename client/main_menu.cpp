@@ -891,6 +891,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         if (styleButton(T("sandbox.heal_plates", "Heal & Plates"), ImVec2(halfW, buttonH))) res.healAndPlates = true;
         ImGui::SameLine(0.0f, gap);
         if (styleButton(T("sandbox.ammo_grenades", "Ammo & Grenades"), ImVec2(halfW, buttonH))) res.ammoAndGrenades = true;
+        if (styleButton(T("sandbox.all_killstreaks", "All Killstreaks"), ImVec2(innerW, buttonH))) res.allKillstreaks = true;
 
         ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
         if (styleButton(T("sandbox.open_workbench_b", "Open Workbench (B)"), ImVec2(innerW, buttonH))) res.openWorkbench = true;

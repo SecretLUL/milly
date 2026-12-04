@@ -123,12 +123,20 @@ public:
     // Phase 2 boss helper: spawns Commander VEX in sandbox (phase 1..3, optionally already landed).
     int spawnVexInSandbox(int phase = 1, bool landedImmediately = false);
     bool isBossWave(int wave) const;
+    // VEX co-op offensive scaling curve t(players) in [0.0, 1.0] (0.0 for Solo / players <= 1).
+    float vexCoopOffenseFactor(int players) const;
+    float vexCoopOffenseFactor() const;
+    // Concurrent living bodyguard cap for co-op player count (0 for Solo / players <= 1).
+    int vexBodyguardCap(int players) const;
+    int livingVexBodyguards() const;
     // For tests: clears regular enemies/queue of a boss wave without clearing bossFinalePending_.
     void testClearRegularWave();
     // Fully heals the player and refills armor and spare plates to maximum.
     void healAndArmorFull();
     // Refills magazines, reserves (all weapon slots + underbarrel), and grenades.
     void refillAmmoAndGrenades();
+    // Marks all 3 equipped killstreak slots as ready (Sandbox).
+    void grantAllKillstreaks();
     // Applies changed equipment perks (e.g. after workbench edit in sandbox) immediately.
     void reequip();
     // Ends the current round immediately (Pause menu "End Round"): Phase End as after death.
@@ -769,6 +777,8 @@ private:
         Vec3 jumpTarget{};
         bool phase2Switched = false;
         bool phase3Switched = false;
+        bool bodyguardP1Called = false;
+        float bodyguardP1DelayRem = 0.0f; // co-op: delay after landing before Phase 1 bodyguard spawns
         bool bodyguardP2Called = false;
         bool bodyguardP3Called = false;
         float moduleRocketHp = 0.0f;
@@ -777,6 +787,7 @@ private:
         float moduleArmorHp = 0.0f;
         int coopPlayers = 1;
         int mortarOffset = 0;
+        int lastAbilityTarget = -1; // co-op: last player slot targeted by split ability (laser/napalm/jump)
     };
     void resetVexState();
     void adaptVexToPlayerCount();
@@ -793,6 +804,8 @@ private:
     void triggerVexPhase3Transition(std::size_t id);
     void callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, int forcedPhase = 0);
     int chooseVexTargetPlayer(std::size_t id) const;
+    int chooseVexAbilityTarget(std::size_t id, int primarySlot) const;
+    float vexMoveSpeedForPhase(std::uint8_t phase) const;
     Vec3 vexTargetPosFor(std::size_t id) const;
     bool vexBodyCollides(Vec3 groundPos, float radius, float height, float minBlockHeight = 0.0f) const;
     bool vexJumpPathClear(Vec3 start, Vec3 target) const;

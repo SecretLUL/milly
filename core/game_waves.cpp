@@ -421,6 +421,11 @@ void Game::refillAmmoAndGrenades() {
     }
 }
 
+void Game::grantAllKillstreaks() {
+    if (!map_.waves) return;
+    s_.player.streakReadyMask = 0x7u;
+}
+
 void Game::reequip() {
     if (map_.waves) equip();
 }

@@ -832,3 +832,109 @@ TEST_CASE("KS Juggernaut: requires 20 kills to unlock and Minigun dispersion mat
         CHECK(maxAngleDeg <= j.spread + 0.05f);
     }
 }
+
+TEST_CASE("KS Juggernaut: armor plates cannot be inserted while in suit") {
+    const auto values = loadTestValues();
+
+    // 1. Offline (Game::step): holding BTN_PLATE in suit does not start or complete a plate;
+    //    once the suit breaks, plating works again.
+    {
+        Offline o(values, 211);
+        o.game.mutableState().player.armor = 50.0f;
+        o.game.mutableState().player.sparePlates = 2;
+        equipSuit(o.game);
+        REQUIRE(o.suit().suitActive);
+
+        int starts = 0, dones = 0;
+        for (int t = 0; t < seconds(2.0f); ++t) {
+            o.game.step({BTN_PLATE, 0.0f, 0.0f});
+            starts += countKind(o.game.events(), EventKind::PlateStart);
+            dones += countKind(o.game.events(), EventKind::PlateDone);
+            CHECK(o.game.state().player.plateRatio == doctest::Approx(0.0f));
+        }
+        CHECK(starts == 0);
+        CHECK(dones == 0);
+        CHECK(o.game.state().player.sparePlates == 2);
+        CHECK(o.game.state().player.armor == doctest::Approx(50.0f));
+
+        // Break the suit: normal armor plating works again.
+        o.game.step({0, 0.0f, 0.0f});
+        o.game.damagePlayer(o.j().bonusArmor / std::max(o.j().damageFactor, 0.01f) + 1.0f,
+                            o.game.state().player.pos + Vec3{0.0f, 0.0f, 10.0f});
+        REQUIRE_FALSE(o.suit().suitActive);
+        const float armorAfterBreak = o.game.state().player.armor;
+        CHECK(armorAfterBreak > 0.0f);
+        CHECK(armorAfterBreak <= 50.0f);
+
+        for (int t = 0; t < seconds(2.5f); ++t) {
+            o.game.step({BTN_PLATE, 0.0f, 0.0f});
+            starts += countKind(o.game.events(), EventKind::PlateStart);
+            dones += countKind(o.game.events(), EventKind::PlateDone);
+        }
+        CHECK(starts >= 1);
+        CHECK(dones >= 1);
+        CHECK(o.game.state().player.sparePlates < 2);
+        CHECK(o.game.state().player.armor > armorAfterBreak + 10.0f);
+    }
+
+    // 2. Co-op (Game::stepCoop): holding BTN_PLATE in suit does not insert a plate.
+    {
+        auto w = std::make_shared<Values>(*values);
+        w->killstreaks.juggernaut.kills = 1;
+        const Loadout lo = loadoutWithSuit();
+        Game game(buildIndustrialMap(), w, 4719, lo);
+        game.enableCoop(true);
+        game.setEnemiesStandStill(true);
+        REQUIRE(game.addCoopPlayer(0, "A", lo));
+        REQUIRE(game.addCoopPlayer(1, "B", lo));
+        game.stopWaves();
+        std::array<bool, MAX_COOP_PLAYERS> active{};
+        active[0] = active[1] = true;
+        std::array<Input, MAX_COOP_PLAYERS> e{};
+        e[0].yaw = e[1].yaw = PI;
+        game.stepCoop(e, active);
+
+        // Let an enemy damage player 0's vest armor below armorMax.
+        const Vec3 p0 = game.stateForPlayer(0).player.pos;
+        const float maxArmor = game.stateForPlayer(0).player.armorMax;
+        const int shooter = game.spawnEnemy(EnemyType::Soldier, p0 + Vec3{0.0f, 0.0f, -6.0f}, 0.0f);
+        REQUIRE(shooter >= 0);
+        for (int t = 0; t < seconds(4.0f) && game.stateForPlayer(0).player.armor >= maxArmor - 1.0f; ++t) {
+            game.stepCoop(e, active);
+        }
+        REQUIRE(game.stateForPlayer(0).player.armor < maxArmor - 1.0f);
+
+        // Knife kill unlocks Juggernaut Suit for player 0, then equip it.
+        game.setInvulnerable(true);
+        const int target = game.spawnEnemy(EnemyType::Soldier, p0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
+        REQUIRE(target >= 0);
+        e[0].buttons = BTN_KNIFE;
+        game.stepCoop(e, active);
+        e[0].buttons = 0;
+        for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 6; ++t) game.stepCoop(e, active);
+        REQUIRE((game.stateForPlayer(0).player.streakReadyMask & 1u) != 0u);
+        e[0].buttons = BTN_STREAK_1;
+        game.stepCoop(e, active);
+        e[0].buttons = 0;
+        game.stepCoop(e, active);
+        REQUIRE(game.stateForPlayer(0).player.ksJuggernaut.suitActive);
+
+        const float armorBefore = game.stateForPlayer(0).player.armor;
+        const int sparesBefore = game.stateForPlayer(0).player.sparePlates;
+        REQUIRE(sparesBefore > 0);
+        int starts = 0, dones = 0;
+        e[0].buttons = BTN_PLATE;
+        for (int t = 0; t < seconds(2.0f); ++t) {
+            game.stepCoop(e, active);
+            for (const Event& ev : game.events()) {
+                if (ev.player == 0 && ev.kind == EventKind::PlateStart) ++starts;
+                if (ev.player == 0 && ev.kind == EventKind::PlateDone) ++dones;
+            }
+            CHECK(game.stateForPlayer(0).player.plateRatio == doctest::Approx(0.0f));
+        }
+        CHECK(starts == 0);
+        CHECK(dones == 0);
+        CHECK(game.stateForPlayer(0).player.sparePlates == sparesBefore);
+        CHECK(game.stateForPlayer(0).player.armor == doctest::Approx(armorBefore));
+    }
+}

@@ -150,7 +150,7 @@ void AppState::switchToOnline(Progress&& onlineP, BuildStore&& onlineB, const st
     buildStore = std::move(onlineB);
     playerLoadout = effectiveLoadout(buildStore.current, *values, progressOn ? &progress : nullptr);
     if (!accountName.empty()) settings.playerName = accountName;
-    if (world && isGame) world->setLoadout(playerLoadout);
+    if (world && isGame && (!coop || !coop->isInGame())) world->setLoadout(playerLoadout);
     online.accountOpen = false;
     online.accountAtStartup = false;
     online.autoLoginActive = false;
@@ -164,7 +164,7 @@ void AppState::switchToOffline() {
     buildStore = online.offlineBuilds;
     playerLoadout = online.offlineLoadout;
     settings.playerName = "Player";
-    if (world && isGame) world->setLoadout(playerLoadout);
+    if (world && isGame && (!coop || !coop->isInGame())) world->setLoadout(playerLoadout);
     online.active = false;
     online.buildsDirty = false;
     log.line("Switched to local offline save data");
@@ -988,9 +988,10 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         if (a.audioOn) a.audio->play(SoundId::MenuClick);
     }
     const WavePhase phase = a.isGame ? a.world->state().game.waves.phase : WavePhase::Off;
+    const bool pvpInGame = f.coopInGame && (a.coop->isPvp1v1() || (a.isGame && a.world->state().game.pvp.active));
     const bool workbenchAllowed =
-        a.sandbox || a.coop->phase() == CoopClient::Phase::Lobby || phase == WavePhase::Off ||
-        phase == WavePhase::Prep || phase == WavePhase::End;
+        a.sandbox || a.coop->phase() == CoopClient::Phase::Lobby ||
+        (!pvpInGame && (phase == WavePhase::Off || phase == WavePhase::Prep || phase == WavePhase::End));
     // Workbench key (default B) — opens Workbench (closing/going back uses Esc).
     if (a.live && a.isGame && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.pauseOpen &&
         !a.ui.progressOpen && a.ui.workbenchAfterGlide < 0 &&
@@ -1001,7 +1002,9 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
             a.wb.rangeTest.back = true;
             a.sceneSwitch = 4;
         } else if (!workbenchAllowed) {
-            a.ui.message = Tw("The Workbench is only available before Wave 1 and after the match.");
+            a.ui.message = pvpInGame
+                               ? std::string(T("pvp.workbench_locked", "The Workbench is not available during a 1v1 match."))
+                               : Tw("The Workbench is only available before Wave 1 and after the match.");
             a.ui.messageColor = Color{255, 222, 110, 255};
             a.ui.messageUntil = f.runtime + 2.5;
         } else {

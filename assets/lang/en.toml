@@ -102,6 +102,7 @@ invulnerability_godmode_on = "Invulnerability (Godmode): ON"
 invulnerability_godmode_off = "Invulnerability (Godmode): OFF"
 heal_plates = "Heal & Plates"
 ammo_grenades = "Ammo & Grenades"
+all_killstreaks = "All Killstreaks"
 open_workbench_b = "Open Workbench (B)"
 back_to_game_f4_esc = "Back to game (F4 / Esc)"
 [first_run]
@@ -1343,6 +1344,7 @@ lobby_start_duel = "START DUEL"
 lobby_leave = "LEAVE"
 workbench_badge = "1V1 PVP LOADOUT"
 workbench_badge_tip = "Only weapons, attachments, equipment, and perks active in 1v1 PvP are shown."
+workbench_locked = "The Workbench is not available during a 1v1 match."
 
 # --- Kill Feed (Player Downed / Eliminated Causes) ---
 [killfeed]

@@ -742,7 +742,7 @@ struct HardcoreValues {
     float friendlyFireFactor = 0.50f;
 };
 
-// Boss Waves (config/waves.toml [boss_welle]).
+// Boss Waves (config/waves.toml [boss_wave]).
 struct BossWaveValues {
     int fromWave = 10;
     int everyWaves = 10;
@@ -752,6 +752,33 @@ struct BossWaveValues {
     int coopReinforcePerPlayer = 1;                // VEX reinforcements: extra enemies per additional player
     int reinforcePerSquad = 3;
     float startDelay = 1.5f;
+
+    // VEX co-op offensive scaling curve (Solo players <= 1 -> t = 0.0; front-loaded 2 -> cap players -> t = 1.0)
+    float coopOffenseTwoPlayerShare = 0.43f;
+    int coopOffenseCapPlayers = 6;
+
+    // VEX main gun (heavy MG) co-op scaling at t = 1.0
+    float coopGunDamageMaxBonus = 0.45f;
+    float coopGunHitMaxBonus = 0.30f;
+    float coopGunMovePenaltyReductionMax = 0.45f;
+    float coopGunFireRateMaxBonus = 0.35f;
+    int coopGunBurstExtraMax = 3;
+    float coopGunPauseMaxReduction = 0.45f;
+
+    // VEX special abilities & mobility co-op scaling at t = 1.0
+    float coopAbilityDamageMaxBonus = 0.65f;
+    float coopAbilityCooldownMaxReduction = 0.35f;
+    float coopGlobalPauseMaxReduction = 0.50f;
+    float coopTelegraphMaxReduction = 0.25f;
+    float coopRocketSpeedMaxBonus = 0.45f;
+    float coopMoveSpeedMaxBonus = 0.22f;
+    float coopTurnSpeedMaxBonus = 0.65f;
+
+    // VEX co-op bodyguard pressure & concurrent living caps (2-3p / 4-6p / 7-10p)
+    float coopBodyguardPhase1Delay = 4.5f;
+    int coopBodyguardCapSmall = 1;
+    int coopBodyguardCapMedium = 2;
+    int coopBodyguardCapLarge = 3;
 };
 
 // Co-op Revive Protection & Teamplay Rewards (config/player.toml [coop]).

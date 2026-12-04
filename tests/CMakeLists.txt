@@ -9,6 +9,7 @@ add_executable(milly_tests
   test_frame_rates.cpp
   test_image_compare.cpp
   test_boss_vex.cpp
+  test_vex_coop.cpp
   test_bosses_phase1.cpp
   test_diagnostics.cpp
   test_input.cpp

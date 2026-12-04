@@ -100,4 +100,27 @@ coop_shield_module_factor_per_player = 0.50
 coop_reinforcements_per_player = 1
 reinforcements_per_squad    = 3
 start_delay        = 4.5
+# VEX co-op offensive scaling curve (front-loaded 2 -> cap players; Solo = 0.0)
+coop_offense_two_player_share       = 0.43
+coop_offense_cap_players            = 6
+# VEX main gun (heavy MG) co-op scaling at t = 1.0
+coop_gun_damage_max_bonus           = 0.45
+coop_gun_hit_max_bonus              = 0.30
+coop_gun_move_penalty_reduction_max = 0.45
+coop_gun_fire_rate_max_bonus        = 0.35
+coop_gun_burst_extra_max            = 3
+coop_gun_pause_max_reduction        = 0.45
+# VEX abilities & mobility co-op scaling at t = 1.0
+coop_ability_damage_max_bonus       = 0.65
+coop_ability_cooldown_max_reduction = 0.35
+coop_global_pause_max_reduction     = 0.50
+coop_telegraph_max_reduction        = 0.25
+coop_rocket_speed_max_bonus         = 0.45
+coop_move_speed_max_bonus           = 0.22
+coop_turn_speed_max_bonus           = 0.65
+# VEX co-op bodyguard pressure & concurrent living caps (2-3p / 4-6p / 7-10p)
+coop_bodyguard_phase1_delay         = 4.5
+coop_bodyguard_cap_small            = 1
+coop_bodyguard_cap_medium           = 2
+coop_bodyguard_cap_large            = 3
 

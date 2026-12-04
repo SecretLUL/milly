@@ -1220,6 +1220,10 @@ void Game::moveMortar() {
                                ? values_->waveRisk.noRegenDamageFactor
                                : 1.0f;
                 if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                const float vexCoopT = vexCoopOffenseFactor();
+                if (vexCoopT > 0.0f) {
+                    sf *= (1.0f + values_->bossWave.coopAbilityDamageMaxBonus * vexCoopT);
+                }
                 const float rad = hit.radius > 0.0f ? hit.radius : kv.mortarRadius;
                 const std::size_t evStart = events_.size();
                 {

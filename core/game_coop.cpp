@@ -767,7 +767,18 @@ void Game::moveEnemiesCoop() {
             }
         }
         const int prevTarget = intern.targetPlayer;
-        if (seenPlayer >= 0) {
+        const bool isCoopVex =
+            s_.soldiers[i].type == EnemyType::CommanderVex && s_.vex.active &&
+            s_.vex.soldierIndex == static_cast<int>(i) && vexCoopOffenseFactor() > 0.0f;
+        if (isCoopVex) {
+            if (!isPlayerTargetable(intern.targetPlayer)) {
+                const int neu = chooseVexTargetPlayer(i);
+                if (neu >= 0) {
+                    intern.targetPlayer = neu;
+                    intern.lastPos = slots_[static_cast<std::size_t>(neu)].player.pos;
+                }
+            }
+        } else if (seenPlayer >= 0) {
             intern.targetPlayer = seenPlayer;
         } else if (!isPlayerTargetable(intern.targetPlayer)) {
             const int neu = chooseEnemyTargetCoop(i);
@@ -787,8 +798,16 @@ void Game::moveEnemiesCoop() {
         }
 
         loadPlayerContext(target);
-        const float distance = seenPlayer == target ? seenDist : length(eye() - enemyEye(i));
-        if (stepEnemySightAndCombat(i, seenPlayer == target, distance, target)) anyoneSees = true;
+        bool seesTarget = (seenPlayer == target);
+        float distance = seesTarget ? seenDist : length(eye() - enemyEye(i));
+        if (isCoopVex && !seesTarget) {
+            float d = 0.0f;
+            if (enemySeesPlayer(i, &d)) {
+                seesTarget = true;
+                distance = d;
+            }
+        }
+        if (stepEnemySightAndCombat(i, seesTarget, distance, target)) anyoneSees = true;
         savePlayerContext(target);
     }
 
@@ -1418,9 +1437,9 @@ void Game::stepClientPrediction(const Input& inputIn) {
             // 0-ms instant cancel on equipment input during reload (before next server snapshot).
             if (s_.weapon.reloading && !s_.player.mantling) {
                 const bool startsPlate =
-                    (input.buttons & BTN_PLATE) != 0 && s_.player.sparePlates > 0 &&
-                    s_.player.armor < s_.player.armorMax - 0.01f && !s_.player.canRevive &&
-                    !s_.player.canInteract;
+                    (input.buttons & BTN_PLATE) != 0 && !s_.player.ksJuggernaut.suitActive &&
+                    s_.player.sparePlates > 0 && s_.player.armor < s_.player.armorMax - 0.01f &&
+                    !s_.player.canRevive && !s_.player.canInteract;
                 const bool startsKnife = newlyPressed(input.buttons, p_.prevButtons, BTN_KNIFE);
                 const bool startsGrenade =
                     newlyPressed(input.buttons, p_.prevButtons, BTN_GRENADE) && s_.player.fragGrenades > 0;

@@ -127,7 +127,8 @@ void drawHudEquipment(const HudContext& ctx) {
     // --- 4. Field upgrade: compact circular progress ring at bottom-right above weapon block ---
     const float fieldChargeVal = std::clamp(ps.fieldCharge, 0.0f, 1.0f);
     const bool fieldReady = fieldChargeVal >= 0.999f;
-    if ((!ctx.hardcore || fieldReady) && (ps.armorMax > 0.0f || ps.fieldCharge > 0.0f)) {
+    if (!(ps.ksJuggernaut.suitActive && !ps.dead && !ps.bledOut) && (!ctx.hardcore || fieldReady) &&
+        (ps.armorMax > 0.0f || ps.fieldCharge > 0.0f)) {
         const bool empLocked = ps.empRemaining > 0.01f;
         const float charge = fieldChargeVal;
         const bool ready = fieldReady && !empLocked;

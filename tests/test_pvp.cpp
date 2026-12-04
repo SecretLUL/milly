@@ -402,8 +402,45 @@ TEST_CASE("PvP 1v1 round flow: side swap, First-to-7, Overtime tiebreaker & Mirr
             } else {
                 CHECK(g.stateForPlayer(0).pvp.phase == PvpPhase::MatchEnd);
                 CHECK(g.stateForPlayer(0).pvp.matchWinner == 0);
+                const float matchEndTime = g.stateForPlayer(0).waves.time;
+                CHECK(matchEndTime > 0.0f);
+                for (int t = 0; t < 180; ++t) g.stepCoop(inp, act);
+                CHECK(g.stateForPlayer(0).pvp.phase == PvpPhase::MatchEnd);
+                CHECK(g.stateForPlayer(0).waves.time == doctest::Approx(matchEndTime));
+                CHECK(g.stateForPlayer(1).waves.time == doctest::Approx(matchEndTime));
             }
         }
+    }
+
+    // --- Part A2: Cancelled match freezes waves.time and startPvpMatch resets it ---
+    {
+        auto fastVals = std::make_shared<Values>(*values);
+        fastVals->pvp.freezeTime = 0.25f;
+
+        Game g(buildKillhouseMap(), fastVals, 203, lo);
+        g.enableCoop(true);
+        g.enablePvp1v1(false);
+        REQUIRE(g.addCoopPlayer(0, "P0", lo));
+        REQUIRE(g.addCoopPlayer(1, "P1", lo));
+        g.startPvpMatch();
+
+        std::array<Input, MAX_COOP_PLAYERS> inp{};
+        std::array<bool, MAX_COOP_PLAYERS> act{};
+        act[0] = true;
+        act[1] = true;
+        for (int t = 0; t < 40 && g.stateForPlayer(0).pvp.phase == PvpPhase::Freeze; ++t) g.stepCoop(inp, act);
+        REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::Combat);
+
+        g.cancelPvpMatch();
+        REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::MatchEnd);
+        const float cancelTime = g.stateForPlayer(0).waves.time;
+        CHECK(cancelTime > 0.0f);
+        for (int t = 0; t < 120; ++t) g.stepCoop(inp, act);
+        CHECK(g.stateForPlayer(0).waves.time == doctest::Approx(cancelTime));
+        CHECK(g.stateForPlayer(1).waves.time == doctest::Approx(cancelTime));
+
+        g.startPvpMatch();
+        CHECK(g.stateForPlayer(0).waves.time == doctest::Approx(0.0f));
     }
 
     // --- Part B: Overtime tiebreaker (Draw on equal HP, Contested pause, 3 s Uncontested Zone Capture) ---
@@ -1094,4 +1131,147 @@ TEST_CASE("PvP 1v1 allowed loadout item predicates filter banned weapons, attach
     CHECK(Game::isPvpAllowedPerkSlot(v, 0));
     CHECK(Game::isPvpAllowedPerkSlot(v, 1));
     CHECK_FALSE(Game::isPvpAllowedPerkSlot(v, 2));
+}
+
+TEST_CASE("1v1 PvP Mirror Random ignores mid-match LoadoutUpdate and preserves primary weapon damage") {
+    using namespace milly;
+    constexpr std::uint16_t TEST_PORT = 27963;
+    const auto values = testValues();
+
+    // 1. Live server: mid-match LoadoutUpdate in 1v1 Mirror Random must NOT override the active mirror weapon.
+    {
+        CoopServer server(values, false);
+        std::string err;
+        REQUIRE_MESSAGE(server.start(TEST_PORT, &err), err);
+
+        NetClient c0, c1;
+        REQUIRE_MESSAGE(c0.connect("127.0.0.1", TEST_PORT, &err), err);
+        REQUIRE_MESSAGE(c1.connect("127.0.0.1", TEST_PORT, &err), err);
+
+        std::vector<NetClient::Message> m0, m1;
+        bool w0 = false, w1 = false;
+        bool roundStarted0 = false, roundStarted1 = false;
+
+        auto pump = [&](int steps) {
+            for (int i = 0; i < steps; ++i) {
+                server.step();
+                c0.poll(m0);
+                c1.poll(m1);
+                for (const auto& msg : m0) {
+                    if (msg.kind == NetClient::Message::Kind::Connected) {
+                        PacketHello h;
+                        h.name = "Alpha";
+                        h.loadoutText = "primary=assault_rifle";
+                        h.wantPvp1v1 = true;
+                        c0.send(packHello(h), true);
+                    } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                        if (msg.packetKind == PacketKind::Welcome) {
+                            w0 = true;
+                        } else if (msg.packetKind == PacketKind::RoundStart) {
+                            roundStarted0 = true;
+                        }
+                    }
+                }
+                for (const auto& msg : m1) {
+                    if (msg.kind == NetClient::Message::Kind::Connected) {
+                        PacketHello h;
+                        h.name = "Bravo";
+                        h.loadoutText = "primary=smg";
+                        h.wantPvp1v1 = true;
+                        c1.send(packHello(h), true);
+                    } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                        if (msg.packetKind == PacketKind::Welcome) {
+                            w1 = true;
+                        } else if (msg.packetKind == PacketKind::RoundStart) {
+                            roundStarted1 = true;
+                        }
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            }
+        };
+
+        for (int i = 0; i < 60 && !(w0 && w1); ++i) pump(5);
+        REQUIRE(w0);
+        REQUIRE(w1);
+
+        {
+            PacketLobbyAction a;
+            a.setMirrorRandom = true;
+            a.mirrorRandom = true;
+            c0.send(packLobbyAction(a), true);
+            PacketLobbyAction startNow;
+            startNow.start = true;
+            c0.send(packLobbyAction(startNow), true);
+        }
+        for (int i = 0; i < 80 && !(roundStarted0 && roundStarted1); ++i) pump(5);
+        REQUIRE(roundStarted0);
+        REQUIRE(roundStarted1);
+        REQUIRE(server.game() != nullptr);
+
+        const int mirrorPrimary = server.game()->stateForPlayer(0).weapon.weaponClass;
+        Loadout custom;
+        custom.primary = (mirrorPrimary == static_cast<int>(WeaponClass::AssaultRifle)) ? WeaponClass::Smg
+                                                                                        : WeaponClass::AssaultRifle;
+        c0.send(packLoadoutUpdate(toTextEquipped(custom)), true);
+        pump(30);
+
+        CHECK(server.game()->stateForPlayer(0).weapon.weaponClass == mirrorPrimary);
+
+        c1.disconnect();
+        c0.disconnect();
+        server.stop();
+    }
+
+    // 2. Every primary weapon in the 1v1 Mirror Random pool deals damage to the opponent in Combat.
+    {
+        constexpr std::array<WeaponClass, 11> MIRROR_PRIMARIES = {
+            WeaponClass::AssaultRifle,
+            WeaponClass::Smg,
+            WeaponClass::Shotgun,
+            WeaponClass::Sniper,
+            WeaponClass::Lmg,
+            WeaponClass::Dmr,
+            WeaponClass::AssaultRifleSilenced,
+            WeaponClass::Aa12,
+            WeaponClass::P90,
+            WeaponClass::Vector,
+            WeaponClass::Crossbow,
+        };
+        for (WeaponClass wc : MIRROR_PRIMARIES) {
+            Game game(buildKillhouseMap(), values, 9001u + static_cast<std::uint32_t>(wc));
+            game.enableCoop(true);
+            game.enablePvp1v1(false);
+            Loadout lo;
+            lo.primary = wc;
+            REQUIRE(game.addCoopPlayer(0, "Alpha", lo));
+            REQUIRE(game.addCoopPlayer(1, "Bravo", lo));
+            game.startPvpMatch();
+
+            std::array<Input, MAX_COOP_PLAYERS> in{};
+            std::array<bool, MAX_COOP_PLAYERS> act{true, true, false, false};
+            for (int t = 0; t < 260 && game.state().pvp.phase != PvpPhase::Combat; ++t) {
+                game.stepCoop(in, act);
+            }
+            REQUIRE(game.state().pvp.phase == PvpPhase::Combat);
+
+            game.teleportCoopPlayer(0, {0.0f, 0.0f, -4.0f}, 0.0f);
+            game.teleportCoopPlayer(1, {0.0f, 0.0f, 4.0f}, PI);
+            game.stepCoop(in, act);
+
+            const float hpBefore = game.stateForPlayer(1).player.health;
+            in[0].yaw = 0.0f;
+            in[0].pitch = -0.03f;
+            // Aim down sights first so single-shot weapons (Sniper/Crossbow/DMR) aren't fired with hip-fire spread.
+            in[0].buttons = BTN_AIM;
+            for (int t = 0; t < 30; ++t) game.stepCoop(in, act);
+            in[0].buttons = BTN_FIRE | BTN_AIM;
+            for (int t = 0; t < 5; ++t) game.stepCoop(in, act);
+            in[0].buttons = BTN_AIM;
+            for (int t = 0; t < 20; ++t) game.stepCoop(in, act);
+
+            const float hpAfter = game.stateForPlayer(1).player.health;
+            CHECK_MESSAGE(hpAfter < hpBefore, "Mirror primary dealt 0 damage: " << std::string(weaponId(wc)));
+        }
+    }
 }

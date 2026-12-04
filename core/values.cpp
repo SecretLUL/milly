@@ -969,6 +969,25 @@ void readWaves(const toml::table& file, Values& values, std::vector<std::string>
         bw.coopReinforcePerPlayer = s.integer("coop_reinforcements_per_player", 0, 5);
         bw.reinforcePerSquad = s.integer("reinforcements_per_squad", 0, 20);
         bw.startDelay = s.number("start_delay", 0, 30);
+        bw.coopOffenseTwoPlayerShare = s.optNumber("coop_offense_two_player_share", 0.01, 0.99, 0.43f);
+        bw.coopOffenseCapPlayers = static_cast<int>(s.optNumber("coop_offense_cap_players", 2, 10, 6.0f) + 0.5f);
+        bw.coopGunDamageMaxBonus = s.optNumber("coop_gun_damage_max_bonus", 0.0, 3.0, 0.45f);
+        bw.coopGunHitMaxBonus = s.optNumber("coop_gun_hit_max_bonus", 0.0, 2.0, 0.30f);
+        bw.coopGunMovePenaltyReductionMax = s.optNumber("coop_gun_move_penalty_reduction_max", 0.0, 0.95, 0.45f);
+        bw.coopGunFireRateMaxBonus = s.optNumber("coop_gun_fire_rate_max_bonus", 0.0, 3.0, 0.35f);
+        bw.coopGunBurstExtraMax = static_cast<int>(s.optNumber("coop_gun_burst_extra_max", 0, 20, 3.0f) + 0.5f);
+        bw.coopGunPauseMaxReduction = s.optNumber("coop_gun_pause_max_reduction", 0.0, 0.85, 0.45f);
+        bw.coopAbilityDamageMaxBonus = s.optNumber("coop_ability_damage_max_bonus", 0.0, 3.0, 0.65f);
+        bw.coopAbilityCooldownMaxReduction = s.optNumber("coop_ability_cooldown_max_reduction", 0.0, 0.85, 0.35f);
+        bw.coopGlobalPauseMaxReduction = s.optNumber("coop_global_pause_max_reduction", 0.0, 0.85, 0.50f);
+        bw.coopTelegraphMaxReduction = s.optNumber("coop_telegraph_max_reduction", 0.0, 0.70, 0.25f);
+        bw.coopRocketSpeedMaxBonus = s.optNumber("coop_rocket_speed_max_bonus", 0.0, 3.0, 0.45f);
+        bw.coopMoveSpeedMaxBonus = s.optNumber("coop_move_speed_max_bonus", 0.0, 2.0, 0.22f);
+        bw.coopTurnSpeedMaxBonus = s.optNumber("coop_turn_speed_max_bonus", 0.0, 3.0, 0.65f);
+        bw.coopBodyguardPhase1Delay = s.optNumber("coop_bodyguard_phase1_delay", 0.0, 30.0, 4.5f);
+        bw.coopBodyguardCapSmall = static_cast<int>(s.optNumber("coop_bodyguard_cap_small", 0, 10, 1.0f) + 0.5f);
+        bw.coopBodyguardCapMedium = static_cast<int>(s.optNumber("coop_bodyguard_cap_medium", 0, 10, 2.0f) + 0.5f);
+        bw.coopBodyguardCapLarge = static_cast<int>(s.optNumber("coop_bodyguard_cap_large", 0, 10, 3.0f) + 0.5f);
         s.checkUnknown();
     }
 }

@@ -918,7 +918,7 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             next = effectiveLoadout(next, *values_, &c.progress);
         }
         c.loadout = next;
-        if (room.inGame && room.game) {
+        if (room.inGame && room.game && !room.isPvp1v1) {
             const WavePhase ph = room.game->state().waves.phase;
             if (ph == WavePhase::Prep || ph == WavePhase::End) {
                 room.game->setCoopLoadout(slot, c.loadout);

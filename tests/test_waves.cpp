@@ -1007,6 +1007,12 @@ TEST_CASE("Sandbox: heal/plates and ammo/grenades refill completely") {
     CHECK(game.state().weapon.reserve == game.state().weapon.reserveMax);
     CHECK(game.state().player.fragGrenades == values->handGrenade.fragCount);
     CHECK(game.state().player.tacticalGrenades == values->handGrenade.tacticalCount);
+
+    REQUIRE(game.state().player.streakReadyMask == 0u);
+    game.grantAllKillstreaks();
+    CHECK(game.state().player.streakReadyMask == 0x7u);
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(game.state().player.streakReadyMask == 0x6u);
 }
 
 TEST_CASE("Enemy mantling: Rusher climbs lone container, attacks on top, stays killable while mantling and deterministic") {

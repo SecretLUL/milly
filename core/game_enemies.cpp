@@ -479,11 +479,9 @@ void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
     if (g.type == EnemyType::Phantom) speed = urgent ? values_->phantom.runSpeed : values_->phantom.walkSpeed;
     if (g.type == EnemyType::Technician) speed = urgent ? values_->technician.runSpeed : values_->technician.walkSpeed;
     if (g.type == EnemyType::CommanderVex) {
-        const CommanderVexValues& cv = values_->commanderVex;
         const std::uint8_t ph = (s_.vex.active && s_.vex.soldierIndex == static_cast<int>(index)) ? s_.vex.phase : 1;
-        speed = ph >= 3 ? cv.phase3Speed : (ph == 2 ? cv.phase2Speed : cv.walkSpeed);
-    }
-    if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+        speed = vexMoveSpeedForPhase(ph);
+    } else if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
         speed *= values_->waveRisk.aggressiveSpeedFactor;
     }
     speed *= ksJamPulseSpeedFactor(index); // Skeleton 29.11.2026 (group "airstrike"): jammer pulse
@@ -1254,7 +1252,7 @@ void Game::enemyShoots(std::size_t index, float offset) {
 
     // Shooter movement: firing on the full run (e.g. Rusher, Infiltrator) scatters noticeably more.
     const float enemySpeed = length(horizontal(intern.vel));
-    const float enemyMoveFactor =
+    float enemyMoveFactor =
         enemySpeed > 0.8f ? lerp(1.0f, 0.75f, std::clamp((enemySpeed - 0.8f) / 4.5f, 0.0f, 1.0f)) : 1.0f;
 
     auto miss = [&](float spread) {
@@ -1422,12 +1420,30 @@ void Game::enemyShoots(std::size_t index, float offset) {
         nearAt = 10.0f;
         farAt = values_->commanderVex.range;
         sound = EventKind::EnemyMg;
+        // Co-op heavy MG scaling (Solo t == 0.0f remains bit-identical; cover/lamp untouched).
+        const float vexT = vexCoopOffenseFactor();
+        if (vexT > 0.0f) {
+            const BossWaveValues& bw = values_->bossWave;
+            dmg *= (1.0f + bw.coopGunDamageMaxBonus * vexT);
+            const float hitScale = 1.0f + bw.coopGunHitMaxBonus * vexT;
+            nearHit = std::min(nearHit * hitScale, 1.0f);
+            farHit = std::min(farHit * hitScale, 1.0f);
+            const float moveMit = std::clamp(bw.coopGunMovePenaltyReductionMax * vexT, 0.0f, 1.0f);
+            moveFactor = lerp(moveFactor, 1.0f, moveMit);
+            enemyMoveFactor = lerp(enemyMoveFactor, 1.0f, moveMit);
+        }
     }
     // Gentle opening/sighting shot: the 1st shot of a burst scatters slightly wider as a warning shot
     // before the enemy zeroes in (prevents unfair instant lasering).
     float burstRamp = 1.0f;
     if (intern.inBurst == 0) {
         burstRamp = 0.65f;
+        if (g.type == EnemyType::CommanderVex) {
+            const float vexT = vexCoopOffenseFactor();
+            if (vexT > 0.0f) {
+                burstRamp = lerp(0.65f, 0.85f, vexT);
+            }
+        }
     } else if (intern.inBurst == 1 &&
                (g.type == EnemyType::Armored || g.type == EnemyType::Juggernaut || g.type == EnemyType::Infiltrator)) {
         burstRamp = 0.85f;

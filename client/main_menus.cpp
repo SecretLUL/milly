@@ -382,6 +382,13 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
         a.ui.messageColor = Color{150, 255, 150, 255};
         a.ui.messageUntil = f.runtime + 2.0;
     }
+    if (sr.allKillstreaks) {
+        game.grantAllKillstreaks();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: All killstreaks ready");
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = f.runtime + 2.0;
+    }
     if (worldUpdated) {
         a.world->refreshState();
         a.prev = a.world->state();

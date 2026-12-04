@@ -479,6 +479,7 @@ void drawHealthAndArmor(const HudFrame& f) {
     if (f.hc) return;
 
     const bool ringOn = !f.e || f.e->progressRing;
+    const bool inSuit = f.hs.ksJuggernaut.suitActive && !f.hs.dead && !f.hs.bledOut;
     const float w = 300.0f * f.m, h = 14.0f * f.m, x = f.margin, y = static_cast<float>(f.height) - f.margin - h;
     const float sh = std::round(0.56f * f.largeFont);
     const float numY = y - f.largeFont - 4.0f * f.m;
@@ -493,21 +494,46 @@ void drawHealthAndArmor(const HudFrame& f) {
                                        w / 6.0f - 4.0f * f.m, h - 4.0f * f.m},
                              empCyan);
         }
-        f.ico.drawWithShadow("health", x, numY + 0.5f * (f.largeFont - sh) + 1.0f * f.m, sh, empCyan);
-        f.hud.text("---", x + sh + 10.0f * f.m, numY, f.largeFont, empCyan);
-        f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
-        if (f.hs.armorMax > 0.0f) {
-            const float gap = 6.0f * f.m, ph = 10.0f * f.m;
-            const float pw = (w - gap * 2.0f) / 3.0f;
-            const float py = y - f.largeFont - 22.0f * f.m;
-            for (int i = 0; i < 3; ++i) {
-                const float px = x + static_cast<float>(i) * (pw + gap);
-                DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
-                DrawRectangleRec(Rectangle{px, py, pw * (0.2f + 0.5f * std::fabs(std::sin(f.empTick * 4.1f + i))), ph},
-                                 withAlpha(Color{74, 224, 255, 255}, 0.38f));
+        if (inSuit) {
+            const float icoH = std::round(0.62f * f.largeFont);
+            f.ico.drawWithShadow("streak_juggernaut", x, numY + 0.5f * (f.largeFont - icoH) + 1.0f * f.m, icoH, empCyan);
+            f.hud.text("---", x + icoH + 10.0f * f.m, numY, f.largeFont, empCyan);
+            f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
+        } else {
+            f.ico.drawWithShadow("health", x, numY + 0.5f * (f.largeFont - sh) + 1.0f * f.m, sh, empCyan);
+            f.hud.text("---", x + sh + 10.0f * f.m, numY, f.largeFont, empCyan);
+            f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
+            if (f.hs.armorMax > 0.0f) {
+                const float gap = 6.0f * f.m, ph = 10.0f * f.m;
+                const float pw = (w - gap * 2.0f) / 3.0f;
+                const float py = y - f.largeFont - 22.0f * f.m;
+                for (int i = 0; i < 3; ++i) {
+                    const float px = x + static_cast<float>(i) * (pw + gap);
+                    DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
+                    DrawRectangleRec(Rectangle{px, py, pw * (0.2f + 0.5f * std::fabs(std::sin(f.empTick * 4.1f + i))), ph},
+                                     withAlpha(Color{74, 224, 255, 255}, 0.38f));
+                }
+                f.hud.occupyBottomLeftUntil(py - 10.0f * f.m);
             }
-            f.hud.occupyBottomLeftUntil(py - 10.0f * f.m);
         }
+    } else if (inSuit) {
+        const KsJuggernautPlayer& j = f.hs.ksJuggernaut;
+        const float armorRatio = j.armorMax > 0.0f ? std::clamp(j.armor / j.armorMax, 0.0f, 1.0f) : 0.0f;
+        const bool critical = armorRatio < 0.30f;
+        const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(f.gameTime) * 7.5f);
+        const Color suitCol = critical ? withAlpha(RED_COL, 0.65f + 0.35f * pulse) : ARMOR_COL;
+        DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f}, SHADOW_COL);
+        DrawRectangleRec(Rectangle{x, y, w * armorRatio, h}, suitCol);
+        const float icoH = std::round(0.62f * f.largeFont);
+        const float icoW = f.ico.drawWithShadow("streak_juggernaut", x, numY + 0.5f * (f.largeFont - icoH) + 1.0f * f.m,
+                                                icoH, suitCol);
+        const std::string curStr = std::to_string(static_cast<int>(std::ceil(std::max(j.armor, 0.0f))));
+        const std::string maxStr = " / " + std::to_string(static_cast<int>(std::lround(std::max(j.armorMax, 1.0f))));
+        const float numX = x + icoW + 10.0f * f.m;
+        f.hud.text(curStr, numX, numY, f.largeFont, suitCol);
+        f.hud.text(maxStr, numX + f.hud.textWidth(curStr, f.largeFont), y - f.mediumFont - 8.0f * f.m, f.mediumFont,
+                   withAlpha(WHITE_COL, 0.72f));
+        f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
     } else {
         const float ratio = std::clamp(f.hs.health / std::max(f.hs.healthMax, 1.0f), 0.0f, 1.0f);
         const Color color = ratio > 0.5f ? WHITE_COL : (ratio > 0.25f ? f.yellow : RED_COL);
@@ -553,7 +579,7 @@ void drawHealthAndArmor(const HudFrame& f) {
             f.hud.occupyBottomLeftUntil(iy - 10.0f * f.m);
         }
     }
-    if (f.hs.plateRatio > 0.0f && (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson))) {
+    if (!inSuit && f.hs.plateRatio > 0.0f && (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson))) {
         const float pw = 220.0f * f.m, ph = 8.0f * f.m, px = f.cx - 0.5f * pw;
         const float py = std::max(f.cy + 150.0f * f.m, f.hud.belowCrosshairUntil());
         DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
@@ -595,8 +621,67 @@ void drawHealthAndArmor(const HudFrame& f) {
 // --- Ammo bottom-right (with icons; hidden in hardcore) ---
 void drawAmmoAndWeapons(const HudFrame& f) {
     if (f.hc || (f.spectatorHud && !f.hasFullSpectator)) return;
-    // Juggernaut Suit replaces bottom-right loadout ammo with its dedicated minigun panel.
-    if (f.hs.ksJuggernaut.suitActive && !f.hs.dead && !f.hs.bledOut) return;
+
+    const float right = static_cast<float>(f.width) - f.margin;
+    const float bottom = static_cast<float>(f.height) - f.margin;
+    const float pulse = 0.72f + 0.28f * std::sin(static_cast<float>(f.gameTime) * 9.0f);
+    // Juggernaut Suit: show only Spin-up, Minigun icon, and Minigun ammo in the unified HUD style.
+    const bool inSuit = f.hs.ksJuggernaut.suitActive && !f.hs.dead && !f.hs.bledOut;
+    if (inSuit) {
+        const KsJuggernautPlayer& j = f.hs.ksJuggernaut;
+        const float empFl = 0.48f + 0.42f * std::fabs(std::sin(f.empTick * 5.9f));
+        const Color empCyan = withAlpha(Color{74, 224, 255, 255}, empFl);
+        if (f.empActive) {
+            const std::string num = "--";
+            const std::string fullStr = " / --";
+            const float wFull = f.hud.textWidth(fullStr, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
+            f.hud.text(fullStr, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, empCyan);
+            f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont, empCyan);
+        } else {
+            const int ammo = std::max(j.ammo, 0);
+            const int full = f.extras.values ? std::max(f.extras.values->killstreaks.juggernaut.ammo, 1) : 450;
+            const bool low = ammo <= full / 5;
+            const std::string num = std::to_string(ammo);
+            const std::string fullStr = " / " + std::to_string(full);
+            const float wFull = f.hud.textWidth(fullStr, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
+            f.hud.text(fullStr, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont,
+                       withAlpha(WHITE_COL, 0.8f));
+            f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont,
+                       low ? withAlpha(RED_COL, pulse) : WHITE_COL);
+        }
+        const float wh = std::round(36.0f * f.m);
+        const float iconY = bottom - f.largeFont - wh - 8.0f * f.m;
+        const float wb = f.ico.width("weapon_minigun", wh);
+        f.ico.drawWithShadow("weapon_minigun", right - wb, iconY, wh, f.empActive ? empCyan : WHITE_COL);
+
+        const float spinW = 200.0f * f.m;
+        const float spinH = 9.0f * f.m;
+        const float spinX = right - spinW;
+        const float spinY = iconY - spinH - 10.0f * f.m;
+        DrawRectangleRec(Rectangle{spinX - 2.0f, spinY - 2.0f, spinW + 4.0f, spinH + 4.0f}, SHADOW_COL);
+        if (f.empActive) {
+            for (int seg = 0; seg < 4; ++seg) {
+                if (((static_cast<int>(f.empTick) + seg) % 3) == 0) continue;
+                DrawRectangleRec(Rectangle{spinX + static_cast<float>(seg) * (spinW / 4.0f) + 2.0f * f.m,
+                                           spinY + 2.0f * f.m, spinW / 4.0f - 4.0f * f.m, spinH - 4.0f * f.m},
+                                 empCyan);
+            }
+        } else {
+            const float spinUp = std::clamp(j.spinUp, 0.0f, 1.0f);
+            const Color barCol = j.firing ? Color{255, 120, 40, 255} : Color{255, 176, 58, 255};
+            DrawRectangleRec(Rectangle{spinX, spinY, spinW * spinUp, spinH}, barCol);
+        }
+        const std::string spinTxt = T("events.spin_up", "SPIN-UP");
+        const float sg = 0.72f * f.smallFont;
+        const float labelY = spinY - sg - 4.0f * f.m;
+        const Color spinLabelCol =
+            f.empActive ? empCyan
+                        : (j.firing ? Color{255, 156, 86, 255}
+                                    : (j.spinUp > 0.01f ? Color{255, 196, 92, 255} : withAlpha(WHITE_COL, 0.72f)));
+        f.hud.text(spinTxt, spinX, labelY, sg, spinLabelCol);
+        f.hud.occupyBottomRightUntil(labelY - 14.0f * f.m);
+        return;
+    }
 
     const bool ringOn = !f.e || f.e->progressRing;
     // Large display shows whichever is active: knife, rifle, or underbarrel weapon.
@@ -605,14 +690,9 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     const int ammo = underbarrel ? f.hw.underbarrelAmmo : f.hw.ammo;
     const int magazine = underbarrel ? f.hw.underbarrelMag : f.hw.magazine;
     const int reserve = underbarrel ? f.hw.underbarrelReserve : f.hw.reserve; // -1 = unlimited
-    // Juggernaut Suit: minigun is the only weapon and cannot reload, so suppress loadout ammo/reload warnings.
-    const bool inSuit = f.hs.ksJuggernaut.suitActive;
-    const bool low = !knifeActive && !inSuit && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
+    const bool low = !knifeActive && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
     // Low reserve: at most one magazine left in reserve.
-    const bool reserveLow = !knifeActive && !inSuit && reserve >= 0 && reserve <= magazine;
-    const float right = static_cast<float>(f.width) - f.margin;
-    const float bottom = static_cast<float>(f.height) - f.margin;
-    const float pulse = 0.72f + 0.28f * std::sin(static_cast<float>(f.gameTime) * 9.0f);
+    const bool reserveLow = !knifeActive && reserve >= 0 && reserve <= magazine;
     const float wh = std::round(34.0f * f.m);
     float rowY = bottom - f.largeFont - wh - 8.0f * f.m;
     const float ih = std::round(26.0f * f.m);
@@ -1434,7 +1514,7 @@ void drawControlHints(const HudFrame& f) {
         if (f.weapon.fireModes) list.push_back({keyShort(f, KeyAction::FireMode), Tw("Fire Mode")});
         if (w.underbarrelKind != 0) list.push_back({keyShort(f, KeyAction::Underbarrel), Tw("Underbarrel Weapon")});
         list.push_back({keyShort(f, KeyAction::Inspect), Tw("Inspect Weapon")});
-    } else if (!waves && f.gameTime < 10.0) {
+    } else if (!waves && !f.s.pvp.active && f.gameTime < 10.0) {
         alpha = 1.0f - smoothstep(static_cast<float>(f.gameTime - 8.5) / 1.5f);
         list.push_back({keyShort(f, KeyAction::Workbench), Tw("Workbench")});
         if (f.isRange) list.push_back({"", Tw("Right: targets (10 to 150 m)  ·  Center: dummies  ·  Left: rest and walls")});
