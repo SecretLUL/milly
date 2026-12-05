@@ -22,7 +22,7 @@ Native **C++20** first-person PvE/PvP shooter without an engine (`raylib`, `Jolt
 ## Build, Test & Git
 
 - **Build:** Windows: `tools\build.bat release --no-linux` (fast), `tools\build.bat core` (core/tests), `tools\build.bat release` (full; close `Milly.exe` first). Linux: `./tools/build_linux.sh release`.
-- **Test proportionally:** Small changes → build, `milly_tests`, and a targeted run or hidden verification screenshot (inspect the PNG). Run `tools/checks.ps1` + ASan only for milestones or broad core/renderer changes. Always report what ran and what did not.
+- **Test proportionally:** Small changes → build, `milly_tests`, and a targeted run or hidden verification screenshot (inspect the PNG). Run `tools/checks.ps1` only for milestones or broad core/renderer changes. Run ASan **only when Ammar explicitly asks**. Always report what ran and what did not.
 - **Git & roles:** At session start, run `git fetch origin` (pull on clean `main`; briefly note new commits or if `origin/main` is ahead). **Ammar** is project owner; contributors work on feature branches via `gh pr create` and never commit/push directly to `main`. Never force-push `main`, rewrite others' commits, or silently discard conflicts (`--ours`/`--theirs`).
 
 ## Read Only When Needed

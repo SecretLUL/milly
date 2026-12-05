@@ -15,7 +15,7 @@ Read this file only when deploying the Linux server, cutting a versioned GitHub 
 
 Full friend/GitHub releases run **only on the owner's PC**:
 
-1. Ensure `main` is clean, up to date, and passes `tools/checks.ps1` + ASan.
+1. Ensure `main` is clean, up to date, and passes `tools/checks.ps1` (run ASan only when explicitly requested).
 2. Close any running `Milly.exe` (otherwise exit code `3`).
 3. Run:
    ```bat
