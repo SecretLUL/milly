@@ -50,7 +50,7 @@ void reactToHit(FigurePose& pose, const SoldierState& s);
 void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion& m);
 void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
                   bool armoredDummy, bool withHelmet, unsigned int baseColor, float flash, bool alive,
-                  float fade, float time = 0.0f);
+                  float fade, float time = 0.0f, bool gasMask = false);
 void addShield(std::vector<Instance>& world, const SoldierState& soldier);
 void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, EnemyType type, const Mat4& transform,
                      float fade = 0.0f, float spinAngle = 0.0f, float heat = 0.0f, bool pyroTankIntact = true,
@@ -58,7 +58,8 @@ void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, Ene
                      std::vector<Instance>* shadowless = nullptr, bool vexOverheated = false,
                      bool vexWarnLaser = false);
 bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& t,
-                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld = nullptr);
+                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld = nullptr,
+                        OverdriveTempWeapon tempWeapon = OverdriveTempWeapon::None);
 void addCombatKnife(std::vector<Instance>& target, const Mat4& gripBase);
 const WeaponModel& idleWeaponModel(const Values& values, const Build& build, WeaponClass weaponClass);
 

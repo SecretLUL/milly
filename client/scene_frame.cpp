@@ -676,6 +676,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     const double sceneGameTime =
         live.visualTime >= 0.0 ? live.visualTime : static_cast<double>(state.tick) / 60.0;
     const float sceneGameTimeF = static_cast<float>(sceneGameTime);
+    const bool toxicGasMasks = hasChaosMutator(s.overdrive, ChaosMutator::ToxicFog);
 
     for (const SoldierState& soldier : s.soldiers) {
         auto color = [&](BodyPartKind kind) {
@@ -798,7 +799,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 // Blinded: briefly brighter (flashbang) -- clearly shows who cannot see.
                 if (soldier.blinded > 0.5f) col = blendColor(col, 0xE8E8C8, 0.25f);
                 addEnemyPart(frame.world, part.world, part.kind, soldier.type, soldier.dummy, soldier.armored, soldier.helmet, col,
-                             soldier.hitFlash, true, 0.0f, sceneGameTimeF);
+                             soldier.hitFlash, true, 0.0f, sceneGameTimeF, toxicGasMasks);
                 // Bomber has no firearm -> bright tactical headlamp on head during blackout!
                 if (blackoutLights && !soldier.dummy && soldier.type == EnemyType::Bomber && part.kind == BodyPartKind::Head) {
                     const Vec3 kx{part.world.m[0], part.world.m[1], part.world.m[2]};
@@ -923,6 +924,13 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
             // PvP enemy visibility: override friendly cyan band with bright tactical red glow!
             look.band = 0xFF2E26;
         }
+        OverdriveTeammateVisual odVis;
+        for (const OverdriveTeammateVisual& tv : s.overdrive.teammateVisuals) {
+            if (tv.slot == m.slot) {
+                odVis = tv;
+                break;
+            }
+        }
         Vec3 laserSource;
         bool laserOnRail = false;
         for (const FigurePart& part : pose) {
@@ -941,7 +949,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                         addCombatKnife(frame.world, knifeFrame);
                     } else {
                         laserOnRail = drawTeammateWeapon(frame.world, world.values(), m, teammateLoadout(live, m.slot),
-                                                         part.world, &laserSource);
+                                                         part.world, &laserSource, odVis.tempWeapon);
                     }
                     // Blackout: teammate flashlight (cone + dynamic spotlight with priority!)
                     if (blackoutLights) {
@@ -983,8 +991,68 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     0xFF332A, InstanceKind::Emissive));
             }
         }
-        if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit) {
+        if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit &&
+            odVis.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun) {
             addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);
+        }
+        if (odVis.crownStacks > 0) {
+            // M6 The Crown: ornate rotating floating golden 3D crown above crowned teammate.
+            const float bob = 0.045f * std::sin(sceneGameTimeF * 3.4f + static_cast<float>(m.slot));
+            const Vec3 cPos = m.pos + Vec3{0.0f, 2.10f + bob, 0.0f};
+            const Mat4 cRot = translation(cPos) * rotationY(sceneGameTimeF * 1.45f);
+            const unsigned int goldBand = odVis.crownStacks >= 2 ? 0xFFE36E : 0xF2BF38;
+            const unsigned int jewelCol = odVis.crownStacks >= 2 ? 0x38F2FF : 0xFF2E48;
+
+            // Crimson velvet inner liner
+            frame.world.push_back(makeInstance(cRot * translation({0.0f, 0.015f, 0.0f}) * scaling({0.32f, 0.10f, 0.32f}),
+                                               0x74101C, InstanceKind::Normal, Shape::Cylinder));
+            // 8-segment beveled golden lower circlet + upper bevel rim
+            for (int seg = 0; seg < 8; ++seg) {
+                const float a = static_cast<float>(seg) * (2.0f * PI / 8.0f);
+                const Mat4 segBase = cRot * rotationY(a) * translation({0.0f, 0.0f, 0.175f});
+                frame.world.push_back(makeInstance(segBase * scaling({0.155f, 0.092f, 0.042f}), goldBand,
+                                                   InstanceKind::Gold, Shape::Bevel));
+                frame.world.push_back(makeInstance(segBase * translation({0.0f, 0.044f, 0.0f}) * scaling({0.160f, 0.024f, 0.048f}),
+                                                   0xFFF0A2, InstanceKind::Gold, Shape::Box));
+            }
+            // 5 regal crown spires with finials and glowing gemstones
+            for (int sp = 0; sp < 5; ++sp) {
+                const float a = static_cast<float>(sp) * (2.0f * PI / 5.0f);
+                const Mat4 spBase = cRot * rotationY(a) * translation({0.0f, 0.095f, 0.172f});
+                frame.world.push_back(makeInstance(spBase * rotationX(0.10f) * scaling({0.088f, 0.145f, 0.036f}),
+                                                   goldBand, InstanceKind::Gold, Shape::Wedge));
+                frame.world.push_back(makeInstance(spBase * translation({0.0f, 0.082f, 0.008f}) * scaling({0.044f, 0.044f, 0.044f}),
+                                                   0xFFF2AA, InstanceKind::Gold, Shape::Bevel));
+                vfxNoShadow.push_back(makeInstance(spBase * translation({0.0f, -0.045f, 0.022f}) * scaling({0.042f, 0.052f, 0.026f}),
+                                                   jewelCol, InstanceKind::Emissive, Shape::Bevel));
+            }
+            // Subtle radiant top halo shimmer when holding stacked crowns (2+)
+            if (odVis.crownStacks >= 2) {
+                vfxNoShadow.push_back(makeInstance(cRot * translation({0.0f, 0.21f, 0.0f}) * scaling({0.11f, 0.018f, 0.11f}),
+                                                   0xFFE47A, InstanceKind::Emissive, Shape::Cylinder));
+            }
+        }
+        if (odVis.aggroMagnet) {
+            // M5 Aggro Magnet: floating spinning 3D red-and-white bullseye target above teammate head.
+            const float extraCrownH = (odVis.crownStacks > 0) ? 0.36f : 0.0f;
+            const Vec3 bPos = m.pos + Vec3{0.0f, 2.48f + extraCrownH + 0.06f * std::sin(sceneGameTimeF * 4.5f), 0.0f};
+            const Mat4 bSpin = translation(bPos) * rotationY(sceneGameTimeF * 2.2f);
+            vfxNoShadow.push_back(makeInstance(bSpin * scaling({0.46f, 0.46f, 0.045f}), 0xFF2020,
+                                               InstanceKind::Emissive, Shape::Bevel));
+            vfxNoShadow.push_back(makeInstance(bSpin * scaling({0.30f, 0.30f, 0.055f}), 0xFFFFFF,
+                                               InstanceKind::Emissive, Shape::Bevel));
+            vfxNoShadow.push_back(makeInstance(bSpin * scaling({0.14f, 0.14f, 0.065f}), 0xFF2020,
+                                               InstanceKind::Emissive, Shape::Bevel));
+        }
+        if (odVis.godMode) {
+            // M5 God-Mode Stim: radiant gold aura ring around teammate.
+            const Vec3 gPos = m.pos + Vec3{0.0f, 0.12f, 0.0f};
+            for (int seg = 0; seg < 10; ++seg) {
+                const float w = sceneGameTimeF * 2.4f + static_cast<float>(seg) * (2.0f * PI / 10.0f);
+                const Vec3 sp = gPos + Vec3{std::cos(w) * 0.62f, 0.0f, std::sin(w) * 0.62f};
+                vfxNoShadow.push_back(makeInstance(translation(sp) * rotationY(-w) * scaling({0.06f, 0.05f, 0.30f}),
+                                                   0xFFD438, InstanceKind::Emissive, Shape::Box));
+            }
         }
     }
 

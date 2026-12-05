@@ -121,6 +121,10 @@ std::string trophyLockReason(const Values& values, const Progress& p, const std:
             return "Eliminate " + std::to_string(target) + " Shieldbearers" + prog;
         case ChallengeKind::HardcoreWave:
             return "Reach Wave " + std::to_string(target) + " in Hardcore" + prog;
+        case ChallengeKind::Evacuation:
+            return "Complete " + std::to_string(target) + (target == 1 ? " Evacuation" : " Evacuations") + prog;
+        case ChallengeKind::OverdriveWave:
+            return "Reach Wave " + std::to_string(target) + " in Overdrive" + prog;
         default:
             return "Trophy Challenge" + prog;
         }
@@ -140,6 +144,18 @@ void recordTrophies(Progress& p, const Values& values, const ProgressEvent& e,
 
         if (tc.kind == ChallengeKind::HardcoreWave) {
             if (e.kind == ProgressEvent::Kind::Wave && e.hardcore && e.wave > nextVal) {
+                nextVal = e.wave;
+                changed = true;
+            }
+        } else if (tc.kind == ChallengeKind::Evacuation) {
+            if (e.kind == ProgressEvent::Kind::Evacuation) {
+                ++nextVal;
+                changed = true;
+            }
+        } else if (tc.kind == ChallengeKind::OverdriveWave) {
+            if ((e.kind == ProgressEvent::Kind::OverdriveWave ||
+                 (e.kind == ProgressEvent::Kind::Evacuation && e.wave > 10)) &&
+                e.wave > nextVal) {
                 nextVal = e.wave;
                 changed = true;
             }

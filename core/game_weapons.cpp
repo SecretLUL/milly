@@ -160,6 +160,13 @@ void Game::setLoadout(const Loadout& loadout) {
     p_.loanWeaponBuild = Build{};
     p_.loanWeaponEmptyTimer = 0.0f;
     p_.loanWeaponWave = 0;
+    p_.rouletteActive = false;
+    p_.rouletteSlot = 0;
+    p_.rouletteWeaponSeed = 0;
+    p_.rouletteWeaponBuild = Build{};
+    p_.rouletteTimer = 0.0f;
+    p_.rouletteKills = 0;
+    p_.rouletteSwapPending = false;
     p_.downedBackupPistolActive = false;
     p_.weaponBeforeDown = 0;
     s_.player.hasRentalWeapon = false;
@@ -186,17 +193,24 @@ void Game::switchWeapon(const Input& e) {
         const int count = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
         const int active = std::clamp(s_.activeWeapon, 0, count - 1);
         const int current = s.knifeEquipped ? SWITCH_TARGET_KNIFE : active;
+        if (s.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg) return;
         int desired = -1;
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_SWAP)) {
-            if (s.knifeEquipped) desired = 0;
-            else if (active + 1 < count) desired = active + 1;
-            else desired = SWITCH_TARGET_KNIFE;
-        }
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_1)) desired = 0;
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_2)) desired = 1;
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_3) && count >= 3) desired = 2;
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_EQUIP_KNIFE)) {
-            desired = s.knifeEquipped ? active : SWITCH_TARGET_KNIFE;
+        if (s.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) {
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_EQUIP_KNIFE)) {
+                desired = s.knifeEquipped ? std::clamp(p_.tempWepSlot, 0, count - 1) : SWITCH_TARGET_KNIFE;
+            }
+        } else {
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_SWAP)) {
+                if (s.knifeEquipped) desired = 0;
+                else if (active + 1 < count) desired = active + 1;
+                else desired = SWITCH_TARGET_KNIFE;
+            }
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_1)) desired = 0;
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_2)) desired = 1;
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_3) && count >= 3) desired = 2;
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_EQUIP_KNIFE)) {
+                desired = s.knifeEquipped ? active : SWITCH_TARGET_KNIFE;
+            }
         }
         if (desired < 0 || desired == current || s.dead || s.downed || s.bledOut || s.mantling) return;
         if (p_.knifeTime >= 0.0f || s.grenadeInHand != 0 || s.plateRatio > 0.0f || s.mortarAiming) return;
@@ -310,6 +324,21 @@ void Game::handleWeapon(const Input& e) {
     if (!w.fireModes) ws.fireMode = baseMode;
     ws.weaponClass = static_cast<int>(w.weaponClass);
 
+    const bool overchargeFever = (s_.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever);
+    const bool overdriveNoReload = overchargeFever || (s.overdrive.godModeRemaining > 0.0f) ||
+                                   (s.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg);
+    if (overdriveNoReload) {
+        if (ws.reloading && !fieldNewLoadingSpecial()) {
+            ws.reloading = false;
+            ws.reloadRatio = 0.0f;
+            p_.reloadRem = 0.0f;
+        }
+        ws.ammo = std::max(ws.ammo, w.magazine);
+        if (ws.underbarrelMag > 0) {
+            ws.underbarrelAmmo = std::max(ws.underbarrelAmmo, ws.underbarrelMag);
+        }
+    }
+
     const bool fireHeld = (e.buttons & BTN_FIRE) != 0;
     const bool fireNew = newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE);
     const bool reloadNew = newlyPressed(e.buttons, p_.prevButtons, BTN_RELOAD);
@@ -407,6 +436,11 @@ void Game::handleWeapon(const Input& e) {
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
         emit(EventKind::ReloadStart, eye());
+        if (map_.waves && !pvpActive_ && !ws.underbarrelActive && !fieldNewLoadingSpecial()) {
+            if (const int krTier = upgradeTier(RunUpgrade::KamikazeReload); krTier > 0) {
+                triggerKamikazeReload(krTier);
+            }
+        }
     };
     if (ws.reloading && single && !p_.reloadUnderbarrel && !fieldNewLoadingSpecial() && fireNew && ws.ammo > 0) {
         ws.reloading = false;
@@ -532,7 +566,7 @@ void Game::handleWeapon(const Input& e) {
         bool wants = fireHeld || p_.sprintShotBuffer > 0.0f;
         if (ws.fireMode != FIRE_MODE_AUTO) {
             const bool canBuffer = !w.pumpAction || p_.shotTimer <= 0.15f;
-            if (fireNew && p_.shotQueued == 0 && canAct && !ws.reloading && canBuffer) {
+            if (fireNew && p_.shotQueued <= 0 && canAct && !ws.reloading && canBuffer) {
                 p_.shotQueued = ws.fireMode == FIRE_MODE_BURST ? 3 : 1;
             }
             if (!fireHeld && !readyToFire && p_.sprintShotBuffer <= 0.0f) p_.shotQueued = 0;
@@ -541,11 +575,16 @@ void Game::handleWeapon(const Input& e) {
         p_.shotTimer -= DT;
         if (!(wants && readyToFire)) p_.shotTimer = std::max(p_.shotTimer, 0.0f);
         int shotsNow = 0;
-        while (wants && readyToFire && p_.shotTimer <= 0.0f && ws.ammo > 0) {
+        while (wants && readyToFire && p_.shotTimer <= 0.0f && ws.ammo > 0 && shotsNow < 8) {
             ++shotsNow;
             fire(std::clamp(p_.shotTimer + DT, 0.0f, DT));
             p_.shotTimer += interval;
-            --ws.ammo;
+            if (!overdriveNoReload) {
+                --ws.ammo;
+            } else {
+                ws.ammo = std::max(ws.ammo, w.magazine);
+            }
+            flushEndlessRushRefill();
             if (w.weaponClass == WeaponClass::Sniper && ws.ammo == 0) {
                 p_.pumpTimer = -1.0f;
                 ws.pumpRatio = 0.0f;
@@ -554,8 +593,9 @@ void Game::handleWeapon(const Input& e) {
             p_.sprintShotBuffer = 0.0f;
             if (ws.fireMode == FIRE_MODE_AUTO) {
                 if (!fireHeld) wants = false;
-            } else if (--p_.shotQueued <= 0) {
-                wants = false;
+            } else {
+                p_.shotQueued = std::max(p_.shotQueued - 1, 0);
+                if (p_.shotQueued <= 0) wants = false;
             }
         }
         if (ws.ammo == 0) {
@@ -594,7 +634,11 @@ void Game::handleWeapon(const Input& e) {
         if (fireNew && readyToFire && p_.underbarrelTimer <= 0.0f) {
             if (ws.underbarrelAmmo > 0) {
                 fireUnderbarrel(0.0f);
-                --ws.underbarrelAmmo;
+                if (!overdriveNoReload) {
+                    --ws.underbarrelAmmo;
+                } else {
+                    ws.underbarrelAmmo = std::max(ws.underbarrelAmmo, ws.underbarrelMag);
+                }
                 p_.underbarrelTimer = w.underbarrel == UnderbarrelKind::Shotgun ? values_->underbarrelShotgun.fireInterval : 0.3f;
                 fired = true;
             } else {
@@ -940,34 +984,63 @@ void Game::fire(float offset) {
     const Vec3 start = eye();
     const Vec3 right{-std::cos(s.yaw), 0.0f, std::sin(s.yaw)};
     const float hip = 1.0f - smoothstep(s.adsRatio);
+    const int extraShots = upgradeTier(RunUpgrade::Multishot);
+    const float extraSpreadRad = degToRad(std::max(values_->overdrive.multishotSpreadDeg, 0.2f));
+    auto multishotDir = [&](int extraIdx, int totalExtra) {
+        const float side = (extraIdx % 2 == 0) ? 1.0f : -1.0f;
+        const float ring = 1.0f + 0.35f * static_cast<float>(extraIdx / 2);
+        const float ang = (2.0f * PI * static_cast<float>(extraIdx)) / static_cast<float>(std::max(totalExtra, 1));
+        const float offY = extraSpreadRad * ring * ((extraIdx == 0 && totalExtra == 1) ? 0.22f : std::sin(ang) * 0.45f);
+        const float offX = extraSpreadRad * ring * (totalExtra == 1 ? 1.0f : side * (0.6f + 0.4f * std::abs(std::cos(ang))));
+        return lookDirection(yaw + offX, std::clamp(pitch + offY, -MAX_PITCH, MAX_PITCH));
+    };
 
     if (w.weaponClass == WeaponClass::Flamethrower) {
         fireFlamethrower(start, dir, offset);
+        for (int m = 0; m < extraShots; ++m) {
+            fireFlamethrower(start, multishotDir(m, extraShots), offset);
+        }
         if (s_.hud.kills - killsBefore >= 2) awardMedal(Medal::Collateral);
     } else if (w.isProjectile) {
-        Grenade g;
-        g.pos = start + dir * 0.28f;
-        const RayHit wall = physics_.raycast(start, dir, 0.35f);
-        if (wall.hit) g.pos = start;
-        g.vel = dir * w.projectileSpeed;
-        g.kind = w.projectileEffect == ProjectileEffect::Explosion ? GRENADE_LAUNCHER : GRENADE_BOLT;
-        g.weapon = static_cast<int>(w.weaponClass);
-        g.owner = static_cast<std::int8_t>(activePlayer_);
-        g.damage = w.damage;
-        g.radius = w.explosionRadius;
-        g.gravity = w.projectileGravity;
-        g.selfDamageFactor = w.selfDamageFactor;
-        g.burnDamage = w.burnDamagePerSec;
-        g.burnDuration = w.burnDuration;
-        g.armoredDamageFactor = w.armoredDamageFactor;
-        g.unarmoredDamageFactor = w.unarmoredDamageFactor;
-        g.boltEffect = static_cast<std::uint8_t>(w.projectileEffect);
-        g.headFactor = w.headFactor;
-        g.bodyFactor = w.bodyFactor;
-        g.limbFactor = w.limbFactor;
-        g.helmetPenetration = w.helmetPenetration;
-        g.fuse = w.projectileFuse;
-        s_.grenades.push_back(g);
+        const bool quadRpg = (s.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg);
+        const int baseProj = quadRpg ? 4 : 1;
+        const int totalProj = baseProj + extraShots;
+        auto salvoDir = [&](int m) {
+            if (quadRpg && m < 4) {
+                constexpr float kYawOff[4] = {-1.15f, 1.15f, -1.15f, 1.15f};
+                constexpr float kPitchOff[4] = {0.80f, 0.80f, -0.80f, -0.80f};
+                return lookDirection(yaw + degToRad(kYawOff[m]),
+                                     std::clamp(pitch + degToRad(kPitchOff[m]), -MAX_PITCH, MAX_PITCH));
+            }
+            if (m == 0) return dir;
+            return multishotDir(m - baseProj, extraShots);
+        };
+        for (int m = 0; m < totalProj; ++m) {
+            const Vec3 pDir = salvoDir(m);
+            Grenade g;
+            g.pos = start + pDir * 0.28f;
+            const RayHit wall = physics_.raycast(start, pDir, 0.35f);
+            if (wall.hit) g.pos = start;
+            g.vel = pDir * w.projectileSpeed;
+            g.kind = w.projectileEffect == ProjectileEffect::Explosion ? GRENADE_LAUNCHER : GRENADE_BOLT;
+            g.weapon = static_cast<int>(w.weaponClass);
+            g.owner = static_cast<std::int8_t>(activePlayer_);
+            g.damage = w.damage;
+            g.radius = w.explosionRadius;
+            g.gravity = w.projectileGravity;
+            g.selfDamageFactor = w.selfDamageFactor;
+            g.burnDamage = w.burnDamagePerSec;
+            g.burnDuration = w.burnDuration;
+            g.armoredDamageFactor = w.armoredDamageFactor;
+            g.unarmoredDamageFactor = w.unarmoredDamageFactor;
+            g.boltEffect = static_cast<std::uint8_t>(w.projectileEffect);
+            g.headFactor = w.headFactor;
+            g.bodyFactor = w.bodyFactor;
+            g.limbFactor = w.limbFactor;
+            g.helmetPenetration = w.helmetPenetration;
+            g.fuse = w.projectileFuse;
+            s_.grenades.push_back(g);
+        }
     } else {
         BulletValues k;
         k.damage = w.damage;
@@ -988,10 +1061,19 @@ void Game::fire(float offset) {
                 const Vec3 muzzle = start + dir * 0.9f + right * (0.11f * hip) + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
                 s_.tracers.push_back({muzzle, end, 0.0f, true});
             }
+            for (int m = 0; m < extraShots; ++m) {
+                const Vec3 eDir = multishotDir(m, extraShots);
+                const Vec3 eEnd = traceBullet(start, eDir, k, offset);
+                if (w.tracer) {
+                    const Vec3 muzzle = start + eDir * 0.9f + right * (0.11f * hip) + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
+                    s_.tracers.push_back({muzzle, eEnd, 0.0f, true});
+                }
+            }
         } else {
             k.throwForce = SHOTGUN_THROW;
-            const float cone = degToRad(w.pelletSpread);
-            for (int i = 0; i < w.pellets; ++i) {
+            const float cone = degToRad(w.pelletSpread + (extraShots > 0 ? values_->overdrive.multishotSpreadDeg : 0.0f));
+            const int totalPellets = w.pellets + extraShots * std::max(w.pellets / 2, 1);
+            for (int i = 0; i < totalPellets; ++i) {
                 const float dist = cone * std::sqrt(rng_.unit());
                 const float aroundP = 2.0f * PI * rng_.unit();
                 const Vec3 r = lookDirection(yaw + dist * std::cos(aroundP),
@@ -1031,6 +1113,7 @@ void Game::fire(float offset) {
     s_.view.cameraKick = std::min(s_.view.cameraKick + w.cameraKick, 2.5f * std::max(w.cameraKick, 0.01f));
     s_.view.cameraRoll += ((ws.shotNumber & 1) ? 0.6f : -0.6f) * w.cameraKick;
     if (w.isProjectile && w.projectileEffect == ProjectileEffect::Explosion) emit(EventKind::GrenadeLaunch, start, 1.0f, offset);
+    else if (s.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) emit(EventKind::PeaShooterShot, start, 1.0f, offset);
     else emit(w.suppressor ? EventKind::ShotSuppressed : EventKind::Shot, start, 1.0f, offset);
     sound(s.pos, values_->perception.hearRangeShot * w.loudness, true);
     if (pvpActive_ && !w.suppressor && w.weaponClass != WeaponClass::Crossbow) {

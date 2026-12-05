@@ -465,7 +465,7 @@ float drawOptic(WeaponBuilder& b, const std::string& optic) {
     b.cylinderZ({0.0f, y, centerZ + 0.5f * len + 0.042f}, thick + 0.009f, 0.004f, GLASS, InstanceKind::Glass); // front lens
     b.cylinderZ({0.0f, y, centerZ - 0.5f * len - 0.005f}, thick + 0.006f, 0.012f, quickscope ? BRONZE : STEEL); // zoom ring
     if (quickscope) {
-        // Throw lever & bronze ring on quickscope optic
+        // Throw lever & bronze ring on compact optic
         b.steel({0.018f, y + 0.014f, centerZ - 0.5f * len - 0.005f}, {0.006f, 0.016f, 0.006f}, BRONZE, rotationZ(-0.6f));
         b.cylinderZ({0.0f, y, centerZ + 0.5f * len + 0.036f}, thick + 0.0175f, 0.004f, BRONZE);
     }
@@ -612,7 +612,7 @@ Vec3 drawSideRail(WeaponBuilder& b, const std::string& side) {
         return {-0.038f, 0.016f, 0.335f};
     }
     if (side == "tactical_laser") {
-        // Compact tactical quickscope laser in slim FDE/bronze housing with green laser diode.
+        // Compact tactical aim laser in slim FDE/bronze housing with green laser diode.
         b.steel({-0.024f, 0.012f, 0.302f}, {0.014f, 0.014f, 0.038f}, DARK); // side mount clamp
         b.steel({-0.036f, 0.012f, 0.302f}, {0.018f, 0.019f, 0.054f}, BRONZE);
         b.polymer({-0.036f, 0.012f, 0.280f}, {0.020f, 0.016f, 0.016f}, DARK); // rear pressure switch
@@ -776,6 +776,29 @@ void drawCharmAt(WeaponBuilder& b, Vec3 wallMount, const std::string& model, uns
         for (int z = -1; z <= 1; ++z) {
             b.part(c + Vec3{-0.0066f, -0.0092f, static_cast<float>(z) * 0.0032f}, {0.0012f, 0.0042f, 0.0010f},
                    BLACK, Mat4{}, InstanceKind::WeaponPolymer);
+        }
+    } else if (model == "trophy_overdrive_hazard") {
+        // Black-and-yellow Overdrive hazard diamond emblem with raised warning sign & brass corner rivets.
+        constexpr unsigned int HAZ_YELLOW = 0xF2C220;
+        constexpr unsigned int HAZ_DARK = 0x181B20;
+        constexpr unsigned int HAZ_BRASS = 0xD8AE38;
+        const Mat4 rot45 = rotationX(0.785398f);
+        b.part(c, {0.0048f, 0.022f, 0.022f}, HAZ_DARK, rot45, InstanceKind::WeaponSteel, Shape::Bevel);
+        b.part(c + Vec3{-0.0028f, 0.0f, 0.0f}, {0.0014f, 0.0165f, 0.0165f}, HAZ_YELLOW, rot45,
+               InstanceKind::Emissive, Shape::Bevel);
+        b.part(c + Vec3{0.0028f, 0.0f, 0.0f}, {0.0014f, 0.0165f, 0.0165f}, HAZ_YELLOW, rot45,
+               InstanceKind::Emissive, Shape::Bevel);
+        // Warning exclamation mark on both sides (staggered outside yellow plates -> no Z-fighting)
+        for (float sx : {-0.0038f, 0.0038f}) {
+            b.part(c + Vec3{sx, 0.0025f, 0.0f}, {0.0010f, 0.0076f, 0.0026f}, HAZ_DARK, Mat4{},
+                   InstanceKind::WeaponPolymer);
+            b.part(c + Vec3{sx, -0.0045f, 0.0f}, {0.0010f, 0.0026f, 0.0026f}, HAZ_DARK, Mat4{},
+                   InstanceKind::WeaponPolymer);
+        }
+        // Brass corner rivets at the four diamond tips
+        for (const Vec3& off : {Vec3{0.0f, 0.0115f, 0.0f}, Vec3{0.0f, -0.0115f, 0.0f},
+                                Vec3{0.0f, 0.0f, 0.0115f}, Vec3{0.0f, 0.0f, -0.0115f}}) {
+            b.cylinderX(c + off, 0.0018f, 0.0056f, HAZ_BRASS, InstanceKind::WeaponBare);
         }
     } else {
         b.steel(c + Vec3{0.0f, 0.002f, 0.0f}, {0.006f, 0.022f, 0.016f}, color);

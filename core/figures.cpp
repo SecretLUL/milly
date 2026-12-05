@@ -96,6 +96,7 @@ struct TorsoFrame {
     Mat4 torso;
     float bulk = 0.0f;
     float scale = 1.0f;
+    bool isVex = false;
 };
 
 TorsoFrame computeTorsoFrame(const Figure& figure) {
@@ -104,7 +105,9 @@ TorsoFrame computeTorsoFrame(const Figure& figure) {
     const float flinch = std::clamp(figure.flinch, 0.0f, 1.0f);
     const float crouch = std::clamp(figure.crouch, 0.0f, 1.0f);
     const float bulk = std::clamp(figure.bulk, 0.0f, 1.0f);
-    const float scale = figure.bulk > 1.0f ? std::clamp(figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const bool isVex = figure.bulk > 1.0f;
+    const float baseScale = isVex ? std::clamp(figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float scale = baseScale * std::clamp(figure.scale, 0.25f, 4.0f);
     const float climb = std::clamp(figure.climb, 0.0f, 1.0f);
     const float walkRatio = 1.0f - climb;
 
@@ -123,7 +126,7 @@ TorsoFrame computeTorsoFrame(const Figure& figure) {
                        rotationX(0.07f + 0.25f * crouch * walkRatio + 0.24f * climb - 0.30f * flinch) *
                        rotationY((0.10f * stride * walkRatio + 0.12f * climb) * std::sin(p)) *
                        rotationZ(0.10f * flinch + 0.05f * std::sin(p) * climb);
-    return {pelvis, torso, bulk, scale};
+    return {pelvis, torso, bulk, scale, isVex};
 }
 
 } // namespace
@@ -138,9 +141,9 @@ FigurePose computePose(const Figure& figure) {
     const float walkRatio = 1.0f - climb;
     const TorsoFrame tf = computeTorsoFrame(figure);
     const float bulk = tf.bulk;
-    const float wF = tf.scale > 1.0f ? VEX_WIDTH_FACTOR : 1.0f;
-    const float dF = tf.scale > 1.0f ? VEX_DEPTH_FACTOR : 1.0f;
-    const float aF = tf.scale > 1.0f ? 1.15f : 1.0f;
+    const float wF = tf.isVex ? VEX_WIDTH_FACTOR : 1.0f;
+    const float dF = tf.isVex ? VEX_DEPTH_FACTOR : 1.0f;
+    const float aF = tf.isVex ? 1.15f : 1.0f;
     const Mat4& pelvis = tf.pelvis;
     const Mat4& torso = tf.torso;
     const Mat4 headJoint = torso * translation({0.0f, dim(bulk, 0.47f, 0.55f), 0.0f}) *
@@ -199,7 +202,7 @@ FigurePose computePose(const Figure& figure) {
     part(BodyPartKind::Weapon,
          torso * translation({dim(bulk, -0.09f, -0.18f) * wF,
                               dim(bulk, 0.21f, 0.10f) + dim(bulk, 0.17f, 0.06f) * aim,
-                              dim(bulk, 0.40f, 0.56f) + 0.04f * aim + (tf.scale > 1.0f ? 0.04f : 0.0f)}) *
+                              dim(bulk, 0.40f, 0.56f) + 0.04f * aim + (tf.isVex ? 0.04f : 0.0f)}) *
              scaling({dim(bulk, 0.055f, 0.16f), dim(bulk, 0.13f, 0.20f), dim(bulk, 0.80f, 1.18f)}));
     return pose;
 }
@@ -239,9 +242,11 @@ void applyWalkLegs(FigurePose& pose, const Figure& figure, float forward, float 
     const float stride = std::clamp(figure.stride, 0.0f, 1.0f);
     const float crouch = std::clamp(figure.crouch, 0.0f, 1.0f);
     const float bulk = std::clamp(figure.bulk, 0.0f, 1.0f);
-    const float scale = figure.bulk > 1.0f ? std::clamp(figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
-    const float wF = scale > 1.0f ? VEX_WIDTH_FACTOR : 1.0f;
-    const float dF = scale > 1.0f ? VEX_DEPTH_FACTOR : 1.0f;
+    const bool isVex = figure.bulk > 1.0f;
+    const float baseScale = isVex ? std::clamp(figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float scale = baseScale * std::clamp(figure.scale, 0.25f, 4.0f);
+    const float wF = isVex ? VEX_WIDTH_FACTOR : 1.0f;
+    const float dF = isVex ? VEX_DEPTH_FACTOR : 1.0f;
     const float bob = -0.045f * std::sin(p) * std::sin(p) * stride;
     const float thighL = dim(bulk, THIGH_LEN, 0.48f);
     const float shinL = dim(bulk, SHIN_LEN, 0.48f);
@@ -273,7 +278,8 @@ Figure lerp(const Figure& a, const Figure& b, float t) {
     f.aim = lerp(a.aim, b.aim, t);
     f.flinch = lerp(a.flinch, b.flinch, t);
     f.crouch = lerp(a.crouch, b.crouch, t);
-    f.bulk = b.bulk; // bulk does not interpolate
+    f.bulk = b.bulk;   // bulk does not interpolate
+    f.scale = b.scale; // scale does not interpolate
     f.climb = lerp(a.climb, b.climb, t);
     return f;
 }

@@ -18,6 +18,7 @@ struct SoundBuffer {
 };
 
 SoundBuffer generateSound(SoundId sound);
+SoundBuffer generateOverdriveMusicLoop();
 SoundBuffer suppressShot(const SoundBuffer& shot);
 SoundBuffer deepenLmg(const SoundBuffer& shot);
 SoundBuffer shapeDmr(const SoundBuffer& shot);

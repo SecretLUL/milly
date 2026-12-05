@@ -141,6 +141,24 @@ public:
     void reequip();
     // Ends the current round immediately (Pause menu "End Round"): Phase End as after death.
     void endRoundNow();
+    // --- v3.0 Overdrive & Chaos (M1/M2 foundation, gameplay & Sandbox controls) ---
+    void resetOverdriveState();
+    int computeEvacBonusXp(int wave) const;
+    void sandboxSetOverdriveActive(bool on);
+    void sandboxSetMutator(int slot, ChaosMutator mutator);
+    void sandboxSetMidWaveEvent(MidWaveEvent ev);
+    void sandboxGrantUpgrade(RunUpgrade upg, int slot = -1);
+    void sandboxTriggerUpgradeDraft();
+    void sandboxTriggerEvacVote();
+    void sandboxStartEvac();
+    void sandboxClearOverdrive();
+    void sandboxSpawnMysteryCrate(int forcedGroup = 0, MysteryOutcome forcedOutcome = MysteryOutcome::None);
+    void sandboxEquipTempWeapon(OverdriveTempWeapon w);
+    void sandboxStartDuel(DuelKind forcedKind = DuelKind::None, DuelReward forcedReward = DuelReward::None);
+    void sandboxGrantDuelReward(DuelReward reward, int slot = -1);
+    void testSetOverdriveShowcase(const std::string& mode);
+    OverdrivePlayerState overdrivePlayerForSlot(int slot) const;
+    void refreshOverdriveTeammateVisuals();
     // Places a ready smoke cloud at a position (tests and screenshots).
     void setSmoke(Vec3 pos);
     // Spawns an enemy at this position immediately (tests). Returns index in state().soldiers or -1.
@@ -404,6 +422,7 @@ private:
         float maxHealth = 100.0f;
         int burnPlayer = 0;           // co-op: player slot who triggered incendiary burn
         std::array<float, MAX_COOP_PLAYERS> damageFromPlayer{};
+        std::uint16_t damagedByMask = 0; // v3.0 M4 Focus Fire: distinct players who hit this enemy
         std::array<float, MAX_COOP_PLAYERS> lastThreatened = [] {
             std::array<float, MAX_COOP_PLAYERS> a{};
             a.fill(999.0f);
@@ -542,6 +561,52 @@ private:
         bool breathWant = false;
         bool knifeAltHand = false;
         float flameZoneCooldown = 0.0f;
+
+        // v3.0 Overdrive M3 (Toxic Fog, Bloodlust, One-Shot Fiesta, Weapon Roulette)
+        float toxicFogAccum = 0.0f;
+        float bloodlustSpeedRem = 0.0f;
+        float oneShotGraceRem = 0.0f;
+        bool rouletteActive = false;
+        int rouletteSlot = 0;
+        WeaponValues savedRouletteWeapon;
+        WeaponState savedRouletteState;
+        WeaponClass savedRouletteKind = WeaponClass::AssaultRifle;
+        int savedRouletteReloadCounter = 0;
+        WeaponClass rouletteWeaponKind = WeaponClass::AssaultRifle;
+        Build rouletteWeaponBuild;
+        std::uint32_t rouletteWeaponSeed = 0;
+        float rouletteTimer = 0.0f;
+        int rouletteKills = 0;
+        bool rouletteSwapPending = false;
+
+        // v3.0 Overdrive M4 (Run-Upgrades runtime timers)
+        int endlessRushStacks = 0;
+        float endlessRushRem = 0.0f;
+        bool endlessRushRefillPending = false;
+        float fireTrailCooldown = 0.0f;
+        float emergencyNukeCooldown = 0.0f;
+        int chainLightningArcsTick = 0;
+
+        // v3.0 Overdrive M5 (Mystery Crate temporary weapons)
+        bool tempWepSaved = false;
+        int tempWepSlot = 0;
+        WeaponValues savedTempWeapon;
+        WeaponState savedTempState;
+        WeaponClass savedTempKind = WeaponClass::AssaultRifle;
+        int savedTempReloadCounter = 0;
+        float forbiddenMinigunSpin = 0.0f;
+        bool forbiddenMinigunSpinning = false;
+        float forbiddenMinigunShotTimer = 0.0f;
+        int forbiddenMinigunShotCounter = 0;
+
+        // v3.0 Overdrive M6 (30s Duels, VEX Mode, Kill Tax, Dictator Choice)
+        bool vexArmorApplied = false;
+        float savedVexArmorMax = 0.0f;
+        float vexCannonShotTimer = 0.0f;
+        int vexCannonShotCounter = 0;
+        std::uint8_t killTaxWavesRem = 0;
+        bool dictatorPromptQueued = false;
+        float clownSurvivorRem = 0.0f;
     };
 
     // Co-op: complete state of a player slot (0..9).
@@ -733,7 +798,8 @@ private:
     void hitPyroTank(std::size_t id, float damage, Vec3 pos, Vec3 dir);
     void detonatePyroTank(std::size_t id, Vec3 pos);
     bool pyromaniacThrowsFireGrenade(std::size_t id, Vec3 targetPos);
-    void spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec);
+    void spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec,
+                                 bool noSelfDamage = false);
 
     void thinkPhantom(std::size_t id);
     void fightPhantom(std::size_t id, float dist);
@@ -820,6 +886,7 @@ private:
     void refillAfterWave();
     void equip();
     bool spawnEnemyInWave(EnemyType type);
+    bool spawnEnemyAtGate(EnemyType type, bool mini);
     int occupySlot(EnemyType type, Vec3 pos, float dir);
     void clearEnemies();
     int maxSimultaneousEnemies() const;
@@ -1015,6 +1082,109 @@ private:
     bool bossAnnouncementActive_ = false;
     float bossAnnouncementRem_ = 0.0f;
     Vec3 bossLandingPos_{};
+
+    // --- v3.0 Overdrive & Evacuation internals (game_overdrive.cpp) ---
+    Vec3 computeEvacZonePos() const;
+    void startOverdriveVote();
+    void handleOverdriveInput(const Input& in, int playerSlot);
+    void tickOverdriveVote();
+    void resolveOverdriveVote();
+    void startEvacuation();
+    void updateOverdriveEvac();
+    void startOverdriveWave(int waveNumber);
+    void endOverdriveWave();
+    void updateOverdrivePlayerTick();
+    void updateOverdriveWorldTick();
+    void startMidWaveEvent(MidWaveEvent ev, EnemyType forcedMiniType = EnemyType::Soldier);
+    void endMidWaveEvent();
+    void applyWeaponRouletteSwap(bool initial = false);
+    void restoreWeaponRoulette();
+    void restoreAllWeaponRoulettes();
+    void applyOneShotFiestaToPlayers();
+    void refreshAllEnemySpeeds();
+    float overdriveEnemySpeedFactor(const SoldierState& g) const;
+    int occupyMiniSlot(EnemyType type, Vec3 pos, float facing);
+    bool spawnMiniEnemyInWave(EnemyType type);
+    void triggerChainReactionExplosion(Vec3 pos, std::size_t victimId);
+    float evacSpawnTimer_ = 0.0f;
+    float artilleryTimer_ = 0.0f;
+    float midWaveScheduleTimer_ = -1.0f;
+    int midWaveEventsRemaining_ = 0;
+    MidWaveEvent lastMidWaveEvent_ = MidWaveEvent::None;
+    std::vector<EnemyType> miniQueue_;
+    float miniSpawnTimer_ = 0.0f;
+    int chainReactionDepth_ = 0;
+    float toxicFogGraceRem_ = 0.0f;
+
+    // --- v3.0 Overdrive M4: Run-Upgrades (game_upgrades.cpp) ---
+    int upgradeTier(RunUpgrade u) const;
+    bool shouldOfferUpgradeAfterWave(int wave) const;
+    bool offerRunUpgradeDraftForActivePlayer(int playerSlot);
+    void offerRunUpgradeDraftToAll();
+    void applyRunUpgradeChoice(int playerSlot, int optionIdx);
+    void tickRunUpgradePrompt(int playerSlot);
+    bool anyPlayerHasUpgradePrompt() const;
+    void penalizeBleedoutUpgradeLoss(int playerSlot);
+    void flushEndlessRushRefill();
+    void triggerChainLightning(std::size_t sourceId, Vec3 hitPos, int tier);
+    void triggerEmergencyNuke(int tier);
+    void triggerKamikazeReload(int tier);
+    void triggerFocusFireExplosion(Vec3 pos, int tier);
+    void triggerMedicNova(int helperSlot, int victimSlot, Vec3 pos, int tier);
+    void spawnClusterMiniGrenades(const Grenade& parent, int count);
+    int focusFireTierForEnemy(std::size_t id) const;
+    bool anyTeammateDowned(int excludeSlot) const;
+    int chainLightningDepth_ = 0;
+    int focusFireDepth_ = 0;
+
+    // --- v3.0 Overdrive M5: Mystery Crate ("Trick or Treat") (game_mystery.cpp) ---
+    Vec3 chooseMysteryCratePos();
+    void spawnMysteryCrate(Vec3 pos);
+    bool openMysteryCrate(int openerSlot);
+    MysteryOutcome rollMysteryOutcome();
+    void applyMysteryOutcome(int openerSlot, MysteryOutcome outcome);
+    void updateMysteryCrateWorldTick();
+    void equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec);
+    void restoreOverdriveTempWeapon();
+    void restoreAllOverdriveTempWeapons();
+    bool handleOverdriveTempWeapon(const Input& e);
+    bool handleOverdriveTempWeaponClientPrediction(const Input& e);
+    int activeAggroMagnetSlot() const;
+    void triggerHonorAirstrike(int callerSlot);
+    int nextCrateWave_ = 0;
+    bool crateScheduledForWave_ = false;
+    float crateSpawnTimer_ = -1.0f;
+    int crateRouletteTickIdx_ = 0;
+    int crateForcedGroup_ = 0; // 0 = normal, 1 = Treat, 2 = Trick
+    MysteryOutcome crateForcedOutcome_ = MysteryOutcome::None;
+
+    // --- v3.0 Overdrive M6: 30s Duels / Solo Target Challenges (game_duels.cpp) ---
+    void startDuel(DuelKind forcedKind = DuelKind::None, DuelReward forcedReward = DuelReward::None);
+    void updateDuelWorldTick();
+    void finishDuel();
+    void refreshDuelTop3(bool emitLeadChange);
+    void recordDuelKill(int killerSlot, HitKind hitKind, bool head);
+    void onDuelPlayerDamaged(int playerSlot);
+    void grantDuelReward(int winnerSlot, DuelReward reward);
+    bool offerDictatorPromptForActivePlayer(int playerSlot);
+    void applyDictatorChoice(int playerSlot, int optionIdx);
+    void tickDictatorPrompt(int playerSlot);
+    void detonateTacticalNuke(int callerSlot);
+    bool tryOverdriveFreeSelfRevive();
+    void penalizeBleedoutCrownLoss(int playerSlot);
+    void applyKillTaxOnTeammateKill(int killerSlot);
+    bool handleVexCannon(const Input& e);
+    bool handleVexCannonClientPrediction(const Input& e);
+    bool duelScheduledForWave_ = false;
+    float duelScheduleTimer_ = -1.0f;
+    DuelKind lastDuelKind_ = DuelKind::None;
+    DuelReward lastDuelReward_ = DuelReward::None;
+    std::array<std::uint16_t, MAX_COOP_PLAYERS> duelScores_{};
+    std::array<std::uint64_t, MAX_COOP_PLAYERS> duelScoreTick_{};
+    std::uint64_t duelSeqCounter_ = 0;
+    int duelLastLeader_ = -1;
+    int duelLastFinalSec_ = 6;
+    ChaosMutator dictatorMutatorPending_ = ChaosMutator::None;
 };
 
 } // namespace milly

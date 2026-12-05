@@ -206,28 +206,29 @@ void Game::handleEquipment(const Input& in) {
         }
     } else if (free && p_.knifeTime < 0.0f && p.plateRatio <= 0.0f && p.stimRatio <= 0.0f) {
         int type = 0;
+        const bool infGrenades = (s_.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever);
         const LethalKind lethal =
             static_cast<LethalKind>(std::clamp(static_cast<int>(p.lethalKind), 0, LETHAL_COUNT - 1));
         if (newlyPressed(in.buttons, p_.prevButtons, BTN_GRENADE)) {
             if (lethal == LethalKind::Frag) {
-                if (p.fragGrenades > 0) {
+                if (infGrenades || p.fragGrenades > 0) {
                     type = GRENADE_FRAG;
-                    --p.fragGrenades;
+                    if (!infGrenades) --p.fragGrenades;
                 }
             } else if (lethal == LethalKind::Molotov) {
-                if (p.fragGrenades > 0) {
-                    --p.fragGrenades;
+                if (infGrenades || p.fragGrenades > 0) {
+                    if (!infGrenades) --p.fragGrenades;
                     ws.reloading = false;
                     ws.reloadRatio = 0.0f;
                     throwGrenade(GRENADE_MOLOTOV, 0.0f);
                 }
             } else if (lethal == LethalKind::C4) {
-                if (p.empRemaining <= 0.0f && p.hasC4Active && (p.fragGrenades <= 0 || p_.doubleGTimer > 0.0f)) {
+                if (p.empRemaining <= 0.0f && p.hasC4Active && (!infGrenades && p.fragGrenades <= 0 || p_.doubleGTimer > 0.0f)) {
                     p_.doubleGTimer = 0.0f;
                     p_.equipmentCooldown = 0.25f;
                     detonateAllC4(activePlayer_);
-                } else if (p.fragGrenades > 0) {
-                    --p.fragGrenades;
+                } else if (infGrenades || p.fragGrenades > 0) {
+                    if (!infGrenades) --p.fragGrenades;
                     p_.doubleGTimer = 0.35f;
                     ws.reloading = false;
                     ws.reloadRatio = 0.0f;
@@ -237,7 +238,7 @@ void Game::handleEquipment(const Input& in) {
                     detonateAllC4(activePlayer_);
                 }
             } else if (lethal == LethalKind::Claymore) {
-                if (p.fragGrenades > 0 && p.onGround) {
+                if ((infGrenades || p.fragGrenades > 0) && p.onGround) {
                     const Vec3 forward{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
                     const Vec3 start = p.pos + Vec3{0.0f, 0.75f, 0.0f};
                     const RayHit wall = physics_.raycast(start, forward, 1.15f);
@@ -279,7 +280,7 @@ void Game::handleEquipment(const Input& in) {
                     cm.triggerRem = -1.0f;
                     s_.worldObjects.push_back(cm);
 
-                    --p.fragGrenades;
+                    if (!infGrenades) --p.fragGrenades;
                     p.throwRatio = 0.8f;
                     p_.equipmentCooldown = 0.30f;
                     ws.reloading = false;
@@ -288,9 +289,9 @@ void Game::handleEquipment(const Input& in) {
                 }
             }
         } else if (p.tacticalKind != GRENADE_STIM && newlyPressed(in.buttons, p_.prevButtons, BTN_TACTICAL) &&
-                   p.tacticalGrenades > 0) {
+                   (infGrenades || p.tacticalGrenades > 0)) {
             type = p.tacticalKind;
-            --p.tacticalGrenades;
+            if (!infGrenades) --p.tacticalGrenades;
         }
         if (type != 0) {
             p.grenadeInHand = type;
@@ -1313,6 +1314,14 @@ void Game::detonateGrenade(const Grenade& g) {
                     g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit && !g.fromEnemy);
         }
         shotUnderbarrel_ = false;
+        if (!g.fromEnemy && !g.isClusterChild) {
+            const OverdriveValues& od = values_->overdrive;
+            int clusterCount = static_cast<int>(g.bonusCluster);
+            if (const int cgTier = upgradeTier(RunUpgrade::ClusterGrenades); cgTier > 0) {
+                clusterCount += (cgTier == 1 ? od.clusterCountT1 : (cgTier == 2 ? od.clusterCountT2 : od.clusterCountT3));
+            }
+            if (clusterCount > 0) spawnClusterMiniGrenades(g, clusterCount);
+        }
         break;
     }
     case GRENADE_FRAG:
@@ -1323,9 +1332,20 @@ void Game::detonateGrenade(const Grenade& g) {
             explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, eg.radius, eg.damage, 1.0f, true);
         } else {
             const FragValues& fv = values_->frag;
-            const float fragDmg = pvpActive_ ? values_->pvp.fragDamage : fv.damage;
+            const float baseDmg = pvpActive_ ? values_->pvp.fragDamage : fv.damage;
+            const float fragDmg = g.damage > 0.0f ? g.damage : baseDmg;
+            const float fragRad = g.radius > 0.0f ? g.radius : fv.radius;
+            const float selfDmg = g.damage > 0.0f ? g.selfDamageFactor : fv.selfDamageFactor;
             const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfGrenade, EnemyType::Soldier});
-            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fv.radius, fragDmg, fv.selfDamageFactor);
+            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fragRad, fragDmg, selfDmg);
+            if (!g.isClusterChild) {
+                const OverdriveValues& od = values_->overdrive;
+                int clusterCount = static_cast<int>(g.bonusCluster);
+                if (const int cgTier = upgradeTier(RunUpgrade::ClusterGrenades); cgTier > 0) {
+                    clusterCount += (cgTier == 1 ? od.clusterCountT1 : (cgTier == 2 ? od.clusterCountT2 : od.clusterCountT3));
+                }
+                if (clusterCount > 0) spawnClusterMiniGrenades(g, clusterCount);
+            }
         }
         break;
     case GRENADE_FLASH:

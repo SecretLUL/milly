@@ -3,6 +3,7 @@
 
 #include "client/icons.h"
 #include "client/scene_frame.h"
+#include "client/style.h"
 #include "client/weapon_model.h"
 #include "client/renderer.h"
 #include "core/build.h"
@@ -258,13 +259,38 @@ void menuProfileBanner(ImDrawList* d, const Values& values, const std::string& b
         // Texture is upside-down (OpenGL): flip top and bottom, same as workbench skin tiles.
         d->AddImageRounded(ImTextureID(static_cast<std::uintptr_t>(s.texture)), a, b, ImVec2(u0, 1.0f - v0),
                            ImVec2(u1, 1.0f - v1), imColor(0xFFFFFF, brightness), rounding);
-        return;
-    }
-    if (rounding > 0.5f) {
+    } else if (rounding > 0.5f) {
         d->AddRectFilled(a, b, imColor(s.color, 0.92f * brightness), rounding);
     } else {
         d->AddRectFilledMultiColor(a, b, imColor(s.color, 1.15f * brightness), imColor(s.color, 0.80f * brightness),
                                    imColor(s.color, 0.62f * brightness), imColor(s.color, 0.95f * brightness));
+    }
+    if (bannerId == "banner_overdrive") {
+        const float w = bx - ax;
+        const float h = by - ay;
+        const float trim = std::clamp(std::round(h * 0.08f), 2.0f, 4.0f);
+        d->PushClipRect(a, b, true);
+        // Dark industrial vignette across the right side so white card text & hazard trim pop
+        d->AddRectFilledMultiColor(ImVec2(ax + 0.25f * w, ay), b, imColor(0x0D1014, 1.0f, 0.0f),
+                                   imColor(0x0D1014, 1.0f, 0.78f * brightness),
+                                   imColor(0x0D1014, 1.0f, 0.82f * brightness), imColor(0x0D1014, 1.0f, 0.0f));
+        d->AddRectFilled(a, ImVec2(bx, ay + trim), imColor(0xF2C220, brightness));
+        d->AddRectFilled(ImVec2(ax, by - trim), b, imColor(0xF2C220, brightness));
+        if (h >= 34.0f && w >= 120.0f) {
+            ImFont* bold = style().bold ? style().bold : ImGui::GetFont();
+            const float iconH = std::round(h * 0.34f);
+            const float fSize = std::round(std::clamp(h * 0.26f, 11.0f, 18.0f));
+            const char* label = "OVERDRIVE";
+            const float txtW = bold->CalcTextSizeA(fSize, 10000.0f, 0.0f, label).x;
+            const float padR = std::round(10.0f * std::max(style().scale, 0.7f));
+            const float tx = bx - padR - txtW;
+            const float ty = by - trim - fSize - std::round(4.0f * std::max(style().scale, 0.7f));
+            menuIconCentered(d, "warning", tx - iconH * 0.70f, ty + 0.5f * fSize, iconH,
+                             imColor(0xF2C220, brightness, 0.92f));
+            d->AddText(bold, fSize, ImVec2(tx + 1.0f, ty + 1.5f), imColor(0x000000, 1.0f, 0.75f * brightness), label);
+            d->AddText(bold, fSize, ImVec2(tx, ty), imColor(0xF2C220, brightness, 0.96f), label);
+        }
+        d->PopClipRect();
     }
 }
 
@@ -334,10 +360,15 @@ void drawProfileBanner(const Values& values, const std::string& bannerId, const 
         // Negative height: texture is upside-down (OpenGL).
         const Rectangle src{u0 * BANNER_TEX_W, v0 * BANNER_TEX_H, (u1 - u0) * BANNER_TEX_W, -(v1 - v0) * BANNER_TEX_H};
         DrawTexturePro(t, src, r, Vector2{0.0f, 0.0f}, 0.0f, rlColor(0xFFFFFF, alpha));
-        return;
+    } else {
+        DrawRectangleGradientH(static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.width), static_cast<int>(r.height),
+                               rlColor(scaledRgb(s.color, 1.10f), alpha), rlColor(scaledRgb(s.color, 0.70f), alpha));
     }
-    DrawRectangleGradientH(static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.width), static_cast<int>(r.height),
-                           rlColor(scaledRgb(s.color, 1.10f), alpha), rlColor(scaledRgb(s.color, 0.70f), alpha));
+    if (bannerId == "banner_overdrive") {
+        const float trim = std::clamp(std::round(r.height * 0.08f), 2.0f, 4.0f);
+        DrawRectangleRec(Rectangle{r.x, r.y, r.width, trim}, rlColor(0xF2C220, alpha));
+        DrawRectangleRec(Rectangle{r.x, r.y + r.height - trim, r.width, trim}, rlColor(0xF2C220, alpha));
+    }
 }
 
 bool drawProfileAccessory(const Values& values, std::string_view accessoryId, const ProfileTextures* textures,

@@ -292,6 +292,36 @@ struct EventBannerTimers {
     bool lastFfVictim = false;
     bool lastFfDowned = false;
     std::string lastFfName;
+    // v3.0 Overdrive & Evacuation banners (M2/M3)
+    double lastOverdriveEngagedTime = -100.0;
+    int lastOverdriveEngagedKind = 0;
+    double lastEvacStartTime = -100.0;
+    double lastMutatorAnnounceTime = -100.0;
+    int lastMutatorAnnounceCode = 0;
+    double lastMidWaveStartTime = -100.0;
+    int lastMidWaveStartKind = 0;
+    double lastRouletteSwapTime = -100.0;
+    int lastRouletteSwapWeapon = -1;
+    double lastUpgradeToastTime = -100.0;
+    int lastUpgradeToastCode = 0;
+    bool lastUpgradeToastLost = false;
+    double lastMysterySpawnTime = -100.0;
+    double lastMysteryOutcomeTime = -100.0;
+    int lastMysteryOutcomeKind = 0;
+    int lastMysteryOutcomePlayer = -1;
+    // v3.0 M6 30s Duels / Solo Challenges banners
+    double lastDuelStartTime = -100.0;
+    int lastDuelStartKind = 0;
+    int lastDuelStartReward = 0;
+    double lastDuelEndTime = -100.0;
+    int lastDuelEndReward = 0;
+    bool lastDuelEndWon = false;
+    bool lastDuelEndSolo = false;
+    std::string lastDuelEndWinner;
+    double lastDictatorChosenTime = -100.0;
+    int lastDictatorChosenMutator = 0;
+    double lastNukeDetonateTime = -100.0;
+    int lastNukeDetonateKills = 0;
 };
 
 struct RoundStats {

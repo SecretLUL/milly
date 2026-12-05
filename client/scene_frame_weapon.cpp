@@ -278,6 +278,9 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     const bool rpg = weaponClass == WeaponClass::Rpg;
     const bool shells = weaponValues && weaponValues->singleReload;
     const bool openBolt = weaponValues && weaponValues->openBolt;
+    const OverdriveTempWeapon tempWep = s.player.overdrive.tempWeapon;
+    const bool isPeaShooter = (tempWep == OverdriveTempWeapon::PeaShooter && weaponClass == WeaponClass::Pistol);
+    const bool isQuadRpg = (tempWep == OverdriveTempWeapon::ForbiddenRpg && weaponClass == WeaponClass::Rpg);
 
     const ReloadPose reload = reloadMotion(w, shells, pistol, openBolt, rpg);
     const float tilt = reload.tilt;
@@ -310,21 +313,31 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     static std::uint64_t cachedValues = 0;
     static WeaponPose cachedPose;
     static bool cached = false;
+    static bool cachedQuadRpg = false;
 
     const std::uint64_t valuesSum = values ? values->checksum : 0;
     if (!cached || !(pose == cachedPose) || valuesSum != cachedValues || weaponClass != cachedClass ||
-        !weaponBuild || !(*weaponBuild == cachedBuild)) {
-        std::vector<const AttachmentValues*> parts;
-        if (values && weaponBuild) parts = partsOf(*values, *weaponBuild, weaponClass);
-        buildWeaponModel(parts, pose, model, weaponClass);
-        cached = weaponBuild != nullptr;
+        isQuadRpg != cachedQuadRpg || (!isQuadRpg && (!weaponBuild || !(*weaponBuild == cachedBuild)))) {
+        if (isQuadRpg) {
+            buildForbiddenQuadRpg(pose, model);
+            cached = true;
+        } else {
+            std::vector<const AttachmentValues*> parts;
+            if (values && weaponBuild) parts = partsOf(*values, *weaponBuild, weaponClass);
+            buildWeaponModel(parts, pose, model, weaponClass);
+            cached = weaponBuild != nullptr;
+        }
         if (weaponBuild) cachedBuild = *weaponBuild;
         cachedClass = weaponClass;
         cachedValues = valuesSum;
         cachedPose = pose;
+        cachedQuadRpg = isQuadRpg;
     }
 
-    const HandTransform hand = weaponHandTransform(s, pistol, tilt, model.sightHeight, reload.shotgunLoad, sniper, rpg);
+    HandTransform hand = weaponHandTransform(s, pistol, tilt, model.sightHeight, reload.shotgunLoad, sniper, rpg);
+    if (isQuadRpg) {
+        hand.pos = hand.pos + Vec3{0.026f, -0.016f, -0.025f} * (1.0f - aim);
+    }
     const Mat4 handMat = hand.transform();
     const Mat4 weapon = cameraTransform(camera) * handMat;
     if (invert(weapon, &effects.weaponInvView)) effects.weaponPatternView = true;
@@ -410,10 +423,22 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         charmDelta = fpPendulum.localTransform(weaponRel, model.charmPivot);
     }
 
+    auto isArmPart = [](unsigned int rawColor) {
+        return rawColor == ARM_DEFAULT.sleeve || rawColor == ARM_DEFAULT.cuff || rawColor == ARM_DEFAULT.glove ||
+               rawColor == ARM_DEFAULT.knuckle;
+    };
+
     for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
         const WeaponPart& q = model.parts[qi];
+        const bool armPart = isArmPart(q.color);
         if (hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd) {
             nearInstances.push_back(makeInstance(weapon * charmDelta * q.transform, armColor(q.color), q.kind, q.shape));
+        } else if (isPeaShooter && !armPart) {
+            const Mat4 tiny = translation({0.0f, -0.012f, 0.022f}) * scaling({0.55f, 0.55f, 0.55f}) *
+                              translation({0.0f, 0.012f, -0.022f}) * q.transform;
+            const unsigned int peaCol = (q.kind == InstanceKind::Emissive) ? q.color
+                                        : ((q.color & 0xFFu) > 0x28u ? 0x62D832u : 0xFFD428u);
+            nearInstances.push_back(makeInstance(weapon * tiny, peaCol, q.kind, q.shape));
         } else {
             nearInstances.push_back(makeInstance(weapon * q.transform, armColor(q.color), q.kind, q.shape));
         }
@@ -542,6 +567,23 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.04f}) *
                                                  scaling({0.050f * f, 0.050f * f, 0.09f * f}),
                                              0xFFF6C8, InstanceKind::Emissive, Shape::Bevel));
+    } else if (fire > 0.01f && isQuadRpg) {
+        const float f = fire * (1.0f - 0.45f * aim);
+        const float rot = 1.3f * static_cast<float>(w.shotNumber);
+        for (float sx : {-1.0f, 1.0f}) {
+            for (float sy : {-1.0f, 1.0f}) {
+                const Vec3 muzzle = model.muzzle + Vec3{sx * 0.027f, sy * 0.027f, 0.01f};
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot) *
+                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
+                                                     0xFFD452, InstanceKind::Emissive));
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot + 0.5f * PI) *
+                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
+                                                     0xFFF0B0, InstanceKind::Emissive));
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) *
+                                                         scaling({0.036f * f, 0.036f * f, 0.075f * f}),
+                                                     0xFFFFFF, InstanceKind::Emissive));
+            }
+        }
     } else if (fire > 0.01f) {
         const float f = fire * (1.0f - 0.45f * aim);
         const std::uint32_t shot = static_cast<std::uint32_t>(w.shotNumber);

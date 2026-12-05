@@ -762,4 +762,122 @@ void boostHeadshotKill(SoundBuffer& buf) {
     }
 }
 
+SoundBuffer generateOverdriveMusicLoop() {
+    // 128 BPM industrial/synth combat loop (4 bars = 16 beats = 7.500 s exact).
+    // Note frequencies are phase-continuous and integer-periodic at 7.5 s so looping is click-free.
+    SoundBuffer buf;
+    buf.channels = 1;
+    constexpr int BEATS = 16;
+    constexpr int STEPS = 64; // 16th-note steps (4 bars)
+    constexpr double BEAT_SEC = 60.0 / 128.0; // 0.46875 s
+    constexpr double DURATION = static_cast<double>(BEATS) * BEAT_SEC; // 7.500000 s
+    constexpr int SAMPLES = static_cast<int>(DURATION * RATE); // 360000 samples
+    constexpr double STEP_SEC = DURATION / static_cast<double>(STEPS); // 0.1171875 s
+    buf.data.resize(static_cast<std::size_t>(SAMPLES));
+
+    // D minor bass progression across 4 bars (1 value per beat = 16 beats): D2, F2, G2, E2 / A1 turnaround
+    constexpr double BASS_HZ[16] = {
+        73.416, 73.416, 73.416, 73.416, // Bar 1: D2
+        87.307, 87.307, 87.307, 87.307, // Bar 2: F2
+        97.999, 97.999, 87.307, 87.307, // Bar 3: G2 -> F2
+        82.407, 82.407, 55.000, 65.406, // Bar 4: E2 -> A1 -> C2
+    };
+    // Driving dark arpeggio offsets (MIDI semitones over D4 = 293.66 Hz)
+    constexpr double ARP_HZ[16] = {
+        293.665, 349.228, 440.000, 349.228, // D4 F4 A4 F4
+        293.665, 349.228, 440.000, 523.251, // D4 F4 A4 C5
+        293.665, 391.995, 440.000, 391.995, // D4 G4 A4 G4
+        329.628, 391.995, 440.000, 587.330, // E4 G4 A4 D5
+    };
+
+    NoiseGen rng{0x0D15EA5Eu};
+    Bandpass snareBp(1450.0, 1.3);
+    Bandpass hatHp(6800.0, 0.9);
+    double bassPhase = 0.0;
+    double subPhase = 0.0;
+    double arpPhase = 0.0;
+    double snareLp = 0.0;
+    double bassLp = 0.0;
+
+    for (int i = 0; i < SAMPLES; ++i) {
+        const double t = static_cast<double>(i) / RATE;
+        const int beatIdx = std::min(static_cast<int>(t / BEAT_SEC), BEATS - 1);
+        const double bt = t - static_cast<double>(beatIdx) * BEAT_SEC;
+        const int stepIdx = std::min(static_cast<int>(t / STEP_SEC), STEPS - 1);
+        const double st = t - static_cast<double>(stepIdx) * STEP_SEC;
+
+        // 1. 4-on-the-floor punchy kick (sub sweep + sharp beater click)
+        const double kickBody = std::sin(TWO_PI * (44.0 * bt + (96.0 / 42.0) * (1.0 - std::exp(-bt * 42.0)))) *
+                                std::exp(-bt * 9.5);
+        const double kickClick = std::sin(TWO_PI * 920.0 * bt) * std::exp(-bt * 165.0);
+        const double kick = (0.78 * kickBody + 0.24 * kickClick) * (bt < 0.0015 ? bt / 0.0015 : 1.0);
+
+        // 2. Industrial snare on beats 2 & 4 of every bar (beatIdx % 4 == 1 or 3)
+        double snare = 0.0;
+        const double noise = rng.next();
+        const double bpSnare = snareBp.process(noise);
+        snareLp += 0.24 * (noise - snareLp);
+        if ((beatIdx % 2) == 1) {
+            const double snap = std::sin(TWO_PI * 195.0 * bt * std::exp(-bt * 6.0)) * std::exp(-bt * 22.0);
+            const double crack = (0.55 * bpSnare + 0.45 * snareLp) * std::exp(-bt * 15.0);
+            const double metal = std::sin(TWO_PI * 640.0 * bt) * std::exp(-bt * 28.0);
+            snare = 0.48 * snap + 0.52 * crack + 0.14 * metal;
+        }
+
+        // 3. Crisp 16th-note hi-hat groove (accent on off-beats)
+        const double hatRaw = hatHp.process(noise);
+        const bool offBeat = (stepIdx % 4) == 2;
+        const double hatDecay = offBeat ? 26.0 : 58.0;
+        const double hatGain = offBeat ? 0.24 : ((stepIdx % 2) == 1 ? 0.14 : 0.06);
+        const double hat = hatGain * hatRaw * std::exp(-st * hatDecay);
+
+        // 4. Driving 16th-note D-minor saw/square bassline
+        const double bHz = BASS_HZ[beatIdx];
+        bassPhase += bHz / RATE;
+        if (bassPhase >= 1.0) bassPhase -= 1.0;
+        subPhase += (0.5 * bHz) / RATE;
+        if (subPhase >= 1.0) subPhase -= 1.0;
+        const double saw = 2.0 * bassPhase - 1.0;
+        const double pulse = bassPhase < 0.38 ? 1.0 : -1.0;
+        const double bEnv = (0.28 + 0.72 * std::exp(-st * 13.0)) * (st < 0.002 ? st / 0.002 : 1.0);
+        const double cutoffMod = 0.18 + 0.20 * std::exp(-st * 15.0);
+        bassLp += cutoffMod * ((0.65 * saw + 0.35 * pulse) - bassLp);
+        const double bass = bEnv * (0.68 * bassLp + 0.34 * std::sin(TWO_PI * subPhase));
+
+        // 5. Rhythmic dark synth arp (comes through cleanly on steps 0,2,3,4,6...)
+        const double aHz = ARP_HZ[stepIdx % 16];
+        arpPhase += aHz / RATE;
+        if (arpPhase >= 1.0) arpPhase -= 1.0;
+        const double aSaw = 2.0 * arpPhase - 1.0;
+        const bool arpGate = (stepIdx % 4) != 1 || (beatIdx % 4) >= 2;
+        const double aEnv = arpGate ? std::exp(-st * 11.5) * (st < 0.003 ? st / 0.003 : 1.0) : 0.0;
+        const double arp = 0.26 * aEnv * (0.6 * aSaw + 0.4 * std::sin(TWO_PI * arpPhase));
+
+        // Slight sidechain pump when kick hits
+        const double pump = 1.0 - 0.30 * std::exp(-bt * 16.0);
+        const double mix = kick + 0.78 * snare + hat + pump * (bass + arp);
+        buf.data[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.45 * mix) * 0.96);
+    }
+
+    // Wrap-crossfade the first/last 64 samples so the loop splice has zero discontinuity.
+    constexpr std::size_t XFADE = 64;
+    if (buf.data.size() > XFADE * 2) {
+        for (std::size_t i = 0; i < XFADE; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(XFADE);
+            const std::size_t endIdx = buf.data.size() - XFADE + i;
+            const float a = buf.data[i];
+            const float b = buf.data[endIdx];
+            buf.data[i] = a * u + b * (1.0f - u) * 0.5f + a * (1.0f - u) * 0.5f;
+            buf.data[endIdx] = b * (1.0f - u) + a * u * 0.5f + b * u * 0.5f;
+        }
+    }
+    double peak = 0.0;
+    for (float s : buf.data) peak = std::max(peak, static_cast<double>(std::fabs(s)));
+    if (peak > 1.0e-4) {
+        const float scale = static_cast<float>(0.78 / peak);
+        for (float& s : buf.data) s *= scale;
+    }
+    return buf;
+}
+
 } // namespace milly

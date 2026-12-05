@@ -126,7 +126,10 @@ void Game::hitSoldier(std::size_t id, int part, float distance, Vec3 dir, const 
         const bool juggernaut = soldier.type == EnemyType::Juggernaut;
         const float armorFactor = juggernaut ? values_->juggernaut.armorFactor : values_->armored.armorFactor;
         const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
-        if (head && soldier.helmet && ((k.ammoApplies && w.helmetPenetration) || k.helmetPenetration >= 0.999f)) {
+        if (head && soldier.helmet &&
+            ((k.ammoApplies && w.helmetPenetration) || k.helmetPenetration >= 0.999f ||
+             (hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta) && !soldier.dummy &&
+              soldier.type != EnemyType::CommanderVex))) {
             emit(EventKind::HelmetHit, pos);
             knockHelmetOff(id, pos, dir);
         } else if (head && soldier.helmet) {
@@ -217,7 +220,11 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
     if (s_.waves.hardcore && !soldier.dummy) {
         damage *= values_->hardcore.playerDamageFactor;
     }
-    if (soldier.type == EnemyType::Technician && soldier.droneActive) {
+    const bool oneShotEnemy = hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta) && !soldier.dummy &&
+                              soldier.type != EnemyType::CommanderVex;
+    if (oneShotEnemy) {
+        damage = std::max(damage, soldier.health + 1.0f);
+    } else if (soldier.type == EnemyType::Technician && soldier.droneActive) {
         damage *= std::clamp(values_->technician.droneShieldFactor, 0.05f, 1.0f);
         armor = true;
     }
@@ -243,6 +250,18 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
     const bool head = hitKind == HitKind::Bullet && (pt == BodyPartKind::Head || pt == BodyPartKind::Helmet);
     const bool burn = hitKind == HitKind::Burn;
 
+    if (!soldier.dummy) {
+        if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            intern.damagedByMask = static_cast<std::uint16_t>(intern.damagedByMask | (1u << activePlayer_));
+            if (focusFireDepth_ == 0) {
+                if (const int ffTier = focusFireTierForEnemy(id); ffTier > 0) {
+                    const OverdriveValues& od = values_->overdrive;
+                    const float ffMult = ffTier == 1 ? od.focusFireMultT1 : (ffTier == 2 ? od.focusFireMultT2 : od.focusFireMultT3);
+                    damage *= std::max(ffMult, 1.0f);
+                }
+            }
+        }
+    }
     const float effectiveDamage = std::min(damage, std::max(soldier.health, 0.0f));
     const bool wasFull = soldier.health >= intern.maxHealth - 0.5f;
     if (!soldier.dummy) {
@@ -321,7 +340,14 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         }
         if (hud.numbers.size() > 40) hud.numbers.erase(hud.numbers.begin());
     }
-    if (!kill) return;
+    const bool shouldChainLightning = !soldier.dummy && (hitKind == HitKind::Bullet || hitKind == HitKind::Knife) &&
+                                      chainLightningDepth_ == 0 && upgradeTier(RunUpgrade::ChainLightning) > 0;
+    if (!kill) {
+        if (shouldChainLightning) {
+            triggerChainLightning(id, pos, upgradeTier(RunUpgrade::ChainLightning));
+        }
+        return;
+    }
 
     soldier.health = 0.0f;
     soldier.alive = false;
@@ -505,6 +531,54 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         if (s_.hud.kills > killsBefore && (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
                                             source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel)) {
             awardMedal(Medal::ChainReaction);
+        }
+    }
+
+    // --- v3.0 Overdrive M3, M4 & M6 Kill Effects ---
+    if (!intern.dummy) {
+        recordDuelKill(activePlayer_, hitKind, head);
+        applyKillTaxOnTeammateKill(activePlayer_);
+        const OverdriveValues& od = values_->overdrive;
+        if (hasChaosMutator(s_.overdrive, ChaosMutator::Bloodlust) && !s_.player.dead && !s_.player.downed &&
+            !s_.player.bledOut) {
+            const float heal = s_.player.healthMax * std::max(od.bloodlustKillHealShare, 0.0f);
+            s_.player.health = std::min(s_.player.health + heal, s_.player.healthMax);
+            p_.bloodlustSpeedRem = std::max(od.bloodlustSpeedDuration, 0.1f);
+        }
+        if (hasChaosMutator(s_.overdrive, ChaosMutator::WeaponRoulette) && p_.rouletteActive &&
+            activePlayer_ >= 0 && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+            ++p_.rouletteKills;
+            if (p_.rouletteKills >= std::max(od.rouletteKills, 1)) {
+                p_.rouletteKills = 0;
+                p_.rouletteSwapPending = true;
+            }
+        }
+        if (upgradeTier(RunUpgrade::EndlessRush) > 0 && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+            p_.endlessRushRefillPending = true;
+            ++p_.endlessRushStacks;
+            p_.endlessRushRem = std::max(od.endlessRushWindow, 0.5f);
+            updatePlayerBuffs();
+        }
+        if (head && !s_.player.dead && !s_.player.downed && !s_.player.bledOut && s_.player.armorMax > 0.0f) {
+            if (const int vaTier = upgradeTier(RunUpgrade::VampireArmor); vaTier > 0) {
+                const float share = vaTier == 1 ? od.vampireArmorT1 : (vaTier == 2 ? od.vampireArmorT2 : od.vampireArmorT3);
+                s_.player.armor = std::min(s_.player.armor + s_.player.armorMax * std::max(share, 0.0f), s_.player.armorMax);
+                emit(EventKind::UpgradeProc, eye());
+                events_.back().value = static_cast<int>(RunUpgrade::VampireArmor);
+            }
+        }
+        if (shouldChainLightning) {
+            triggerChainLightning(id, pos, upgradeTier(RunUpgrade::ChainLightning));
+        }
+        if (focusFireDepth_ == 0) {
+            if (const int ffTier = focusFireTierForEnemy(id); ffTier > 0) {
+                triggerFocusFireExplosion(soldier.figure.pos + Vec3{0.0f, 1.0f * soldier.figure.scale, 0.0f}, ffTier);
+            }
+        }
+        if (hasChaosMutator(s_.overdrive, ChaosMutator::ChainReaction) &&
+            (head || (chainReactionDepth_ > 0 && hitKind == HitKind::Explosion))) {
+            const Vec3 blastPos = head ? pos : (soldier.figure.pos + Vec3{0.0f, 1.25f * soldier.figure.scale, 0.0f});
+            triggerChainReactionExplosion(blastPos, id);
         }
     }
 }

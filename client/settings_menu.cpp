@@ -194,8 +194,7 @@ void zeichneFadenkreuzVorschau(const Settings& e, float breite, float hoehe) {
     // Draw crosshair using the exact same rules as hud_combat.cpp.
     // Gently breathe the gap so the always-active dynamic spread behavior is immediately visible.
     const float puls = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.8f);
-    const float basisLuecke = (6.5f + 7.5f * puls) * m;
-    const float luecke = basisLuecke * e.crosshairGap;
+    const float luecke = (6.5f + 7.5f * puls) * m;
     const float laenge = 11.0f * m * e.crosshairSize;
     const float dicke = std::max(2.0f, std::round(2.2f * m * (0.65f + 0.35f * e.crosshairSize)));
     const float umriss = e.crosshairOutline ? std::clamp(e.crosshairOutlineThickness, 0.5f, 3.0f) : 0.0f;
@@ -553,6 +552,7 @@ void zeichneReiterTon(Settings& e, const SettingsData& daten, MenuResult& ergebn
     abschnitt(T("settings.comfort_output_device", "COMFORT & OUTPUT DEVICE"));
     ergebnis.changed |= ImGui::Checkbox(T("settings.mute_in_background_after_alt", "Mute in background (after Alt-Tab)"), &e.muteInBackground);
     ergebnis.changed |= ImGui::Checkbox(T("settings.subtitles_for_boss_voices", "Subtitles for boss voices"), &e.subtitles);
+    ergebnis.changed |= ImGui::Checkbox(T("settings.overdrive_combat_music", "Overdrive combat music"), &e.overdriveMusic);
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
 
     ImGui::TextUnformatted(T("settings.output_device_headphones_or_speakers", "Output device (headphones or speakers)"));
@@ -663,11 +663,6 @@ void zeichneReiterAnzeige(Settings& e, MenuResult& ergebnis) {
     }
     const bool nurPunkt = e.crosshairShape == CROSSHAIR_DOT;
     ImGui::BeginDisabled(nurPunkt);
-    float fkLuecke = e.crosshairGap * 100.0f;
-    if (ImGui::SliderFloat(T("settings.gap", "Gap"), &fkLuecke, 0.0f, 250.0f, "%.0f %%")) {
-        e.crosshairGap = fkLuecke / 100.0f;
-        ergebnis.changed = true;
-    }
     ergebnis.changed |= ImGui::Checkbox(T("settings.show_center_dot", "Show center dot"), &e.crosshairDot);
     ImGui::EndDisabled();
     ergebnis.changed |= ImGui::Checkbox(T("settings.black_outline", "Black outline"), &e.crosshairOutline);

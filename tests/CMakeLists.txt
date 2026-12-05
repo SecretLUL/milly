@@ -17,6 +17,13 @@ add_executable(milly_tests
   test_explosion.cpp
   test_field_ks_base.cpp
   test_field_new.cpp
+  test_overdrive_base.cpp
+  test_overdrive_m2.cpp
+  test_overdrive_m3.cpp
+  test_overdrive_m4.cpp
+  test_overdrive_m5.cpp
+  test_overdrive_m6.cpp
+  test_overdrive_m7.cpp
   test_figures.cpp
   test_progress.cpp
   test_crowding.cpp

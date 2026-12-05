@@ -750,6 +750,8 @@ const ChallengeName CHALLENGES[] = {
     {ChallengeKind::Bomber, "bomber"},
     {ChallengeKind::Shieldbearer, "shieldbearers"},
     {ChallengeKind::HardcoreWave, "hardcore_wave"},
+    {ChallengeKind::Evacuation, "evacuation"},
+    {ChallengeKind::OverdriveWave, "overdrive_wave"},
 };
 } // namespace
 
@@ -942,7 +944,7 @@ const char* const PROFILE_KIND_NAMES[PROFILE_KIND_COUNT] = {"skin", "accessory",
 const char* const PROFILE_SLOT_NAMES[PROFILE_SLOT_COUNT] = {"head", "face", "back"};
 const char* const PROFILE_CONDITION_NAMES[PROFILE_CONDITION_COUNT] = {
     "free", "player_level", "kills", "headshots", "best_wave", "matches", "playtime_hours",
-    "medal", "boss_kill", "wave_boss_kills", "hardcore_wave", "revives"};
+    "medal", "boss_kill", "wave_boss_kills", "hardcore_wave", "revives", "evacuations", "overdrive_wave"};
 } // namespace
 
 const char* profileKindId(ProfileKind kind) {

@@ -58,6 +58,8 @@ void fulfill(Progress& prog, const Values& v, const ProfileItemValues& p, int mi
         break;
     case ProfileCondition::HardcoreWave: prog.stats.bestHardcoreWave = target; break;
     case ProfileCondition::Revives: prog.stats.revives = target; break;
+    case ProfileCondition::Evacuations: prog.stats.evacuations = target; break;
+    case ProfileCondition::OverdriveWave: prog.stats.bestOverdriveWave = target; break;
     }
 }
 

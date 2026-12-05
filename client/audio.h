@@ -257,6 +257,33 @@ enum class SoundId {
     BossVexBodyguards,
     BossVexModule,
     BossVexDeath,
+    // --- v3.0 Overdrive & Evacuation (M2/M3) ---
+    OverdriveKlaxon,
+    EvacFlare,
+    EvacVictory,
+    RadioCrackle,
+    MutatorAnnounce,
+    MidWaveFeverStart,
+    MidWavePowerDown,
+    RouletteSwap,
+    UpgradeDraftOpen,
+    UpgradeSelect,
+    UpgradeLost,
+    ChainLightningZap,
+    UpgradeShockwave,
+    CrateSpawnSonar,
+    CrateRouletteTick,
+    CrateJackpot,
+    CrateClownBuzzer,
+    CrateTrollSting,
+    PeaShooterPlop,
+    DuelGong,
+    DuelLeadPing,
+    DuelTick,
+    DuelVictory,
+    DuelRoastCue,
+    TacticalNukeBlast,
+    VexCannonShot,
     COUNT,
 };
 
@@ -295,6 +322,8 @@ struct AudioStatus {
     bool musicReady = false;
     float ambientLevels[3] = {0.0f, 0.0f, 0.0f}; // wind, industrial, hall (0..1)
     bool musicActive = false;
+    bool overdriveMusicReady = false;
+    bool overdriveMusicActive = false;
 };
 
 class Audio {
@@ -330,6 +359,12 @@ public:
     void setAmbient(float wind, float industrial, float hall);
     // Menu/workbench music: active = true fades in smoothly, false fades out (always off in combat).
     void setMusic(bool active);
+    // v3.0 Overdrive combat synth music (routed through SoundGroup::Music).
+    void setOverdriveMusic(bool active, bool intense = false);
+    // Audio ducking (lower gunfire/music during critical alarms, klaxons, or victory fanfares).
+    void triggerDuck(float durationSec, float sfxFactor, bool includeMusic = true, float delaySec = 0.0f);
+    // Brief pre-alarm silence drop (e.g. 1.0 s before Overdrive klaxon).
+    void triggerSilence(float durationSec);
     // Call per frame: smoothly updates ducking (important sounds stay audible), live meters, and ambient/music.
     void update(float deltaSec);
     // Resets peak and RMS meters (for targeted measurement runs).

@@ -1,6 +1,6 @@
 # Milly – Design & Development Plan
 
-> **Single Source of Truth** · Updated: 2026-12-02 · Working title "Milly" (❓ may change) · **Protocol v17** (on `main`)
+> **Single Source of Truth** · Updated: 2026-12-05 · Working title "Milly" (❓ may change) · **Protocol v18** (`v3.0.0`)
 > Contributor, workflow, and testing rules live in [`AGENTS.md`](../AGENTS.md); build/test commands in [`docs/DEVELOPER_REFERENCE.md`](DEVELOPER_REFERENCE.md); build environment, stack & known technical pitfalls in [`docs/TECH_NOTES.md`](TECH_NOTES.md).
 
 **Legend:** ✅ **Decided** (confirmed by Ammar) · 💡 **Proposal** (confirm with Ammar before merging to `main`) · ❓ **Open** (clarify before dependent implementation). Initial balancing numbers in `config/*.toml` are chosen by the implementing developer/agent and presented for tuning.
@@ -79,6 +79,17 @@ All numbers are initial tuning values in `config/pvp.toml`:
 - **✅ Beginner-friendly self-hosting guide:** Step-by-step instructions in [`docs/SELF_HOSTING.md`](SELF_HOSTING.md) for (1) NAS/VPS via Docker (`docker-compose`, UDP 27015), (2) Windows PC (LAN / port forwarding / Tailscale/ZeroTier), and (3) Linux VPS without Docker (build & firewall).
 - **✅ Public GitHub release & license:** Fresh public repo `SecretLUL/milly` under **GNU GPL-3.0** (`Ammar Nashar (SecretLUL)`), private deploy credentials kept out of Git (`tools/nas_local.psd1`), Windows installer `Milly_Setup.exe` (Inno Setup 6), landing page under `docs/`.
 
+### 3.4 v3.0 – Post-Wave-10 Overdrive & Chaos Update *(✅ Implemented & Released `v3.0.0`, 2026-12-05)*
+
+Full design spec and 7-milestone roadmap live in [`docs/V3_ROADMAP.md`](V3_ROADMAP.md) (`Protocol v18`, `config/overdrive.toml`):
+
+- **✅ Complete v3.0 package (Solo, Co-op & Hardcore):** Ships Phases 1–3, Audio/HUD Juice, Overdrive Progression/Cosmetics, and `F4` Sandbox controls as one release; FFA PvP and additional maps remain independent.
+- **✅ Full "Max Chaos" stacking:** Existing Wave Risk, Special Waves, Mini-Contracts, and the 2-wave VEX Victory Buff remain active from Wave 11+ alongside Overdrive; Solo auto-filters Co-op-only cards/trolls and runs 30s Solo Target Challenges.
+- **✅ Phase 1 (Evacuate vs. Overdrive & Chaos Waves):** Every 5 waves starting after Wave 10 VEX, 20 s `[F5]`/`[F6]` vote for a 45 s Central Yard extraction (must stay inside zone; scaling XP + Victory) or Overdrive (1 s silence → klaxon + bass drop + procedural combat music + hazard banner). 6 full-wave mutators (2× simultaneously from Wave 21+; VEX waves exclude *One-Shot Fiesta* & *Toxic Fog*) + 3 mid-wave Fever/Mini-Invasion events.
+- **✅ Phase 2 (11 Broken Run-Upgrades, Tiers 1–3):** `[F5]`/`[F6]`/`[F7]` quick-pick every 3 waves + after VEX/Crates/Duels; **Co-op full bleedout removes 1 random upgrade tier**.
+- **✅ Phase 3 (Mystery Crate & 30s Team Duels):** 60/40 Jackpot/Troll crate (modified 3D Forbidden Weapons & Pea Shooter; *Selfish Deal* = 1 s flash + 15 s HUD/radar loss) and 5 pre-announced 30s Duel types with all 7 rewards (stackable *Crown* lost on Co-op bleedout, *Tactical Nuke*, *VEX Mode*, *Dictator Choice*, *Kill Tax*, etc.).
+- **✅ Audio/HUD Juice & Progression:** Procedural Overdrive combat music (with audio settings toggle), ducking, `+5%` pitch ticks, radio crackle, event vignettes, ~6 medals (33 → 39), round awards, **OVERDRIVE** banner & **Hazard** charm.
+
 ---
 
 ## 4. Idea Parking Lot (`💡` not yet decided)
@@ -113,6 +124,10 @@ All numbers are initial tuning values in `config/pvp.toml`:
 ## 6. Decision Log (from 2026-11-29)
 
 > **Rule:** Keep new entries short (1–2 lines: date, `✅` decision, brief rationale). Older logs through 2026-11-29 live in `SecretLUL/milly-archiv`.
+
+- **2026-12-05: ✅ v3.0.0 Overdrive & Chaos Update released (Protocol v18):** Shipped full Evacuate-vs-Overdrive loop, 6 Chaos Mutators (double stacking Wave 21+), Mid-Wave Fever Events, 11 3-tier Run-Upgrades, Trick-or-Treat Mystery Crates, 30s Team Duels / Solo Target Challenges, procedural Overdrive combat synth music, and M7 Overdrive progression, 6 medals (39 total), 3 Round Awards, OVERDRIVE banner & Hazard trophy charm.
+
+- **2026-12-04: ✅ v3.0 Post-Wave-10 Overdrive & Chaos Roadmap finalized (Protocol v18):** Full Phases 1–3 package in Solo/Co-op/Hardcore with max-chaos stacking, Wave 21+ double mutators, 11 3-tier upgrades (lose 1 tier + Crown on co-op bleedout), Mystery Crate & 30s Duels/Solo Challenges, procedural Overdrive combat music, and Overdrive progression/cosmetics ([`V3_ROADMAP.md`](V3_ROADMAP.md)).
 
 - **2026-12-04: ✅ v2.3.0 Commander VEX Co-op Scaling & Gameplay Polish (Protocol v17):** Added front-loaded 2–10 player co-op offense, ability, mobility, multi-target AI (flanker threat, split targeting, revive punishment), and bodyguard/elite-squad scaling for Commander VEX (`config/waves.toml`; Solo unchanged), alongside unified Juggernaut Suit HUD, 1v1 mid-match Workbench/timer fixes, cleaner co-op teammate cards, and Sandbox "All Killstreaks".
 - **2026-12-02: ✅ v2.2.1 Blackout Emergency Lights & Tank Farm Fixes (Protocol v17):** Expanded blackout emergency lights from 8 to 16 evenly distributed drones across the Industrial Site (`MAX_LIGHTS = 16`, `MAX_LIGHT_CONES = 48`, gameplay lights prioritized); aligned diagonal connecting pipe between tanks 1 & 3 and relocated tank 2's ladder outward.

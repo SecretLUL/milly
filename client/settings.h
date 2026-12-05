@@ -88,13 +88,13 @@ struct Settings {
     float menuVolume = 0.85f;     // Menu clicks, wave announcements, level-up, warnings
     bool muteInBackground = true; // mute when alt-tabbed
     bool subtitles = true;        // dramatic subtitles for boss voice lines (e.g. Commander VEX)
+    bool overdriveMusic = true;   // synthesized industrial combat music during Overdrive & Evacuation
     std::string audioDevice;      // empty = system default, otherwise output device name
 
     // --- Tab 4: Display ---
     int crosshairShape = CROSSHAIR_CROSS;
     int crosshairColor = 0;         // 0..11 (crosshairColorName / crosshairColorRgb)
     float crosshairSize = 1.0f;     // 0.5 to 2.0
-    float crosshairGap = 1.0f;      // 0.0 to 2.5
     bool crosshairDot = true;       // center dot on/off
     bool crosshairOutline = true;   // black outline around crosshair
     float crosshairOutlineThickness = 1.0f; // outline thickness in pixels (0.5 to 3.0)

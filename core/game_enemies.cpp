@@ -137,7 +137,8 @@ void Game::computeSniperPoints() {
 
 Vec3 Game::enemyEye(std::size_t index) const {
     const Figure& f = s_.soldiers[index].figure;
-    const float scale = f.bulk > 1.0f ? std::clamp(f.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float baseScale = f.bulk > 1.0f ? std::clamp(f.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float scale = baseScale * std::clamp(f.scale, 0.25f, 4.0f);
     const float standing = (SOLDIER_EYE_HEIGHT + 0.22f * std::clamp(f.bulk, 0.0f, 1.0f)) * scale;
     return f.pos + Vec3{0.0f, lerp(standing, ENEMY_EYE_CROUCHED * scale, std::clamp(f.crouch, 0.0f, 1.0f)), 0.0f};
 }
@@ -485,6 +486,7 @@ void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
         speed *= values_->waveRisk.aggressiveSpeedFactor;
     }
     speed *= ksJamPulseSpeedFactor(index); // Skeleton 29.11.2026 (group "airstrike"): jammer pulse
+    speed *= overdriveEnemySpeedFactor(g);
     intern.urgent = urgent;
     intern.hasVantage = false; // Sniper: every new move target replaces the position (findSniperVantage sets it again)
     Navigation& n = navForSoldier(index);
@@ -1567,6 +1569,13 @@ void Game::tickEnemyStatus(std::size_t index) {
     g.throwRatio = std::max(g.throwRatio - DT / 0.55f, 0.0f);
     intern.staggerTimer = std::max(intern.staggerTimer - DT, 0.0f);
     g.staggered = intern.staggerTimer > 0.0f;
+    if (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever && g.type != EnemyType::CommanderVex) {
+        const float extraDt = DT * std::max(values_->overdrive.turboSpeedFactor - 1.0f, 0.0f);
+        intern.shotTimer -= extraDt;
+        intern.aiTimer -= extraDt;
+        intern.pause = std::max(intern.pause - extraDt, 0.0f);
+        intern.reaction = std::max(intern.reaction - extraDt, 0.0f);
+    }
     if (g.type == EnemyType::Shieldbearer) {
         const float openTarget = (intern.staggerTimer > 0.0f || (g.blinded > 0.25f && intern.flashlightTime <= 0.0f)) ? 1.0f : 0.0f;
         g.shieldOpen = approach(g.shieldOpen, openTarget, (openTarget > g.shieldOpen ? 8.0f : 3.0f) * DT);

@@ -86,6 +86,7 @@ struct Options {
     bool testResults = false;          // show results screen immediately with sample data and save image
     bool testResultsCoop = false;      // sample results screen with co-op team & awards
     int testWaveRisk = 0;              // 1 = wave intermission with wave-risk banner, 2 = active risk + revive-shield HUD
+    std::string testOverdrive;         // "vote" | "banner" | "evac"
     bool testBlackout = false;         // wave mode: blackout special wave active immediately
     bool testMortarTarget = false;     // wave mode: mortar targeter (green laser) active immediately
     bool testToast = false;            // show sample toasts (level up, etc.) right at start

@@ -45,7 +45,29 @@ enum InputButton : std::uint32_t {
     BTN_STREAK_3 = 1u << 27,     // Killstreak 3 (key 6)
     BTN_DETONATE_C4 = 1u << 28,  // Detonate C4 manually (key J / Mouse 4 / double-G)
     BTN_EQUIP_KNIFE = 1u << 29,  // Equip combat knife as dedicated weapon slot (key 4)
+    // Bits 30..31: discrete 2-bit Overdrive quick-choice channel (0 = none, 1..3 = Choice 1..3).
+    // Never OR choice bits directly; always use encodeInputChoice / mergeInputChoice.
+    BTN_CHOICE_SHIFT = 30,
+    BTN_CHOICE_MASK = 3u << 30,
+    BTN_CHOICE_1 = 1u << 30,
+    BTN_CHOICE_2 = 2u << 30,
+    BTN_CHOICE_3 = 3u << 30,
 };
+
+constexpr std::uint8_t inputChoice(std::uint32_t buttons) {
+    return static_cast<std::uint8_t>((buttons & BTN_CHOICE_MASK) >> BTN_CHOICE_SHIFT);
+}
+
+constexpr std::uint32_t encodeInputChoice(std::uint8_t choice) {
+    return (static_cast<std::uint32_t>(choice) & 3u) << BTN_CHOICE_SHIFT;
+}
+
+constexpr std::uint32_t mergeInputChoice(std::uint32_t baseButtons, std::uint32_t incomingButtons) {
+    const std::uint32_t low = (baseButtons | incomingButtons) & ~BTN_CHOICE_MASK;
+    const std::uint32_t incomingChoice = incomingButtons & BTN_CHOICE_MASK;
+    const std::uint32_t choice = incomingChoice != 0u ? incomingChoice : (baseButtons & BTN_CHOICE_MASK);
+    return low | choice;
+}
 
 struct Input {
     std::uint32_t buttons = 0;

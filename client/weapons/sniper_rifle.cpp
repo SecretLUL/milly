@@ -36,7 +36,7 @@ void drawSniperStock(WeaponBuilder& b, const std::string& stock, unsigned int pl
     b.cylinderY({-0.5f * d - 0.002f, -0.010f, -0.150f}, 0.011f, 0.046f, STEEL);
 
     if (assault) {
-        // Compact quickscope wire skeleton stock (twin metal rods & slim buttpad)
+        // Compact wire skeleton stock (twin metal rods & slim buttpad)
         b.cylinderZ({-0.014f, -0.012f, -0.255f}, 0.009f, 0.195f, BOLT_METAL, InstanceKind::WeaponBare);
         b.cylinderZ({0.014f, -0.012f, -0.255f}, 0.009f, 0.195f, BOLT_METAL, InstanceKind::WeaponBare);
         b.polymer({0.0f, -0.048f, -0.354f}, {0.034f, 0.104f, 0.018f}, plastic);

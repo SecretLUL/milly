@@ -29,7 +29,36 @@ void Effects::process(const World& world, const Settings& settings, float aspect
         switch (e.kind) {
         case EventKind::Impact: spawnImpact(world, e.pos, e.normal, e.direction, e.strength, false, time); break;
         case EventKind::ExitHole: spawnImpact(world, e.pos, e.normal, e.direction, e.strength, true, time); break;
-        case EventKind::Explosion: spawnExplosion(world, e.pos, e.strength, e.value, time); break;
+        case EventKind::Explosion:
+            if (e.value == EXPLOSION_FORBIDDEN_MINIGUN) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.14f;
+                fl.pos = e.pos;
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.78f;
+                fl.color[2] = 0.22f;
+                fl.strength = 4.2f;
+                fl.radius = 6.5f;
+                lights_.push_back(fl);
+                for (int i = 0; i < 8; ++i) {
+                    Particle& t = particles_.emplace_back();
+                    t.start = time;
+                    t.duration = randRange(0.14f, 0.26f);
+                    t.pos = e.pos;
+                    t.vel = randDir() * randRange(4.0f, 9.5f);
+                    t.vel.y = std::fabs(t.vel.y) + 1.5f;
+                    t.drag = 3.0f;
+                    t.gravity = 7.0f;
+                    t.shape = {0.014f, 0.014f, 0.10f};
+                    t.kind = InstanceKind::Emissive;
+                    t.style = 2;
+                    linearFrom((i % 2 == 0) ? 0xFFE46Au : 0xFF9824u, t.color);
+                }
+            } else {
+                spawnExplosion(world, e.pos, e.strength, e.value, time);
+            }
+            break;
         // Kicks on headshot kill, sniper kill, and own damage; plate break for HUD.
         case EventKind::Kill:
         case EventKind::Medal:
@@ -92,6 +121,330 @@ void Effects::process(const World& world, const Settings& settings, float aspect
         case EventKind::VexDefeated:
             processVexEvent(world, e, time);
             break;
+        // --- v3.0 Overdrive & Evacuation (M2) ---
+        case EventKind::OverdriveEngaged:
+            if (e.value == 1) {
+                CameraShake st;
+                st.start = time + 1.0; // synced with 1.0 s silence -> klaxon & bass drop
+                st.strength = 0.72f;
+                const float p0 = randRange(0.0f, 6.2832f);
+                st.phase[0] = p0;
+                st.phase[1] = p0 + 1.5708f;
+                st.phase[2] = p0 + 0.7854f;
+                shakes_.push_back(st);
+                CameraKick r;
+                r.start = time + 1.0;
+                r.duration = 0.35f;
+                r.roll = degToRad(0.95f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+                r.fov = 0.025f;
+                kicks_.push_back(r);
+            }
+            break;
+        case EventKind::MidWaveEventStart: {
+            CameraKick r;
+            r.start = time;
+            r.duration = 0.28f;
+            r.roll = degToRad(0.65f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+            r.fov = 0.022f;
+            kicks_.push_back(r);
+            break;
+        }
+        case EventKind::ChainReactionBlast: {
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.26f;
+            fl.pos = e.pos;
+            fl.color[0] = 1.0f;
+            fl.color[1] = 0.72f;
+            fl.color[2] = 0.22f;
+            fl.strength = 4.6f;
+            fl.radius = std::max(e.strength * 2.0f, 8.0f);
+            lights_.push_back(fl);
+            break;
+        }
+        case EventKind::ChainLightningArc: {
+            // Jagged electric cyan-blue lightning segments between e.pos -> e.direction + target sparks.
+            const Vec3 delta = e.direction - e.pos;
+            const float segDist = length(delta);
+            if (segDist > 0.05f) {
+                const Vec3 dir = delta * (1.0f / segDist);
+                Vec3 up{0.0f, 1.0f, 0.0f};
+                if (std::abs(dot(dir, up)) > 0.92f) up = Vec3{1.0f, 0.0f, 0.0f};
+                const Vec3 side = normalized(cross(dir, up));
+                const Vec3 perp = normalized(cross(dir, side));
+                constexpr int NODES = 6;
+                Vec3 prevPt = e.pos;
+                for (int n = 1; n <= NODES; ++n) {
+                    const float u = static_cast<float>(n) / static_cast<float>(NODES);
+                    Vec3 nextPt = lerp(e.pos, e.direction, u);
+                    if (n < NODES) {
+                        const float jitScale = std::min(0.32f, 0.08f * segDist);
+                        nextPt += side * randRange(-jitScale, jitScale) + perp * randRange(-jitScale, jitScale);
+                    }
+                    const Vec3 sub = nextPt - prevPt;
+                    const float subLen = std::max(length(sub), 0.05f);
+                    Particle& bolt = particles_.emplace_back();
+                    bolt.start = time;
+                    bolt.duration = 0.28f;
+                    bolt.pos = (prevPt + nextPt) * 0.5f;
+                    bolt.vel = (sub * (1.0f / subLen)) * 0.01f; // orient streak along segment
+                    bolt.drag = 0.0f;
+                    bolt.gravity = 0.0f;
+                    bolt.shape = {0.042f, 0.042f, subLen * 1.15f};
+                    bolt.kind = InstanceKind::Emissive;
+                    bolt.style = 2;
+                    linearFrom((n % 2 == 0) ? 0x62F4FFu : 0x3C92FFu, bolt.color);
+                    prevPt = nextPt;
+                }
+            }
+            for (int k = 0; k < 6; ++k) {
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.16f, 0.30f);
+                t.pos = e.direction;
+                t.vel = {randRange(-3.2f, 3.2f), randRange(1.0f, 4.5f), randRange(-3.2f, 3.2f)};
+                t.drag = 3.5f;
+                t.gravity = 4.0f;
+                t.shape = {0.015f, 0.015f, 0.10f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(rand01() < 0.5f ? 0x9EF9FFu : 0x3CC8FFu, t.color);
+            }
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.22f;
+            fl.pos = e.direction;
+            fl.color[0] = 0.30f;
+            fl.color[1] = 0.84f;
+            fl.color[2] = 1.0f;
+            fl.strength = 4.8f;
+            fl.radius = 7.5f;
+            lights_.push_back(fl);
+            break;
+        }
+        case EventKind::UpgradeShockwave: {
+            // value == 1: Emergency Nuke (gold/orange); value == 2: Medic Nova (emerald/cyan)
+            const float rad = std::clamp(e.strength, 4.0f, 14.0f);
+            const bool isMedic = (e.value == 2);
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.45f;
+            fl.pos = e.pos + Vec3{0.0f, 0.6f, 0.0f};
+            fl.color[0] = isMedic ? 0.28f : 1.0f;
+            fl.color[1] = isMedic ? 0.96f : 0.72f;
+            fl.color[2] = isMedic ? 0.64f : 0.22f;
+            fl.strength = 6.5f;
+            fl.radius = rad * 2.1f;
+            lights_.push_back(fl);
+
+            Plume& core = newFire(time);
+            core.duration = 0.34f;
+            core.pos = e.pos + Vec3{0.0f, 0.35f, 0.0f};
+            core.r0 = 0.55f;
+            core.r1 = rad * 0.75f;
+            core.growth = 3.4f;
+            core.shape = {1.0f, 0.45f, 1.0f};
+            linearFrom(isMedic ? 0x6EF7B8u : 0xFFE164u, core.color0);
+            linearFrom(isMedic ? 0x1FB6FFu : 0xFF7B1Cu, core.color1);
+            core.density = 1.6f;
+            core.emissive0 = 1.0f;
+            core.emissive1 = 0.7f;
+            core.additive = 0.85f;
+            core.noise = 0.30f;
+            core.fadeIn = 0.02f;
+            core.fadeOut = 0.75f;
+
+            for (int i = 0; i < 32; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 32.0f);
+                const Vec3 rDir{std::cos(w), randRange(0.02f, 0.16f), std::sin(w)};
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.28f, 0.46f);
+                t.pos = e.pos + Vec3{0.0f, 0.22f, 0.0f};
+                t.vel = normalized(rDir) * (rad * randRange(2.1f, 3.0f));
+                t.drag = 2.4f;
+                t.gravity = 0.6f;
+                t.shape = {0.020f, 0.020f, 0.18f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(isMedic ? ((i % 2 == 0) ? 0x58F79Eu : 0x4CE6FFu) : ((i % 2 == 0) ? 0xFFDD4Au : 0xFF8C24u),
+                           t.color);
+            }
+            if (!isMedic) {
+                CameraKick r;
+                r.start = time;
+                r.duration = 0.26f;
+                r.roll = degToRad(0.75f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+                r.fov = 0.03f;
+                kicks_.push_back(r);
+            }
+            break;
+        }
+        case EventKind::FocusFireBlast: {
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.30f;
+            fl.pos = e.pos;
+            fl.color[0] = 1.0f;
+            fl.color[1] = 0.42f;
+            fl.color[2] = 0.85f;
+            fl.strength = 5.0f;
+            fl.radius = std::max(e.strength * 2.0f, 9.0f);
+            lights_.push_back(fl);
+            for (int i = 0; i < 20; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 20.0f);
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.22f, 0.40f);
+                t.pos = e.pos;
+                t.vel = Vec3{std::cos(w) * 6.5f, randRange(1.2f, 5.2f), std::sin(w) * 6.5f};
+                t.drag = 2.5f;
+                t.gravity = 4.0f;
+                t.shape = {0.016f, 0.016f, 0.12f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom((i % 2 == 0) ? 0xFF66D6u : 0xFFD95Au, t.color);
+            }
+            break;
+        }
+        case EventKind::MysteryCrateResult: {
+            const auto oc = static_cast<MysteryOutcome>(e.value);
+            const bool isTrick = (oc == MysteryOutcome::ClownTrap || oc == MysteryOutcome::AggroMagnet ||
+                                  oc == MysteryOutcome::SelfishDeal || oc == MysteryOutcome::PeaShooter);
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.42f;
+            fl.pos = e.pos + Vec3{0.0f, 0.9f, 0.0f};
+            fl.color[0] = isTrick ? 0.95f : 1.0f;
+            fl.color[1] = isTrick ? 0.25f : 0.80f;
+            fl.color[2] = isTrick ? 0.88f : 0.24f;
+            fl.strength = 5.5f;
+            fl.radius = 10.0f;
+            lights_.push_back(fl);
+            for (int i = 0; i < 28; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 28.0f);
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.32f, 0.60f);
+                t.pos = e.pos + Vec3{0.0f, 0.8f, 0.0f};
+                t.vel = Vec3{std::cos(w) * randRange(3.5f, 7.5f), randRange(2.0f, 7.5f), std::sin(w) * randRange(3.5f, 7.5f)};
+                t.drag = 2.4f;
+                t.gravity = 7.5f;
+                t.shape = {0.022f, 0.022f, 0.14f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                const unsigned int col = isTrick ? ((i % 2 == 0) ? 0xFF42E6u : 0x72FF3Cu)
+                                                 : ((i % 2 == 0) ? 0xFFE052u : 0x52FFAAu);
+                linearFrom(col, t.color);
+            }
+            break;
+        }
+        case EventKind::DuelStart: {
+            CameraKick kick;
+            kick.start = time;
+            kick.duration = 0.24f;
+            kick.fov = 0.025f;
+            kicks_.push_back(kick);
+            break;
+        }
+        case EventKind::TacticalNukeDetonate: {
+            CameraShake sh;
+            sh.start = time;
+            sh.strength = 1.0f;
+            sh.phase[0] = randRange(0.0f, 20.0f);
+            sh.phase[1] = randRange(0.0f, 20.0f);
+            sh.phase[2] = randRange(0.0f, 20.0f);
+            shakes_.push_back(sh);
+
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.72f;
+            fl.pos = e.pos + Vec3{0.0f, 2.2f, 0.0f};
+            fl.color[0] = 1.0f;
+            fl.color[1] = 0.82f;
+            fl.color[2] = 0.42f;
+            fl.strength = 12.0f;
+            fl.radius = 28.0f;
+            lights_.push_back(fl);
+
+            Plume& fireball = newFire(time);
+            fireball.duration = 0.95f;
+            fireball.pos = e.pos + Vec3{0.0f, 1.0f, 0.0f};
+            fireball.vel = {0.0f, 5.2f, 0.0f};
+            fireball.r0 = 1.2f;
+            fireball.r1 = 10.5f;
+            fireball.growth = 2.6f;
+            fireball.shape = {1.15f, 1.45f, 1.15f};
+            linearFrom(0xFFE678u, fireball.color0);
+            linearFrom(0xFF5418u, fireball.color1);
+            fireball.density = 1.9f;
+            fireball.emissive0 = 1.0f;
+            fireball.emissive1 = 0.7f;
+            fireball.additive = 0.85f;
+            fireball.noise = 0.38f;
+            fireball.fadeIn = 0.02f;
+            fireball.fadeOut = 0.65f;
+
+            for (int i = 0; i < 42; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 42.0f);
+                Particle& p = particles_.emplace_back();
+                p.start = time;
+                p.duration = randRange(0.45f, 0.95f);
+                p.pos = e.pos + Vec3{0.0f, 0.45f, 0.0f};
+                const float radial = (i % 3 == 0) ? randRange(12.0f, 24.0f) : randRange(3.5f, 11.0f);
+                const float up = (i % 3 == 0) ? randRange(1.2f, 4.5f) : randRange(8.0f, 19.0f);
+                p.vel = Vec3{std::cos(w) * radial, up, std::sin(w) * radial};
+                p.drag = 2.1f;
+                p.gravity = (i % 3 == 0) ? 3.5f : 11.0f;
+                p.shape = {0.06f, 0.06f, 0.34f};
+                p.kind = InstanceKind::Emissive;
+                p.style = 2;
+                linearFrom((i % 2 == 0) ? 0xFFE678u : 0xFF6B24u, p.color);
+            }
+            for (int i = 0; i < 8; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 8.0f);
+                Plume& sm = newSmoke(time);
+                sm.duration = randRange(1.1f, 1.7f);
+                sm.pos = e.pos + Vec3{std::cos(w) * 2.2f, 0.9f, std::sin(w) * 2.2f};
+                sm.vel = Vec3{std::cos(w) * 3.8f, randRange(3.2f, 7.5f), std::sin(w) * 3.8f};
+                sm.r0 = 1.4f;
+                sm.r1 = 5.5f;
+                sm.growth = 2.0f;
+                linearFrom((i % 2 == 0) ? 0xFF9C3Cu : 0x48382Cu, sm.color0);
+                linearFrom(0x28201Cu, sm.color1);
+                sm.density = 0.85f;
+                sm.fadeIn = 0.08f;
+                sm.fadeOut = 0.65f;
+            }
+            break;
+        }
+        case EventKind::VexCannonShot: {
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.08f;
+            fl.pos = e.pos;
+            fl.color[0] = 1.0f;
+            fl.color[1] = 0.45f;
+            fl.color[2] = 0.14f;
+            fl.strength = 4.2f;
+            fl.radius = 6.5f;
+            lights_.push_back(fl);
+            for (int i = 0; i < 6; ++i) {
+                Particle& p = particles_.emplace_back();
+                p.start = time;
+                p.duration = randRange(0.10f, 0.18f);
+                p.pos = e.pos;
+                p.vel = e.direction * randRange(9.0f, 16.0f) +
+                        Vec3{randRange(-2.5f, 2.5f), randRange(-2.5f, 2.5f), randRange(-2.5f, 2.5f)};
+                p.drag = 4.5f;
+                p.gravity = 2.0f;
+                p.shape = {0.015f, 0.015f, 0.12f};
+                p.kind = InstanceKind::Emissive;
+                p.style = 2;
+                linearFrom((i % 2 == 0) ? 0xFF7B20u : 0xFFE38Au, p.color);
+            }
+            break;
+        }
         default: break;
         }
     }
@@ -105,6 +458,27 @@ void Effects::process(const World& world, const Settings& settings, float aspect
     updateBarrelSmoke(world, settings, aspectRatio, startTime, endTime);
 
     updateFireFieldsAndRockets(world, startTime);
+    if (hasGameRules(world.scene()) && world.state().game.overdrive.evacActive && (world.state().tick % 6u) == 0u) {
+        const Vec3 base = world.state().game.overdrive.evacZonePos + Vec3{0.0f, 0.25f, 0.0f};
+        Plume& f = newSmoke(startTime);
+        f.duration = 2.6f;
+        f.pos = base + Vec3{randRange(-0.14f, 0.14f), 0.0f, randRange(-0.14f, 0.14f)};
+        f.vel = Vec3{randRange(-0.45f, 0.45f), randRange(1.5f, 2.3f), randRange(-0.45f, 0.45f)};
+        f.drag = 0.75f;
+        f.buoyancy = 1.85f;
+        f.r0 = 0.22f;
+        f.r1 = 1.35f;
+        f.growth = 1.4f;
+        linearFrom(0x4CE898, f.color0);
+        linearFrom(0xD2F5E0, f.color1);
+        f.density = 0.85f;
+        f.emissive0 = 0.35f;
+        f.emissive1 = 0.05f;
+        f.noise = 0.72f;
+        f.fadeIn = 0.08f;
+        f.fadeOut = 0.70f;
+        f.spin = randRange(0.0f, 6.28f);
+    }
     checkMagazineDrop(world, settings, aspectRatio, endTime);
     checkImpactSounds(startTime, endTime);
     checkWhizzAndFalls(world);

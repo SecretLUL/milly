@@ -164,13 +164,46 @@ enum class EventKind : std::uint8_t {
     PvpOvertime,        // 1v1 PvP: 15s overtime tiebreaker zone opened
     PvpRoundEnd,        // 1v1 PvP: round finished (value = winner slot or -1 for draw)
     PvpMatchEnd,        // 1v1 PvP: match finished (value = winner slot or -1 for cancelled)
+    OverdriveVoteStart, // v3.0: Evacuate vs. Overdrive 20s vote opened (value = wave)
+    OverdriveEngaged,   // v3.0: Overdrive activated (value = 1 first time, 2 continuing)
+    EvacStart,          // v3.0: Option A (Evacuate) selected (pos = zone, strength = radius, value = wave)
+    EvacSuccess,        // v3.0: Evacuation countdown reached 0 (pos = zone, strength = wave, value = evacXp)
+    ChaosMutatorAnnounce, // v3.0 M3: Chaos Mutators rolled for wave (value = m0 | (m1 << 8))
+    MidWaveEventStart,    // v3.0 M3: Mid-wave event triggered (value = MidWaveEvent, strength = duration)
+    MidWaveEventWarning,  // v3.0 M3: 3 s remaining power-down cue (value = MidWaveEvent)
+    MidWaveEventEnd,      // v3.0 M3: Mid-wave event expired (value = MidWaveEvent)
+    WeaponRouletteSwap,   // v3.0 M3: Weapon Roulette swapped weapon (weapon = WeaponClass, player = slot)
+    ChainReactionBlast,   // v3.0 M3: Headshot chain-reaction explosion (pos = blast center, strength = radius)
+    UpgradeDraftStart,    // v3.0 M4: 1-of-3 Run-Upgrade draft opened (player = target slot)
+    UpgradePicked,        // v3.0 M4: Run-Upgrade picked (value = upg | (newTier << 8), player = slot)
+    UpgradeLost,          // v3.0 M4: Co-op bleedout penalty removed 1 tier (value = upg | (newTier << 8), player = slot)
+    ChainLightningArc,    // v3.0 M4: Tesla lightning arc (pos = start, direction = end, strength = tier, value = hop)
+    UpgradeShockwave,     // v3.0 M4: AoE shockwave (pos = center, strength = radius, value = 1 Nuke / 2 MedicNova)
+    FocusFireBlast,       // v3.0 M4: Co-op Focus Fire death explosion (pos = center, strength = radius)
+    UpgradeProc,          // v3.0 M4: Subtle cue (value = RunUpgrade, player = slot)
+    MysteryCrateSpawn,    // v3.0 M5: Mystery Crate spawned (pos = cratePos)
+    MysteryCrateOpen,     // v3.0 M5: Player claimed Mystery Crate (pos = cratePos, player = opener, strength = rouletteDur)
+    MysteryCrateTick,     // v3.0 M5: Rising-pitch roulette tick (pos = cratePos, value = tickIdx 0..7)
+    MysteryCrateResult,   // v3.0 M5: Crate resolved (pos = cratePos, value = MysteryOutcome, player = opener)
+    PeaShooterShot,       // v3.0 M5: Miniature Pea Shooter comedic shot (pos = muzzle, player = shooter)
+    DuelStart,            // v3.0 M6: 30s Duel/Solo challenge started (value = kind | (reward << 8), strength = dur)
+    DuelLeadChange,       // v3.0 M6: Co-op duel leader changed (player = newLeaderSlot, value = newScore)
+    DuelFinalTick,        // v3.0 M6: Final 5 s countdown tick (value = 0..4 for +5% pitch)
+    DuelEnd,              // v3.0 M6: Duel ended (value = reward | (won?256:0) | (solo?512:0), player = winner/-1)
+    DuelRoast,            // v3.0 M6: Co-op loser roast comedic cue (value = roastIdx, player = -1)
+    TacticalNukeDetonate, // v3.0 M6: Tactical Nuke [F5] detonated (pos = origin, player = caller, value = kills)
+    CrownLost,            // v3.0 M6: Co-op bleedout lost The Crown (player = slot, value = lostStacks)
+    DictatorChosen,       // v3.0 M6: Dictator picked next-wave mutator (value = ChaosMutator, player = slot)
+    VexCannonShot,        // v3.0 M6: Commander VEX Mode heavy cannon shot (pos = muzzle, direction = dir)
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).
 inline constexpr int EXPLOSION_GRENADE = 0, EXPLOSION_BARREL = 1, EXPLOSION_LAUNCHER = 2,
                      EXPLOSION_ROCKET = 3, EXPLOSION_C4 = 4, EXPLOSION_CLAYMORE = 5, EXPLOSION_MORTAR = 6,
                      EXPLOSION_PYRO_TANK = 7, EXPLOSION_DRONE = 8,
-                     EXPLOSION_HUNTER_DRONE = 9;
+                     EXPLOSION_HUNTER_DRONE = 9, EXPLOSION_CHAIN_REACTION = 10, EXPLOSION_ARTILLERY_PANIC = 11,
+                     EXPLOSION_FOCUS_FIRE = 12, EXPLOSION_FORBIDDEN_MINIGUN = 13,
+                     EXPLOSION_TACTICAL_NUKE = 14, EXPLOSION_VEX_CANNON = 15;
 
 struct Event {
     EventKind kind = EventKind::TestSound;

@@ -591,6 +591,238 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
         }
     }
     cleanupMortarViews(s.mortarTargets, gameTime);
+
+    // 7) v3.0 Option A – Evacuation Landing Zone geometry in Central Yard (emerald when holding, amber when empty).
+    if (s.overdrive.evacActive) {
+        const Vec3 z = s.overdrive.evacZonePos;
+        const float r = std::max(s.overdrive.evacZoneRadius, 2.0f);
+        const float pulse = 0.72f + 0.28f * std::sin(t * 4.2f);
+        const unsigned int ringCol = s.overdrive.evacHolding ? 0x38F28C : 0xFFB828;
+        const unsigned int accentCol = scaleRgbRounded(0xFFD42A, 0.72f + 0.28f * pulse);
+        drawGlowRing(shadowless, z + Vec3{0.0f, 0.08f, 0.0f}, r, 0.18f, 24, ringCol, t * 0.28f);
+        drawGlowRing(shadowless, z + Vec3{0.0f, 0.05f, 0.0f}, std::max(r - 0.55f, 1.0f), 0.10f, 24, accentCol, -t * 0.20f);
+
+        for (int k = 0; k < 4; ++k) {
+            const float ang = static_cast<float>(k) * (0.5f * PI) + 0.7854f;
+            const Vec3 bp{z.x + std::cos(ang) * r, z.y, z.z + std::sin(ang) * r};
+            frame.world.push_back(makeInstance(translation(bp + Vec3{0.0f, 0.30f, 0.0f}) * scaling({0.26f, 0.60f, 0.26f}),
+                                               0x222831, InstanceKind::WeaponSteel, Shape::Cylinder));
+            shadowless.push_back(makeInstance(translation(bp + Vec3{0.0f, 0.68f, 0.0f}) * scaling({0.20f, 0.18f, 0.20f}),
+                                              ringCol, InstanceKind::Emissive, Shape::Cylinder));
+        }
+
+        // Central flare emitter + tall vertical extraction signal beam
+        frame.world.push_back(makeInstance(translation(z + Vec3{0.0f, 0.10f, 0.0f}) * scaling({0.34f, 0.20f, 0.34f}),
+                                           0x28303A, InstanceKind::WeaponSteel, Shape::Cylinder));
+        shadowless.push_back(makeInstance(translation(z + Vec3{0.0f, 0.24f, 0.0f}) * scaling({0.20f, 0.12f, 0.20f}),
+                                          0x7CFFBE, InstanceKind::Emissive, Shape::Cylinder));
+        shadowless.push_back(makeInstance(translation(z + Vec3{0.0f, 9.2f, 0.0f}) * scaling({0.18f, 18.0f, 0.18f}),
+                                          ringCol, InstanceKind::Emissive, Shape::Cylinder));
+    }
+
+    // 8b) v3.0 M5 – Mystery Crate ("Trick or Treat"): wide ornate obsidian-and-gold vault chest
+    if (s.overdrive.crateActive) {
+        const Vec3 cp = s.overdrive.cratePos;
+        const bool opening = s.overdrive.crateOpening;
+        const float pulse = opening ? (0.55f + 0.45f * std::sin(t * 18.0f)) : (0.72f + 0.28f * std::sin(t * 4.5f));
+        const unsigned int trimCol =
+            opening ? (((static_cast<int>(t * 12.0f) & 1) != 0) ? 0xFF3CD8 : 0xFFD428) : scaleRgbRounded(0xFFC824, pulse);
+        const Mat4 crateBasis = translation(cp) * rotationY(0.28f);
+
+        constexpr unsigned int C_OBS = 0x13161E;
+        constexpr unsigned int C_PANEL = 0x1D222E;
+        constexpr unsigned int C_DARK = 0x0C0E13;
+        constexpr unsigned int C_GOLD = 0xDCA428;
+        constexpr unsigned int C_BRONZE = 0x9E6F1A;
+        constexpr unsigned int C_CORE = 0xFFF2B8;
+
+        // 1) Stepped pedestal base & heavy armored feet (y = 0.00..0.16 m)
+        frame.world.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.04f, 0.0f}) * scaling({2.38f, 0.08f, 1.04f}),
+                         C_DARK, InstanceKind::WeaponSteel, Shape::Box));
+        frame.world.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.115f, 0.0f}) * scaling({2.30f, 0.09f, 0.96f}),
+                         C_PANEL, InstanceKind::WeaponSteel, Shape::Bevel));
+        frame.world.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.115f, 0.0f}) * scaling({2.34f, 0.028f, 1.00f}),
+                         C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+        for (float sx : {-1.08f, 1.08f}) {
+            for (float sz : {-0.43f, 0.43f}) {
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({sx, 0.08f, sz}) * scaling({0.24f, 0.16f, 0.24f}),
+                                 C_OBS, InstanceKind::WeaponSteel, Shape::Bevel));
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({sx, 0.025f, sz}) * scaling({0.27f, 0.05f, 0.27f}),
+                                 C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            }
+        }
+
+        // 2) Wide armored lower chest hull (2.20 x 0.48 x 0.90 m, y = 0.15..0.63 m)
+        frame.world.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.39f, 0.0f}) * scaling({2.20f, 0.48f, 0.90f}),
+                         C_OBS, InstanceKind::WeaponSteel, Shape::Bevel));
+        for (float rx : {-1.04f, -0.38f, 0.38f, 1.04f}) {
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({rx, 0.39f, 0.0f}) * scaling({0.10f, 0.49f, 0.935f}),
+                             C_PANEL, InstanceKind::WeaponSteel, Shape::Bevel));
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({rx, 0.39f, 0.0f}) * scaling({0.044f, 0.45f, 0.955f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+        }
+        for (float sx : {-1.09f, 1.09f}) {
+            for (float sz : {-0.44f, 0.44f}) {
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({sx, 0.39f, sz}) * scaling({0.13f, 0.50f, 0.13f}),
+                                 C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({sx, 0.39f, sz}) * scaling({0.15f, 0.13f, 0.15f}),
+                                 C_OBS, InstanceKind::WeaponSteel, Shape::Bevel));
+            }
+        }
+
+        // Front & back armored bays + center diamond crest medallion
+        for (float zs : {-1.0f, 1.0f}) {
+            for (float bx : {-0.71f, 0.71f}) {
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({bx, 0.39f, zs * 0.458f}) * scaling({0.48f, 0.28f, 0.025f}),
+                                 C_DARK, InstanceKind::WeaponSteel, Shape::Box));
+                shadowless.push_back(
+                    makeInstance(crateBasis * translation({bx, 0.39f, zs * 0.472f}) * scaling({0.38f, 0.065f, 0.022f}),
+                                 trimCol, InstanceKind::Emissive, Shape::Box));
+                for (float dy : {-0.075f, 0.075f}) {
+                    frame.world.push_back(
+                        makeInstance(crateBasis * translation({bx, 0.39f + dy, zs * 0.470f}) * scaling({0.44f, 0.026f, 0.024f}),
+                                     C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+                }
+            }
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({0.0f, 0.39f, zs * 0.462f}) * scaling({0.56f, 0.34f, 0.028f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({0.0f, 0.39f, zs * 0.472f}) * scaling({0.48f, 0.26f, 0.026f}),
+                             C_PANEL, InstanceKind::WeaponSteel, Shape::Bevel));
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({0.0f, 0.39f, zs * 0.486f}) * rotationZ(0.25f * PI) *
+                                 scaling({0.23f, 0.23f, 0.032f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            shadowless.push_back(
+                makeInstance(crateBasis * translation({0.0f, 0.39f, zs * 0.498f}) * rotationZ(0.25f * PI) *
+                                 scaling({0.13f, 0.13f, 0.028f}),
+                             trimCol, InstanceKind::Emissive, Shape::Bevel));
+        }
+
+        // Left & right side armor plates, glow bars & heavy gold carry handles
+        for (float xs : {-1.0f, 1.0f}) {
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({xs * 1.105f, 0.39f, 0.0f}) * scaling({0.03f, 0.32f, 0.62f}),
+                             C_PANEL, InstanceKind::WeaponSteel, Shape::Bevel));
+            shadowless.push_back(
+                makeInstance(crateBasis * translation({xs * 1.122f, 0.39f, 0.0f}) * scaling({0.024f, 0.06f, 0.44f}),
+                             trimCol, InstanceKind::Emissive, Shape::Box));
+            frame.world.push_back(
+                makeInstance(crateBasis * translation({xs * 1.17f, 0.46f, 0.0f}) * scaling({0.045f, 0.045f, 0.38f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            for (float bz : {-0.17f, 0.17f}) {
+                frame.world.push_back(
+                    makeInstance(crateBasis * translation({xs * 1.135f, 0.46f, bz}) * scaling({0.08f, 0.055f, 0.055f}),
+                                 C_BRONZE, InstanceKind::WeaponBare, Shape::Bevel));
+            }
+        }
+
+        // 3) Glowing vault interior seam (y = 0.635 m)
+        shadowless.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.635f, 0.0f}) * scaling({2.16f, 0.055f, 0.86f}),
+                         trimCol, InstanceKind::Emissive, Shape::Box));
+        shadowless.push_back(
+            makeInstance(crateBasis * translation({0.0f, 0.642f, 0.0f}) * scaling({1.98f, 0.045f, 0.72f}),
+                         C_CORE, InstanceKind::Emissive, Shape::Box));
+
+        // 4) Animated hinged stepped domed vault lid
+        const float lidAngle = opening ? (-0.54f - 0.10f * std::sin(t * 14.0f)) : -0.04f;
+        const Mat4 lidBasis =
+            crateBasis * translation({0.0f, 0.64f, -0.45f}) * rotationX(lidAngle) * translation({0.0f, 0.0f, 0.45f});
+
+        frame.world.push_back(
+            makeInstance(lidBasis * translation({0.0f, 0.06f, 0.0f}) * scaling({2.28f, 0.11f, 0.96f}),
+                         C_OBS, InstanceKind::WeaponSteel, Shape::Bevel));
+        frame.world.push_back(
+            makeInstance(lidBasis * translation({0.0f, 0.035f, 0.0f}) * scaling({2.32f, 0.032f, 1.00f}),
+                         C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+        frame.world.push_back(
+            makeInstance(lidBasis * translation({0.0f, 0.16f, 0.0f}) * scaling({2.02f, 0.12f, 0.74f}),
+                         C_PANEL, InstanceKind::WeaponSteel, Shape::Bevel));
+        frame.world.push_back(
+            makeInstance(lidBasis * translation({0.0f, 0.228f, 0.0f}) * scaling({1.84f, 0.036f, 0.56f}),
+                         C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+        frame.world.push_back(
+            makeInstance(lidBasis * translation({0.0f, 0.238f, 0.0f}) * scaling({1.66f, 0.034f, 0.38f}),
+                         C_OBS, InstanceKind::WeaponSteel, Shape::Bevel));
+        for (float lz : {-0.12f, 0.12f}) {
+            shadowless.push_back(
+                makeInstance(lidBasis * translation({0.0f, 0.250f, lz}) * scaling({1.52f, 0.026f, 0.034f}),
+                             trimCol, InstanceKind::Emissive, Shape::Box));
+        }
+        for (float rx : {-1.04f, -0.38f, 0.38f, 1.04f}) {
+            frame.world.push_back(
+                makeInstance(lidBasis * translation({rx, 0.065f, 0.0f}) * scaling({0.08f, 0.125f, 0.985f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+        }
+        for (float rx : {-0.38f, 0.38f}) {
+            frame.world.push_back(
+                makeInstance(lidBasis * translation({rx, 0.175f, 0.0f}) * scaling({0.08f, 0.145f, 0.77f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            frame.world.push_back(
+                makeInstance(lidBasis * translation({rx, 0.01f, -0.495f}) * scaling({0.14f, 0.20f, 0.065f}),
+                             C_GOLD, InstanceKind::WeaponBare, Shape::Bevel));
+            frame.world.push_back(
+                makeInstance(lidBasis * translation({rx, 0.01f, -0.500f}) * scaling({0.06f, 0.08f, 0.070f}),
+                             C_DARK, InstanceKind::WeaponSteel, Shape::Box));
+        }
+        for (float hx : {-0.72f, 0.0f, 0.72f}) {
+            frame.world.push_back(
+                makeInstance(lidBasis * translation({hx, 0.02f, 0.495f}) * scaling({0.16f, 0.14f, 0.07f}),
+                             C_BRONZE, InstanceKind::WeaponBare, Shape::Bevel));
+        }
+
+        // 5) Sky beacon needle emerging from chest crown, rising energy wisps & double ground rings
+        shadowless.push_back(makeInstance(translation(cp + Vec3{0.0f, 11.45f, 0.0f}) * scaling({0.055f, 21.0f, 0.055f}),
+                                          trimCol, InstanceKind::Emissive, Shape::Cylinder));
+        shadowless.push_back(makeInstance(translation(cp + Vec3{0.0f, 11.45f, 0.0f}) * scaling({0.024f, 21.0f, 0.024f}),
+                                          C_CORE, InstanceKind::Emissive, Shape::Cylinder));
+
+        const float wispRgb[3] = {opening ? 1.0f : 1.0f, opening ? 0.34f : 0.78f, opening ? 0.88f : 0.16f};
+        for (int i = 0; i < 6; ++i) {
+            const float phase = std::fmod(t * 0.45f + static_cast<float>(i) * 0.167f, 1.0f);
+            const float wx = -0.85f + 0.34f * static_cast<float>(i);
+            const float wz = 0.18f * std::sin(static_cast<float>(i) * 2.1f + t * 1.4f);
+            const Vec3 wp = transformPoint(crateBasis, Vec3{wx, 0.75f + phase * 1.60f, wz});
+            const float sz = 0.48f + 0.22f * std::sin(phase * PI);
+            frame.soft.push_back(makeSoftParticle(translation(wp) * scaling({sz, sz * 1.35f, sz}), wispRgb,
+                                                  0.34f * (1.0f - phase * 0.65f), 0.85f, 0.75f, 0.45f,
+                                                  static_cast<float>(i) * 1.9f + t));
+        }
+
+        drawGlowRing(shadowless, cp + Vec3{0.0f, 0.06f, 0.0f}, 1.60f, 0.055f, 18, trimCol, t * 1.1f);
+        drawGlowRing(shadowless, cp + Vec3{0.0f, 0.06f, 0.0f}, 1.98f, 0.038f, 24, C_GOLD, -t * 0.75f);
+    }
+
+    // 8) v3.0 M3 – Toxic Fog ("Floor is Lava"): drifting toxic-green ground mist below toxicFogHeight
+    if (hasChaosMutator(s.overdrive, ChaosMutator::ToxicFog) && !frame.effects.thermal) {
+        const float fogH = world.values() ? world.values()->overdrive.toxicFogHeight : 1.0f;
+        const float mistRgb[3] = {0.20f, 0.92f, 0.28f};
+        for (int i = 0; i < 24; ++i) {
+            const float fi = static_cast<float>(i);
+            const float ang = fi * 2.39996f + t * 0.08f * ((i % 2 == 0) ? 1.0f : -1.0f);
+            const float rad = 3.2f + std::fmod(fi * 3.7f, 14.5f);
+            const Vec3 p{camera.eye.x + std::cos(ang) * rad,
+                         std::clamp(0.32f + 0.28f * std::sin(t * 0.7f + fi), 0.25f, std::max(fogH - 0.12f, 0.45f)),
+                         camera.eye.z + std::sin(ang) * rad};
+            const float sz = 2.6f + 0.9f * std::sin(fi * 1.3f);
+            frame.soft.push_back(makeSoftParticle(
+                translation(p) * scaling({sz * 1.4f, 0.75f, sz * 1.4f}),
+                mistRgb, 0.44f, 0.16f, 0.35f, 0.80f, fi * 1.7f + t * 0.3f));
+        }
+    }
 }
 
 void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) {
@@ -699,6 +931,49 @@ void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) 
                 frame.effects.lights[frame.effects.lightCount++] = l;
             }
         }
+    }
+
+    // 7) v3.0 Option A – Evacuation Landing Zone point light in Central Yard.
+    if (s.overdrive.evacActive && frame.effects.lightCount < MAX_LIGHTS) {
+        const float pulse = 0.72f + 0.28f * std::sin(t * 4.2f);
+        PointLight l;
+        l.pos = s.overdrive.evacZonePos + Vec3{0.0f, 1.4f, 0.0f};
+        if (s.overdrive.evacHolding) {
+            l.color[0] = 0.45f * pulse;
+            l.color[1] = 2.15f * pulse;
+            l.color[2] = 1.05f * pulse;
+        } else {
+            l.color[0] = 2.10f * pulse;
+            l.color[1] = 1.35f * pulse;
+            l.color[2] = 0.28f * pulse;
+        }
+        l.radius = 12.0f;
+        frame.effects.lights[frame.effects.lightCount++] = l;
+    }
+
+    // 8b) v3.0 M5 – Mystery Crate gold/magenta dynamic light
+    if (s.overdrive.crateActive && frame.effects.lightCount < MAX_LIGHTS) {
+        const bool opening = s.overdrive.crateOpening;
+        const float pulse = opening ? (0.65f + 0.35f * std::sin(t * 18.0f)) : (0.78f + 0.22f * std::sin(t * 4.5f));
+        PointLight l;
+        l.pos = s.overdrive.cratePos + Vec3{0.0f, 1.45f, 0.0f};
+        l.color[0] = 3.2f * pulse;
+        l.color[1] = (opening ? 0.95f : 2.35f) * pulse;
+        l.color[2] = (opening ? 2.4f : 0.38f) * pulse;
+        l.radius = 12.5f;
+        frame.effects.lights[frame.effects.lightCount++] = l;
+    }
+
+    // 8) v3.0 M3 – Toxic Fog ambient toxic-green ground glow
+    if (hasChaosMutator(s.overdrive, ChaosMutator::ToxicFog) && frame.effects.lightCount < MAX_LIGHTS) {
+        const float pulse = 0.75f + 0.25f * std::sin(t * 2.8f);
+        PointLight l;
+        l.pos = {frame.camera.eye.x, 0.55f, frame.camera.eye.z};
+        l.color[0] = 0.28f * pulse;
+        l.color[1] = 1.65f * pulse;
+        l.color[2] = 0.32f * pulse;
+        l.radius = 16.0f;
+        frame.effects.lights[frame.effects.lightCount++] = l;
     }
 }
 

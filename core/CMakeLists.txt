@@ -91,6 +91,10 @@ add_library(milly_core STATIC
   game_ks_airstrike.cpp
   game_ping.cpp
   game_vex.cpp
+  game_overdrive.cpp
+  game_upgrades.cpp
+  game_mystery.cpp
+  game_duels.cpp
   game_waves.cpp
   game_state.cpp
   update.cpp

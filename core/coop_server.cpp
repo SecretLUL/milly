@@ -124,6 +124,32 @@ bool isEventForPlayer(const Event& e, int slot) {
     case EventKind::PvpOvertime:
     case EventKind::PvpRoundEnd:
     case EventKind::PvpMatchEnd:
+    case EventKind::OverdriveVoteStart:
+    case EventKind::OverdriveEngaged:
+    case EventKind::EvacStart:
+    case EventKind::EvacSuccess:
+    case EventKind::ChaosMutatorAnnounce:
+    case EventKind::MidWaveEventStart:
+    case EventKind::MidWaveEventWarning:
+    case EventKind::MidWaveEventEnd:
+    case EventKind::ChainReactionBlast:
+    case EventKind::ChainLightningArc:
+    case EventKind::UpgradeShockwave:
+    case EventKind::FocusFireBlast:
+    case EventKind::MysteryCrateSpawn:
+    case EventKind::MysteryCrateOpen:
+    case EventKind::MysteryCrateTick:
+    case EventKind::MysteryCrateResult:
+    case EventKind::PeaShooterShot:
+    case EventKind::DuelStart:
+    case EventKind::DuelLeadChange:
+    case EventKind::DuelFinalTick:
+    case EventKind::DuelEnd:
+    case EventKind::DuelRoast:
+    case EventKind::TacticalNukeDetonate:
+    case EventKind::CrownLost:
+    case EventKind::DictatorChosen:
+    case EventKind::VexCannonShot:
         return true;
     default:
         return e.player == slot;
@@ -1028,7 +1054,7 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                                               BTN_PLATE | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 |
                                               BTN_WEAPON_SWAP | BTN_EQUIP_KNIFE | BTN_WAVE_RISK |
                                               BTN_FIELD_UPGRADE | BTN_PING | BTN_STREAK_1 | BTN_STREAK_2 |
-                                              BTN_STREAK_3 | BTN_DETONATE_C4;
+                                              BTN_STREAK_3 | BTN_DETONATE_C4 | BTN_CHOICE_MASK;
         // The game counts its inputs and starts at 1 again on every new round. After "Play Again" in Online-Solo,
         // however, inputs with the high sequence numbers of the old round still arrive (the client keeps sending until
         // it learns about the new round). Therefore: a number far behind the last one is not a late packet (those are
@@ -1046,7 +1072,8 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             while (c.inputQueue.size() > 10) {
                 const ClientInputEntry old = c.inputQueue.front();
                 c.inputQueue.pop_front();
-                c.inputQueue.front().input.buttons |= (old.input.buttons & ACTION_KEYS);
+                c.inputQueue.front().input.buttons =
+                    mergeInputChoice(c.inputQueue.front().input.buttons, old.input.buttons & ACTION_KEYS);
             }
         }
     }
@@ -1103,6 +1130,7 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
     snap.sentries = base.sentries;
     snap.vex = base.vex;
     snap.hasFieldKs = !base.fieldKs.empty(); // v14: data itself comes in PacketFieldKsWorld
+    snap.hasOverdrive = !base.overdrive.empty() || hasOverdrivePlayer(sd.player->overdrive); // v18: OverdriveWorld
     if (room.isPvp1v1) {
         snap.pvp = room.game->pvpStateForPlayer(slot);
     }
@@ -1121,6 +1149,15 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
     const auto snapData = packSnapshot(snap);
     lastSnapBytes_ = std::max(lastSnapBytes_, snapData.size());
     net_.sendTo(c.clientId, snapData, reliable);
+    if (snap.hasOverdrive) {
+        PacketOverdriveWorld ow;
+        ow.serverTick = sTick;
+        ow.world = base.overdrive;
+        ow.player = room.game->overdrivePlayerForSlot(slot);
+        const auto owData = packOverdriveWorld(ow);
+        lastSnapBytes_ = std::max(lastSnapBytes_, owData.size());
+        net_.sendTo(c.clientId, owData, reliable);
+    }
 }
 
 void CoopServer::sendImmediateSnapshot(Room& room, int slot) {
@@ -1272,7 +1309,7 @@ void CoopServer::stepRoom(Room& room) {
                                           BTN_PLATE | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 |
                                           BTN_WEAPON_SWAP | BTN_EQUIP_KNIFE | BTN_WAVE_RISK |
                                           BTN_FIELD_UPGRADE | BTN_PING | BTN_STREAK_1 | BTN_STREAK_2 |
-                                          BTN_STREAK_3 | BTN_DETONATE_C4;
+                                          BTN_STREAK_3 | BTN_DETONATE_C4 | BTN_CHOICE_MASK;
     std::array<Input, MAX_COOP_PLAYERS> inputs{};
     std::array<bool, MAX_COOP_PLAYERS> active{};
     std::array<std::uint32_t, MAX_COOP_PLAYERS> lagTick{};
@@ -1293,7 +1330,7 @@ void CoopServer::stepRoom(Room& room) {
                 const std::uint32_t saved = e.input.buttons & ACTION_KEYS;
                 e = c.inputQueue.front();
                 c.inputQueue.pop_front();
-                e.input.buttons |= saved;
+                e.input.buttons = mergeInputChoice(e.input.buttons, saved);
             }
             c.input = e.input;
             c.lastProcessedSeq = e.seq;

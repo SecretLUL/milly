@@ -64,6 +64,10 @@ constexpr ActionInfo ACTIONS[KEY_ACTION_COUNT] = {
     {"killstreak_2", "keys.killstreak_slot_2", "Killstreak Slot 2", "Equipment", KEY_SIX, BTN_STREAK_2},
     {"killstreak_3", "keys.killstreak_slot_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, BTN_STREAK_3},
     {"detonate_c4", "keys.detonate_c4", "Detonate C4", "Equipment", KEY_J, BTN_DETONATE_C4},
+    // Overdrive quick choices (v3.0)
+    {"overdrive_choice_1", "keys.overdrive_choice_1", "Overdrive Choice 1", "Equipment", KEY_F5, BTN_CHOICE_1},
+    {"overdrive_choice_2", "keys.overdrive_choice_2", "Overdrive Choice 2", "Equipment", KEY_F6, BTN_CHOICE_2},
+    {"overdrive_choice_3", "keys.overdrive_choice_3", "Overdrive Choice 3", "Equipment", KEY_F7, BTN_CHOICE_3},
 };
 
 struct CodeName {
@@ -309,7 +313,7 @@ std::uint32_t gameBitsForCode(const KeyBindings& bindings, int code) {
     if (code == KEY_CODE_NONE) return 0u;
     std::uint32_t bits = 0u;
     for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
-        if (bindings[static_cast<std::size_t>(i)] == code) bits |= ACTIONS[i].gameBit;
+        if (bindings[static_cast<std::size_t>(i)] == code) bits = mergeInputChoice(bits, ACTIONS[i].gameBit);
     }
     return bits;
 }

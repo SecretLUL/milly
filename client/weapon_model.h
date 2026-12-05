@@ -118,6 +118,8 @@ Vec3 slotAnchor(Slot slot, WeaponClass weaponClass = WeaponClass::AssaultRifle);
 // Extracted RPG-7 model (client/weapons/rpg.cpp, Track A).
 void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPose& pose, WeaponModel& model);
 Vec3 slotAnchorRpg(Slot slot);
+// Overdrive M5 temporary Quad-Salvo RPG model (client/weapons/rpg.cpp).
+void buildForbiddenQuadRpg(const WeaponPose& pose, WeaponModel& model);
 // Helper for CamoPattern -> InstanceKind.
 InstanceKind camoPatternToInstanceKind(CamoPattern pattern);
 

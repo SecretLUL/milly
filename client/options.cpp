@@ -344,6 +344,9 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
         } else if (name == "--test-wave-risk") {
             o.testWaveRisk = 1;
             if (i + 1 < argc && argv[i + 1][0] != '-') o.testWaveRisk = std::max(1, std::atoi(argv[++i]));
+        } else if (name == "--test-overdrive") {
+            if (!needsValue(v)) return fail("--test-overdrive requires vote, banner, or evac.");
+            o.testOverdrive = v;
         } else if (name == "--test-blackout") {
             o.testBlackout = true;
         } else if (name == "--test-mortar-target") {

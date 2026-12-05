@@ -316,6 +316,11 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
     sd.enemiesRemaining = gs.waves.left;
     sd.wavesPaused = game.wavesPaused();
     sd.invulnerable = game.isInvulnerable();
+    sd.overdriveActive = gs.overdrive.active;
+    sd.overdriveMutator1 = gs.overdrive.mutators[0];
+    sd.overdriveMutator2 = gs.overdrive.mutators[1];
+    sd.overdriveMidEvent = gs.overdrive.midWaveEvent;
+    sd.overdriveUpgradeTiers = totalUpgradeTiers(gs.player.overdrive);
     const SandboxResult sr = a.menu->drawSandbox(sd);
     bool worldUpdated = false;
     if (sr.startWave > 0) {
@@ -388,6 +393,128 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
         a.ui.message = Tw("Sandbox: All killstreaks ready");
         a.ui.messageColor = Color{150, 255, 150, 255};
         a.ui.messageUntil = f.runtime + 2.0;
+    }
+    if (sr.toggleOverdrive) {
+        const bool next = !gs.overdrive.active;
+        game.sandboxSetOverdriveActive(next);
+        worldUpdated = true;
+        a.ui.message = next ? Tw("Sandbox: Overdrive ON") : Tw("Sandbox: Overdrive OFF");
+        a.ui.messageColor = Color{255, 210, 60, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.cycleMutator1 || sr.cycleMutator2) {
+        const int slot = sr.cycleMutator1 ? 0 : 1;
+        const int nextVal = (static_cast<int>(gs.overdrive.mutators[static_cast<std::size_t>(slot)]) + 1) %
+                            (CHAOS_MUTATOR_COUNT + 1);
+        const ChaosMutator nextMut = static_cast<ChaosMutator>(nextVal);
+        game.sandboxSetMutator(slot, nextMut);
+        worldUpdated = true;
+        a.ui.message = std::string(Tw("Sandbox: Mutator ")) + std::to_string(slot + 1) + " -> " + chaosMutatorName(nextMut);
+        a.ui.messageColor = Color{255, 210, 60, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.cycleMidEvent) {
+        const int nextVal = (static_cast<int>(gs.overdrive.midWaveEvent) + 1) % (MID_WAVE_EVENT_COUNT + 1);
+        const MidWaveEvent nextEv = static_cast<MidWaveEvent>(nextVal);
+        game.sandboxSetMidWaveEvent(nextEv);
+        worldUpdated = true;
+        a.ui.message = std::string(Tw("Sandbox: Event -> ")) + midWaveEventName(nextEv);
+        a.ui.messageColor = Color{255, 210, 60, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.grantNextUpgrade) {
+        RunUpgrade target = RunUpgrade::Multishot;
+        for (int i = 0; i < RUN_UPGRADE_COUNT; ++i) {
+            if (gs.player.overdrive.upgradeTiers[static_cast<std::size_t>(i)] < RUN_UPGRADE_MAX_TIER) {
+                target = static_cast<RunUpgrade>(i);
+                break;
+            }
+        }
+        game.sandboxGrantUpgrade(target);
+        worldUpdated = true;
+        a.ui.message = std::string(Tw("Sandbox: Granted ")) + runUpgradeName(target);
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.triggerUpgradeDraft) {
+        game.sandboxTriggerUpgradeDraft();
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Upgrade Draft opened");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.spawnMysteryCrate) {
+        game.sandboxSpawnMysteryCrate(sr.spawnMysteryForce);
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = sr.spawnMysteryForce == 1 ? Tw("Sandbox: Mystery Crate (Treat)")
+                                                 : (sr.spawnMysteryForce == 2 ? Tw("Sandbox: Mystery Crate (Trick)")
+                                                                              : Tw("Sandbox: Mystery Crate spawned"));
+        a.ui.messageColor = Color{255, 212, 48, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.resetOverdrive) {
+        game.sandboxClearOverdrive();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: Overdrive reset");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.0;
+    }
+    if (sr.triggerEvacVote) {
+        game.sandboxTriggerEvacVote();
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Extraction Vote opened");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.startEvac) {
+        game.sandboxStartEvac();
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Evacuation active");
+        a.ui.messageColor = Color{110, 245, 165, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.startDuel) {
+        game.sandboxStartDuel();
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: 30s Duel started");
+        a.ui.messageColor = Color{255, 212, 52, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.grantCrown) {
+        game.sandboxGrantDuelReward(DuelReward::Crown);
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: +1 Crown granted");
+        a.ui.messageColor = Color{255, 212, 52, 255};
+        a.ui.messageUntil = f.runtime + 2.2;
+    }
+    if (sr.armNuke) {
+        game.sandboxGrantDuelReward(DuelReward::TacticalNuke);
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Tactical Nuke armed (F5)");
+        a.ui.messageColor = Color{255, 118, 64, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.triggerVexMode) {
+        game.sandboxGrantDuelReward(DuelReward::CommanderVexMode);
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Commander VEX Mode active");
+        a.ui.messageColor = Color{255, 148, 52, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.triggerDictator) {
+        game.sandboxGrantDuelReward(DuelReward::DictatorChoice);
+        worldUpdated = true;
+        a.ui.sandboxMenuOpen = false;
+        a.ui.message = Tw("Sandbox: Dictator Choice opened");
+        a.ui.messageColor = Color{255, 212, 52, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
     if (worldUpdated) {
         a.world->refreshState();
@@ -676,6 +803,11 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
     data.ownSpecialistKills = gs.hud.specialistKills;
     data.ownDamageTaken = static_cast<int>(gs.hud.damageTaken + 0.5f);
     data.hardcore = gs.waves.hardcore;
+    data.evacVictory = gs.overdrive.evacSucceeded;
+    data.evacBonusXp = (data.evacVictory && a.world->game()) ? a.world->game()->computeEvacBonusXp(gs.waves.wave) : 0;
+    data.ownDuelWins = gs.hud.duelWins;
+    data.ownMysteryCrates = gs.hud.mysteryCrates;
+    data.ownMaxCrownStacks = gs.hud.maxCrownStacks;
     if (gs.pvp.active) {
         data.isPvp1v1 = true;
         const int ownSlot = std::clamp<int>(a.coop->ownSlot(), 0, 1);
@@ -714,6 +846,17 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
         data.bestStreak = 4;
         data.medals[static_cast<std::size_t>(Medal::Longshot)] = 2;
         data.medals[static_cast<std::size_t>(Medal::Headhunter)] = 1;
+        if (a.o.testOverdrive == "evac") {
+            data.wave = 15;
+            data.evacVictory = true;
+            data.evacBonusXp = 3000;
+            data.ownDuelWins = 2;
+            data.ownMysteryCrates = 3;
+            data.ownMaxCrownStacks = 2;
+            data.medals[static_cast<std::size_t>(Medal::Extracted)] = 1;
+            data.medals[static_cast<std::size_t>(Medal::OverdriveVeteran)] = 1;
+            data.medals[static_cast<std::size_t>(Medal::DoubleChaos)] = 1;
+        }
         if (a.o.testResultsCoop) {
             data.coop = true;
             data.ownName = "Ammar";

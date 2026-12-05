@@ -243,7 +243,7 @@ TEST_CASE("Co-op protocol: all packets pack and unpack exactly") {
     // The active weapon and stowed weapon are not sent separately in the packet: the receiver reads them
     // from the slots ("activeWeapon" slot and the slot after it).
     {
-        CHECK(NET_PROTOCOL_VERSION == 17); // v16: 33 medals (compact encoding)
+        CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
         PacketSnapshot three = snap;
         three.waves.riskOffer = WaveRisk::MoreSpecialists;
         three.waves.riskActive = WaveRisk::Aggressive;
@@ -2042,7 +2042,7 @@ TEST_CASE("Co-op spectating: input, snapshot protocol, MTU, and 1st-person view 
 TEST_CASE("Co-op up to 10 players (protocol v13): spawns, scaling, 16-bit masks, snapshot & 10-client server") {
     using namespace milly;
     CHECK(MAX_COOP_PLAYERS == 10);
-    CHECK(NET_PROTOCOL_VERSION == 17); // v16: 33 medals (compact encoding)
+    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
 
     auto values = testValues();
     Loadout lo;

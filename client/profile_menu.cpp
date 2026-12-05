@@ -95,6 +95,11 @@ std::string conditionText(const ProfileItemValues& p) {
     case ProfileCondition::WaveBossWins: return Tf("profile.defeat_wave_bosses", "Defeat {0} wave bosses", {n});
     case ProfileCondition::HardcoreWave: return Tf("profile.hardcore_reach_wave", "Hardcore: reach wave {0}", {n});
     case ProfileCondition::Revives: return Tf("profile.revive_teammates", "Revive {0} teammates", {n});
+    case ProfileCondition::Evacuations:
+        return p.target == 1 ? T("profile.complete_evacuation_one", "Complete 1 Evacuation")
+                             : Tf("profile.complete_evacuations", "Complete {0} Evacuations", {n});
+    case ProfileCondition::OverdriveWave:
+        return Tf("profile.overdrive_reach_wave", "Reach Overdrive wave {0}", {n});
     }
     return {};
 }

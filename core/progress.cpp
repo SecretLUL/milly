@@ -574,7 +574,9 @@ bool challengeCounts(const ChallengeState& c, const ProgressEvent& e) {
     case ChallengeKind::Wave:
     case ChallengeKind::Streak:
     case ChallengeKind::Moving:
-    case ChallengeKind::HardcoreWave: return false;
+    case ChallengeKind::HardcoreWave:
+    case ChallengeKind::Evacuation:
+    case ChallengeKind::OverdriveWave: return false;
     }
     return false;
 }
@@ -650,6 +652,22 @@ std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& value
     }
     case ProgressEvent::Kind::Revive:
         if (p.stats.revives < 1000000000) ++p.stats.revives;
+        break;
+    case ProgressEvent::Kind::Evacuation:
+        if (p.stats.evacuations < 1000000000) ++p.stats.evacuations;
+        if (e.wave > 0) p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
+        if (e.wave > 10) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
+        grantPlayerXp(p, values, e.xp, notices);
+        break;
+    case ProgressEvent::Kind::OverdriveWave:
+        if (e.wave > 0) p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
+        if (e.wave > 10) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
+        break;
+    case ProgressEvent::Kind::DuelWin:
+        if (p.stats.duelWins < 1000000000) ++p.stats.duelWins;
+        break;
+    case ProgressEvent::Kind::MysteryCrate:
+        if (p.stats.mysteryCrates < 1000000000) ++p.stats.mysteryCrates;
         break;
     case ProgressEvent::Kind::Checkpoint:
     case ProgressEvent::Kind::TeamBonus:
@@ -889,6 +907,8 @@ std::string challengeText(const ChallengeState& c, const Values& values) {
     case ChallengeKind::Bomber: return "Eliminate " + num + (n == 1 ? " Bomber" : " Bombers");
     case ChallengeKind::Shieldbearer: return "Eliminate " + num + (n == 1 ? " Shieldbearer" : " Shieldbearers");
     case ChallengeKind::HardcoreWave: return "Reach Wave " + num + " (Hardcore)";
+    case ChallengeKind::Evacuation: return num + (n == 1 ? " Evacuation" : " Evacuations");
+    case ChallengeKind::OverdriveWave: return "Reach Overdrive Wave " + num;
     }
     return num;
 }
@@ -1007,6 +1027,10 @@ std::string toText(const Progress& p) {
     if (p.stats.pvpKills > 0) stats.insert("pvp_kills", p.stats.pvpKills);
     if (p.stats.pvpDeaths > 0) stats.insert("pvp_deaths", p.stats.pvpDeaths);
     if (p.stats.pvpHeadshots > 0) stats.insert("pvp_headshots", p.stats.pvpHeadshots);
+    if (p.stats.evacuations > 0) stats.insert("evacuations", p.stats.evacuations);
+    if (p.stats.bestOverdriveWave > 0) stats.insert("best_overdrive_wave", p.stats.bestOverdriveWave);
+    if (p.stats.duelWins > 0) stats.insert("duel_wins", p.stats.duelWins);
+    if (p.stats.mysteryCrates > 0) stats.insert("mystery_crates", p.stats.mysteryCrates);
     toml::table bossWins;
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         const char* id = bossId(g);
@@ -1105,6 +1129,10 @@ bool progressFromText(const std::string& text, Progress* dst, std::string* error
     p.stats.pvpKills = clampInt(t["stats"]["pvp_kills"]);
     p.stats.pvpDeaths = clampInt(t["stats"]["pvp_deaths"]);
     p.stats.pvpHeadshots = clampInt(t["stats"]["pvp_headshots"]);
+    p.stats.evacuations = clampInt(t["stats"]["evacuations"]);
+    p.stats.bestOverdriveWave = clampInt(t["stats"]["best_overdrive_wave"]);
+    p.stats.duelWins = clampInt(t["stats"]["duel_wins"]);
+    p.stats.mysteryCrates = clampInt(t["stats"]["mystery_crates"]);
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         if (const char* id = bossId(g)) {
             p.stats.bossWins[static_cast<std::size_t>(g)] = clampInt(t["stats"]["boss_kills"][id]);

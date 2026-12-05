@@ -45,7 +45,9 @@ namespace milly {
 // v17 (02.12.2026): 1v1 PvP Duel mode (Killhouse): room mode & mirror toggle in Hello/Welcome/Lobby/RoundStart,
 //      rematch vote in LobbyAction/LobbyState, compact PvpState block in Snapshot (bit 6 of phase; 0 extra bytes in PvE),
 //      KillFeed victimName and ProgressEvent pvp flag.
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 17;
+// v18 (04.12.2026): v3.0 Post-Wave-10 Overdrive & Chaos Update foundation: conditional OverdriveWorld packet
+//      (bit 7 of snapshot phase; 0 extra bytes when Overdrive is inactive), 1-bit mini scale flag in enemy block.
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 18;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;
@@ -85,6 +87,7 @@ enum class PacketKind : std::uint8_t {
     StatusResponse = 15,
     ProgressSync = 16, // M6: authoritative server save state + messages to player
     FieldKsWorld = 17, // v14: stations, napalm, player sentries, drones ... (unreliable, only when non-empty)
+    OverdriveWorld = 18, // v18: v3.0 Overdrive & Chaos shared + per-player state (only when active)
 
     // Self-updater (M5d, step 17): own fixed format, independent of NET_PROTOCOL_VERSION
     // (core/update.h). These four numbers must never change, otherwise old builds cannot find updates.
@@ -245,6 +248,7 @@ struct PacketSnapshot {
     SpectatorState spectator;          // only set when receiver is bled out and spectating
     bool hasFieldKs = false;           // v14: a FieldKsWorld block is active (arrives in FieldKsWorld packet)
     PvpState pvp;                      // v17: 1v1 PvP state (0 extra bytes in PvE when !pvp.active)
+    bool hasOverdrive = false;         // v18: Overdrive is active (arrives in OverdriveWorld packet)
 };
 
 // v14 (Skeleton 29.11.2026): world-wide state of new field equipment & killstreaks. Dedicated packet so
@@ -252,6 +256,14 @@ struct PacketSnapshot {
 struct PacketFieldKsWorld {
     std::uint32_t serverTick = 0;
     FieldKsWorld world;
+};
+
+// v18: Overdrive & Chaos shared world state + receiving player's Overdrive state. Dedicated conditional packet
+// so regular PvE/PvP snapshots stay well under the 1,350 B MTU.
+struct PacketOverdriveWorld {
+    std::uint32_t serverTick = 0;
+    OverdriveWorldState world;
+    OverdrivePlayerState player;
 };
 
 struct PacketEvents {
@@ -303,6 +315,8 @@ bool unpackSnapshot(const std::uint8_t* data, std::size_t size, PacketSnapshot& 
 
 std::vector<std::uint8_t> packFieldKsWorld(const PacketFieldKsWorld& p);
 bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldKsWorld& p);
+std::vector<std::uint8_t> packOverdriveWorld(const PacketOverdriveWorld& p);
+bool unpackOverdriveWorld(const std::uint8_t* data, std::size_t size, PacketOverdriveWorld& p);
 std::vector<std::uint8_t> packEvent(const PacketEvents& p);
 bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p);
 

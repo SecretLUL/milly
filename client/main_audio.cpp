@@ -358,7 +358,11 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                        otherPlayer ? occluded(e.pos) : false);
             break;
         case EventKind::Explosion:
-            audio.play(SoundId::Explosion, &e.pos, 1.0f, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
+            if (e.value == EXPLOSION_FORBIDDEN_MINIGUN) {
+                audio.play(SoundId::Explosion, &e.pos, 0.30f, jitter.pitch(0.10f) * 1.28f, e.delay, occluded(e.pos));
+            } else {
+                audio.play(SoundId::Explosion, &e.pos, 1.0f, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
+            }
             break;
         case EventKind::FireModeSwitch: audio.play(SoundId::ToggleMode, nullptr, 1.0f, 1.0f); break;
         case EventKind::UnderbarrelSwitch: audio.play(SoundId::ToggleMode, nullptr, 1.0f, 0.7f); break;
@@ -694,7 +698,38 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::VexModuleDestroyed:
         case EventKind::VexExoJump:
         case EventKind::VexBodyguardCall:
-        case EventKind::VexDefeated: {
+        case EventKind::VexDefeated:
+        case EventKind::OverdriveVoteStart:
+        case EventKind::OverdriveEngaged:
+        case EventKind::EvacStart:
+        case EventKind::EvacSuccess:
+        case EventKind::ChaosMutatorAnnounce:
+        case EventKind::MidWaveEventStart:
+        case EventKind::MidWaveEventWarning:
+        case EventKind::MidWaveEventEnd:
+        case EventKind::WeaponRouletteSwap:
+        case EventKind::ChainReactionBlast:
+        case EventKind::UpgradeDraftStart:
+        case EventKind::UpgradePicked:
+        case EventKind::UpgradeLost:
+        case EventKind::ChainLightningArc:
+        case EventKind::UpgradeShockwave:
+        case EventKind::FocusFireBlast:
+        case EventKind::UpgradeProc:
+        case EventKind::MysteryCrateSpawn:
+        case EventKind::MysteryCrateOpen:
+        case EventKind::MysteryCrateTick:
+        case EventKind::MysteryCrateResult:
+        case EventKind::PeaShooterShot:
+        case EventKind::DuelStart:
+        case EventKind::DuelLeadChange:
+        case EventKind::DuelFinalTick:
+        case EventKind::DuelEnd:
+        case EventKind::DuelRoast:
+        case EventKind::TacticalNukeDetonate:
+        case EventKind::CrownLost:
+        case EventKind::DictatorChosen:
+        case EventKind::VexCannonShot: {
             const SoundEventContext ctx{
                 audio,
                 world,
@@ -764,9 +799,21 @@ void updateAudioFrame(AppState& a, double frameTime) {
         else if (a.ui.soundTestAmbient == 3) audio.setAmbient(0.05f, 0.18f, 0.90f);
         else audio.setAmbient(0.0f, 0.0f, 0.0f);
         audio.setMusic(a.ui.soundTestMusic);
+        audio.setOverdriveMusic(false, false);
     } else {
         const bool musicActive = a.isOverlayOpen() && !a.ui.sandboxMenuOpen; // keep combat atmosphere in sandbox panel
         audio.setMusic(musicActive);
+        bool odMusicActive = false;
+        bool odIntense = false;
+        if (a.isGame && a.world->game() && a.settings.overdriveMusic && !musicActive) {
+            const GameState& gs = a.world->state().game;
+            if ((gs.overdrive.active || gs.overdrive.evacActive) &&
+                gs.waves.phase != WavePhase::End && gs.waves.phase != WavePhase::Off) {
+                odMusicActive = true;
+                odIntense = gs.overdrive.evacActive || gs.overdrive.midWaveEvent != MidWaveEvent::None;
+            }
+        }
+        audio.setOverdriveMusic(odMusicActive, odIntense);
         float aWind = 0.0f, aInd = 0.0f, aHall = 0.0f;
         ambientZones(*a.scene, a.frame.camera.eye, &aWind, &aInd, &aHall);
         const float ambFactor = musicActive ? 0.22f : 1.0f;

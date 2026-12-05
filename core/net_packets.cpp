@@ -624,10 +624,11 @@ struct SnapshotFlags {
 };
 
 void writeSnapshotWaves(Writer& w, const PacketSnapshot& p, const SnapshotFlags& f) {
-    // WaveState (bits 3..6 of phase for boss blackout, VEX, FieldKsWorld, and PvP -> 0 extra bytes when inactive)
+    // WaveState (bits 3..7 of phase for boss blackout, VEX, FieldKsWorld, PvP, and Overdrive -> 0 extra bytes when inactive)
     w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.phase) & 0x07u) |
                                    (f.hasBossBlackout ? 8u : 0u) | (f.hasVex ? 16u : 0u) |
-                                   (p.hasFieldKs ? 32u : 0u) | (f.hasPvp ? 64u : 0u)));
+                                   (p.hasFieldKs ? 32u : 0u) | (f.hasPvp ? 64u : 0u) |
+                                   (p.hasOverdrive ? 128u : 0u)));
     w.i16(static_cast<std::int16_t>(p.waves.wave));
     w.f(p.waves.remaining);
     w.i16(static_cast<std::int16_t>(p.waves.total));
@@ -730,6 +731,7 @@ bool readSnapshotWaves(Reader& r, PacketSnapshot& p, SnapshotFlags& f) {
     f.hasSentries = (wFlags & 128u) != 0u;
     p.hasFieldKs = (ph & 32u) != 0u; // v14
     f.hasPvp = (ph & 64u) != 0u;     // v17
+    p.hasOverdrive = (ph & 128u) != 0u; // v18
     p.waves.bossBlackoutRemaining = 0.0f;
     p.vex = VexState{};
     p.waves.wave = wave;
@@ -989,9 +991,10 @@ void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntr
                                                                  ((static_cast<std::uint16_t>(g.type) & 0x0Fu) << 12));
         w.u16(idxType);
         const std::uint8_t open2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.shieldOpen, 0.0f, 1.0f) * 3.0f), 0l, 3l));
+        const bool bit5Flag = (g.type == EnemyType::Shieldbearer) ? g.shieldWindow : g.mini;
         const std::uint8_t gFlags = (g.helmet ? 1u : 0u) | (g.armored ? 2u : 0u) | (g.dummy ? 4u : 0u) |
                                     (g.burning > 0.01f ? 8u : 0u) | (g.blinded > 0.01f ? 16u : 0u) |
-                                    (g.shieldWindow ? 32u : 0u) | static_cast<std::uint8_t>(open2 << 6);
+                                    (bit5Flag ? 32u : 0u) | static_cast<std::uint8_t>(open2 << 6);
         w.u8(gFlags);
         w.vec3(g.figure.pos);
         w.i16(packAngle16(g.figure.yaw));
@@ -1061,7 +1064,9 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         g.dummy = (gFlags & 4u) != 0;
         g.burning = (gFlags & 8u) != 0 ? 1.0f : 0.0f;
         g.blinded = (gFlags & 16u) != 0 ? 1.0f : 0.0f;
-        g.shieldWindow = (gFlags & 32u) != 0;
+        g.shieldWindow = (g.type == EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
+        g.mini = (g.type != EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
+        g.figure.scale = g.mini ? 0.5f : 1.0f;
         g.shieldOpen = static_cast<float>((gFlags >> 6) & 0x03u) / 3.0f;
         g.figure.yaw = unpackAngle16(facing);
         g.figure.walkPhase = unpackPhase8(walk);
@@ -1681,6 +1686,250 @@ bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldK
     if ((mask & 2u) != 0u && !readKsAirstrikeWorld(r, p.world.airstrike)) return false;
     if ((mask & 4u) != 0u && !readKsTurretWorld(r, p.world.turret)) return false;
     if ((mask & 8u) != 0u && !readKsJuggernautWorld(r, p.world.juggernaut)) return false;
+    return r.ok;
+}
+
+std::vector<std::uint8_t> packOverdriveWorld(const PacketOverdriveWorld& p) {
+    Writer w(PacketKind::OverdriveWorld);
+    w.u32(p.serverTick);
+    const OverdriveWorldState& ow = p.world;
+    const OverdrivePlayerState& op = p.player;
+    const bool hasEvac = ow.evacActive || ow.evacSucceeded;
+    const bool hasMutEvent = ow.mutators[0] != ChaosMutator::None || ow.mutators[1] != ChaosMutator::None ||
+                             ow.midWaveEvent != MidWaveEvent::None;
+    const bool hasPlayer = hasOverdrivePlayer(op);
+    const std::uint8_t mask = static_cast<std::uint8_t>(
+        (ow.active ? 1u : 0u) | (ow.evacVoteActive ? 2u : 0u) | (hasEvac ? 4u : 0u) |
+        (hasMutEvent ? 8u : 0u) | (ow.crateActive ? 16u : 0u) | (ow.duelActive ? 32u : 0u) |
+        (!ow.teammateVisuals.empty() ? 64u : 0u) | (hasPlayer ? 128u : 0u));
+    w.u8(mask);
+
+    if (ow.evacVoteActive) {
+        w.u16(packTenths16(ow.evacVoteRemaining));
+        w.u16(ow.voteEvacMask);
+        w.u16(ow.voteOverdriveMask);
+    }
+    if (hasEvac) {
+        w.u8(static_cast<std::uint8_t>((ow.evacActive ? 1u : 0u) | (ow.evacHolding ? 2u : 0u) |
+                                       (ow.evacSucceeded ? 4u : 0u)));
+        w.u16(packTenths16(ow.evacRemaining));
+        w.pos16(ow.evacZonePos);
+        w.u8(packTenths8(ow.evacZoneRadius));
+    }
+    if (hasMutEvent) {
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(ow.mutators[0]) & 0x0Fu) |
+                                       ((static_cast<std::uint8_t>(ow.mutators[1]) & 0x0Fu) << 4)));
+        w.u8(static_cast<std::uint8_t>(ow.midWaveEvent));
+        w.u16(packTenths16(ow.midWaveRemaining));
+    }
+    if (ow.crateActive) {
+        w.u8(static_cast<std::uint8_t>((ow.crateOpening ? 1u : 0u) |
+                                       ((static_cast<std::uint8_t>(ow.crateOutcome) & 0x0Fu) << 1)));
+        w.i8(ow.crateOpener);
+        w.u8(packTenths8(ow.crateRouletteRemaining));
+        w.pos16(ow.cratePos);
+    }
+    if (ow.duelActive) {
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(ow.duelKind) & 0x0Fu) |
+                                       ((static_cast<std::uint8_t>(ow.duelReward) & 0x0Fu) << 4)));
+        w.u16(packTenths16(ow.duelRemaining));
+        w.u16(ow.duelSoloTarget);
+        for (int i = 0; i < 3; ++i) {
+            const DuelLeaderEntry& e = ow.duelTop3[static_cast<std::size_t>(i)];
+            w.i8(e.slot);
+            w.u16(e.score);
+        }
+    }
+    if (!ow.teammateVisuals.empty()) {
+        const std::uint8_t nTv =
+            static_cast<std::uint8_t>(std::min<std::size_t>(ow.teammateVisuals.size(), MAX_COOP_PLAYERS));
+        w.u8(nTv);
+        for (std::uint8_t i = 0; i < nTv; ++i) {
+            const OverdriveTeammateVisual& v = ow.teammateVisuals[i];
+            w.u8(static_cast<std::uint8_t>((v.slot & 0x0Fu) |
+                                           ((static_cast<std::uint8_t>(v.tempWeapon) & 0x0Fu) << 4)));
+            w.u8(static_cast<std::uint8_t>((v.crownStacks & 0x1Fu) | (v.godMode ? 32u : 0u) |
+                                           (v.aggroMagnet ? 64u : 0u) | (v.hudDisrupted ? 128u : 0u)));
+            w.u8(v.roundDuelWins);
+            w.u8(v.roundMysteryCrates);
+            w.u8(v.roundMaxCrownStacks);
+        }
+    }
+    if (hasPlayer) {
+        // Pack 11 upgrade tiers (2 bits each -> 22 bits in 3 bytes)
+        std::uint32_t tierBits = 0u;
+        for (int i = 0; i < RUN_UPGRADE_COUNT; ++i) {
+            const std::uint32_t t = static_cast<std::uint32_t>(std::min<int>(op.upgradeTiers[static_cast<std::size_t>(i)], RUN_UPGRADE_MAX_TIER));
+            tierBits |= (t << (i * 2));
+        }
+        w.u8(static_cast<std::uint8_t>(tierBits & 0xFFu));
+        w.u8(static_cast<std::uint8_t>((tierBits >> 8) & 0xFFu));
+        w.u8(static_cast<std::uint8_t>((tierBits >> 16) & 0xFFu));
+
+        const bool hasPrompt = op.promptKind != OverdrivePromptKind::None;
+        const bool hasTempWep = op.tempWeapon != OverdriveTempWeapon::None;
+        const bool hasGod = op.godModeRemaining > 0.01f;
+        const bool hasHudDis = op.hudDisruptRemaining > 0.01f;
+        const bool hasAggro = op.aggroMagnetRemaining > 0.01f;
+        w.u8(static_cast<std::uint8_t>((op.freeSelfRevive ? 1u : 0u) | (op.tacticalNukeArmed ? 2u : 0u) |
+                                       (op.killTaxActive ? 4u : 0u) | (hasPrompt ? 8u : 0u) |
+                                       (hasTempWep ? 16u : 0u) | (hasGod ? 32u : 0u) |
+                                       (hasHudDis ? 64u : 0u) | (hasAggro ? 128u : 0u)));
+        w.u8(op.crownStacks);
+        if (hasPrompt) {
+            w.u8(static_cast<std::uint8_t>(op.promptKind));
+            w.u8(op.promptOptions[0]);
+            w.u8(op.promptOptions[1]);
+            w.u8(op.promptOptions[2]);
+            w.u16(packTenths16(op.promptRemaining));
+        }
+        if (hasTempWep) {
+            w.u8(static_cast<std::uint8_t>(op.tempWeapon));
+            w.u16(packTenths16(op.tempWeaponRemaining));
+        }
+        if (hasGod) w.u16(packTenths16(op.godModeRemaining));
+        if (hasHudDis) w.u16(packTenths16(op.hudDisruptRemaining));
+        if (hasAggro) w.u16(packTenths16(op.aggroMagnetRemaining));
+        w.u8(op.roundDuelWins);
+        w.u8(op.roundMysteryCrates);
+        w.u8(op.roundMaxCrownStacks);
+    }
+    return w.buf;
+}
+
+bool unpackOverdriveWorld(const std::uint8_t* data, std::size_t size, PacketOverdriveWorld& p) {
+    Reader r(data, size, PacketKind::OverdriveWorld);
+    p = PacketOverdriveWorld{};
+    std::uint8_t mask = 0;
+    if (!r.u32(p.serverTick) || !r.u8(mask)) return false;
+
+    OverdriveWorldState& ow = p.world;
+    ow.active = (mask & 1u) != 0u;
+    ow.evacVoteActive = (mask & 2u) != 0u;
+
+    if (ow.evacVoteActive) {
+        std::uint16_t rem10 = 0;
+        if (!r.u16(rem10) || !r.u16(ow.voteEvacMask) || !r.u16(ow.voteOverdriveMask)) return false;
+        ow.evacVoteRemaining = unpackTenths16(rem10);
+    }
+    if ((mask & 4u) != 0u) {
+        std::uint8_t ef = 0, rad10 = 0;
+        std::uint16_t rem10 = 0;
+        if (!r.u8(ef) || !r.u16(rem10) || !r.pos16(ow.evacZonePos) || !r.u8(rad10)) return false;
+        ow.evacActive = (ef & 1u) != 0u;
+        ow.evacHolding = (ef & 2u) != 0u;
+        ow.evacSucceeded = (ef & 4u) != 0u;
+        ow.evacRemaining = unpackTenths16(rem10);
+        ow.evacZoneRadius = unpackTenths8(rad10);
+    }
+    if ((mask & 8u) != 0u) {
+        std::uint8_t mutByte = 0, evByte = 0;
+        std::uint16_t rem10 = 0;
+        if (!r.u8(mutByte) || !r.u8(evByte) || !r.u16(rem10)) return false;
+        const std::uint8_t m0 = mutByte & 0x0Fu;
+        const std::uint8_t m1 = (mutByte >> 4) & 0x0Fu;
+        if (m0 > CHAOS_MUTATOR_COUNT || m1 > CHAOS_MUTATOR_COUNT || evByte > MID_WAVE_EVENT_COUNT) return false;
+        ow.mutators[0] = static_cast<ChaosMutator>(m0);
+        ow.mutators[1] = static_cast<ChaosMutator>(m1);
+        ow.midWaveEvent = static_cast<MidWaveEvent>(evByte);
+        ow.midWaveRemaining = unpackTenths16(rem10);
+    }
+    if ((mask & 16u) != 0u) {
+        ow.crateActive = true;
+        std::uint8_t cf = 0, rou10 = 0;
+        if (!r.u8(cf) || !r.i8(ow.crateOpener) || !r.u8(rou10) || !r.pos16(ow.cratePos)) return false;
+        ow.crateOpening = (cf & 1u) != 0u;
+        const std::uint8_t oc = (cf >> 1) & 0x0Fu;
+        if (oc > MYSTERY_OUTCOME_COUNT) return false;
+        ow.crateOutcome = static_cast<MysteryOutcome>(oc);
+        ow.crateRouletteRemaining = unpackTenths8(rou10);
+    }
+    if ((mask & 32u) != 0u) {
+        ow.duelActive = true;
+        std::uint8_t dr = 0;
+        std::uint16_t rem10 = 0;
+        if (!r.u8(dr) || !r.u16(rem10) || !r.u16(ow.duelSoloTarget)) return false;
+        const std::uint8_t dk = dr & 0x0Fu;
+        const std::uint8_t rew = (dr >> 4) & 0x0Fu;
+        if (dk > DUEL_KIND_COUNT || rew > DUEL_REWARD_COUNT) return false;
+        ow.duelKind = static_cast<DuelKind>(dk);
+        ow.duelReward = static_cast<DuelReward>(rew);
+        ow.duelRemaining = unpackTenths16(rem10);
+        for (int i = 0; i < 3; ++i) {
+            DuelLeaderEntry& e = ow.duelTop3[static_cast<std::size_t>(i)];
+            if (!r.i8(e.slot) || !r.u16(e.score)) return false;
+        }
+    }
+    if ((mask & 64u) != 0u) {
+        std::uint8_t nTv = 0;
+        if (!r.u8(nTv) || nTv > MAX_COOP_PLAYERS) return false;
+        ow.teammateVisuals.resize(nTv);
+        for (std::uint8_t i = 0; i < nTv; ++i) {
+            std::uint8_t b0 = 0, b1 = 0;
+            if (!r.u8(b0) || !r.u8(b1)) return false;
+            OverdriveTeammateVisual& v = ow.teammateVisuals[i];
+            v.slot = b0 & 0x0Fu;
+            const std::uint8_t tw = (b0 >> 4) & 0x0Fu;
+            if (v.slot >= MAX_COOP_PLAYERS || tw > static_cast<std::uint8_t>(OverdriveTempWeapon::VexCannon)) {
+                return false;
+            }
+            v.tempWeapon = static_cast<OverdriveTempWeapon>(tw);
+            v.crownStacks = b1 & 0x1Fu;
+            v.godMode = (b1 & 32u) != 0u;
+            v.aggroMagnet = (b1 & 64u) != 0u;
+            v.hudDisrupted = (b1 & 128u) != 0u;
+            if (!r.u8(v.roundDuelWins) || !r.u8(v.roundMysteryCrates) || !r.u8(v.roundMaxCrownStacks)) return false;
+        }
+    }
+    if ((mask & 128u) != 0u) {
+        OverdrivePlayerState& op = p.player;
+        std::uint8_t t0 = 0, t1 = 0, t2 = 0, pf = 0;
+        if (!r.u8(t0) || !r.u8(t1) || !r.u8(t2) || !r.u8(pf) || !r.u8(op.crownStacks)) return false;
+        const std::uint32_t tierBits = static_cast<std::uint32_t>(t0) | (static_cast<std::uint32_t>(t1) << 8) |
+                                       (static_cast<std::uint32_t>(t2) << 16);
+        for (int i = 0; i < RUN_UPGRADE_COUNT; ++i) {
+            op.upgradeTiers[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((tierBits >> (i * 2)) & 0x03u);
+        }
+        op.freeSelfRevive = (pf & 1u) != 0u;
+        op.tacticalNukeArmed = (pf & 2u) != 0u;
+        op.killTaxActive = (pf & 4u) != 0u;
+        if ((pf & 8u) != 0u) {
+            std::uint8_t pk = 0;
+            std::uint16_t rem10 = 0;
+            if (!r.u8(pk) || !r.u8(op.promptOptions[0]) || !r.u8(op.promptOptions[1]) ||
+                !r.u8(op.promptOptions[2]) || !r.u16(rem10)) {
+                return false;
+            }
+            if (pk > static_cast<std::uint8_t>(OverdrivePromptKind::DictatorMutator)) return false;
+            op.promptKind = static_cast<OverdrivePromptKind>(pk);
+            op.promptRemaining = unpackTenths16(rem10);
+        }
+        if ((pf & 16u) != 0u) {
+            std::uint8_t tw = 0;
+            std::uint16_t rem10 = 0;
+            if (!r.u8(tw) || !r.u16(rem10) || tw > static_cast<std::uint8_t>(OverdriveTempWeapon::VexCannon)) {
+                return false;
+            }
+            op.tempWeapon = static_cast<OverdriveTempWeapon>(tw);
+            op.tempWeaponRemaining = unpackTenths16(rem10);
+        }
+        if ((pf & 32u) != 0u) {
+            std::uint16_t rem10 = 0;
+            if (!r.u16(rem10)) return false;
+            op.godModeRemaining = unpackTenths16(rem10);
+        }
+        if ((pf & 64u) != 0u) {
+            std::uint16_t rem10 = 0;
+            if (!r.u16(rem10)) return false;
+            op.hudDisruptRemaining = unpackTenths16(rem10);
+        }
+        if ((pf & 128u) != 0u) {
+            std::uint16_t rem10 = 0;
+            if (!r.u16(rem10)) return false;
+            op.aggroMagnetRemaining = unpackTenths16(rem10);
+        }
+        if (!r.u8(op.roundDuelWins) || !r.u8(op.roundMysteryCrates) || !r.u8(op.roundMaxCrownStacks)) return false;
+    }
     return r.ok;
 }
 

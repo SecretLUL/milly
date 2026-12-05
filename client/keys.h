@@ -70,6 +70,10 @@ enum class KeyAction : int {
     Killstreak2,
     Killstreak3,
     DetonateC4,
+    // Overdrive quick choices (v3.0)
+    OverdriveChoice1,
+    OverdriveChoice2,
+    OverdriveChoice3,
     COUNT
 };
 

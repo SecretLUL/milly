@@ -459,6 +459,32 @@ const SoundPlan PLANS[] = {
     /* BossVexBodyguards    */ {"boss_vex_bodyguards", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
     /* BossVexModule        */ {"boss_vex_module", 1, ".wav", 1, 0.98f, 38.0f, SoundGroup::Sfx, false},
     /* BossVexDeath         */ {"boss_vex_death", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* OverdriveKlaxon      */ {nullptr, 0, "", 2, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* EvacFlare            */ {nullptr, 0, "", 2, 0.92f, 24.0f, SoundGroup::Sfx, false},
+    /* EvacVictory          */ {nullptr, 0, "", 1, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* RadioCrackle         */ {nullptr, 0, "", 3, 0.56f, 4.0f, SoundGroup::Menu, false},
+    /* MutatorAnnounce      */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Menu, false},
+    /* MidWaveFeverStart    */ {nullptr, 0, "", 2, 0.94f, 4.0f, SoundGroup::Menu, false},
+    /* MidWavePowerDown     */ {nullptr, 0, "", 2, 0.86f, 4.0f, SoundGroup::Menu, false},
+    /* RouletteSwap         */ {nullptr, 0, "", 2, 0.84f, 4.0f, SoundGroup::Menu, false},
+    /* UpgradeDraftOpen     */ {nullptr, 0, "", 1, 0.90f, 4.0f, SoundGroup::Menu, false},
+    /* UpgradeSelect        */ {nullptr, 0, "", 2, 0.92f, 4.0f, SoundGroup::Menu, false},
+    /* UpgradeLost          */ {nullptr, 0, "", 1, 0.88f, 4.0f, SoundGroup::Menu, false},
+    /* ChainLightningZap    */ {nullptr, 0, "", 4, 0.82f, 22.0f, SoundGroup::Sfx, false},
+    /* UpgradeShockwave     */ {nullptr, 0, "", 2, 0.96f, 28.0f, SoundGroup::Sfx, false},
+    /* CrateSpawnSonar      */ {nullptr, 0, "", 2, 0.88f, 36.0f, SoundGroup::Sfx, false},
+    /* CrateRouletteTick    */ {nullptr, 0, "", 4, 0.84f, 20.0f, SoundGroup::Menu, false},
+    /* CrateJackpot         */ {nullptr, 0, "", 2, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* CrateClownBuzzer     */ {nullptr, 0, "", 2, 0.96f, 24.0f, SoundGroup::Sfx, false},
+    /* CrateTrollSting      */ {nullptr, 0, "", 2, 0.92f, 4.0f, SoundGroup::Menu, false},
+    /* PeaShooterPlop       */ {nullptr, 0, "", 4, 0.86f, 16.0f, SoundGroup::Sfx, false},
+    /* DuelGong             */ {nullptr, 0, "", 2, 0.94f, 4.0f, SoundGroup::Menu, false},
+    /* DuelLeadPing         */ {nullptr, 0, "", 2, 0.86f, 4.0f, SoundGroup::Menu, false},
+    /* DuelTick             */ {nullptr, 0, "", 4, 0.84f, 4.0f, SoundGroup::Menu, false},
+    /* DuelVictory          */ {nullptr, 0, "", 2, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* DuelRoastCue         */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Menu, false},
+    /* TacticalNukeBlast    */ {nullptr, 0, "", 2, 0.98f, 65.0f, SoundGroup::Sfx, false},
+    /* VexCannonShot        */ {nullptr, 0, "", 4, 0.92f, 45.0f, SoundGroup::Sfx, false},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -478,6 +504,26 @@ bool isHighPriority(SoundId s) {
     case SoundId::ContractStart:
     case SoundId::ContractSuccess:
     case SoundId::OverdriveActive:
+    case SoundId::OverdriveKlaxon:
+    case SoundId::EvacVictory:
+    case SoundId::MutatorAnnounce:
+    case SoundId::MidWaveFeverStart:
+    case SoundId::MidWavePowerDown:
+    case SoundId::UpgradeDraftOpen:
+    case SoundId::UpgradeSelect:
+    case SoundId::UpgradeLost:
+    case SoundId::UpgradeShockwave:
+    case SoundId::CrateSpawnSonar:
+    case SoundId::CrateRouletteTick:
+    case SoundId::CrateJackpot:
+    case SoundId::CrateClownBuzzer:
+    case SoundId::CrateTrollSting:
+    case SoundId::DuelGong:
+    case SoundId::DuelLeadPing:
+    case SoundId::DuelTick:
+    case SoundId::DuelVictory:
+    case SoundId::DuelRoastCue:
+    case SoundId::TacticalNukeBlast:
     case SoundId::PyroTankExplosion:
     case SoundId::PhantomTeleport:
     case SoundId::PhantomKatanaDraw:
@@ -621,7 +667,13 @@ struct Audio::Impl {
 
     Vec3 listenerPos{};
     float reverbAmount = 0.05f;
-    float duckRem = 0.0f; // brief ducking of Sfx when a high-priority sound plays
+    float duckRem = 0.0f;      // brief ducking of Sfx when a high-priority sound or Overdrive alarm plays
+    float duckDelay = 0.0f;
+    float duckLevel = 0.78f;
+    float musicDuckRem = 0.0f; // optional ducking of Music during critical alarms
+    float musicDuckDelay = 0.0f;
+    float musicDuckLevel = 0.60f;
+    float silenceRem = 0.0f;   // brief pre-klaxon silence window (ambient & combat music muted)
 
     struct LoopStream {
         ma_sound sound{};
@@ -631,11 +683,26 @@ struct Audio::Impl {
         float target = 0.0f;
         float baseVolume = 0.25f;
     };
+    struct BufferLoop {
+        SoundBuffer pcm;
+        ma_audio_buffer buffer{};
+        ma_sound sound{};
+        bool ready = false;
+        bool playing = false;
+        float level = 0.0f;
+        float target = 0.0f;
+        float pitch = 1.0f;
+        float targetPitch = 1.0f;
+        float baseVolume = 0.78f;
+    };
     LoopStream ambient[3]{}; // wind, industrial, hall
     LoopStream music{};      // menu & workbench music ("Pondering the Cosmos")
+    BufferLoop overdriveMusic{};
     bool ambientReady = false;
     bool musicReady = false;
     bool musicActive = false;
+    bool overdriveMusicActive = false;
+    bool overdriveMusicIntense = false;
 
     SoundData sounds[static_cast<int>(SoundId::COUNT)];
     AudioStatus status;
@@ -958,7 +1025,10 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
         }
     }
 
-    // 5. Ambient loops (wind, industrial, hall) and menu/workbench music as streams.
+    // 5. Ambient loops (wind, industrial, hall), menu/workbench music, and procedural Overdrive combat music.
+    ma_node* musicTarget = impl_->groupsReady
+                               ? static_cast<ma_node*>(&impl_->groupMeters[static_cast<int>(SoundGroup::Music)].base)
+                               : masterInput;
     if (!soundDir.empty()) {
         auto loadStream = [&](Impl::LoopStream& stream, const char* file, ma_node* targetBus, float base) -> bool {
             const std::string path = soundDir + "/" + file;
@@ -981,11 +1051,28 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
             if (loadStream(impl_->ambient[i], ambientFiles[i], worldTarget, 0.28f)) ++ambientOk;
         }
         impl_->ambientReady = ambientOk == 3;
-
-        ma_node* musicTarget = impl_->groupsReady
-                                   ? static_cast<ma_node*>(&impl_->groupMeters[static_cast<int>(SoundGroup::Music)].base)
-                                   : masterInput;
         impl_->musicReady = loadStream(impl_->music, "music_menu.ogg", musicTarget, 0.50f);
+    }
+    {
+        Impl::BufferLoop& om = impl_->overdriveMusic;
+        om.pcm = generateOverdriveMusicLoop();
+        if (!om.pcm.data.empty()) {
+            ma_audio_buffer_config bufCfg = ma_audio_buffer_config_init(
+                ma_format_f32, static_cast<ma_uint32>(om.pcm.channels), static_cast<ma_uint64>(om.pcm.length()),
+                om.pcm.data.data(), nullptr);
+            bufCfg.sampleRate = RATE;
+            if (ma_audio_buffer_init(&bufCfg, &om.buffer) == MA_SUCCESS) {
+                if (ma_sound_init_from_data_source(&impl_->engine, &om.buffer, MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr,
+                                                   &om.sound) == MA_SUCCESS) {
+                    if (musicTarget) ma_node_attach_output_bus(&om.sound, 0, musicTarget, 0);
+                    ma_sound_set_looping(&om.sound, MA_TRUE);
+                    ma_sound_set_volume(&om.sound, 0.0f);
+                    om.ready = true;
+                } else {
+                    ma_audio_buffer_uninit(&om.buffer);
+                }
+            }
+        }
     }
 
     s.running = true;
@@ -994,6 +1081,7 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
     s.limiterReady = impl_->limiterReady;
     s.ambientReady = impl_->ambientReady;
     s.musicReady = impl_->musicReady;
+    s.overdriveMusicReady = impl_->overdriveMusic.ready;
     s.reverbAmount = impl_->reverbAmount;
     ma_device* dev = ma_engine_get_device(&impl_->engine);
     if (dev) {
@@ -1036,6 +1124,11 @@ void Audio::shutdown() {
         ma_sound_uninit(&impl_->music.sound);
         impl_->music.ready = false;
     }
+    if (impl_->overdriveMusic.ready) {
+        ma_sound_uninit(&impl_->overdriveMusic.sound);
+        ma_audio_buffer_uninit(&impl_->overdriveMusic.buffer);
+        impl_->overdriveMusic.ready = false;
+    }
     // 2. Then uninit all graph nodes in reverse order
     if (impl_->roomReady) {
         ma_reverb_node_uninit(&impl_->reverbNode, nullptr);
@@ -1070,6 +1163,8 @@ bool Audio::switchDevice(const std::string& deviceName, std::string* error) {
     const float g0 = impl_->groups[0], g1 = impl_->groups[1], g2 = impl_->groups[2], g3 = impl_->groups[3];
     const float rev = impl_->reverbAmount;
     const bool music = impl_->musicActive;
+    const bool odMusic = impl_->overdriveMusicActive;
+    const bool odIntense = impl_->overdriveMusicIntense;
     const float a0 = impl_->ambient[0].target, a1 = impl_->ambient[1].target, a2 = impl_->ambient[2].target;
     if (!start(dir, error, deviceName)) return false;
     setVolume(vol);
@@ -1078,6 +1173,7 @@ bool Audio::switchDevice(const std::string& deviceName, std::string* error) {
     setReverb(rev);
     setAmbient(a0, a1, a2);
     setMusic(music);
+    setOverdriveMusic(odMusic, odIntense);
     return true;
 }
 
@@ -1155,27 +1251,93 @@ void Audio::setMusic(bool active) {
     impl_->music.target = active ? 1.0f : 0.0f;
 }
 
+void Audio::setOverdriveMusic(bool active, bool intense) {
+    if (!impl_) return;
+    impl_->overdriveMusicActive = active;
+    impl_->overdriveMusicIntense = intense;
+    impl_->overdriveMusic.target = active ? (intense ? 1.0f : 0.90f) : 0.0f;
+    impl_->overdriveMusic.targetPitch = intense ? 1.06f : 1.00f;
+}
+
+void Audio::triggerDuck(float durationSec, float sfxFactor, bool includeMusic, float delaySec) {
+    if (!impl_) return;
+    const float dur = std::max(durationSec, 0.0f);
+    const float fac = std::clamp(sfxFactor, 0.15f, 1.0f);
+    const float delay = std::max(delaySec, 0.0f);
+    if (dur <= 0.0f) return;
+    if (delay <= impl_->duckDelay || impl_->duckRem <= 0.0f) {
+        impl_->duckDelay = delay;
+        impl_->duckRem = dur;
+        impl_->duckLevel = fac;
+    }
+    if (delay <= 0.0f && impl_->groupsReady) {
+        impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(fac, std::memory_order_relaxed);
+    }
+    if (includeMusic) {
+        impl_->musicDuckDelay = delay;
+        impl_->musicDuckRem = dur;
+        impl_->musicDuckLevel = fac;
+        if (delay <= 0.0f && impl_->groupsReady) {
+            impl_->groupMeters[static_cast<int>(SoundGroup::Music)].duckFactor.store(fac, std::memory_order_relaxed);
+        }
+    }
+}
+
+void Audio::triggerSilence(float durationSec) {
+    if (!impl_) return;
+    impl_->silenceRem = std::max(impl_->silenceRem, durationSec);
+}
+
 void Audio::update(float deltaSec) {
     if (!impl_) return;
     const float dt = std::clamp(deltaSec, 0.0f, 0.1f);
-    // Smoothly release brief Sfx ducking so important sounds stay audible.
-    if (impl_->duckRem > 0.0f) {
-        impl_->duckRem = std::max(0.0f, impl_->duckRem - dt);
-        const float duck = impl_->duckRem > 0.0f ? 0.78f : 1.0f;
-        impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(duck, std::memory_order_relaxed);
+    if (impl_->silenceRem > 0.0f) {
+        impl_->silenceRem = std::max(0.0f, impl_->silenceRem - dt);
     }
-    // Crossfade ambient loops smoothly (never silence, no hard cuts between zones).
+    const bool silenced = impl_->silenceRem > 0.0f;
+
+    // Smoothly release brief Sfx/Music ducking so alarms and klaxons cut cleanly through combat.
+    if (impl_->duckDelay > 0.0f) {
+        impl_->duckDelay = std::max(0.0f, impl_->duckDelay - dt);
+        if (impl_->duckDelay <= 0.0f && impl_->duckRem > 0.0f && impl_->groupsReady) {
+            impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(impl_->duckLevel,
+                                                                                   std::memory_order_relaxed);
+        }
+    } else if (impl_->duckRem > 0.0f) {
+        impl_->duckRem = std::max(0.0f, impl_->duckRem - dt);
+        if (impl_->groupsReady) {
+            const float duck = impl_->duckRem > 0.0f ? impl_->duckLevel : 1.0f;
+            impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(duck, std::memory_order_relaxed);
+        }
+    }
+    if (impl_->musicDuckDelay > 0.0f) {
+        impl_->musicDuckDelay = std::max(0.0f, impl_->musicDuckDelay - dt);
+        if (impl_->musicDuckDelay <= 0.0f && impl_->musicDuckRem > 0.0f && impl_->groupsReady) {
+            impl_->groupMeters[static_cast<int>(SoundGroup::Music)].duckFactor.store(impl_->musicDuckLevel,
+                                                                                     std::memory_order_relaxed);
+        }
+    } else if (impl_->musicDuckRem > 0.0f) {
+        impl_->musicDuckRem = std::max(0.0f, impl_->musicDuckRem - dt);
+        if (impl_->groupsReady) {
+            const float duck = impl_->musicDuckRem > 0.0f ? impl_->musicDuckLevel : 1.0f;
+            impl_->groupMeters[static_cast<int>(SoundGroup::Music)].duckFactor.store(duck, std::memory_order_relaxed);
+        }
+    }
+
+    // Crossfade ambient loops smoothly (suppressed sharply during Overdrive silence cue).
     for (int i = 0; i < 3; ++i) {
         Impl::LoopStream& st = impl_->ambient[i];
         if (!st.ready) continue;
-        st.level += (st.target - st.level) * std::min(1.0f, dt * 2.5f);
-        if (st.target > 0.002f && !st.playing) {
+        const float effTarget = silenced ? 0.0f : st.target;
+        const float ambRate = silenced ? 18.0f : 2.5f;
+        st.level += (effTarget - st.level) * std::min(1.0f, dt * ambRate);
+        if (effTarget > 0.002f && !st.playing) {
             ma_sound_start(&st.sound);
             st.playing = true;
         }
         if (st.playing) {
             ma_sound_set_volume(&st.sound, st.level * st.baseVolume);
-            if (st.target <= 0.002f && st.level < 0.003f) {
+            if (effTarget <= 0.002f && st.level < 0.003f) {
                 st.level = 0.0f;
                 ma_sound_set_volume(&st.sound, 0.0f);
                 ma_sound_stop(&st.sound);
@@ -1202,6 +1364,28 @@ void Audio::update(float deltaSec) {
             }
         }
     }
+    // Fade procedural Overdrive combat synth music cleanly.
+    if (impl_->overdriveMusic.ready) {
+        Impl::BufferLoop& om = impl_->overdriveMusic;
+        const float effTarget = silenced ? 0.0f : om.target;
+        const float rate = silenced ? 20.0f : (effTarget > om.level ? 1.6f : 2.8f);
+        om.level += (effTarget - om.level) * std::min(1.0f, dt * rate);
+        om.pitch += (om.targetPitch - om.pitch) * std::min(1.0f, dt * 3.0f);
+        if (effTarget > 0.002f && !om.playing) {
+            ma_sound_start(&om.sound);
+            om.playing = true;
+        }
+        if (om.playing) {
+            ma_sound_set_volume(&om.sound, om.level * om.baseVolume);
+            ma_sound_set_pitch(&om.sound, om.pitch);
+            if (effTarget <= 0.002f && om.level < 0.003f) {
+                om.level = 0.0f;
+                ma_sound_set_volume(&om.sound, 0.0f);
+                ma_sound_stop(&om.sound);
+                om.playing = false;
+            }
+        }
+    }
     // Smoothly decay live output level for sound test.
     const float old = impl_->limiter.currentLevel.load(std::memory_order_relaxed);
     impl_->limiter.currentLevel.store(old * std::exp(-dt * 6.0f), std::memory_order_relaxed);
@@ -1224,9 +1408,16 @@ void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, floa
 
     if (isHighPriority(sound)) {
         const bool strongDuck = sound == SoundId::Kill || sound == SoundId::HeadshotKill || sound == SoundId::ArmorBreak;
-        impl_->duckRem = strongDuck ? 0.26f : 0.20f;
-        const float duck = strongDuck ? 0.68f : 0.78f;
-        impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(duck, std::memory_order_relaxed);
+        const float wantDur = strongDuck ? 0.26f : 0.20f;
+        const float wantLevel = strongDuck ? 0.68f : 0.78f;
+        if (impl_->duckDelay <= 0.0f && impl_->duckRem < wantDur) {
+            impl_->duckRem = wantDur;
+            impl_->duckLevel = wantLevel;
+            if (impl_->groupsReady) {
+                impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(wantLevel,
+                                                                                       std::memory_order_relaxed);
+            }
+        }
     }
 
     const float dist = pos ? length(*pos - impl_->listenerPos) : 0.0f;
@@ -1338,6 +1529,8 @@ AudioStatus Audio::status() {
     impl_->status.musicReady = impl_->musicReady;
     for (int i = 0; i < 3; ++i) impl_->status.ambientLevels[i] = impl_->ambient[i].level;
     impl_->status.musicActive = impl_->musicActive;
+    impl_->status.overdriveMusicReady = impl_->overdriveMusic.ready;
+    impl_->status.overdriveMusicActive = impl_->overdriveMusicActive;
     return impl_->status;
 }
 

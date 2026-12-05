@@ -35,17 +35,17 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             const bool controllable = a.live && !a.isOverlayOpen();
             bool useClickAngles = false;
             if (controllable) {
-                input.buttons = heldKeys(a.settings, *a.scene == Scene::Probe, a.toggle) | a.keysRemembered;
+                input.buttons = mergeInputChoice(heldKeys(a.settings, *a.scene == Scene::Probe, a.toggle), a.keysRemembered);
                 if (a.clickAnglesRemembered && (a.keysRemembered & BTN_FIRE)) {
                     useClickAngles = true;
                     a.clickAnglesRemembered = false;
                 }
                 a.keysRemembered = 0;
             } else if (!a.live) {
-                input.buttons = a.o.testKeys | gameBitsForCode(a.settings.keys, a.o.testPressedCode);
+                input.buttons = mergeInputChoice(a.o.testKeys, gameBitsForCode(a.settings.keys, a.o.testPressedCode));
                 if (a.test.testCoopRound && a.o.testKeysAfter != 0 && a.test.testCoopInGameSince >= 0.0 &&
                     f.runtime > a.test.testCoopInGameSince + 0.8) {
-                    input.buttons |= a.o.testKeysAfter;
+                    input.buttons = mergeInputChoice(input.buttons, a.o.testKeysAfter);
                 }
             }
             input.yaw = useClickAngles ? a.clickYaw : a.liveYaw;
@@ -421,6 +421,65 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 } else if (ev.kind == EventKind::VexDefeated) {
                     a.banner.lastVexDefeatedTime = tickTime;
                     a.banner.lastVexDefeatedBuff = ev.value;
+                } else if (ev.kind == EventKind::OverdriveEngaged) {
+                    a.banner.lastOverdriveEngagedTime = tickTime;
+                    a.banner.lastOverdriveEngagedKind = ev.value;
+                } else if (ev.kind == EventKind::EvacStart) {
+                    a.banner.lastEvacStartTime = tickTime;
+                } else if (ev.kind == EventKind::ChaosMutatorAnnounce) {
+                    a.banner.lastMutatorAnnounceTime = tickTime;
+                    a.banner.lastMutatorAnnounceCode = ev.value;
+                } else if (ev.kind == EventKind::MidWaveEventStart) {
+                    a.banner.lastMidWaveStartTime = tickTime;
+                    a.banner.lastMidWaveStartKind = ev.value;
+                } else if (ev.kind == EventKind::WeaponRouletteSwap && ev.player == ownHudSlot) {
+                    a.banner.lastRouletteSwapTime = tickTime;
+                    a.banner.lastRouletteSwapWeapon = static_cast<int>(ev.weapon);
+                } else if ((ev.kind == EventKind::UpgradePicked || ev.kind == EventKind::UpgradeLost) &&
+                           ev.player == ownHudSlot) {
+                    a.banner.lastUpgradeToastTime = tickTime;
+                    a.banner.lastUpgradeToastCode = ev.value;
+                    a.banner.lastUpgradeToastLost = (ev.kind == EventKind::UpgradeLost);
+                } else if (ev.kind == EventKind::MysteryCrateSpawn) {
+                    a.banner.lastMysterySpawnTime = tickTime;
+                } else if (ev.kind == EventKind::MysteryCrateResult) {
+                    a.banner.lastMysteryOutcomeTime = tickTime;
+                    a.banner.lastMysteryOutcomeKind = ev.value;
+                    a.banner.lastMysteryOutcomePlayer = ev.player;
+                } else if (ev.kind == EventKind::DuelStart) {
+                    a.banner.lastDuelStartTime = tickTime;
+                    a.banner.lastDuelStartKind = ev.value & 0xFF;
+                    a.banner.lastDuelStartReward = (ev.value >> 8) & 0xFF;
+                } else if (ev.kind == EventKind::DuelEnd) {
+                    a.banner.lastDuelEndTime = tickTime;
+                    a.banner.lastDuelEndReward = ev.value & 0xFF;
+                    a.banner.lastDuelEndWon = (ev.value & 256) != 0;
+                    a.banner.lastDuelEndSolo = (ev.value & 512) != 0;
+                    std::string winnerName;
+                    if (ev.player >= 0) {
+                        if (ev.player == ownHudSlot) {
+                            winnerName = !a.settings.playerName.empty() ? a.settings.playerName
+                                                                        : std::string(T("killfeed.you", "You"));
+                        } else if (f.coopInGame && ev.player < MAX_COOP_PLAYERS) {
+                            winnerName = a.coop->lobby().players[static_cast<std::size_t>(ev.player)].name;
+                            if (winnerName.empty()) {
+                                for (const TeammateState& tm : a.world->state().game.teammates) {
+                                    if (tm.slot == ev.player && !tm.name.empty()) {
+                                        winnerName = tm.name;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (winnerName.empty()) winnerName = Tw("Player ") + std::to_string(ev.player + 1);
+                    }
+                    a.banner.lastDuelEndWinner = winnerName;
+                } else if (ev.kind == EventKind::DictatorChosen) {
+                    a.banner.lastDictatorChosenTime = tickTime;
+                    a.banner.lastDictatorChosenMutator = ev.value;
+                } else if (ev.kind == EventKind::TacticalNukeDetonate) {
+                    a.banner.lastNukeDetonateTime = tickTime;
+                    a.banner.lastNukeDetonateKills = ev.value;
                 } else if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
                            (ev.kind == EventKind::UavActive || ev.kind == EventKind::OverdriveActive ||
                             (ev.kind == EventKind::MortarIncoming && ev.strength >= 0.99f))) {

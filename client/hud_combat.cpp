@@ -222,9 +222,9 @@ void drawDamageVignette(const HudFrame& f) {
     DrawRectangleGradientH(f.width - thickness, 0, thickness, f.height, inner, outer);
 }
 
-// --- Damage direction & detection arcs (disabled under EMP) ---
+// --- Damage direction & detection arcs (disabled under EMP or Selfish Deal disruption) ---
 void drawDamageAndDetectArcs(const HudFrame& f) {
-    if (f.empActive) return;
+    if (f.empActive || f.hs.overdrive.hudDisruptRemaining > 0.01f) return;
 
     for (const DamageIndicator& dmg : f.s.hud.damage) {
         const float d = angleDiff(f.cameraYaw, dmg.yaw); // positive = shooter is to the left
@@ -418,7 +418,6 @@ void drawCrosshair(const HudFrame& f) {
     const int chShape = f.e ? f.e->crosshairShape : CROSSHAIR_CROSS;
     const int chColor = f.e ? f.e->crosshairColor : 0;
     const float chSize = f.e ? f.e->crosshairSize : 1.0f;
-    const float chGap = f.e ? f.e->crosshairGap : 1.0f;
     const bool chDot = f.e ? f.e->crosshairDot : true;
     const bool chOutline = f.e ? f.e->crosshairOutline : true;
     const float chOutlineThick = chOutline ? (f.e ? std::clamp(f.e->crosshairOutlineThickness, 0.5f, 3.0f) : 1.0f) : 0.0f;
@@ -469,8 +468,7 @@ void drawCrosshair(const HudFrame& f) {
         return;
     }
 
-    const float baseGap = std::max(5.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy);
-    const float gap = baseGap * chGap;
+    const float gap = std::max(5.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy);
     const float len = 11.0f * f.m * chSize;
     const float thickness = std::max(2.0f, std::round(2.2f * f.m * (0.65f + 0.35f * chSize)));
     if (chShape == CROSSHAIR_CROSS || chShape == CROSSHAIR_T_SHAPE) {

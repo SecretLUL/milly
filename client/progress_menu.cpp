@@ -161,6 +161,8 @@ const char* challengeIcon(ChallengeKind kind) {
     case ChallengeKind::Bomber: return "enemy_bomber";
     case ChallengeKind::Shieldbearer: return "enemy_shieldbearer";
     case ChallengeKind::HardcoreWave: return "hardcore";
+    case ChallengeKind::Evacuation: return "medal_extracted";
+    case ChallengeKind::OverdriveWave: return "medal_overdrive_veteran";
     }
     return "challenge";
 }
@@ -183,6 +185,7 @@ std::string trophyDisplayNameUi(const Values& values, const std::string& id) {
     else if (id == "trophy_sniper_round") key = "trophies.sniper_round";
     else if (id == "trophy_bomber_detonator") key = "trophies.bomber_fuse";
     else if (id == "trophy_hardcore_skull") key = "trophies.hardcore_skull";
+    else if (id == "trophy_overdrive_hazard") key = "trophies.overdrive_hazard";
     const AttachmentValues* a = findAttachment(values, id, WeaponClass::AssaultRifle);
     const char* fallback = a ? a->name.c_str() : id.c_str();
     return key ? std::string(T(key, fallback)) : Tw(std::string(fallback));
@@ -197,6 +200,8 @@ std::string trophyDisplayInfoUi(const TrophyChallenge& ta) {
     if (ta.partId == "trophy_bomber_detonator") return Tf("trophies.eliminate_bombers", "Eliminate {0} Bombers.", {target});
     if (ta.partId == "trophy_hardcore_skull")
         return Tf("trophies.reach_wave_in_hardcore_mode", "Reach Wave {0} in Hardcore Mode.", {target});
+    if (ta.partId == "trophy_overdrive_hazard")
+        return Tf("trophies.reach_overdrive_wave", "Reach Wave {0} in Overdrive.", {target});
     return Tf("trophies.progress", "{0} / {1}", {"0", target});
 }
 
@@ -927,11 +932,11 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
     const float titleSize = s.fontSize * 0.82f;
 
     // --- Best stats: eight tiles in two rows ---
-    drawText(d, boldFont(), titleSize, a.x, a.y + 2.0f * m, styleColor(s.muted), T("progress.best_stats", "BEST STATS"));
-    const float ky = std::round(a.y + 24.0f * m);
-    const float kl = std::round(7.0f * m);
+    drawText(d, boldFont(), titleSize, a.x, a.y + 1.0f * m, styleColor(s.muted), T("progress.best_stats", "BEST STATS"));
+    const float ky = std::round(a.y + 21.0f * m);
+    const float kl = std::round(6.0f * m);
     const float kb = std::floor((width - 3.0f * kl) / 4.0f);
-    const float kh = std::round(92.0f * m);
+    const float kh = std::round(78.0f * m);
     {
         const int minutes = static_cast<int>(st.playtime / 60.0);
         const std::string playtimeStr = std::to_string(minutes / 60) + " h " + (minutes % 60 < 10 ? "0" : "") + std::to_string(minutes % 60) + " min";
@@ -971,11 +976,38 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
         }
     }
 
+    // --- Overdrive stats row (4 compact tiles) ---
+    const float odTitleY = std::round(ky + 2.0f * kh + kl + 9.0f * m);
+    const float odY = std::round(odTitleY + 21.0f * m);
+    const float odH = std::round(78.0f * m);
+    drawText(d, boldFont(), titleSize, a.x, odTitleY + 1.0f * m, styleColor(s.muted),
+             T("overdrive.stats_heading", "OVERDRIVE STATS"));
+    {
+        const ImU32 light = styleColor(s.text), accentCol = styleColor(s.accent);
+        const ImU32 hazGold = IM_COL32(242, 194, 32, 255);
+        auto odPos = [&](int col) {
+            ImGui::SetCursorScreenPos(ImVec2(a.x + static_cast<float>(col) * (kb + kl), odY));
+        };
+        odPos(0);
+        menuTile("medal_extracted", formatThousands(st.evacuations),
+                 T("overdrive.stats_evacuations", "Successful Evacuations"), kb, odH, IM_COL32(76, 232, 134, 255),
+                 st.evacuations > 0);
+        odPos(1);
+        menuTile("medal_overdrive_veteran", st.bestOverdriveWave > 0 ? std::to_string(st.bestOverdriveWave) : std::string("–"),
+                 T("overdrive.stats_best_wave", "Highest Overdrive Wave"), kb, odH, hazGold, st.bestOverdriveWave >= 20);
+        odPos(2);
+        menuTile("medal_duel_champion", formatThousands(st.duelWins),
+                 T("overdrive.stats_duel_wins", "Duel Wins"), kb, odH, accentCol);
+        odPos(3);
+        menuTile("loot_crate", formatThousands(st.mysteryCrates),
+                 T("overdrive.stats_mystery_crates", "Mystery Crates Opened"), kb, odH, light);
+    }
+
     // --- Separate PvP 1v1 stats row (4 compact tiles) ---
-    const float pvpTitleY = std::round(ky + 2.0f * kh + kl + 14.0f * m);
-    const float pvpY = std::round(pvpTitleY + 24.0f * m);
-    const float pvpH = std::round(88.0f * m);
-    drawText(d, boldFont(), titleSize, a.x, pvpTitleY + 2.0f * m, styleColor(s.muted), T("pvp.stats_heading", "PVP 1V1 STATS"));
+    const float pvpTitleY = std::round(odY + odH + 9.0f * m);
+    const float pvpY = std::round(pvpTitleY + 21.0f * m);
+    const float pvpH = std::round(78.0f * m);
+    drawText(d, boldFont(), titleSize, a.x, pvpTitleY + 1.0f * m, styleColor(s.muted), T("pvp.stats_heading", "PVP 1V1 STATS"));
     {
         const ImU32 light = styleColor(s.text), accentCol = styleColor(s.accent);
         const std::string wlVal = std::to_string(st.pvpWins) + " – " + std::to_string(st.pvpLosses);
@@ -1013,15 +1045,15 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
     }
 
     // --- Medal cabinet: all medals; earned ones colored with counter, unearned ones grayed out ---
-    const float my = std::round(pvpY + pvpH + 16.0f * m);
+    const float my = std::round(pvpY + pvpH + 10.0f * m);
     int earned = 0;
     for (int i = 0; i < MEDAL_COUNT; ++i) earned += st.medals[static_cast<std::size_t>(i)] > 0 ? 1 : 0;
-    drawText(d, boldFont(), titleSize, a.x, my + 2.0f * m, styleColor(s.muted), T("progress.medal_cabinet", "MEDAL CABINET"));
-    drawTextRight(d, regularFont(), titleSize, b.x, my + 2.0f * m, styleColor(s.muted),
+    drawText(d, boldFont(), titleSize, a.x, my + 1.0f * m, styleColor(s.muted), T("progress.medal_cabinet", "MEDAL CABINET"));
+    drawTextRight(d, regularFont(), titleSize, b.x, my + 1.0f * m, styleColor(s.muted),
                   Tf("progress.of_earned_hover_over_a", "{0} of {1} earned  ·  Hover over a medal to see how to earn it",
                      {std::to_string(earned), std::to_string(MEDAL_COUNT)}));
-    const float vy = std::round(my + 28.0f * m);
-    const float cabinetH = std::max(140.0f * m, b.y - vy);
+    const float vy = std::round(my + 22.0f * m);
+    const float cabinetH = std::max(120.0f * m, b.y - vy);
     ImGui::SetCursorScreenPos(ImVec2(a.x, vy));
     ImGui::BeginChild("medal_cabinet", ImVec2(width, cabinetH), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
     ImDrawList* vzl = ImGui::GetWindowDrawList();
@@ -1029,7 +1061,7 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
     const int perRow = 6;
     const int rows = (MEDAL_COUNT + perRow - 1) / perRow;
     const float zb = std::floor((usableW - kl * static_cast<float>(perRow - 1)) / static_cast<float>(perRow));
-    const float zh = std::round(112.0f * m);
+    const float zh = std::round(104.0f * m);
     const float r = std::round(std::min(28.0f * m, 0.25f * zh));
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     for (int i = 0; i < MEDAL_COUNT; ++i) {

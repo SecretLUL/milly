@@ -639,3 +639,112 @@ TEST_CASE("ENet MTU budget: PacketFieldKsWorld absolute hard-cap worst case stay
     CHECK(out.world.turret.sentries.size() == MAX_PLAYER_SENTRIES);
     CHECK(out.world.turret.drones.size() == MAX_HUNTER_DRONES);
 }
+
+TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p Overdrive snapshot < 1350 B") {
+    // 1. Worst-case PacketOverdriveWorld (every flag, 10 teammate visuals, 11 upgrades, prompt, duel top-3)
+    PacketOverdriveWorld ow;
+    ow.serverTick = 98765;
+    ow.world.active = true;
+    ow.world.evacVoteActive = true;
+    ow.world.evacVoteRemaining = 19.5f;
+    ow.world.voteEvacMask = 0x0155u;
+    ow.world.voteOverdriveMask = 0x02AAu;
+    ow.world.evacActive = true;
+    ow.world.evacHolding = true;
+    ow.world.evacSucceeded = false;
+    ow.world.evacRemaining = 44.5f;
+    ow.world.evacZonePos = {4.0f, 0.0f, 6.0f};
+    ow.world.evacZoneRadius = 8.5f;
+    ow.world.mutators = {ChaosMutator::ToxicFog, ChaosMutator::ArtilleryPanic};
+    ow.world.midWaveEvent = MidWaveEvent::OverchargeFever;
+    ow.world.midWaveRemaining = 14.8f;
+    ow.world.crateActive = true;
+    ow.world.crateOpening = true;
+    ow.world.crateOpener = 4;
+    ow.world.crateRouletteRemaining = 1.7f;
+    ow.world.crateOutcome = MysteryOutcome::ForbiddenMinigun;
+    ow.world.cratePos = {-12.0f, 0.0f, 18.0f};
+    ow.world.duelActive = true;
+    ow.world.duelKind = DuelKind::Headhunter;
+    ow.world.duelReward = DuelReward::TacticalNuke;
+    ow.world.duelRemaining = 27.3f;
+    ow.world.duelSoloTarget = 6;
+    ow.world.duelTop3 = {DuelLeaderEntry{2, 14}, DuelLeaderEntry{5, 11}, DuelLeaderEntry{0, 8}};
+    for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        OverdriveTeammateVisual tv;
+        tv.slot = static_cast<std::uint8_t>(i);
+        tv.crownStacks = 3;
+        tv.tempWeapon = OverdriveTempWeapon::ForbiddenMinigun;
+        tv.godMode = true;
+        tv.aggroMagnet = true;
+        tv.hudDisrupted = true;
+        ow.world.teammateVisuals.push_back(tv);
+    }
+    ow.player.upgradeTiers.fill(RUN_UPGRADE_MAX_TIER);
+    ow.player.promptKind = OverdrivePromptKind::UpgradeCards;
+    ow.player.promptOptions = {0, 3, 7};
+    ow.player.promptRemaining = 14.5f;
+    ow.player.crownStacks = 4;
+    ow.player.freeSelfRevive = true;
+    ow.player.tacticalNukeArmed = true;
+    ow.player.killTaxActive = true;
+    ow.player.tempWeapon = OverdriveTempWeapon::VexCannon;
+    ow.player.tempWeaponRemaining = 28.0f;
+    ow.player.godModeRemaining = 19.5f;
+    ow.player.hudDisruptRemaining = 14.5f;
+    ow.player.aggroMagnetRemaining = 14.5f;
+
+    const auto owRaw = packOverdriveWorld(ow);
+    checkUnderMtu("PacketOverdriveWorld (all blocks + 10 teammates active)", owRaw);
+    PacketOverdriveWorld owOut;
+    REQUIRE(unpackOverdriveWorld(owRaw.data(), owRaw.size(), owOut));
+    CHECK(owOut.world.active == ow.world.active);
+    CHECK(owOut.world.evacVoteActive == ow.world.evacVoteActive);
+    CHECK(owOut.world.voteEvacMask == ow.world.voteEvacMask);
+    CHECK(owOut.world.voteOverdriveMask == ow.world.voteOverdriveMask);
+    CHECK(owOut.world.evacActive == ow.world.evacActive);
+    CHECK(owOut.world.evacHolding == ow.world.evacHolding);
+    CHECK(owOut.world.mutators == ow.world.mutators);
+    CHECK(owOut.world.midWaveEvent == ow.world.midWaveEvent);
+    CHECK(owOut.world.crateActive == ow.world.crateActive);
+    CHECK(owOut.world.crateOutcome == ow.world.crateOutcome);
+    CHECK(owOut.world.duelActive == ow.world.duelActive);
+    CHECK(owOut.world.duelKind == ow.world.duelKind);
+    CHECK(owOut.world.duelReward == ow.world.duelReward);
+    CHECK(owOut.world.duelTop3 == ow.world.duelTop3);
+    CHECK(owOut.world.teammateVisuals == ow.world.teammateVisuals);
+    CHECK(owOut.player.upgradeTiers == ow.player.upgradeTiers);
+    CHECK(owOut.player.promptKind == OverdrivePromptKind::UpgradeCards);
+    CHECK(owOut.player.crownStacks == 4);
+    CHECK(owOut.player.tacticalNukeArmed);
+
+    // 2. 10-player VEX + Overdrive Snapshot must add 0 extra bytes and stay strictly under 1350 B
+    PacketSnapshot snap = makeBaseCoopSnapshot();
+    snap.waves.bossBlackoutRemaining = 12.0f;
+    snap.vex.active = true;
+    snap.vex.soldierIndex = 0;
+    snap.vex.phase = 3;
+    snap.vex.health = 18500.0f;
+    snap.vex.healthMax = 24000.0f;
+    snap.vex.shield = 5200.0f;
+    snap.vex.shieldMax = 6500.0f;
+    snap.vex.warnLaserActive = true;
+    snap.vex.rocketLaserActive = true;
+    for (int slot = 1; slot < MAX_COOP_PLAYERS; ++slot) {
+        snap.teammates.push_back(makeFullTeammate(slot, false, false));
+    }
+    for (int i = 0; i < 18; ++i) {
+        PacketSnapshot::EnemyEntry e;
+        e.index = static_cast<std::uint16_t>(i);
+        e.state.type = (i == 0) ? EnemyType::CommanderVex : EnemyType::Bomber;
+        e.state.health = (i == 0) ? 18500.0f : 120.0f;
+        e.state.maxHealth = e.state.health;
+        snap.enemies.push_back(e);
+    }
+    const auto baselineRaw = packSnapshot(snap);
+    snap.hasOverdrive = true;
+    for (std::size_t i = 1; i < snap.enemies.size(); ++i) snap.enemies[i].state.mini = true;
+    const auto snapRaw = packSnapshot(snap);
+    CHECK(snapRaw.size() == baselineRaw.size());
+    checkUnderMtu("10p VEX + Overdrive + 17 Mini enemies Snapshot", snapRaw);
+}

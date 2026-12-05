@@ -211,6 +211,11 @@ struct SandboxData {
     int enemiesRemaining = 0;
     bool wavesPaused = false;
     bool invulnerable = false;
+    bool overdriveActive = false;
+    ChaosMutator overdriveMutator1 = ChaosMutator::None;
+    ChaosMutator overdriveMutator2 = ChaosMutator::None;
+    MidWaveEvent overdriveMidEvent = MidWaveEvent::None;
+    int overdriveUpgradeTiers = 0;
 };
 
 struct SandboxResult {
@@ -225,6 +230,23 @@ struct SandboxResult {
     bool healAndPlates = false;
     bool ammoAndGrenades = false;
     bool allKillstreaks = false;
+    // v3.0 Overdrive (M1/M2 sandbox hooks)
+    bool toggleOverdrive = false;
+    bool cycleMutator1 = false;
+    bool cycleMutator2 = false;
+    bool cycleMidEvent = false;
+    bool grantNextUpgrade = false;
+    bool triggerUpgradeDraft = false;
+    bool triggerEvacVote = false;
+    bool startEvac = false;
+    bool spawnMysteryCrate = false;
+    int spawnMysteryForce = 0; // 0=random, 1=treat, 2=trick
+    bool startDuel = false;
+    bool grantCrown = false;
+    bool armNuke = false;
+    bool triggerVexMode = false;
+    bool triggerDictator = false;
+    bool resetOverdrive = false;
 };
 
 // Which sounds the menu triggers this frame (main program plays them).
@@ -341,6 +363,11 @@ struct ResultsData {
     Appearance ownProfile;
     std::array<Appearance, MAX_COOP_PLAYERS> teamProfile;
     bool hardcore = false;
+    bool evacVictory = false;
+    int evacBonusXp = 0;
+    int ownDuelWins = 0;
+    int ownMysteryCrates = 0;
+    int ownMaxCrownStacks = 0;
     // 1v1 PvP match results
     bool isPvp1v1 = false;
     int pvpOwnScore = 0;

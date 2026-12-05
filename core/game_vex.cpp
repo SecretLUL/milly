@@ -416,6 +416,9 @@ int Game::chooseVexTargetPlayer(std::size_t index) const {
         if (s_.player.dead || s_.player.downed || s_.player.bledOut) return -1;
         return 0;
     }
+    if (const int mag = activeAggroMagnetSlot(); mag >= 0) {
+        return mag;
+    }
     const SoldierState& g = s_.soldiers[index];
     const SoldierInternal& intern = soldiers_[index];
     const float t = vexCoopOffenseFactor();

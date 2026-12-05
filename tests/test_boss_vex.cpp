@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 3);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 17); // v16: 33 medals (compact encoding)
+    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");
@@ -759,10 +759,15 @@ TEST_CASE("VEX M1 Rewards & Status: blackout helper, guaranteed loot, BossKill X
     CHECK(game.state().player.vexBuffWaves == buffWaves);
 
     // Each full buff wave (11, 12, ...) counts down one wave during the intermission afterwards;
-    // after the last buff wave the buff expires.
+    // after the last buff wave the buff expires. Wave 10 opens the 20s Evacuate/Overdrive vote
+    // (which defaults to Overdrive on timeout), so step through Break until Combat begins.
     for (int i = 1; i <= buffWaves; ++i) {
         CAPTURE(i);
-        runTicks(game, 0, seconds(values->waves.intermission) + 5);
+        const int maxBreakTicks = seconds(values->overdrive.voteDuration + values->overdrive.upgradePickDuration +
+                                          values->waves.intermission + 8.0f);
+        for (int t = 0; t < maxBreakTicks && game.state().waves.phase == WavePhase::Break; ++t) {
+            runTicks(game, 0, 1);
+        }
         REQUIRE(game.state().waves.wave == 10 + i);
         REQUIRE(game.state().waves.phase == WavePhase::Combat);
         CHECK(game.state().player.vexBuffWaves == buffWaves - i + 1);

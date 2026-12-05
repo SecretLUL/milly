@@ -94,11 +94,13 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
     {
         // Accent bar across the entire top edge.
         const ImVec2 a = ImGui::GetWindowPos();
-        zl->AddRectFilled(a, ImVec2(a.x + ImGui::GetWindowWidth(), a.y + std::max(3.0f, std::round(4.0f * m))), styleColor(s.accent));
+        const ImU32 topCol = (!d.isPvp1v1 && d.evacVictory) ? IM_COL32(62, 232, 138, 255) : styleColor(s.accent);
+        zl->AddRectFilled(a, ImVec2(a.x + ImGui::GetWindowWidth(), a.y + std::max(3.0f, std::round(4.0f * m))), topCol);
     }
 
     const bool hasProgress = d.values && d.before && d.after && d.values->progress.loaded;
     const bool newBestWave = !d.isPvp1v1 && hasProgress && d.wave > 0 && d.wave > d.before->stats.bestWave;
+    float pveHeaderRightX = 0.0f;
     if (d.isPvp1v1) {
         const char* pvpHeadline = d.pvpCancelled ? T("pvp.results_cancelled", "MATCH CANCELLED")
                                                  : (d.pvpWon ? T("pvp.results_victory", "VICTORY")
@@ -139,7 +141,26 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                  "Opponent left the match – no win or loss counted, earned kill XP kept."));
         }
     } else {
-        styleHeading(T("results.match_over", "MATCH OVER"), 1.7f, true);
+        const char* pveHeadline = d.evacVictory ? T("overdrive.results_victory", "EVACUATION VICTORY")
+                                                : T("results.match_over", "MATCH OVER");
+        styleHeading(pveHeadline, 1.7f, true);
+        const ImVec2 wp = ImGui::GetWindowPos();
+        pveHeaderRightX = wp.x + 26.0f * m + boldFont()->CalcTextSizeA(s.fontSize * 1.7f, 10000.0f, 0.0f, pveHeadline).x;
+        if (d.evacVictory) {
+            const std::string bonusTxt =
+                Tf("overdrive.results_bonus_pill", "EXTRACTED  ·  +{0} XP", {formatThousands(d.evacBonusXp)});
+            const float g = s.fontSize * 0.96f;
+            const ImVec2 ts = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, bonusTxt.c_str());
+            const float bx = pveHeaderRightX + 18.0f * m;
+            const float by = wp.y + 24.0f * m;
+            const float bh = std::round(32.0f * m);
+            const float bw = ts.x + 26.0f * m;
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), IM_COL32(18, 86, 46, 228), 3.0f * m);
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + std::round(4.0f * m), by + bh), IM_COL32(76, 232, 134, 255));
+            zl->AddText(boldFont(), g, ImVec2(bx + 14.0f * m, by + 0.5f * (bh - g)), IM_COL32(228, 255, 240, 255),
+                        bonusTxt.c_str());
+            pveHeaderRightX = bx + bw;
+        }
     }
     if (d.hardcore && !d.isPvp1v1) {
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -147,7 +168,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
         const float iconH = std::round(20.0f * m);
         const char* hcText = T("hardcore.hardcore_bonus_200_xp", "Hardcore Bonus (+200 % XP)");
         const ImVec2 ts = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, hcText);
-        const float bx = wp.x + 26.0f * m + boldFont()->CalcTextSizeA(s.fontSize * 1.7f, 10000.0f, 0.0f, T("results.match_over", "MATCH OVER")).x + 22.0f * m;
+        const float bx = pveHeaderRightX + 16.0f * m;
         const float by = wp.y + 24.0f * m;
         const float bh = std::round(32.0f * m);
         const float bw = iconH + ts.x + 26.0f * m;
@@ -293,13 +314,13 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                                            : Tf("results.you_2", "{0} (You)", {d.ownName});
             players.push_back({selfName, d.kills, d.headshots, d.ownRevives, d.ownAssists,
                                d.ownSaviorKills, d.ownExplosionKills, d.ownSpecialistKills, d.damage,
-                               d.ownDamageTaken, d.wave});
+                               d.ownDamageTaken, d.wave, d.ownDuelWins, d.ownMysteryCrates, d.ownMaxCrownStacks});
             if (d.coop) {
                 for (const TeammateState& mp : d.team) {
                     if (mp.active) {
                         players.push_back({mp.name, mp.kills, mp.headshots, mp.revives, mp.assists,
                                            mp.saviorKills, mp.explosionKills, mp.specialistKills, mp.damage,
-                                           mp.damageTaken, d.wave});
+                                           mp.damageTaken, d.wave, mp.duelWins, mp.mysteryCrates, mp.maxCrownStacks});
                     }
                 }
             }
@@ -352,6 +373,29 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                      d.coop ? Tf("results.damage_2", "{0}: {1} damage",
                                                  {a.playerName, formatThousands(a.value)})
                                             : Tf("results.damage_3", "{0} damage", {formatThousands(a.value)})});
+                    break;
+                case RoundAwardKind::DuelKing:
+                    cards.push_back({"medal_duel_champion", T("results.duel_king", "Duel King"),
+                                     d.coop ? Tf("results.duel_wins_coop", "{0}: {1} duel wins",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : (a.value == 1 ? std::string(T("results.duel_win_one", "1 duel won"))
+                                                            : Tf("results.duel_wins_solo", "{0} duels won",
+                                                                 {std::to_string(a.value)}))});
+                    break;
+                case RoundAwardKind::ChaosMagnet:
+                    cards.push_back({"loot_crate", T("results.chaos_magnet", "Chaos Magnet"),
+                                     d.coop ? Tf("results.mystery_crates_coop", "{0}: {1} crates opened",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : (a.value == 1 ? std::string(T("results.mystery_crate_one", "1 crate opened"))
+                                                            : Tf("results.mystery_crates_solo", "{0} crates opened",
+                                                                 {std::to_string(a.value)}))});
+                    break;
+                case RoundAwardKind::CrownBearer:
+                    cards.push_back({"medal_crowned", T("results.crown_bearer", "Crown Bearer"),
+                                     d.coop ? Tf("results.crown_stacks_coop", "{0}: Crown x{1}",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : Tf("results.crown_stacks_solo", "Crown x{0}",
+                                                 {std::to_string(a.value)})});
                     break;
                 }
             }

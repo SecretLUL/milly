@@ -131,7 +131,7 @@ level_9  = ["silencer"]
 level_10 = ["match_trigger"]
 level_11 = ["armor_piercing", "mag_compact"]
 level_12 = ["shoulder_stock", "camo_sand"]
-level_13 = ["subsonic"]
+level_13 = ["subsonic", "quickscope_optic"]
 level_14 = ["barrel_heavy"]
 level_15 = ["mag_drum", "barrel_carbon"]
 level_16 = ["incendiary"]
@@ -197,7 +197,7 @@ level_9  = ["grip_ergonomic"]
 level_10 = ["grenade_ap"]
 level_11 = ["barrel_long", "tactical_laser"]
 level_12 = ["stock_heavy", "camo_sand"]
-level_13 = ["angled_grip"]
+level_13 = ["angled_grip", "quickscope_optic"]
 level_14 = ["match_trigger", "stock_assault"]
 level_15 = ["grenade_hv"]
 level_16 = ["grenade_incendiary"]
@@ -393,7 +393,7 @@ level_7  = ["flashlight"]
 level_8  = ["stock_light"]
 level_9  = ["barrel_short"]
 level_10 = ["grip_ergonomic", "tactical_laser"]
-level_11 = ["rocket_tandem"]
+level_11 = ["rocket_tandem", "quickscope_optic"]
 level_12 = ["camo_sand"]
 level_13 = ["stock_assault"]
 level_14 = ["barrel_long"]
@@ -415,7 +415,7 @@ level_7  = ["flashlight", "handstop"]
 level_8  = ["tank_light"]
 level_9  = ["barrel_short"]
 level_10 = ["grip_ergonomic", "tactical_laser"]
-level_11 = ["fuel_napalm"]
+level_11 = ["fuel_napalm", "quickscope_optic"]
 level_12 = ["camo_sand"]
 level_13 = ["angled_grip", "nozzle_pressure"]
 level_14 = ["barrel_long", "match_trigger"]
@@ -451,6 +451,10 @@ count  = 20
 [trophies.trophy_hardcore_skull]
 challenge = "hardcore_wave"
 count  = 10
+
+[trophies.trophy_overdrive_hazard]
+challenge = "overdrive_wave"
+count  = 20
 
 [skins_player_level]
 camo_arctic      = 2
@@ -1162,6 +1166,15 @@ name      = "Galaxy"
 condition = "player_level"
 count    = 100
 pattern    = "camo_galaxy"
+
+[profile.banner_overdrive]
+type       = "banner"
+order        = 12
+name      = "OVERDRIVE"
+condition = "evacuations"
+count    = 1
+pattern    = "camo_hazard"
+color     = "#F2C220"
 
 [challenges]
 daily_count     = 3

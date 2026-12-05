@@ -567,6 +567,28 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         s.fieldKs = FieldKsWorld{};
         lastFieldKs_ = PacketFieldKsWorld{}; // also reset tick: after "Again", counting starts fresh
     }
+    // v18: Overdrive world + own Overdrive player state arrive in PacketOverdriveWorld.
+    if (snap.hasOverdrive) {
+        s.overdrive = lastOverdrive_.world;
+        s.player.overdrive = lastOverdrive_.player;
+        s.hud.duelWins = s.player.overdrive.roundDuelWins;
+        s.hud.mysteryCrates = s.player.overdrive.roundMysteryCrates;
+        s.hud.maxCrownStacks = s.player.overdrive.roundMaxCrownStacks;
+        for (TeammateState& tm : s.teammates) {
+            for (const OverdriveTeammateVisual& tv : s.overdrive.teammateVisuals) {
+                if (static_cast<int>(tv.slot) == tm.slot) {
+                    tm.duelWins = tv.roundDuelWins;
+                    tm.mysteryCrates = tv.roundMysteryCrates;
+                    tm.maxCrownStacks = tv.roundMaxCrownStacks;
+                    break;
+                }
+            }
+        }
+    } else {
+        s.overdrive = OverdriveWorldState{};
+        s.player.overdrive = OverdrivePlayerState{};
+        lastOverdrive_ = PacketOverdriveWorld{};
+    }
 }
 
 void CoopClient::applyEvents(World& world, const PacketEvents& ep) {
@@ -700,6 +722,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                     serverClockOffset_ = 0.0;
                     snapBuffer_.clear();
                     inputHistory_.clear();
+                    lastOverdrive_ = PacketOverdriveWorld{};
                     teammateChangeQueue_.clear();
                     sigReturnedToLobby_ = true;
                 }
@@ -720,6 +743,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 nextSeq_ = 1;
                 lastServerTick_ = 0;
                 lastFieldKs_ = PacketFieldKsWorld{}; // v14: new round, new beat count
+                lastOverdrive_ = PacketOverdriveWorld{};
                 renderServerTick_ = 0;
                 renderServerTickFrac_ = 0;
                 hasServerClock_ = false;
@@ -777,6 +801,15 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                         lastFieldKs_ = std::move(fk);
                     }
                 }
+            } else if (msg.packetKind == PacketKind::OverdriveWorld) {
+                // v18: Overdrive & Chaos world + per-player state (newest wins).
+                if (phase_ == Phase::InGame) {
+                    PacketOverdriveWorld ow;
+                    if (unpackOverdriveWorld(msg.data.data(), msg.data.size(), ow) &&
+                        static_cast<std::int32_t>(ow.serverTick - lastOverdrive_.serverTick) >= 0) {
+                        lastOverdrive_ = std::move(ow);
+                    }
+                }
             } else if (msg.packetKind == PacketKind::EventPacket) {
                 if (phase_ == Phase::InGame && world) {
                     PacketEvents ep;
@@ -803,6 +836,11 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     // round-start facing for both outbound input and local prediction so last round's mouse angle
     // never overwrites spawn orientation.
     Input effectiveInput = input;
+    const bool evacFrozen =
+        game->state().waves.phase == WavePhase::End && game->state().overdrive.evacSucceeded;
+    if (evacFrozen) {
+        effectiveInput.buttons = 0;
+    }
     if (pvpLookSnapPending_) {
         effectiveInput.yaw = pvpLookSnapYaw_;
         effectiveInput.pitch = pvpLookSnapPitch_;
@@ -823,6 +861,7 @@ void CoopClient::stepInGame(World& world, const Input& input) {
 
     inputHistory_.push_back({seq, targetTick, effectiveInput, targetTickFrac});
     while (inputHistory_.size() > 3) inputHistory_.pop_front();
+    if (evacFrozen) return;
 
     // 2. Locally predict own movement & weapon (0 ms input delay).
     const int ammoBefore = game->state().weapon.ammo;

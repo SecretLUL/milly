@@ -86,25 +86,37 @@ Instance makeInst(const Mat4& transform, unsigned int color, InstanceKind kind, 
 // Draws the model at `base` (weapon space -> world). rotation: angle of barrel cluster; heat 0..1 tints the barrels.
 // firstPerson: The hands on the model receive the character skin colors (client/arm_colors.h).
 void drawMinigunModel(std::vector<Instance>& dst, const MinigunParts& t, const Mat4& base, const Mat4& fixedBase,
-                      bool withFixed, float rotation, float heat, float fade, bool firstPerson = false) {
+                      bool withFixed, float rotation, float heat, float fade, bool firstPerson = false,
+                      bool forbiddenGold = false) {
     if (withFixed) {
         for (const WeaponPart& q : t.fixed) {
-            dst.push_back(makeInst(fixedBase * q.transform, firstPerson ? armColor(q.color) : q.color, q.kind, q.shape, fade));
+            unsigned int col = firstPerson ? armColor(q.color) : q.color;
+            InstanceKind kind = q.kind;
+            if (forbiddenGold && (!firstPerson || col == q.color)) {
+                col = (q.kind == InstanceKind::Emissive) ? 0xFFD440u
+                      : ((q.color & 0xFFu) > 0x3Au ? 0xD89B24u : 0x111318u);
+            }
+            dst.push_back(makeInst(fixedBase * q.transform, col, kind, q.shape, fade));
         }
     }
     const Mat4 rot = base * rotationZ(rotation);
-    const bool hot = fade <= 0.0f && heat > 0.15f;
-    const bool intense = fade <= 0.0f && heat > 0.65f;
+    const bool hot = fade <= 0.0f && (heat > 0.15f || forbiddenGold);
+    const bool intense = fade <= 0.0f && (heat > 0.65f || forbiddenGold);
     for (std::size_t k = 0; k < t.rotating.size(); ++k) {
         const WeaponPart& q = t.rotating[k];
-        unsigned int color = q.color;
-        if (hot && t.isBarrel[k]) color = intense ? 0x6E2412u : 0x45221Au;
+        unsigned int color = forbiddenGold ? (t.isBarrel[k] ? 0x1C1610u : 0xD89B24u) : q.color;
+        if (hot && t.isBarrel[k]) {
+            color = forbiddenGold ? 0x8F5E14u : (intense ? 0x6E2412u : 0x45221Au);
+        }
         dst.push_back(makeInst(rot * q.transform, color, q.kind, q.shape, fade));
         if (hot && t.isBarrel[k]) {
             // Glowing barrel tips in front of the muzzle plate (visible between the front clamps)
             const Vec3 center{q.transform.m[12], q.transform.m[13], 0.0f};
-            const float glow = 0.10f + 0.16f * std::clamp(heat, 0.0f, 1.0f);
-            const unsigned int gc = intense ? ((k & 1) ? 0xFF8C2Cu : 0xFF5A16u) : 0xCC2E10u;
+            const float glow = forbiddenGold ? (0.14f + 0.10f * std::clamp(heat, 0.0f, 1.0f))
+                                             : (0.10f + 0.16f * std::clamp(heat, 0.0f, 1.0f));
+            const unsigned int gc = forbiddenGold
+                                        ? ((k & 1) ? 0xFFE46Au : 0xFFA818u)
+                                        : (intense ? ((k & 1) ? 0xFF8C2Cu : 0xFF5A16u) : 0xCC2E10u);
             dst.push_back(makeInstance(rot * translation({center.x, center.y, 0.512f - 0.5f * glow}) * rotationX(0.5f * PI) *
                                            scaling({0.0228f, glow, 0.0228f}),
                                        gc, InstanceKind::Emissive, Shape::Cylinder));
@@ -113,16 +125,19 @@ void drawMinigunModel(std::vector<Instance>& dst, const MinigunParts& t, const M
 }
 
 // Rotary muzzle flash: star of glowing spikes plus bright core, flickers over `time`.
-void drawMuzzleFlash(std::vector<Instance>& dst, const Mat4& muzzle, float intensity, float time) {
+void drawMuzzleFlash(std::vector<Instance>& dst, const Mat4& muzzle, float intensity, float time,
+                     bool forbiddenGold = false) {
     const float f = std::clamp(intensity, 0.0f, 1.5f) * (0.80f + 0.30f * std::sin(time * 61.0f));
     for (int k = 0; k < 4; ++k) {
         const float w = time * 23.0f + static_cast<float>(k) * (0.25f * PI);
+        const unsigned int col = forbiddenGold ? ((k % 2 == 0) ? 0xFFE868u : 0xFF9E18u)
+                                               : ((k % 2 == 0) ? 0xFFB84Cu : 0xFF6820u);
         dst.push_back(makeInstance(muzzle * translation({0.0f, 0.0f, 0.06f}) * rotationZ(w) *
                                        scaling({0.24f * f, 0.032f * f, 0.20f * f}),
-                                   k % 2 == 0 ? 0xFFB84Cu : 0xFF6820u, InstanceKind::Emissive));
+                                   col, InstanceKind::Emissive));
     }
     dst.push_back(makeInstance(muzzle * translation({0.0f, 0.0f, 0.03f}) * scaling({0.09f * f, 0.09f * f, 0.12f * f}),
-                               0xFFF0C8u, InstanceKind::Emissive, Shape::Bevel));
+                               forbiddenGold ? 0xFFF8D0u : 0xFFF0C8u, InstanceKind::Emissive, Shape::Bevel));
 }
 
 // Scene game time (for animations without own time parameter, e.g. teammate barrels).
@@ -394,21 +409,135 @@ bool drawFirstPersonKsJuggernaut(const World& world, const GameState& sView, con
     return true;
 }
 
-bool drawTeammateWeaponKsJuggernaut(std::vector<Instance>& instances, const TeammateState& m, const Mat4& frame) {
-    if (m.downed || (m.ksJuggernautBits & 1u) == 0u) return false;
-    const bool firing = (m.ksJuggernautBits & 2u) != 0u;
+bool drawFirstPersonForbiddenMinigun(const GameState& sView, const CameraData& camera, double targetTime,
+                                     SceneFrame& frame) {
+    const PlayerState& p = sView.player;
+    static bool wasActive = false;
+    static double equipStart = 0.0, lastTime = -1.0;
+    static float spinSpeed = 0.0f, angle = 0.0f, heat = 0.25f;
+    if (p.overdrive.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun || p.ksJuggernaut.suitActive ||
+        p.mortarAiming) {
+        wasActive = false;
+        return false;
+    }
+    const double dt = lastTime < 0.0 ? 0.0 : std::clamp(targetTime - lastTime, 0.0, 0.1);
+    lastTime = targetTime;
+    if (!wasActive) {
+        wasActive = true;
+        equipStart = targetTime;
+    }
+    const bool firing = sView.weapon.muzzleFlash > 0.04f;
+    spinSpeed = approach(spinSpeed, firing ? 26.0f : 4.5f, static_cast<float>(dt) * (firing ? 60.0f : 24.0f));
+    angle = std::fmod(angle + spinSpeed * static_cast<float>(dt), 2.0f * PI);
+    heat = firing ? std::min(heat + static_cast<float>(dt) / 3.0f, 1.0f)
+                  : std::max(heat - static_cast<float>(dt) / 5.0f, 0.25f);
+    const float equip = smoothstep(std::clamp(static_cast<float>((targetTime - equipStart) / 0.24), 0.0f, 1.0f));
+
+    const ViewState& v = sView.view;
+    const float spr = smoothstep(std::clamp(p.sprintRatio, 0.0f, 1.0f));
+    const float time = static_cast<float>(targetTime);
+    Vec3 pos{0.20f, -0.24f, 0.44f};
+    pos.x += 0.012f * std::sin(v.bobPhase) * v.bobStrength + 0.20f * v.swayYaw + 0.05f * spr;
+    pos.y += 0.010f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing - 0.07f * spr - 0.11f * (1.0f - equip);
+    pos.z -= 0.014f * v.weaponKick + 0.03f * spr;
+    if (firing) {
+        pos.x += 0.0032f * std::sin(time * 97.0f);
+        pos.y += 0.0032f * std::sin(time * 83.0f + 1.3f);
+    }
+    const float yaw = -0.10f - 0.40f * spr + 1.0f * v.swayYaw;
+    const float pitch = -0.09f + 0.18f * (1.0f - equip) + 0.12f * spr + 0.9f * v.swayPitch;
+    const float roll = 0.08f + 0.10f * spr;
+    const Mat4 transform = cameraTransform(camera) * translation(pos) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll);
+
+    const MinigunParts& t = minigunParts(true);
+    drawMinigunModel(frame.nearView, t, transform, transform, true, angle, heat, 0.0f, true, true);
+    if (firing) drawMuzzleFlash(frame.nearView, transform * translation(t.muzzle), 0.65f, time, true);
+    return true;
+}
+
+bool drawFirstPersonVexCannon(const GameState& sView, const CameraData& camera, double targetTime, SceneFrame& frame) {
+    const PlayerState& p = sView.player;
+    static bool wasActive = false;
+    static double equipStart = 0.0;
+    if (p.overdrive.tempWeapon != OverdriveTempWeapon::VexCannon || p.ksJuggernaut.suitActive || p.mortarAiming) {
+        wasActive = false;
+        return false;
+    }
+    if (!wasActive) {
+        wasActive = true;
+        equipStart = targetTime;
+    }
+
+    const float equip = smoothstep(std::clamp(static_cast<float>((targetTime - equipStart) / 0.24), 0.0f, 1.0f));
+    const bool firing = sView.weapon.muzzleFlash > 0.04f;
+    const ViewState& v = sView.view;
+    const float spr = smoothstep(std::clamp(p.sprintRatio, 0.0f, 1.0f));
+    const float time = static_cast<float>(targetTime);
+
+    Vec3 pos{0.21f, -0.155f, 0.54f};
+    pos.x += 0.011f * std::sin(v.bobPhase) * v.bobStrength + 0.18f * v.swayYaw + 0.05f * spr;
+    pos.y += 0.009f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing - 0.06f * spr -
+             0.10f * (1.0f - equip);
+    pos.z -= 0.030f * v.weaponKick + 0.02f * spr;
+    if (firing) {
+        pos.x += 0.0028f * std::sin(time * 91.0f);
+        pos.y += 0.0028f * std::sin(time * 79.0f + 1.1f);
+    }
+    const float yaw = -0.09f - 0.35f * spr + 0.95f * v.swayYaw;
+    const float pitch = -0.03f + 0.16f * (1.0f - equip) + 0.10f * spr + 0.85f * v.swayPitch;
+    const float roll = 0.04f + 0.08f * spr;
+    const Mat4 transform =
+        cameraTransform(camera) * translation(pos) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll);
+
+    const Mat4 gunFrame = transform * scaling({0.78f, 0.78f, 0.78f});
+    drawVexComboRifle(frame.nearView, &frame.nearView, gunFrame, firing, firing, 0.0f, targetTime);
+
+    // First-person armored hands & forearms holding rear pistol grip & forward foregrip
+    const ArmColors& ac = armColors();
+    auto addArmPart = [&](const Mat4& local, unsigned int col, InstanceKind k, Shape s) {
+        frame.nearView.push_back(makeInstance(gunFrame * local, col, k, s));
+    };
+    addArmPart(translation({-0.018f, -0.105f, -0.225f}) * rotationX(0.18f) * scaling({0.066f, 0.095f, 0.078f}),
+               ac.glove, InstanceKind::WeaponPolymer, Shape::Bevel);
+    addArmPart(translation({-0.055f, -0.135f, -0.34f}) * rotationY(0.28f) * rotationX(0.15f) *
+                   scaling({0.078f, 0.076f, 0.24f}),
+               ac.sleeve, InstanceKind::WeaponPolymer, Shape::Bevel);
+    addArmPart(translation({0.018f, -0.095f, 0.175f}) * rotationX(-0.08f) * scaling({0.064f, 0.090f, 0.074f}),
+               ac.glove, InstanceKind::WeaponPolymer, Shape::Bevel);
+    addArmPart(translation({0.135f, -0.155f, 0.05f}) * rotationY(-0.62f) * rotationX(0.24f) *
+                   scaling({0.078f, 0.076f, 0.30f}),
+               ac.sleeve, InstanceKind::WeaponPolymer, Shape::Bevel);
+
+    if (firing) {
+        const float flashScale = 0.72f * std::clamp(sView.weapon.muzzleFlash, 0.2f, 1.0f);
+        drawMuzzleFlash(frame.nearView, gunFrame * translation({0.0f, 0.042f, 0.62f}), flashScale, time, true);
+        frame.nearView.push_back(makeInstance(gunFrame * translation({0.0f, -0.032f, 0.59f}) *
+                                                  scaling({0.085f * flashScale, 0.085f * flashScale, 0.14f * flashScale}),
+                                              0xFF6A18, InstanceKind::Emissive, Shape::Bevel));
+    }
+    return true;
+}
+
+bool drawTeammateWeaponKsJuggernaut(std::vector<Instance>& instances, const TeammateState& m, const Mat4& frame,
+                                    OverdriveTempWeapon tempWeapon) {
+    const bool suit = (m.ksJuggernautBits & 1u) != 0u;
+    const bool forbidden = !suit && tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+    if (m.downed || (!suit && !forbidden)) return false;
+    const bool firing = suit ? ((m.ksJuggernautBits & 2u) != 0u) : (m.muzzleFlash > 0.04f);
     TeammateSpin& d = gTeammateSpin[static_cast<std::size_t>(std::clamp(m.slot, 0, MAX_COOP_PLAYERS - 1))];
     const float dt = d.time < 0.0 ? 0.0f : static_cast<float>(std::clamp(gSceneTime - d.time, 0.0, 0.1));
     d.time = gSceneTime;
-    d.speed = approach(d.speed, firing ? 24.0f : 0.0f, dt * (firing ? 55.0f : 26.0f));
+    d.speed = approach(d.speed, firing ? 24.0f : (forbidden ? 4.0f : 0.0f), dt * (firing ? 55.0f : 26.0f));
     d.angle = std::fmod(d.angle + d.speed * dt, 2.0f * PI);
-    d.heat = firing ? std::min(d.heat + dt / 8.0f, 1.0f) : std::max(d.heat - dt / 4.0f, 0.0f);
-    // Matches the Juggernaut hip-carry weapon frame configured by configureTeammateJuggernautPose
-    // (without the enemy Juggernaut's red underbarrel targeting laser module).
+    d.heat = firing ? std::min(d.heat + dt / 8.0f, 1.0f) : std::max(d.heat - dt / 4.0f, forbidden ? 0.25f : 0.0f);
     const Mat4 transform = frame * enemyMinigunTransform();
     const MinigunParts& t = minigunParts(false);
-    drawMinigunModel(instances, t, transform, transform, true, d.angle, std::max(d.heat - 0.15f, 0.0f) * 1.18f, 0.0f);
-    if (firing) drawMuzzleFlash(instances, transform * translation(t.muzzle), 1.0f, static_cast<float>(gSceneTime) + 0.7f * static_cast<float>(m.slot));
+    drawMinigunModel(instances, t, transform, transform, true, d.angle,
+                     forbidden ? d.heat : std::max(d.heat - 0.15f, 0.0f) * 1.18f, 0.0f, false, forbidden);
+    if (firing) {
+        drawMuzzleFlash(instances, transform * translation(t.muzzle), 1.0f,
+                        static_cast<float>(gSceneTime) + 0.7f * static_cast<float>(m.slot), forbidden);
+    }
     return true;
 }
 

@@ -93,6 +93,12 @@ Color badgeColor(Medal m) {
     case Medal::RiskTaker: return Color{200, 70, 120, 255};
     case Medal::GuardianAngel: return Color{72, 176, 104, 255};
     case Medal::LastBreath: return Color{184, 50, 72, 255};
+    case Medal::Extracted: return Color{54, 204, 128, 255};
+    case Medal::OverdriveVeteran: return Color{242, 194, 32, 255};
+    case Medal::Crowned: return Color{236, 178, 42, 255};
+    case Medal::DuelChampion: return Color{226, 108, 44, 255};
+    case Medal::ClownSurvivor: return Color{214, 72, 146, 255};
+    case Medal::DoubleChaos: return Color{196, 56, 232, 255};
     }
     return WHITE_COL;
 }
@@ -301,6 +307,21 @@ DownedFeedInfo describeDownedCause(const KillFeedEntry& k) {
         info.causeLabel = T("killfeed.cause_bled_out", "Bled Out");
         info.accent = RED_COL;
         break;
+    case DownedCause::ToxicFog:
+        info.causeIcon = "warning";
+        info.causeLabel = T("killfeed.cause_toxic_fog", "Toxic Fog");
+        info.accent = Color{84, 240, 96, 255};
+        break;
+    case DownedCause::ArtilleryPanic:
+        info.causeIcon = "streak_mortar";
+        info.causeLabel = T("killfeed.cause_artillery_panic", "Artillery Strike");
+        info.accent = Color{255, 86, 60, 255};
+        break;
+    case DownedCause::Bloodlust:
+        info.causeIcon = "health";
+        info.causeLabel = T("killfeed.cause_bloodlust", "Bloodlust Bleed");
+        info.accent = Color{225, 48, 68, 255};
+        break;
     case DownedCause::Unknown:
     default:
         info.causeIcon = "damage_player";
@@ -349,6 +370,7 @@ void drawXpChain(const HudFrame& f) {
         case XpKind::BossKill: what = T("bosses.boss_kill", "Boss Kill"); color = Color{255, 110, 75, 255}; break;
         case XpKind::PvpRoundWin: what = T("pvp.xp_round_win", "Round Win"); color = Color{130, 235, 165, 255}; break;
         case XpKind::PvpMatchWin: what = T("pvp.xp_match_win", "Match Victory"); color = f.yellow; break;
+        case XpKind::Evacuation: what = T("overdrive.xp_evacuation", "Evacuation Bonus"); color = Color{95, 245, 165, 255}; break;
         case XpKind::Kill: break;
         }
         const std::string line = "+" + std::to_string(xp.points) + "  " + what;
@@ -544,8 +566,24 @@ void drawHealthAndArmor(const HudFrame& f) {
                    color);
         f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
 
-        // Armor: vest segments above the number, spare plates as icons above that.
-        if (f.hs.armorMax > 0.0f) {
+        // Armor: VEX Exo Armor (huge +500 bonus armor) or regular vest plate segments.
+        if (f.hs.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon && f.hs.armorMax > 250.0f) {
+            const float armRatio = std::clamp(f.hs.armor / std::max(f.hs.armorMax, 1.0f), 0.0f, 1.0f);
+            const float py = y - f.largeFont - 24.0f * f.m;
+            const float ph = 12.0f * f.m;
+            const Color vexOrange{255, 138, 42, 255};
+            const Color vexGold{255, 214, 86, 255};
+            DrawRectangleRec(Rectangle{x - 2.0f, py - 2.0f, w + 4.0f, ph + 4.0f}, SHADOW_COL);
+            DrawRectangleRec(Rectangle{x, py, w * armRatio, ph}, vexOrange);
+            const float ag = 0.78f * f.smallFont;
+            const std::string lbl = T("overdrive.vex_armor_label", "VEX EXO ARMOR");
+            const std::string valStr = std::to_string(static_cast<int>(std::ceil(std::max(f.hs.armor, 0.0f)))) +
+                                       " / " + std::to_string(static_cast<int>(std::lround(f.hs.armorMax)));
+            const float ly = py - ag - 6.0f * f.m;
+            f.hud.textOutline(lbl, x, ly, ag, vexGold);
+            f.hud.textOutline(valStr, x + w - f.hud.textWidth(valStr, ag), ly, ag, WHITE_COL);
+            f.hud.occupyBottomLeftUntil(ly - 10.0f * f.m);
+        } else if (f.hs.armorMax > 0.0f) {
             const int plates = std::max(1, static_cast<int>(std::lround(f.hs.armorMax / f.pointsPerPlate)));
             const float perPlate = f.hs.armorMax / static_cast<float>(plates);
             const float gap = 6.0f * f.m, ph = 10.0f * f.m;
@@ -683,6 +721,72 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         return;
     }
 
+    // Forbidden Minigun (M5 Mystery Crate): black-and-gold Explosive M134 with infinite ammo
+    const bool inForbiddenMinigun =
+        !inSuit && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun && !f.hs.dead && !f.hs.bledOut;
+    if (inForbiddenMinigun) {
+        const Color hazGold{255, 212, 46, 255};
+        const Color hazAmber{255, 148, 34, 255};
+        const std::string tag = T("overdrive.temp_forbidden_minigun", "EXPLOSIVE M134");
+        const std::string full = " / INF";
+        const float wFull = f.hud.textWidth(full, f.mediumFont);
+        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, hazGold);
+
+        const float rOuter = std::max(8.0f, 0.22f * f.largeFont);
+        const float rInner = std::max(4.5f, 0.13f * f.largeFont);
+        const float sep = 0.86f * rOuter;
+        const float cxInf = right - wFull - 2.0f * sep - 8.0f * f.m;
+        const float cyInf = bottom - 0.48f * f.largeFont;
+        f.hud.drawRingAA({cxInf - sep, cyInf}, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA({cxInf + sep, cyInf}, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA({cxInf - sep, cyInf}, rInner, rOuter, 0.0f, 360.0f, hazGold);
+        f.hud.drawRingAA({cxInf + sep, cyInf}, rInner, rOuter, 0.0f, 360.0f, hazGold);
+
+        const float wh = std::round(36.0f * f.m);
+        const float iconY = bottom - f.largeFont - wh - 8.0f * f.m;
+        const float wb = f.ico.width("weapon_minigun", wh);
+        f.ico.drawWithShadow("weapon_minigun", right - wb, iconY, wh, hazGold);
+        const float sg = 0.74f * f.smallFont;
+        const float tw = f.hud.textWidth(tag, sg);
+        f.hud.textOutline(tag, right - tw, iconY - sg - 4.0f * f.m, sg, hazAmber);
+        f.hud.occupyBottomRightUntil(iconY - sg - 24.0f * f.m);
+        return;
+    }
+
+    // Commander VEX Mode (M6): crimson-gold VEX Heavy Cannon with infinite ammo & timer
+    const bool inVexCannon =
+        !inSuit && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon && !f.hs.dead && !f.hs.bledOut;
+    if (inVexCannon) {
+        const Color vexRed{255, 108, 46, 255};
+        const Color vexGold{255, 214, 72, 255};
+        char remBuf[24];
+        std::snprintf(remBuf, sizeof(remBuf), " / %.1fs", std::max(f.hs.overdrive.tempWeaponRemaining, 0.0f));
+        const std::string full(remBuf);
+        const float wFull = f.hud.textWidth(full, f.mediumFont);
+        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, vexGold);
+
+        const float rOuter = std::max(8.0f, 0.22f * f.largeFont);
+        const float rInner = std::max(4.5f, 0.13f * f.largeFont);
+        const float sep = 0.86f * rOuter;
+        const float cxInf = right - wFull - 2.0f * sep - 8.0f * f.m;
+        const float cyInf = bottom - 0.48f * f.largeFont;
+        f.hud.drawRingAA({cxInf - sep, cyInf}, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA({cxInf + sep, cyInf}, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA({cxInf - sep, cyInf}, rInner, rOuter, 0.0f, 360.0f, vexRed);
+        f.hud.drawRingAA({cxInf + sep, cyInf}, rInner, rOuter, 0.0f, 360.0f, vexRed);
+
+        const float wh = std::round(36.0f * f.m);
+        const float iconY = bottom - f.largeFont - wh - 8.0f * f.m;
+        const float wb = f.ico.width("weapon_lmg", wh);
+        f.ico.drawWithShadow("weapon_lmg", right - wb, iconY, wh, vexGold);
+        const std::string tag = T("overdrive.temp_vex_cannon", "VEX HEAVY CANNON");
+        const float sg = 0.74f * f.smallFont;
+        const float tw = f.hud.textWidth(tag, sg);
+        f.hud.textOutline(tag, right - tw, iconY - sg - 4.0f * f.m, sg, vexRed);
+        f.hud.occupyBottomRightUntil(iconY - sg - 24.0f * f.m);
+        return;
+    }
+
     const bool ringOn = !f.e || f.e->progressRing;
     // Large display shows whichever is active: knife, rifle, or underbarrel weapon.
     const bool knifeActive = f.hs.knifeEquipped;
@@ -690,13 +794,18 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     const int ammo = underbarrel ? f.hw.underbarrelAmmo : f.hw.ammo;
     const int magazine = underbarrel ? f.hw.underbarrelMag : f.hw.magazine;
     const int reserve = underbarrel ? f.hw.underbarrelReserve : f.hw.reserve; // -1 = unlimited
-    const bool low = !knifeActive && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
+    const bool overchargeInf = !knifeActive && !f.empActive &&
+                               (f.s.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever ||
+                                f.hs.overdrive.godModeRemaining > 0.01f ||
+                                f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg);
+    const bool low = !knifeActive && !overchargeInf && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
     // Low reserve: at most one magazine left in reserve.
-    const bool reserveLow = !knifeActive && reserve >= 0 && reserve <= magazine;
+    const bool reserveLow = !knifeActive && !overchargeInf && reserve >= 0 && reserve <= magazine;
     const float wh = std::round(34.0f * f.m);
     float rowY = bottom - f.largeFont - wh - 8.0f * f.m;
     const float ih = std::round(26.0f * f.m);
     const float tg = 0.78f * f.smallFont;
+    bool drewTempTag = false;
 
     if (knifeActive) {
         const std::string knifeTitle = T("hud.knife", "KNIFE");
@@ -718,6 +827,35 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         const char* weapIco = weaponIcon(f.hw.weaponClass);
         const float wb = f.ico.width(weapIco, wh);
         f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, empCyan);
+    } else if (overchargeInf) {
+        const Color infCyan{76, 236, 255, 255};
+        const Color infGold{255, 214, 72, 255};
+        const std::string full = " / INF";
+        const float wFull = f.hud.textWidth(full, f.mediumFont);
+        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, infGold);
+
+        // Vector-drawn infinity symbol (bundled font does not include U+221E)
+        const float rOuter = std::max(8.0f, 0.22f * f.largeFont);
+        const float rInner = std::max(4.5f, 0.13f * f.largeFont);
+        const float sep = 0.86f * rOuter;
+        const float cxInf = right - wFull - 2.0f * sep - 8.0f * f.m;
+        const float cyInf = bottom - 0.48f * f.largeFont;
+        const Vector2 leftLoop{cxInf - sep, cyInf};
+        const Vector2 rightLoop{cxInf + sep, cyInf};
+        f.hud.drawRingAA(leftLoop, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA(rightLoop, std::max(rInner - 1.5f, 1.0f), rOuter + 1.5f, 0.0f, 360.0f, SHADOW_COL);
+        f.hud.drawRingAA(leftLoop, rInner, rOuter, 0.0f, 360.0f, infCyan);
+        f.hud.drawRingAA(rightLoop, rInner, rOuter, 0.0f, 360.0f, infCyan);
+
+        const char* weapIco = weaponIcon(f.hw.weaponClass);
+        const float wb = f.ico.width(weapIco, wh);
+        f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, infCyan);
+        if (f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg) {
+            const std::string tag = T("overdrive.temp_forbidden_rpg", "QUAD-SALVO RPG");
+            const float sg = 0.72f * f.smallFont;
+            f.hud.textOutline(tag, right - f.hud.textWidth(tag, sg), rowY - sg - 4.0f * f.m, sg, infGold);
+            drewTempTag = true;
+        }
     } else {
         const std::string num = std::to_string(ammo);
         // Finite ammo (wave mode): reserve is shown after the slash.
@@ -738,6 +876,13 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         const char* weapIco = weaponIcon(f.hw.weaponClass);
         const float wb = f.ico.width(weapIco, wh);
         f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, underbarrel ? withAlpha(WHITE_COL, 0.5f) : WHITE_COL);
+        if (!knifeActive && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) {
+            const std::string tag = T("overdrive.temp_pea_shooter", "PEA SHOOTER");
+            const float sg = 0.72f * f.smallFont;
+            f.hud.textOutline(tag, right - f.hud.textWidth(tag, sg), rowY - sg - 4.0f * f.m, sg,
+                              Color{132, 242, 74, 255});
+            drewTempTag = true;
+        }
         float xl = right - wb - 16.0f * f.m;
         auto iconWithKey = [&](const char* name, KeyAction action, Color color, const std::string& extraText) {
             // Right to left: icon, keycap in front, optional small number behind.
@@ -771,6 +916,7 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     }
 
     // Other loadout weapons (2, or 3 with Gunsmith) + Knife slot [4]: small icon, ammo, and keycap.
+    if (drewTempTag) rowY -= 0.72f * f.smallFont + 8.0f * f.m;
     auto actionForSlot = [](int slot) {
         return slot == 0 ? KeyAction::Weapon1 : (slot == 1 ? KeyAction::Weapon2 : KeyAction::Weapon3);
     };
@@ -808,16 +954,18 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         }
     }
     // Grenades: icon, count, and keycap for lethal and tactical grenades.
-    if (f.hs.armorMax > 0.0f) {
+    if (f.hs.armorMax > 0.0f || f.s.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever) {
         const float gh = std::round(26.0f * f.m);
         rowY -= gh + 12.0f * f.m;
         float x = right;
+        const bool infGrenades = f.s.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever;
         auto grenade = [&](const char* name, int count, KeyAction action) {
             const std::string key = keyShort(f, action);
-            const std::string n = std::to_string(count);
-            const Color color = count > 0 ? WHITE_COL : withAlpha(WHITE_COL, 0.35f);
+            const std::string n = infGrenades ? std::string("INF") : std::to_string(count);
+            const Color color = infGrenades ? Color{88, 240, 255, 255}
+                                            : (count > 0 ? WHITE_COL : withAlpha(WHITE_COL, 0.35f));
             x -= keycapWidth(f, key, tg);
-            drawKeycap(f, key, x, rowY + 0.5f * (gh - 1.24f * tg), tg, count > 0 ? 0.55f : 0.3f);
+            drawKeycap(f, key, x, rowY + 0.5f * (gh - 1.24f * tg), tg, (infGrenades || count > 0) ? 0.55f : 0.3f);
             x -= f.hud.textWidth(n, f.smallFont) + 7.0f * f.m;
             f.hud.text(n, x, rowY + 0.5f * (gh - f.smallFont), f.smallFont, color);
             x -= f.ico.width(name, gh) + 4.0f * f.m;
@@ -1181,9 +1329,14 @@ void drawWaveStatus(const HudFrame& f) {
 
     // Wave and remaining enemies as a single line with icons (outlined for legibility against sky).
     const int rem = static_cast<int>(std::ceil(std::max(ws.remaining, 0.0f)));
+    const bool evacMode = f.s.overdrive.evacActive;
+    const bool overdriveBadge = f.s.overdrive.active && !evacMode;
     std::string title;
     Color titleColor = WHITE_COL;
-    if (ws.paused) {
+    if (evacMode) {
+        title = T("overdrive.evac_header", "EVACUATION");
+        titleColor = f.s.overdrive.evacHolding ? Color{82, 245, 152, 255} : Color{255, 198, 62, 255};
+    } else if (ws.paused) {
         title = ws.wave >= 1 ? (Tw("Wave ") + std::to_string(ws.wave) + Tw(" · Stopped")) : Tw("Waves stopped");
         titleColor = f.yellow;
     } else if (ws.phase == WavePhase::Prep) {
@@ -1197,7 +1350,11 @@ void drawWaveStatus(const HudFrame& f) {
     const float sh = std::round(0.82f * f.mediumFont);
     std::string extraText;
     const char* extraIcon = nullptr;
-    if (ws.phase == WavePhase::Combat && !f.hc) {
+    if (evacMode) {
+        const int eRem = static_cast<int>(std::ceil(std::max(f.s.overdrive.evacRemaining, 0.0f)));
+        extraText = TextFormat("%d:%02d", eRem / 60, eRem % 60);
+        extraIcon = "clock";
+    } else if (ws.phase == WavePhase::Combat && !f.hc) {
         extraText = std::to_string(ws.left);
         extraIcon = "enemy_soldier";
     } else if (!ws.paused && (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break)) {
@@ -1211,17 +1368,33 @@ void drawWaveStatus(const HudFrame& f) {
             extraIcon = "enemy_soldier";
         }
     }
+    const std::string odBadgeText = T("overdrive.badge", "OVERDRIVE");
+    const float odFont = std::max(11.0f, 0.72f * f.smallFont);
+    const float odPadX = 8.0f * f.m;
+    const float wBadge = overdriveBadge ? (14.0f * f.m + f.hud.textWidth(odBadgeText, odFont) + 2.0f * odPadX) : 0.0f;
     const float wTitle = f.hud.textWidth(title, f.mediumFont);
     const float wExtra =
         extraIcon ? 26.0f * f.m + f.ico.width(extraIcon, sh) + 7.0f * f.m + f.hud.textWidth(extraText, f.mediumFont)
                   : 0.0f;
-    float x = f.cx - 0.5f * (f.ico.width("wave", sh) + 9.0f * f.m + wTitle + wExtra);
+    float x = f.cx - 0.5f * (f.ico.width("wave", sh) + 9.0f * f.m + wTitle + wBadge + wExtra);
     x += f.ico.drawWithShadow("wave", x, top + 0.5f * (f.mediumFont - sh), sh, titleColor) + 9.0f * f.m;
     f.hud.textOutline(title, x, top, f.mediumFont, titleColor);
     x += wTitle;
+    if (overdriveBadge) {
+        const float bw = f.hud.textWidth(odBadgeText, odFont) + 2.0f * odPadX;
+        const float bh = std::round(odFont + 7.0f * f.m);
+        const float bx = x + 14.0f * f.m;
+        const float by = top + 0.5f * (f.mediumFont - bh);
+        const Color hazYellow{255, 208, 28, 255};
+        f.hud.drawRoundedRectAA(Rectangle{bx, by, bw, bh}, 0.24f, std::max(1.2f, 1.4f * f.m),
+                                Color{14, 15, 18, 236}, hazYellow);
+        f.hud.textNoShadow(odBadgeText, bx + odPadX, by + 0.5f * (bh - odFont), odFont, hazYellow);
+        x = bx + bw;
+    }
     if (extraIcon) {
         x += 26.0f * f.m;
-        const Color zf = ws.phase == WavePhase::Combat ? Color{255, 125, 105, 255} : WHITE_COL;
+        const Color zf = evacMode ? titleColor
+                                  : (ws.phase == WavePhase::Combat ? Color{255, 125, 105, 255} : WHITE_COL);
         x += f.ico.drawWithShadow(extraIcon, x, top + 0.5f * (f.mediumFont - sh), sh, zf) + 7.0f * f.m;
         f.hud.textOutline(extraText, x, top, f.mediumFont, zf);
     }
@@ -1250,9 +1423,16 @@ void drawWaveAnnouncements(const HudFrame& f) {
     const int rem = static_cast<int>(std::ceil(std::max(ws.remaining, 0.0f)));
     const float maxBottom = f.cy - 68.0f * f.m;
 
+    const bool odBannerShowing =
+        (f.extras.overdriveEngagedKind == 1 && f.extras.overdriveEngagedSince >= 1.0f &&
+         f.extras.overdriveEngagedSince < 5.2f) ||
+        (f.extras.overdriveEngagedKind >= 2 && f.extras.overdriveEngagedSince >= 0.0f &&
+         f.extras.overdriveEngagedSince < 3.4f);
+
     // Large announcement at wave start: title pops in, accent line grows underneath.
-    // In a Commander VEX boss wave, the boss announcement takes over (no overlap).
-    if (ws.phase == WavePhase::Combat && ws.sinceWaveStart < 3.6f && !f.s.vex.active) {
+    // In a Commander VEX boss wave, Overdrive banner, or Evacuation, suppress the generic wave banner.
+    if (!f.s.overdrive.evacActive && !odBannerShowing &&
+        ws.phase == WavePhase::Combat && ws.sinceWaveStart < 3.6f && !f.s.vex.active) {
         const float t = ws.sinceWaveStart;
         const float alpha = smoothstep(t / 0.18f) * (1.0f - smoothstep((t - 2.9f) / 0.7f));
         const float pop = 1.0f + 0.9f * (1.0f - smoothstep(t / 0.28f));
@@ -1276,7 +1456,8 @@ void drawWaveAnnouncements(const HudFrame& f) {
         }
     }
     // Countdown before next wave: last 5 seconds large in the center, each number pops in.
-    if (!ws.paused && (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) && ws.remaining > 0.0f &&
+    if (!f.s.overdrive.evacActive && !odBannerShowing && !ws.paused &&
+        (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) && ws.remaining > 0.0f &&
         ws.remaining <= 5.0f && !f.s.player.dead) {
         const float frac = static_cast<float>(rem) - ws.remaining; // 0 right after number changes, grows to 1
         const float pop = 1.0f + 0.55f * (1.0f - smoothstep(frac / 0.22f));
@@ -1359,6 +1540,45 @@ void drawKillFeed(const HudFrame& f) {
         const float fadeIn = smoothstep(k.age / 0.12f);
         const float alpha = fadeIn * (1.0f - smoothstep((k.age - 4.4f) / 0.6f));
         if (alpha <= 0.01f) continue;
+
+        if (k.source == KillSource::DuelRoast) {
+            const char* roastKeys[6] = {
+                "killfeed.duel_roast_0", "killfeed.duel_roast_1", "killfeed.duel_roast_2",
+                "killfeed.duel_roast_3", "killfeed.duel_roast_4", "killfeed.duel_roast_5",
+            };
+            const char* roastDefaults[6] = {
+                "{0} provided moral support",
+                "{0} supervised from a safe distance",
+                "{0} forgot to take off the safety",
+                "{0} brought a clipboard to a gunfight",
+                "{0} donated all points to charity",
+                "{0} is pacing themselves for next wave",
+            };
+            const int rIdx = std::clamp(k.weapon, 0, 5);
+            const std::string who = !k.victimName.empty() ? k.victimName : std::string(T("killfeed.you", "You"));
+            const std::string text = Tf(roastKeys[rIdx], roastDefaults[rIdx], {who});
+            const std::string roastTag = T("killfeed.duel_roast_tag", "0 PTS");
+            const Color roastAmber{255, 198, 64, 255};
+            const float tagG = std::max(11.0f, std::round(0.68f * f.smallFont));
+            const float tagW = f.hud.textWidth(roastTag, tagG) + 10.0f * f.m;
+            const float rowG = 0.88f * f.smallFont;
+            const float total = f.ico.width("trophy_cup", ih) + 7.0f * f.m + f.hud.textWidth(text, rowG) + 8.0f * f.m + tagW;
+            float x = right - total + (1.0f - fadeIn) * 40.0f * f.m;
+            DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, total + 20.0f * f.m, rh},
+                             withAlpha(Color{32, 22, 10, 186}, alpha));
+            DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, std::max(2.5f, 3.5f * f.m), rh},
+                             withAlpha(roastAmber, 0.95f * alpha));
+            x += f.ico.draw("trophy_cup", x, y + 0.5f * (rh - ih), ih, withAlpha(roastAmber, alpha)) + 7.0f * f.m;
+            f.hud.text(text, x, y + 0.5f * (rh - rowG), rowG, withAlpha(Color{252, 232, 178, 255}, alpha));
+            x += f.hud.textWidth(text, rowG) + 8.0f * f.m;
+            const float pillH = tagG + 4.0f * f.m;
+            const float pillY = y + 0.5f * (rh - pillH);
+            DrawRectangleRec(Rectangle{x, pillY, tagW, pillH}, withAlpha(roastAmber, 0.22f * alpha));
+            DrawRectangleLinesEx(Rectangle{x, pillY, tagW, pillH}, 1.0f, withAlpha(roastAmber, 0.88f * alpha));
+            f.hud.text(roastTag, x + 5.0f * f.m, pillY + 2.0f * f.m, tagG, withAlpha(roastAmber, alpha));
+            y += rh + 6.0f * f.m;
+            continue;
+        }
 
         if (k.source == KillSource::PlayerDowned) {
             const DownedFeedInfo info = describeDownedCause(k);
@@ -1626,6 +1846,147 @@ void drawSandboxHint(const HudFrame& f) {
 
 } // namespace
 
+void drawOverdriveDuelTopRight(const HudFrame& f) {
+    if (f.isRange || f.s.overdrive.evacActive || f.extras.scoreboardOpen || !f.s.overdrive.duelActive) return;
+    if (f.s.waves.phase != WavePhase::Combat) return;
+
+    const OverdriveWorldState& ow = f.s.overdrive;
+    auto kindTitle = [](DuelKind k) -> std::string {
+        switch (k) {
+        case DuelKind::MeleePsycho: return T("overdrive.duel_kind_melee", "MELEE PSYCHO");
+        case DuelKind::Headhunter: return T("overdrive.duel_kind_headhunter", "HEADHUNTER");
+        case DuelKind::Demolitionist: return T("overdrive.duel_kind_demo", "DEMOLITIONIST");
+        case DuelKind::ParkourKiller: return T("overdrive.duel_kind_parkour", "PARKOUR KILLER");
+        case DuelKind::Untouchable: return T("overdrive.duel_kind_untouchable", "UNTOUCHABLE");
+        case DuelKind::None: break;
+        }
+        return "DUEL";
+    };
+    auto rewardTitle = [](DuelReward r) -> std::string {
+        switch (r) {
+        case DuelReward::ExtraUpgrade: return T("overdrive.duel_rew_upgrade", "EXTRA UPGRADE");
+        case DuelReward::Crown: return T("overdrive.duel_rew_crown", "THE CROWN");
+        case DuelReward::FreeSelfRevive: return T("overdrive.duel_rew_self_revive", "FREE SELF-REVIVE");
+        case DuelReward::CommanderVexMode: return T("overdrive.duel_rew_vex", "COMMANDER VEX MODE");
+        case DuelReward::TacticalNuke: return T("overdrive.duel_rew_nuke", "TACTICAL NUKE");
+        case DuelReward::DictatorChoice: return T("overdrive.duel_rew_dictator", "DICTATOR CHOICE");
+        case DuelReward::KillTax: return T("overdrive.duel_rew_kill_tax", "KILL TAX");
+        case DuelReward::None: break;
+        }
+        return "REWARD";
+    };
+    auto kindIcon = [](DuelKind k) -> const char* {
+        switch (k) {
+        case DuelKind::MeleePsycho: return "knife";
+        case DuelKind::Headhunter: return "headshot";
+        case DuelKind::Demolitionist: return "explosion";
+        case DuelKind::ParkourKiller: return "stat_tempo";
+        case DuelKind::Untouchable: return "shield";
+        case DuelKind::None: break;
+        }
+        return "trophy_cup";
+    };
+
+    const bool isSolo = (ow.duelSoloTarget > 0);
+    const std::string header = Tf(isSolo ? "overdrive.challenge_header" : "overdrive.duel_header",
+                                  isSolo ? "CHALLENGE: {0}" : "DUEL: {0}", {kindTitle(ow.duelKind)});
+    const std::string prize = Tf("overdrive.duel_prize", "PRIZE: {0}", {rewardTitle(ow.duelReward)});
+    char timeBuf[24];
+    std::snprintf(timeBuf, sizeof(timeBuf), "%.1f s", std::max(ow.duelRemaining, 0.0f));
+    const std::string timerTxt(timeBuf);
+
+    const float m = f.m;
+    const float topY = std::max(f.margin + f.smallFont + 16.0f * m, f.hud.topRightUntil());
+    const float right = static_cast<float>(f.width) - f.margin;
+    const float gHead = 0.82f * f.smallFont;
+    const float gSub = 0.72f * f.smallFont;
+    const float gRow = 0.76f * f.smallFont;
+    const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(f.gameTime) * 9.0f);
+    const bool urgent = ow.duelRemaining <= 5.05f;
+
+    const float minW = 278.0f * m;
+    const float headW = f.ico.width(kindIcon(ow.duelKind), 16.0f * m) + 8.0f * m +
+                        f.hud.textWidth(header, gHead) + 18.0f * m + f.hud.textWidth(timerTxt, gHead) + 24.0f * m;
+    const float prizeW = f.hud.textWidth(prize, gSub) + 28.0f * m;
+    const float boxW = std::clamp(std::max({minW, headW, prizeW}), minW, 360.0f * m);
+    const float bx = right - boxW;
+
+    int rowCount = 0;
+    if (!isSolo) {
+        for (const DuelLeaderEntry& e : ow.duelTop3) {
+            if (e.slot >= 0) ++rowCount;
+        }
+    }
+    const float headH = std::round(42.0f * m);
+    const float bodyH = isSolo ? std::round(34.0f * m) : (8.0f * m + static_cast<float>(std::max(rowCount, 1)) * (21.0f * m));
+    const float boxH = headH + bodyH + 6.0f * m;
+
+    const Color gold{255, 206, 52, 255};
+    const Color borderCol = urgent ? withAlpha(Color{255, 92, 68, 255}, 0.75f + 0.25f * pulse) : withAlpha(gold, 0.80f);
+    f.hud.drawRoundedRectAA(Rectangle{bx, topY, boxW, boxH}, 0.08f, std::max(1.2f, 1.4f * m),
+                            Color{11, 15, 22, 224}, borderCol);
+    DrawRectangleRec(Rectangle{bx + 1.0f, topY + 3.0f * m, std::max(3.0f, 3.5f * m), boxH - 6.0f * m},
+                     urgent ? RED_COL : gold);
+
+    const float ix0 = bx + 12.0f * m;
+    const float ih = std::round(16.0f * m);
+    const float iw = f.ico.drawWithShadow(kindIcon(ow.duelKind), ix0, topY + 7.0f * m, ih, gold);
+    f.hud.textOutline(header, ix0 + iw + 7.0f * m, topY + 6.0f * m, gHead, WHITE_COL);
+    f.hud.textOutline(timerTxt, right - 10.0f * m - f.hud.textWidth(timerTxt, gHead), topY + 6.0f * m, gHead,
+                      urgent ? withAlpha(Color{255, 112, 84, 255}, 0.78f + 0.22f * pulse) : gold);
+    f.hud.text(prize, ix0, topY + 24.0f * m, gSub, Color{255, 224, 122, 245});
+
+    DrawRectangleRec(Rectangle{bx + 10.0f * m, topY + headH - 2.0f * m, boxW - 20.0f * m, 1.0f},
+                     Color{255, 255, 255, 36});
+
+    const float bodyY = topY + headH + 4.0f * m;
+    if (isSolo) {
+        const int score = static_cast<int>(ow.duelTop3[0].score);
+        const int target = std::max<int>(ow.duelSoloTarget, 1);
+        const float ratio = std::clamp(static_cast<float>(score) / static_cast<float>(target), 0.0f, 1.0f);
+        const std::string progTxt = T("overdrive.duel_solo_progress", "TARGET PROGRESS");
+        const std::string cntTxt = std::to_string(score) + " / " + std::to_string(target);
+        f.hud.text(progTxt, ix0, bodyY, gSub, Color{205, 215, 228, 230});
+        f.hud.textOutline(cntTxt, right - 10.0f * m - f.hud.textWidth(cntTxt, gRow), bodyY - 1.0f * m, gRow, gold);
+        const float barY = bodyY + 18.0f * m;
+        const float barW = boxW - 22.0f * m;
+        const float barH = 7.0f * m;
+        DrawRectangleRec(Rectangle{ix0, barY, barW, barH}, Color{255, 255, 255, 26});
+        DrawRectangleRec(Rectangle{ix0, barY, barW * ratio, barH}, ratio >= 1.0f ? GREEN_COL : gold);
+    } else {
+        auto slotName = [&](int slot) -> std::string {
+            if (slot == f.extras.ownSlot) {
+                return !f.extras.ownName.empty() ? f.extras.ownName : std::string(T("killfeed.you", "You"));
+            }
+            for (const TeammateState& tm : f.s.teammates) {
+                if (tm.slot == slot && !tm.name.empty()) return tm.name;
+            }
+            return Tw("Player ") + std::to_string(slot + 1);
+        };
+        float ry = bodyY;
+        for (int i = 0; i < 3; ++i) {
+            const DuelLeaderEntry& e = ow.duelTop3[static_cast<std::size_t>(i)];
+            if (e.slot < 0) continue;
+            const bool isFirst = (i == 0 && e.score > 0);
+            const bool isSelf = (e.slot == f.extras.ownSlot);
+            const Color rowCol = isFirst ? gold : (isSelf ? Color{135, 224, 255, 255} : WHITE_COL);
+            const std::string rankStr = "#" + std::to_string(i + 1);
+            const std::string nameStr = slotName(e.slot);
+            const std::string scStr = std::to_string(e.score);
+            if (isSelf) {
+                DrawRectangleRec(Rectangle{bx + 6.0f * m, ry - 1.0f * m, boxW - 12.0f * m, 18.0f * m},
+                                 Color{110, 200, 255, 28});
+            }
+            f.hud.text(rankStr, ix0, ry, gRow, rowCol);
+            f.hud.text(nameStr, ix0 + 26.0f * m, ry, gRow, rowCol);
+            f.hud.textOutline(scStr, right - 12.0f * m - f.hud.textWidth(scStr, gRow), ry, gRow, rowCol);
+            ry += 20.0f * m;
+        }
+    }
+
+    f.hud.occupyTopRightUntil(topY + boxH + 8.0f * m);
+}
+
 void drawHudStatus(const HudFrame& f) {
     if (!f.s.player.dead) {
         drawXpChain(f);
@@ -1636,6 +1997,7 @@ void drawHudStatus(const HudFrame& f) {
     drawAmmoAndWeapons(f);
     drawWaveStatus(f);
     drawScore(f);
+    drawOverdriveDuelTopRight(f);
     drawKillFeed(f);
 }
 

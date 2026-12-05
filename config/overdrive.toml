@@ -1,0 +1,115 @@
+# Post-Wave-10 Overdrive & Chaos Update tuning values (live-reloaded on save).
+
+[general]
+from_wave = 10
+vote_every_waves = 5
+vote_duration = 20.0
+evac_duration = 45.0
+evac_zone_radius = 8.5
+double_mutator_from_wave = 21
+evac_xp_base = 1500
+evac_xp_step = 1500
+upgrade_every_waves = 3
+upgrade_pick_duration = 15.0
+crate_every_min = 2
+crate_every_max = 3
+crate_roulette_duration = 2.0
+duel_duration = 30.0
+
+[mutators]
+toxic_fog_height = 1.0
+toxic_fog_grace = 6.0
+toxic_fog_dps = 18.0
+roulette_interval = 20.0
+roulette_kills = 4
+chain_radius = 5.5
+chain_damage = 165.0
+oneshot_player_hits = 2
+bloodlust_drain_dps = 8.0
+bloodlust_kill_heal_share = 0.25
+bloodlust_speed_bonus = 0.30
+bloodlust_speed_duration = 4.0
+artillery_interval = 4.0
+artillery_warning = 1.8
+artillery_radius = 5.5
+artillery_damage = 120.0
+
+[events]
+overcharge_duration = 15.0
+overcharge_spawn_factor = 2.0
+turbo_duration = 20.0
+turbo_speed_factor = 1.60
+mini_duration = 15.0
+mini_count = 25
+mini_scale = 0.50
+mini_speed_factor = 1.65
+
+[upgrades]
+multishot_spread_deg = 1.8
+chain_lightning_radius = 7.0
+chain_lightning_dmg_t1 = 45.0
+chain_lightning_dmg_t2 = 70.0
+chain_lightning_dmg_t3 = 100.0
+endless_rush_window = 3.0
+endless_rush_rof_t1 = 0.10
+endless_rush_rof_t2 = 0.15
+endless_rush_rof_t3 = 0.20
+fire_trail_dps_t1 = 25.0
+fire_trail_dps_t2 = 40.0
+fire_trail_dps_t3 = 60.0
+fire_trail_duration_t1 = 3.0
+fire_trail_duration_t2 = 4.5
+fire_trail_duration_t3 = 6.0
+emergency_nuke_cooldown = 6.0
+emergency_nuke_radius_t1 = 8.0
+emergency_nuke_radius_t2 = 10.0
+emergency_nuke_radius_t3 = 12.0
+emergency_nuke_dmg_t1 = 160.0
+emergency_nuke_dmg_t2 = 240.0
+emergency_nuke_dmg_t3 = 340.0
+kamikaze_dmg_t1 = 120.0
+kamikaze_dmg_t2 = 175.0
+kamikaze_dmg_t3 = 240.0
+vampire_armor_t1 = 0.20
+vampire_armor_t2 = 0.30
+vampire_armor_t3 = 0.40
+cluster_count_t1 = 3
+cluster_count_t2 = 4
+cluster_count_t3 = 5
+focus_fire_mult_t1 = 3.0
+focus_fire_mult_t2 = 3.5
+focus_fire_mult_t3 = 4.0
+focus_fire_blast_dmg = 140.0
+medic_nova_radius_t1 = 6.0
+medic_nova_radius_t2 = 8.0
+medic_nova_radius_t3 = 10.0
+medic_nova_dmg_t1 = 120.0
+medic_nova_dmg_t2 = 180.0
+medic_nova_dmg_t3 = 250.0
+sacrifice_rof_t1 = 0.50
+sacrifice_rof_t2 = 0.75
+sacrifice_rof_t3 = 1.00
+
+[mystery_crate]
+jackpot_chance = 0.60
+god_mode_duration = 20.0
+god_mode_speed_factor = 2.0
+aggro_duration = 15.0
+selfish_flash_duration = 1.0
+selfish_hud_disrupt_duration = 15.0
+pea_shooter_duration = 20.0
+clown_bomber_count = 3
+clown_mini_rusher_count = 6
+
+[duels]
+solo_target_melee = 5
+solo_target_headshot = 6
+solo_target_explosive = 5
+solo_target_parkour = 5
+solo_target_untouchable = 8
+crown_damage_bonus = 0.15
+crown_rof_bonus = 0.15
+vex_mode_duration = 30.0
+vex_mode_armor = 500.0
+nuke_wave_clear_share = 0.90
+nuke_vex_hp_share = 0.40

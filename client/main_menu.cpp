@@ -895,6 +895,112 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
 
         ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
         if (styleButton(T("sandbox.open_workbench_b", "Open Workbench (B)"), ImVec2(innerW, buttonH))) res.openWorkbench = true;
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
+
+    // --- 4. Overdrive (v3.0 M1 sandbox hooks) ---
+    section(T("sandbox.overdrive_section", "OVERDRIVE (V3)"));
+    {
+        const std::string odLabel = data.overdriveActive
+                                        ? std::string(T("sandbox.overdrive_on", "Overdrive: ON"))
+                                        : std::string(T("sandbox.overdrive_off", "Overdrive: OFF"));
+        const float halfW = std::floor(0.5f * (innerW - gap));
+        if (styleButton((odLabel + "##sk_od_toggle").c_str(), ImVec2(halfW, smallH), data.overdriveActive)) {
+            res.toggleOverdrive = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_reset", "Reset Overdrive")) + "##sk_od_reset").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.resetOverdrive = true;
+        }
+
+        const std::string m1Label =
+            Tf("sandbox.overdrive_mutator_1", "Mutator 1: {0}", {chaosMutatorName(data.overdriveMutator1)});
+        const std::string m2Label =
+            Tf("sandbox.overdrive_mutator_2", "Mutator 2: {0}", {chaosMutatorName(data.overdriveMutator2)});
+        if (styleButton((m1Label + "##sk_od_m1").c_str(), ImVec2(halfW, smallH),
+                        data.overdriveMutator1 != ChaosMutator::None)) {
+            res.cycleMutator1 = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((m2Label + "##sk_od_m2").c_str(), ImVec2(halfW, smallH),
+                        data.overdriveMutator2 != ChaosMutator::None)) {
+            res.cycleMutator2 = true;
+        }
+
+        const std::string evLabel =
+            Tf("sandbox.overdrive_mid_event", "Event: {0}", {midWaveEventName(data.overdriveMidEvent)});
+        const std::string upgLabel =
+            Tf("sandbox.overdrive_grant_upgrade", "Grant Upgrade ({0})", {std::to_string(data.overdriveUpgradeTiers)});
+        if (styleButton((evLabel + "##sk_od_ev").c_str(), ImVec2(halfW, smallH),
+                        data.overdriveMidEvent != MidWaveEvent::None)) {
+            res.cycleMidEvent = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((upgLabel + "##sk_od_upg").c_str(), ImVec2(halfW, smallH), data.overdriveUpgradeTiers > 0)) {
+            res.grantNextUpgrade = true;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_upgrade_draft", "Open Upgrade Draft")) + "##sk_od_draft").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.triggerUpgradeDraft = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_crate_spawn", "Mystery Crate")) + "##sk_od_crate").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.spawnMysteryCrate = true;
+            res.spawnMysteryForce = 0;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_crate_treat", "Crate (Treat)")) + "##sk_od_treat").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.spawnMysteryCrate = true;
+            res.spawnMysteryForce = 1;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_crate_trick", "Crate (Trick)")) + "##sk_od_trick").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.spawnMysteryCrate = true;
+            res.spawnMysteryForce = 2;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_evac_vote", "Trigger Vote (W10)")) + "##sk_od_vote").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.triggerEvacVote = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_start_evac", "Start Evacuation")) + "##sk_od_evac").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.startEvac = true;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_start_duel", "Start 30s Duel")) + "##sk_od_duel").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.startDuel = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_grant_crown", "+1 Crown")) + "##sk_od_crown").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.grantCrown = true;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_arm_nuke", "Arm Tactical Nuke")) + "##sk_od_nuke").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.armNuke = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_vex_mode", "VEX Cannon Mode")) + "##sk_od_vex").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.triggerVexMode = true;
+        }
+
+        if (styleButton((std::string(T("sandbox.overdrive_dictator", "Dictator Choice")) + "##sk_od_dict").c_str(),
+                        ImVec2(innerW, smallH))) {
+            res.triggerDictator = true;
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
         if (styleButton(T("sandbox.back_to_game_f4_esc", "Back to game (F4 / Esc)"), ImVec2(innerW, smallH))) res.close = true;
     }
 

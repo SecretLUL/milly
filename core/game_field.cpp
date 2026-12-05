@@ -29,9 +29,12 @@ void Game::spawnFireZone(Vec3 pos, std::int8_t owner) {
     spawnFireZoneWithValues(pos, owner, mw.radius, mw.duration, mw.damagePerSec);
 }
 
-void Game::spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec) {
+void Game::spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec,
+                                   bool noSelfDamage) {
     if (s_.fireZones.size() >= MAX_FIRE_ZONES) {
-        s_.fireZones.erase(s_.fireZones.begin());
+        auto it = std::find_if(s_.fireZones.begin(), s_.fireZones.end(),
+                               [](const FireField& f) { return f.noSelfDamage; });
+        s_.fireZones.erase(it != s_.fireZones.end() ? it : s_.fireZones.begin());
     }
     FireField ff;
     ff.pos = pos;
@@ -40,6 +43,7 @@ void Game::spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, fl
     ff.duration = std::max(duration, 0.5f);
     ff.damagePerSec = std::max(damagePerSec, 0.0f);
     ff.owner = owner;
+    ff.noSelfDamage = noSelfDamage;
     s_.fireZones.push_back(ff);
 }
 
@@ -173,6 +177,15 @@ void Game::updateInteractHint() {
     s.interactKind = 0;
     if (s.dead || s.downed || s.bledOut || s.canRevive || s.revivingTarget >= 0) return;
 
+    // Priority 1b: v3.0 M5 Mystery Crate ([E] open)
+    if (map_.waves && s_.overdrive.crateActive && !s_.overdrive.crateOpening &&
+        horizontalDistance(s.pos, s_.overdrive.cratePos) <= 2.8f &&
+        std::fabs(s.pos.y - s_.overdrive.cratePos.y) <= 2.2f) {
+        s.canInteract = true;
+        s.interactKind = 5;
+        return;
+    }
+
     // Priority 2 (after co-op revive): active Supply Crate ([E] hold).
     if (map_.waves && s_.waves.contractActive && s_.waves.contractKind == MiniContractKind::Supply &&
         horizontalDistance(s.pos, s_.waves.contractPos) <= 2.8f &&
@@ -225,6 +238,17 @@ bool Game::tryInteractE(const Input& e) {
     if (s.dead || s.downed || s.bledOut || s.mantling || s.revivingRatio > 0.0f || s.canRevive ||
         s.interactKind == 3) {
         return false;
+    }
+
+    if (map_.waves && s_.overdrive.crateActive && !s_.overdrive.crateOpening &&
+        horizontalDistance(s.pos, s_.overdrive.cratePos) <= 2.8f &&
+        std::fabs(s.pos.y - s_.overdrive.cratePos.y) <= 2.2f) {
+        if (openMysteryCrate(activePlayer_)) {
+            s.canInteract = false;
+            s.interactKind = 0;
+            p_.ePlateLock = true;
+            return true;
+        }
     }
 
     const float range = std::max(values_->field.range, 0.5f);
@@ -358,12 +382,12 @@ void Game::moveFireZones() {
                                   HitKind::Burn, false);
                 }
 
-                if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
+                if (!ff.noSelfDamage && !s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
                     std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f && horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
                     const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::SelfFire, EnemyType::Soldier});
                     damagePlayer(tickDamage * mw.selfDamageFactor, ff.pos);
                 }
-                if (canPlayerHitOtherPlayers()) {
+                if (!ff.noSelfDamage && canPlayerHitOtherPlayers()) {
                     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
                         if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
                         const Vec3 pPos = slots_[static_cast<std::size_t>(p)].player.pos;

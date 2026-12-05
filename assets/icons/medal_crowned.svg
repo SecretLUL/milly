@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "medal_crowned". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path d="M3 18h18v2.5H3V18zm0-9l4.5 4.2L12 6l4.5 7.2L21 9l-2 7.5H5L3 9z" fill="#20252c"/>
+<circle cx="12" cy="4.2" r="1.4" fill="#20252c"/>
+<circle cx="3" cy="7.2" r="1.2" fill="#20252c"/>
+<circle cx="21" cy="7.2" r="1.2" fill="#20252c"/>
+</svg>

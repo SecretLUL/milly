@@ -129,7 +129,10 @@ const Loadout* World::loadout() const {
 }
 
 void World::refreshState() {
-    if (game_) state_.game = game_->state();
+    if (game_) {
+        state_.game = game_->state();
+        events_ = game_->events();
+    }
 }
 
 void World::finishCoopClientStep(std::vector<Event> events) {

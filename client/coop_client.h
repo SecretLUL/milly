@@ -160,6 +160,7 @@ private:
     bool newSnapshotArrived_ = false;
     PacketSnapshot lastSnap_;
     PacketFieldKsWorld lastFieldKs_;
+    PacketOverdriveWorld lastOverdrive_;
     std::vector<Event> pendingNetEvents_;
     std::vector<ProgressEvent> pendingNetProgress_;
 };

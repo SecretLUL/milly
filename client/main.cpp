@@ -231,10 +231,11 @@ bool AppState::isPaused() const {
     const bool coopOverlay =
         ui.coopConnectOpen || coop->phase() == CoopClient::Phase::Connecting || coop->phase() == CoopClient::Phase::Lobby;
     const bool coopInGame = coop->isInGame();
+    const bool evacWon = world && world->state().game.overdrive.evacSucceeded;
     return coopOverlay || (coopInGame && coop->isSolo() && online.soloPauseSent) ||
            (!coopInGame && (ui.settingsOpen || ui.soundTestOpen || ui.progressOpen || wb.open ||
                             ui.inMainMenu || ui.pauseOpen || ui.sandboxMenuOpen || online.accountOpen ||
-                            (ui.resultsOpen && ui.roundManuallyEnded)));
+                            (ui.resultsOpen && (ui.roundManuallyEnded || evacWon))));
 }
 
 } // namespace milly::main_internal
@@ -340,7 +341,8 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
     }
 
     testSwitches = o.testWorkbench || o.testWeaponBench || o.testMenu || o.testResults || o.testResultsCoop ||
-                   o.testWaveRisk > 0 || o.testBlackout || o.testWorkbenchCoords || o.testCamera ||
+                   o.testWaveRisk > 0 || !o.testOverdrive.empty() || o.testBlackout || o.testWorkbenchCoords ||
+                   o.testCamera ||
                    o.testEnemies || o.testEnemiesNew || o.testBosses || !o.testBossEffect.empty() || o.testVex ||
                    !o.testVexEffect.empty() || o.testLastEnemies || o.testShapes || !o.testImage.empty() || o.testPosSet ||
                    o.testLook || o.testKeys != 0 || o.testKeysAfter != 0 || o.testCrash || o.testFreeze ||
@@ -564,7 +566,7 @@ bool startGraphicsAndAudio(AppState& a, int iconCount) {
     a.log.line("Vsync: %s, FPS limit: %s", e.vsync ? "on" : "off",
                e.fpsLimit > 0 ? std::to_string(e.fpsLimit).c_str() : "off");
     a.log.line("Settings: Window=%s (%dx%d), Brightness=%.0f%%, InvertMouse=%s, Toggle=(%s/%s/%s), "
-               "Reload=%s, Crosshair=%s/%s/%.0f%%/G%.0f%%/D%s/Out%s(%.1f), Hit=%s, Dmg=%s, Feed=%s, Ring=%s, "
+               "Reload=%s, Crosshair=%s/%s/%.0f%%/D%s/Out%s(%.1f), Hit=%s, Dmg=%s, Feed=%s, Ring=%s, "
                "Shake=%.0f%%, HUD=%.0f%%, Perf=%s, MuteBG=%s",
                windowModeName(e.windowMode), e.resolutionWidth, e.resolutionHeight,
                e.brightness * 100.0f, e.invertMouse ? "on" : "off",
@@ -572,7 +574,7 @@ bool startGraphicsAndAudio(AppState& a, int iconCount) {
                e.toggleSprint ? "on" : "off",
                keyCodeToText(e.keys[static_cast<std::size_t>(KeyAction::Reload)]).c_str(),
                crosshairShapeName(e.crosshairShape), crosshairColorName(e.crosshairColor),
-               e.crosshairSize * 100.0f, e.crosshairGap * 100.0f,
+               e.crosshairSize * 100.0f,
                e.crosshairDot ? "1" : "0",
                e.crosshairOutline ? "1" : "0", e.crosshairOutlineThickness,
                e.hitmarkerEnabled ? "on" : "off", e.damageNumbers ? "on" : "off",
@@ -701,6 +703,53 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
                                                          o.testWaveRisk >= 2 ? 2.4f : 0.0f);
         a.world->refreshState();
     }
+    if (a.world->game() && *a.scene == Scene::Waves && !o.testOverdrive.empty()) {
+        a.world->game()->setInvulnerable(true);
+        a.world->game()->testSetOverdriveShowcase(o.testOverdrive);
+        a.world->refreshState();
+        if (o.testOverdrive == "banner") {
+            a.banner.lastOverdriveEngagedTime = 0.0;
+            a.banner.lastOverdriveEngagedKind = 1;
+        } else if (o.testOverdrive == "toxic") {
+            a.banner.lastMutatorAnnounceTime = 0.0;
+            a.banner.lastMutatorAnnounceCode = static_cast<int>(ChaosMutator::ToxicFog);
+        } else if (o.testOverdrive == "mini") {
+            a.banner.lastMidWaveStartTime = 0.0;
+            a.banner.lastMidWaveStartKind = static_cast<int>(MidWaveEvent::MiniInvasion);
+        } else if (o.testOverdrive == "overcharge") {
+            a.banner.lastMidWaveStartTime = 0.0;
+            a.banner.lastMidWaveStartKind = static_cast<int>(MidWaveEvent::OverchargeFever);
+        } else if (o.testOverdrive == "turbo") {
+            a.banner.lastMidWaveStartTime = 0.0;
+            a.banner.lastMidWaveStartKind = static_cast<int>(MidWaveEvent::TurboFever);
+        } else if (o.testOverdrive == "forbidden_minigun") {
+            a.banner.lastMysteryOutcomeTime = 0.0;
+            a.banner.lastMysteryOutcomeKind = static_cast<int>(MysteryOutcome::ForbiddenMinigun);
+        } else if (o.testOverdrive == "forbidden_rpg") {
+            a.banner.lastMysteryOutcomeTime = 0.0;
+            a.banner.lastMysteryOutcomeKind = static_cast<int>(MysteryOutcome::ForbiddenRpg);
+        } else if (o.testOverdrive == "pea_shooter") {
+            a.banner.lastMysteryOutcomeTime = 0.0;
+            a.banner.lastMysteryOutcomeKind = static_cast<int>(MysteryOutcome::PeaShooter);
+        } else if (o.testOverdrive == "aggro_selfish") {
+            a.banner.lastMysteryOutcomeTime = 0.0;
+            a.banner.lastMysteryOutcomeKind = static_cast<int>(MysteryOutcome::SelfishDeal);
+        } else if (o.testOverdrive == "duel") {
+            a.banner.lastDuelStartTime = 0.0;
+            a.banner.lastDuelStartKind = static_cast<int>(DuelKind::Headhunter);
+            a.banner.lastDuelStartReward = static_cast<int>(DuelReward::TacticalNuke);
+        } else if (o.testOverdrive == "duel_solo") {
+            a.banner.lastDuelStartTime = 0.0;
+            a.banner.lastDuelStartKind = static_cast<int>(DuelKind::ParkourKiller);
+            a.banner.lastDuelStartReward = static_cast<int>(DuelReward::Crown);
+        } else if (o.testOverdrive == "vex_mode") {
+            a.banner.lastDuelEndTime = 0.0;
+            a.banner.lastDuelEndReward = static_cast<int>(DuelReward::CommanderVexMode);
+            a.banner.lastDuelEndWon = true;
+            a.banner.lastDuelEndSolo = true;
+            a.banner.lastDuelEndWinner = "You";
+        }
+    }
     setupTestEnemies(a);
     if (a.world->game() && *a.scene == Scene::Waves && o.testBlackout) {
         a.world->game()->testSetSpecialWave(SpecialWave::None, SpecialWave::Blackout);
@@ -714,6 +763,9 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
     a.prev = a.world->state();
     a.effects = std::make_unique<Effects>();
     a.effects->reset(a.seed);
+    if (o.testOverdrive == "upgrade_vfx") {
+        a.effects->process(*a.world, a.settings, a.aspectRatio);
+    }
 
     if (a.live) {
         DisableCursor(); // locks cursor; enables raw mouse input
@@ -1140,6 +1192,34 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
             ? static_cast<float>(f.visualTime - a.audioTick.vexSubtitleStart)
             : -1.0f;
     hudExtras.vexSubtitleDuration = a.audioTick.vexSubtitleDuration;
+    hudExtras.overdriveEngagedSince = sinceEvent(a.banner.lastOverdriveEngagedTime);
+    hudExtras.overdriveEngagedKind = a.banner.lastOverdriveEngagedKind;
+    hudExtras.evacStartSince = sinceEvent(a.banner.lastEvacStartTime);
+    hudExtras.mutatorAnnounceSince = sinceEvent(a.banner.lastMutatorAnnounceTime);
+    hudExtras.mutatorAnnounceCode = a.banner.lastMutatorAnnounceCode;
+    hudExtras.midWaveStartSince = sinceEvent(a.banner.lastMidWaveStartTime);
+    hudExtras.midWaveStartKind = a.banner.lastMidWaveStartKind;
+    hudExtras.rouletteSwapSince = sinceEvent(a.banner.lastRouletteSwapTime);
+    hudExtras.rouletteSwapWeapon = a.banner.lastRouletteSwapWeapon;
+    hudExtras.upgradeToastSince = sinceEvent(a.banner.lastUpgradeToastTime);
+    hudExtras.upgradeToastCode = a.banner.lastUpgradeToastCode;
+    hudExtras.upgradeToastLost = a.banner.lastUpgradeToastLost;
+    hudExtras.mysterySpawnSince = sinceEvent(a.banner.lastMysterySpawnTime);
+    hudExtras.mysteryOutcomeSince = sinceEvent(a.banner.lastMysteryOutcomeTime);
+    hudExtras.mysteryOutcomeKind = a.banner.lastMysteryOutcomeKind;
+    hudExtras.mysteryOutcomePlayer = a.banner.lastMysteryOutcomePlayer;
+    hudExtras.duelStartSince = sinceEvent(a.banner.lastDuelStartTime);
+    hudExtras.duelStartKind = a.banner.lastDuelStartKind;
+    hudExtras.duelStartReward = a.banner.lastDuelStartReward;
+    hudExtras.duelEndSince = sinceEvent(a.banner.lastDuelEndTime);
+    hudExtras.duelEndReward = a.banner.lastDuelEndReward;
+    hudExtras.duelEndWon = a.banner.lastDuelEndWon;
+    hudExtras.duelEndSolo = a.banner.lastDuelEndSolo;
+    hudExtras.duelEndWinner = a.banner.lastDuelEndWinner;
+    hudExtras.dictatorChosenSince = sinceEvent(a.banner.lastDictatorChosenTime);
+    hudExtras.dictatorChosenMutator = a.banner.lastDictatorChosenMutator;
+    hudExtras.nukeDetonateSince = sinceEvent(a.banner.lastNukeDetonateTime);
+    hudExtras.nukeDetonateKills = a.banner.lastNukeDetonateKills;
     hudExtras.teamStreakSince = sinceEvent(a.banner.lastTeamStreakTime);
     hudExtras.teamStreakKind = a.banner.lastTeamStreakKind;
     hudExtras.teamStreakName = a.banner.lastTeamStreakName;

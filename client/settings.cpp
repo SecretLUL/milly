@@ -178,6 +178,7 @@ void resetDefaultAudio(Settings& s) {
     s.menuVolume = def.menuVolume;
     s.muteInBackground = def.muteInBackground;
     s.subtitles = def.subtitles;
+    s.overdriveMusic = def.overdriveMusic;
     s.audioDevice = def.audioDevice;
 }
 
@@ -186,7 +187,6 @@ void resetDefaultDisplay(Settings& s) {
     s.crosshairShape = def.crosshairShape;
     s.crosshairColor = def.crosshairColor;
     s.crosshairSize = def.crosshairSize;
-    s.crosshairGap = def.crosshairGap;
     s.crosshairDot = def.crosshairDot;
     s.crosshairOutline = def.crosshairOutline;
     s.crosshairOutlineThickness = def.crosshairOutlineThickness;
@@ -251,7 +251,6 @@ void Settings::clamp() {
     crosshairShape = std::clamp(crosshairShape, 0, CROSSHAIR_SHAPES - 1);
     crosshairColor = std::clamp(crosshairColor, 0, CROSSHAIR_COLORS - 1);
     crosshairSize = std::clamp(crosshairSize, 0.5f, 2.0f);
-    crosshairGap = std::clamp(crosshairGap, 0.0f, 2.5f);
     crosshairOutlineThickness = std::clamp(crosshairOutlineThickness, 0.5f, 3.0f);
     cameraShake = std::clamp(cameraShake, 0.0f, 1.5f);
     hudScale = std::clamp(hudScale, 0.75f, 1.50f);
@@ -404,6 +403,7 @@ Settings loadSettings(const std::string& file) {
         else if (name == "volume_menu") s.menuVolume = num;
         else if (name == "mute_in_background") s.muteInBackground = value == "true";
         else if (name == "subtitles") s.subtitles = value == "true";
+        else if (name == "overdrive_music") s.overdriveMusic = value == "true";
         else if (name == "audio_device" || name == "ton_geraet") s.audioDevice = text;
         // --- Display ---
         else if (name == "crosshair_shape" || name == "fadenkreuz_form") {
@@ -413,7 +413,8 @@ Settings loadSettings(const std::string& file) {
             else if (text == "circle" || text == "3") s.crosshairShape = CROSSHAIR_CIRCLE;
         } else if (name == "crosshair_color") s.crosshairColor = static_cast<int>(num);
         else if (name == "crosshair_size") s.crosshairSize = num;
-        else if (name == "crosshair_gap") s.crosshairGap = num;
+        // Legacy setting (removed): crosshair gap always reflects actual weapon spread.
+        else if (name == "crosshair_gap") { /* intentionally ignored */ }
         else if (name == "crosshair_dot") s.crosshairDot = value == "true";
         // Legacy switch (removed): dynamic crosshair is always enabled for normal weapons.
         else if (name == "crosshair_dynamic") { /* intentionally ignored */ }
@@ -548,13 +549,13 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "volume_menu = " << s.menuVolume << "     # Menu clicks, announcements, level-up (0 to 1)\n";
     out << "mute_in_background = " << (s.muteInBackground ? "true" : "false") << " # Mute when alt-tabbed\n";
     out << "subtitles = " << (s.subtitles ? "true" : "false") << "         # Subtitles for boss voice lines\n";
+    out << "overdrive_music = " << (s.overdriveMusic ? "true" : "false") << " # Industrial synth combat music in Overdrive\n";
     out << "audio_device = \"" << sanitizeText(s.audioDevice) << "\"\n";
 
     out << "\n# --- Display ---\n";
     out << "crosshair_shape = \"" << crosshairText << "\"   # cross, dot, t_shape, circle\n";
     out << "crosshair_color = " << s.crosshairColor << "        # 0 to 11\n";
     out << "crosshair_size = " << s.crosshairSize << "      # 0.5 to 2.0\n";
-    out << "crosshair_gap = " << s.crosshairGap << "       # 0.0 to 2.5\n";
     out << "crosshair_dot = " << (s.crosshairDot ? "true" : "false") << "\n";
     out << "crosshair_outline = " << (s.crosshairOutline ? "true" : "false") << "    # Black outline on/off\n";
     out << "crosshair_outline_thickness = " << s.crosshairOutlineThickness << " # Outline thickness in pixels (0.5 to 3.0)\n";

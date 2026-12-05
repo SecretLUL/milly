@@ -18,6 +18,13 @@ std::uint32_t heldKeys(const Settings& s, bool isProbe, const ToggleState& ts) {
         const KeyAction act = static_cast<KeyAction>(i);
         const std::uint32_t bit = actionToGameBit(act);
         if (bit == 0u || act == KeyAction::WeaponCycle) continue;
+        if (act == KeyAction::OverdriveChoice1 || act == KeyAction::OverdriveChoice2 ||
+            act == KeyAction::OverdriveChoice3) {
+            if ((keys & BTN_CHOICE_MASK) == 0u && isKeyCodeDown(s.keys[static_cast<std::size_t>(i)])) {
+                keys = mergeInputChoice(keys, bit);
+            }
+            continue;
+        }
         if (act == KeyAction::Aim && s.toggleAds) {
             if (ts.aim) keys |= bit;
             continue;
@@ -49,6 +56,13 @@ std::uint32_t newlyPressedKeys(const Settings& s, bool isProbe, ToggleState& ts)
         const std::uint32_t bit = actionToGameBit(act);
         if (bit == 0u) continue;
         const bool pressed = isKeyCodePressed(s.keys[static_cast<std::size_t>(i)]);
+        if (act == KeyAction::OverdriveChoice1 || act == KeyAction::OverdriveChoice2 ||
+            act == KeyAction::OverdriveChoice3) {
+            if ((keys & BTN_CHOICE_MASK) == 0u && pressed) {
+                keys = mergeInputChoice(keys, bit);
+            }
+            continue;
+        }
         if (act == KeyAction::Aim && s.toggleAds) {
             if (pressed) ts.aim = !ts.aim;
             continue;
@@ -142,7 +156,7 @@ void updateLook(AppState& a, double runtime) {
             a.clickYaw = a.liveYaw;
             a.clickPitch = a.livePitch;
         }
-        a.keysRemembered |= newKeys;
+        a.keysRemembered = mergeInputChoice(a.keysRemembered, newKeys);
 
         if (runtime >= a.nextRawMouseQuery) {
             a.nextRawMouseQuery = runtime + 0.25;

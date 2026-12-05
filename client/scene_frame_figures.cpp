@@ -432,7 +432,8 @@ void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion
     const bool isJuggernaut = s.type == EnemyType::Juggernaut;
     const bool isVex = s.type == EnemyType::CommanderVex;
     const float bulk = std::clamp(s.figure.bulk, 0.0f, 1.0f);
-    const float scale = s.figure.bulk > 1.0f ? std::clamp(s.figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float baseScale = s.figure.bulk > 1.0f ? std::clamp(s.figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float scale = baseScale * std::clamp(s.figure.scale, 0.25f, 4.0f);
     const float vexWide = isVex ? VEX_WIDTH_FACTOR : 1.0f;
     const Vec3 weaponPos =
         (isJuggernaut
@@ -1056,7 +1057,7 @@ namespace scene_internal {
 
 void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
                   bool armoredDummy, bool hasHelmet, unsigned int baseColor, float flash, bool alive,
-                  float fade, float time) {
+                  float fade, float time, bool gasMask) {
     const EnemyPartHelper h{world, flash, alive, fade};
 
     h.push(transform, baseColor, Shape::Bevel);
@@ -1083,6 +1084,32 @@ void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartK
     case EnemyType::CommanderVex: addCommanderVexDetails(h, transform, kind); break;
     case EnemyType::Soldier:
     default: addSoldierDetails(h, transform, kind); break;
+    }
+
+    // v3.0 Chaos Mutator: Toxic Fog — every regular/specialist enemy wears a tactical 3D gas mask.
+    if (gasMask && type != EnemyType::CommanderVex && kind == BodyPartKind::Head) {
+        // Rubber face seal covering nose & lower face
+        h.push(transform * translation({0.0f, -0.10f, 0.44f}) * scaling({0.94f, 0.64f, 0.28f}),
+               0x181C21, Shape::Bevel);
+        // Central respirator snout
+        h.push(transform * translation({0.0f, -0.22f, 0.64f}) * rotationX(0.5f * PI) * scaling({0.36f, 0.30f, 0.34f}),
+               0x222830, Shape::Cylinder);
+        // Dual angled filter canisters on cheeks + toxic-green seal rings
+        for (float sx : {-0.46f, 0.46f}) {
+            const float ang = sx > 0.0f ? -0.45f : 0.45f;
+            const Mat4 canBase = transform * translation({sx, -0.22f, 0.56f}) * rotationZ(ang);
+            h.push(canBase * scaling({0.28f, 0.24f, 0.28f}), 0x2A323A, Shape::Cylinder);
+            h.push(canBase * translation({0.0f, -0.06f, 0.0f}) * scaling({0.30f, 0.06f, 0.30f}),
+                   0x58E050, Shape::Cylinder, true);
+        }
+        // Twin circular dark-green tinted goggle eyepieces + strap
+        h.push(transform * translation({0.0f, 0.12f, 0.02f}) * scaling({1.06f, 0.14f, 1.04f}), 0x161A20);
+        for (float sx : {-0.22f, 0.22f}) {
+            const Mat4 eyeM = transform * translation({sx, 0.12f, 0.50f}) * rotationX(0.5f * PI);
+            h.push(eyeM * scaling({0.32f, 0.12f, 0.32f}), 0x1B2228, Shape::Cylinder);
+            h.push(eyeM * translation({0.0f, 0.05f, 0.0f}) * scaling({0.23f, 0.06f, 0.23f}),
+                   0x52F084, Shape::Cylinder, true);
+        }
     }
 }
 
@@ -1250,12 +1277,16 @@ void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, Ene
         return;
     }
     if (type == EnemyType::Juggernaut) {
-        drawEnemyMinigun(instances, values, frame, fade, spinAngle, heat);
+        const float jScale = std::clamp(length(sz) / 1.18f, 0.35f, 1.5f);
+        drawEnemyMinigun(instances, values, frame * scaling({jScale, jScale, jScale}), fade, spinAngle, heat);
         return;
     }
+    const float expectedLen = (type == EnemyType::Pyro) ? (pyroTankIntact ? 0.96f : 0.28f) : 0.80f;
+    const float wScale = std::clamp(length(sz) / expectedLen, 0.35f, 1.5f);
+    const Mat4 scaledFrame = (std::fabs(wScale - 1.0f) > 0.05f) ? (frame * scaling({wScale, wScale, wScale})) : frame;
     for (const WeaponPart& q : enemyWeapon(values, type)) {
-        if (fade > 0.0f) instances.push_back(makeFadedInstance(frame * q.transform, q.color, fade, q.shape));
-        else instances.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
+        if (fade > 0.0f) instances.push_back(makeFadedInstance(scaledFrame * q.transform, q.color, fade, q.shape));
+        else instances.push_back(makeInstance(scaledFrame * q.transform, q.color, q.kind, q.shape));
     }
 }
 
@@ -1353,28 +1384,69 @@ const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponCla
     return e.weapon;
 }
 
+const FigureWeapon& forbiddenQuadRpgFigure() {
+    static FigureWeapon fw;
+    static bool built = false;
+    if (!built) {
+        built = true;
+        WeaponPose pose;
+        pose.hands = false;
+        WeaponModel model;
+        buildForbiddenQuadRpg(pose, model);
+        const Mat4& fit = fitFigureWeapon(WeaponClass::Rpg);
+        fw.boxes.clear();
+        for (WeaponPart q : model.parts) {
+            q.transform = fit * q.transform;
+            fw.boxes.push_back(q);
+        }
+        fw.muzzle = transformPoint(fit, model.muzzle);
+        fw.hasSideRail = model.hasSideRail;
+        fw.sideRail = transformPoint(fit, model.sideRail);
+    }
+    return fw;
+}
+
 } // namespace
 
 namespace scene_internal {
 
 bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& m,
-                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld) {
+                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld,
+                        OverdriveTempWeapon tempWeapon) {
     const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
     const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),
                                             1.0f / std::max(length(sz), 1.0e-4f)});
-    if (drawTeammateWeaponKsJuggernaut(instances, m, frame)) return false;
+    if (drawTeammateWeaponKsJuggernaut(instances, m, frame, tempWeapon)) return false;
+    if (tempWeapon == OverdriveTempWeapon::VexCannon && !m.downed) {
+        const bool firing = m.muzzleFlash > 0.04f;
+        const Mat4 vexFrame = frame * translation({0.0f, -0.02f, 0.14f}) * scaling({0.95f, 0.95f, 0.95f});
+        drawVexComboRifle(instances, &instances, vexFrame, firing, firing, 0.0f, static_cast<double>(m.stepPhase));
+        if (firing) {
+            const float f = std::clamp(m.muzzleFlash, 0.0f, 1.0f);
+            instances.push_back(makeInstance(vexFrame * translation({0.0f, 0.042f, 0.62f}) *
+                                                 scaling({0.18f * f, 0.18f * f, 0.28f * f}),
+                                             0xFF7A24, InstanceKind::Emissive));
+        }
+        return false;
+    }
+    const WeaponClass wc = static_cast<WeaponClass>(std::clamp(m.activeWeaponKind, 0, WEAPON_COUNT - 1));
+    const bool isPea = (tempWeapon == OverdriveTempWeapon::PeaShooter && wc == WeaponClass::Pistol);
+    const bool isQuadRpg = (tempWeapon == OverdriveTempWeapon::ForbiddenRpg && wc == WeaponClass::Rpg);
     const FigureWeapon& weapon =
-        teammateWeapon(values, m.slot, m.activeWeaponKind, loadoutText, m.hasRentalWeapon, m.rentalWeaponSeed);
+        isQuadRpg ? forbiddenQuadRpgFigure()
+                  : teammateWeapon(values, m.slot, m.activeWeaponKind, loadoutText, m.hasRentalWeapon, m.rentalWeaponSeed);
+    const Mat4 wepFrame = isPea ? (frame * scaling({0.55f, 0.55f, 0.55f})) : frame;
     for (const WeaponPart& q : weapon.boxes) {
-        instances.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
+        const unsigned int col = isPea ? 0x62D832u : q.color;
+        instances.push_back(makeInstance(wepFrame * q.transform, col, q.kind, q.shape));
     }
     if (m.muzzleFlash > 0.05f) {
         const float f = std::clamp(m.muzzleFlash, 0.0f, 1.0f);
-        instances.push_back(makeInstance(frame * translation(weapon.muzzle + Vec3{0.0f, 0.0f, 0.08f}) *
+        instances.push_back(makeInstance(wepFrame * translation(weapon.muzzle + Vec3{0.0f, 0.0f, 0.08f}) *
                                              scaling({0.14f * f, 0.14f * f, 0.22f * f}),
                                          0xFFD884, InstanceKind::Emissive));
     }
-    if (railWorld && weapon.hasSideRail) *railWorld = transformPoint(frame, weapon.sideRail);
+    if (railWorld && weapon.hasSideRail) *railWorld = transformPoint(wepFrame, weapon.sideRail);
     return weapon.hasSideRail;
 }
 

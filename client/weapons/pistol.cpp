@@ -317,7 +317,7 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         }
         b.setBasis((slideMoves ? slideOffset : Mat4{}) *
                    offsetBox(M4_OPTIC, {0.0f, railY, carbine ? 0.0f : pistol_parts::OPTIC.z},
-                             optic == "red_dot_mini" || !carbine ? 1.0f : 0.9f));
+                             optic == "red_dot_mini" || optic == "optic_micro" || !carbine ? 1.0f : 0.9f));
         model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
         b.resetBasis();
     }

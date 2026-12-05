@@ -95,6 +95,7 @@ void drawCharmTilePattern(ImDrawList* dl, ImVec2 a, ImVec2 b, const AttachmentVa
     else if (part->id == "trophy_sniper_round") sym = "enemy_sniper";
     else if (part->id == "trophy_bomber_detonator") sym = "enemy_bomber";
     else if (part->id == "trophy_hardcore_skull") sym = "hardcore";
+    else if (part->id == "trophy_overdrive_hazard") sym = "warning";
     else if (isTrophy) sym = "trophy";
 
     menuIconCentered(dl, sym, mx, my, h * 0.36f, hexScale(hex, dim, 255));

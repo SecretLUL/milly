@@ -812,6 +812,556 @@ bool generateTrackSoundEvents(SoundId sound, SoundPcm& out) {
         return true;
     }
 
+    case SoundId::OverdriveKlaxon: {
+        // Twin harsh industrial klaxon horn blasts + seismic sub-bass drop + metallic alarm resonance.
+        constexpr double DURATION = 1.85;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double subPhase = 0.0;
+        double lp = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            // Bass drop at t = 0: 98 Hz -> 34 Hz
+            const double subF = 34.0 + 64.0 * std::exp(-t * 3.8);
+            subPhase += 2.0 * PI_D * subF / RATE;
+            const double subImpact = 0.90 * std::exp(-t * 28.0) * noise.nextF();
+            lp += 0.09 * (subImpact - lp);
+            const double bassDrop = 0.92 * std::sin(subPhase) * std::min(t / 0.008, 1.0) * std::exp(-t * 1.45) + lp;
+
+            // Two staggered industrial klaxon blasts: 0.00..0.68 s and 0.80..1.72 s
+            double klaxon = 0.0;
+            constexpr double STARTS[2] = {0.00, 0.80};
+            constexpr double ENDS[2] = {0.68, 1.72};
+            for (int k = 0; k < 2; ++k) {
+                if (t < STARTS[k] || t > ENDS[k]) continue;
+                const double tk = t - STARTS[k];
+                const double len = ENDS[k] - STARTS[k];
+                const double env = std::min(tk / 0.015, 1.0) * std::min((len - tk) / 0.075, 1.0);
+                const double horn1 = std::tanh(2.4 * std::sin(2.0 * PI_D * 310.0 * tk));
+                const double horn2 = std::tanh(2.0 * std::sin(2.0 * PI_D * 392.0 * tk));
+                const double clang = 0.35 * std::sin(2.0 * PI_D * 930.0 * tk) + 0.18 * std::sin(2.0 * PI_D * 1490.0 * tk);
+                klaxon += env * (0.52 * horn1 + 0.42 * horn2 + clang);
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.25 * (bassDrop + klaxon)) * fadeInOut(t, DURATION, 0.003, 0.14));
+        }
+        normalizePcm(out.data, 0.94f);
+        return true;
+    }
+
+    case SoundId::EvacFlare: {
+        // Extraction flare pop + bright hiss + double tactical radar beacon chirp.
+        constexpr double DURATION = 1.40;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double lp = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = static_cast<double>(noise.nextF());
+            lp += 0.32 * (r - lp);
+            const double pop = 0.88 * std::exp(-t * 30.0) * std::sin(2.0 * PI_D * (145.0 - 60.0 * std::min(t, 0.1)) * t);
+            const double hiss = std::min(t / 0.03, 1.0) * std::exp(-t * 1.65) * 0.52 * (r - lp);
+            double ping = 0.0;
+            constexpr double PINGS[2] = {0.22, 0.56};
+            for (int k = 0; k < 2; ++k) {
+                const double tp = t - PINGS[k];
+                if (tp >= 0.0 && tp < 0.24) {
+                    const double pFreq = k == 0 ? 1174.66 : 1567.98;
+                    ping += 0.55 * std::min(tp / 0.004, 1.0) * std::exp(-tp * 14.0) * std::sin(2.0 * PI_D * pFreq * tp);
+                }
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.18 * (pop + hiss + ping)) * fadeInOut(t, DURATION, 0.002, 0.12));
+        }
+        normalizePcm(out.data, 0.90f);
+        return true;
+    }
+
+    case SoundId::EvacVictory: {
+        // Uplifting extraction victory chord fanfare (D4-A4-D5-F#5) + warm sub foundation.
+        constexpr double DURATION = 2.35;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        constexpr double NOTES[4] = {293.665, 440.000, 587.330, 739.989};
+        constexpr double STARTS[4] = {0.00, 0.16, 0.32, 0.52};
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double sub = 0.55 * std::exp(-t * 2.2) * std::sin(2.0 * PI_D * 73.416 * t);
+            double chord = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                if (t < STARTS[k]) continue;
+                const double tn = t - STARTS[k];
+                const double f = NOTES[k];
+                const double env = std::min(tn / 0.018, 1.0) * std::exp(-tn * (k >= 2 ? 1.55 : 2.4));
+                chord += 0.42 * env * (0.65 * std::sin(2.0 * PI_D * f * tn) + 0.25 * std::sin(2.0 * PI_D * 2.0 * f * tn));
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.15 * (sub + chord)) * fadeInOut(t, DURATION, 0.004, 0.22));
+        }
+        normalizePcm(out.data, 0.90f);
+        return true;
+    }
+
+    case SoundId::RadioCrackle: {
+        // Crisp tactical radio squelch key click + brief static burst ("kssshh").
+        constexpr double DURATION = 0.18;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double lp1 = 0.0, lp2 = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = static_cast<double>(noise.nextF());
+            lp1 += 0.35 * (r - lp1);
+            lp2 += 0.10 * (r - lp2);
+            const double band = lp1 - lp2;
+            const double squelch = (t < 0.025 || t > 0.145) ? 0.55 * std::sin(2.0 * PI_D * 2150.0 * t) * std::exp(-std::fmod(t, 0.145) * 45.0) : 0.0;
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.30 * (band * 0.90 + squelch)) * fadeInOut(t, DURATION, 0.004, 0.03));
+        }
+        normalizePcm(out.data, 0.78f);
+        return true;
+    }
+
+    case SoundId::MutatorAnnounce: {
+        // Industrial tactical alert chord + punchy hazard pulse.
+        constexpr double DURATION = 0.85;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double pulse = (t < 0.24 || (t >= 0.28 && t < 0.65)) ? 1.0 : 0.25;
+            const double env = pulse * std::exp(-t * 2.8);
+            const double base = 0.60 * std::sin(2.0 * PI_D * 392.0 * t) + 0.42 * std::sin(2.0 * PI_D * 587.33 * t) +
+                                0.32 * std::sin(2.0 * PI_D * 784.0 * t);
+            const double sub = 0.55 * std::sin(2.0 * PI_D * 74.0 * t) * std::exp(-t * 6.5);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.18 * (base * env + sub)) * fadeInOut(t, DURATION, 0.004, 0.10));
+        }
+        normalizePcm(out.data, 0.86f);
+        return true;
+    }
+
+    case SoundId::MidWaveFeverStart: {
+        // High-energy ascending synth/turbine adrenaline surge.
+        constexpr double DURATION = 0.92;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double p1 = 0.0, p2 = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double u = std::min(t / 0.55, 1.0);
+            const double f1 = 165.0 * std::pow(4.2, u);
+            const double f2 = f1 * 1.498;
+            p1 += 2.0 * PI_D * f1 / RATE;
+            p2 += 2.0 * PI_D * f2 / RATE;
+            const double sweep = (0.55 * std::sin(p1) + 0.35 * std::sin(p2) + 0.22 * std::sin(2.0 * p1)) * std::exp(-t * 1.9);
+            const double punch = 0.72 * std::sin(2.0 * PI_D * (95.0 * std::exp(-t * 6.0) + 48.0) * t) * std::exp(-t * 4.5);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.22 * (sweep + punch)) * fadeInOut(t, DURATION, 0.005, 0.12));
+        }
+        normalizePcm(out.data, 0.88f);
+        return true;
+    }
+
+    case SoundId::MidWavePowerDown: {
+        // Descending power-down sweep + 3 tactical warning ticks in the final 3 seconds.
+        constexpr double DURATION = 2.65;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double pSpin = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double u = t / DURATION;
+            const double freq = 620.0 * std::pow(0.18, u);
+            pSpin += 2.0 * PI_D * freq / RATE;
+            const double spin = (0.48 * std::sin(pSpin) + 0.22 * std::sin(2.0 * pSpin)) * std::exp(-u * 0.9);
+            double tick = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                const double tk = t - static_cast<double>(k) * 0.85;
+                if (tk >= 0.0 && tk < 0.12) {
+                    tick += 0.45 * std::sin(2.0 * PI_D * (880.0 - 110.0 * k) * tk) * std::exp(-tk * 28.0);
+                }
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.10 * (spin + tick)) * fadeInOut(t, DURATION, 0.01, 0.22));
+        }
+        normalizePcm(out.data, 0.80f);
+        return true;
+    }
+
+    case SoundId::RouletteSwap: {
+        // Fast mechanical cylinder spin + bright lock-in ping.
+        constexpr double DURATION = 0.36;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            double sum = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                const double tk = t - static_cast<double>(k) * 0.045;
+                if (tk >= 0.0 && tk < 0.03) {
+                    sum += 0.38 * std::sin(2.0 * PI_D * (640.0 + 180.0 * k) * tk) * std::exp(-tk * 85.0);
+                }
+            }
+            if (t >= 0.19) {
+                const double tp = t - 0.19;
+                sum += 0.65 * std::sin(2.0 * PI_D * 1320.0 * tp) * std::exp(-tp * 14.0);
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.15 * sum) * fadeInOut(t, DURATION, 0.002, 0.05));
+        }
+        normalizePcm(out.data, 0.84f);
+        return true;
+    }
+
+    case SoundId::UpgradeDraftOpen: {
+        // Crisp tactical rising triad chime (D5 -> A5 -> D6).
+        constexpr double DURATION = 0.48;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        constexpr double NOTES[3] = {587.33, 880.0, 1174.66};
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            double sum = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                const double dt = t - static_cast<double>(k) * 0.065;
+                if (dt >= 0.0) {
+                    sum += 0.45 * std::sin(2.0 * PI_D * NOTES[k] * dt) * std::exp(-dt * 9.5);
+                }
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.1 * sum) * fadeInOut(t, DURATION, 0.003, 0.06));
+        }
+        normalizePcm(out.data, 0.82f);
+        return true;
+    }
+
+    case SoundId::UpgradeSelect: {
+        // Punchy lock-in chord + bright confirmation shimmer.
+        constexpr double DURATION = 0.42;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double thump = 0.55 * std::sin(2.0 * PI_D * 140.0 * t * std::exp(-t * 14.0)) * std::exp(-t * 16.0);
+            const double chord = (0.45 * std::sin(2.0 * PI_D * 659.25 * t) + 0.35 * std::sin(2.0 * PI_D * 987.77 * t) +
+                                  0.25 * std::sin(2.0 * PI_D * 1318.51 * t)) *
+                                 std::exp(-t * 7.2);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.2 * (thump + chord)) * fadeInOut(t, DURATION, 0.002, 0.06));
+        }
+        normalizePcm(out.data, 0.86f);
+        return true;
+    }
+
+    case SoundId::UpgradeLost: {
+        // Descending muted warning drop (bleedout tier loss).
+        constexpr double DURATION = 0.46;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double f = 440.0 * std::exp(-t * 2.2);
+            const double body = 0.65 * std::sin(2.0 * PI_D * f * t) + 0.30 * std::sin(2.0 * PI_D * (0.71 * f) * t);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.1 * body) * std::exp(-t * 4.5) * fadeInOut(t, DURATION, 0.003, 0.06));
+        }
+        normalizePcm(out.data, 0.80f);
+        return true;
+    }
+
+    case SoundId::ChainLightningZap: {
+        // High-voltage electric snap + crackle arc.
+        constexpr double DURATION = 0.24;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        std::uint32_t rngState = 0x5A17E123u;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            rngState = rngState * 1664525u + 1013904223u;
+            const double nse = static_cast<double>(static_cast<std::int32_t>(rngState)) / 2147483648.0;
+            const double sweep = std::sin(2.0 * PI_D * (2200.0 * std::exp(-t * 14.0) + 180.0) * t);
+            const double buzz = 0.55 * sweep + 0.45 * nse * ((i % 9) < 3 ? 1.0 : 0.25);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.35 * buzz) * std::exp(-t * 12.0) * fadeInOut(t, DURATION, 0.001, 0.04));
+        }
+        normalizePcm(out.data, 0.84f);
+        return true;
+    }
+
+    case SoundId::UpgradeShockwave: {
+        // Heavy sub-bass concussion blast + metallic shimmer tail.
+        constexpr double DURATION = 0.68;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        std::uint32_t rngState = 0x9E3779B9u;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            rngState = rngState * 1664525u + 1013904223u;
+            const double nse = static_cast<double>(static_cast<std::int32_t>(rngState)) / 2147483648.0;
+            const double sub = 0.80 * std::sin(2.0 * PI_D * (115.0 * std::exp(-t * 5.0) + 38.0) * t) * std::exp(-t * 3.8);
+            const double air = 0.35 * nse * std::exp(-t * 8.5);
+            const double chime = 0.22 * std::sin(2.0 * PI_D * 520.0 * t) * std::exp(-t * 6.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.35 * (sub + air + chime)) * fadeInOut(t, DURATION, 0.002, 0.08));
+        }
+        normalizePcm(out.data, 0.94f);
+        return true;
+    }
+
+    case SoundId::CrateSpawnSonar: {
+        // Deep drop thud + resonant golden tactical sonar ping.
+        constexpr double DURATION = 0.92;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double thump = 0.82 * std::sin(2.0 * PI_D * (120.0 * std::exp(-t * 9.0) + 42.0) * t) * std::exp(-t * 7.5);
+            const double tp = std::max(t - 0.08, 0.0);
+            const double ping = (t >= 0.08)
+                                    ? 0.60 * std::sin(2.0 * PI_D * 1046.50 * tp) * std::exp(-tp * 3.8) +
+                                          0.28 * std::sin(2.0 * PI_D * 1567.98 * tp) * std::exp(-tp * 5.0)
+                                    : 0.0;
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.22 * (thump + ping)) * fadeInOut(t, DURATION, 0.003, 0.10));
+        }
+        normalizePcm(out.data, 0.88f);
+        return true;
+    }
+
+    case SoundId::CrateRouletteTick: {
+        // Crisp game-show roulette wheel click + bright harmonic bell (pitch scales +5%/tick).
+        constexpr double DURATION = 0.13;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double click = 0.55 * std::sin(2.0 * PI_D * 2100.0 * t) * std::exp(-t * 90.0);
+            const double tone = 0.65 * std::sin(2.0 * PI_D * 784.0 * t) * std::exp(-t * 22.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.15 * (click + tone)) * fadeInOut(t, DURATION, 0.001, 0.02));
+        }
+        normalizePcm(out.data, 0.84f);
+        return true;
+    }
+
+    case SoundId::CrateJackpot: {
+        // Shining jackpot arpeggio (E5-G#5-B5-E6) + warm sub swell.
+        constexpr double DURATION = 1.05;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        constexpr double NOTES[4] = {659.255, 830.609, 987.767, 1318.51};
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double sub = 0.50 * std::sin(2.0 * PI_D * 110.0 * t) * std::exp(-t * 3.0);
+            double arp = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                const double dt = t - static_cast<double>(k) * 0.065;
+                if (dt >= 0.0) {
+                    arp += 0.45 * std::sin(2.0 * PI_D * NOTES[k] * dt) * std::exp(-dt * 4.5);
+                }
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.18 * (sub + arp)) * fadeInOut(t, DURATION, 0.003, 0.12));
+        }
+        normalizePcm(out.data, 0.90f);
+        return true;
+    }
+
+    case SoundId::CrateClownBuzzer: {
+        // Game-show wrong-answer buzzer + comedic 2-tone clown horn honk!
+        constexpr double DURATION = 0.95;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double buzz =
+                (t < 0.48) ? 0.65 * std::tanh(2.5 * (std::sin(2.0 * PI_D * 142.0 * t) + 0.7 * std::sin(2.0 * PI_D * 150.0 * t))) *
+                                 std::min(t / 0.01, 1.0) * std::min((0.48 - t) / 0.04, 1.0)
+                           : 0.0;
+            double honk = 0.0;
+            if (t >= 0.46 && t < 0.68) {
+                const double th = t - 0.46;
+                honk += 0.55 * std::tanh(2.2 * std::sin(2.0 * PI_D * 523.25 * th)) * std::exp(-th * 5.0);
+            } else if (t >= 0.70 && t < 0.93) {
+                const double th = t - 0.70;
+                honk += 0.58 * std::tanh(2.2 * std::sin(2.0 * PI_D * 440.0 * th)) * std::exp(-th * 4.5);
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.22 * (buzz + honk)) * fadeInOut(t, DURATION, 0.003, 0.06));
+        }
+        normalizePcm(out.data, 0.90f);
+        return true;
+    }
+
+    case SoundId::CrateTrollSting: {
+        // Mischievous descending "wah-wah" trombone sting.
+        constexpr double DURATION = 0.72;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double slide = (t < 0.22) ? 392.0 : ((t < 0.44) ? 369.99 : (349.23 - 65.0 * (t - 0.44)));
+            const double sig = 0.60 * std::tanh(1.8 * std::sin(2.0 * PI_D * slide * t)) +
+                               0.22 * std::sin(2.0 * PI_D * (2.0 * slide) * t);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(sig * std::exp(-t * 1.9) * fadeInOut(t, DURATION, 0.005, 0.09));
+        }
+        normalizePcm(out.data, 0.86f);
+        return true;
+    }
+
+    case SoundId::PeaShooterPlop: {
+        // Comedic hollow cork-pop / "plop!" sound (rising sine sweep + soft pop tail).
+        constexpr double DURATION = 0.16;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        double phase = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double f = 190.0 + 480.0 * (1.0 - std::exp(-t * 36.0));
+            phase += 2.0 * PI_D * f / RATE;
+            const double pop = 0.85 * std::sin(phase) * std::exp(-t * 24.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(pop * fadeInOut(t, DURATION, 0.001, 0.025));
+        }
+        normalizePcm(out.data, 0.85f);
+        return true;
+    }
+
+    case SoundId::DuelGong: {
+        // Boxing ring gong / brass bell strike with rich shimmering overtones + referee whistle chirp.
+        constexpr double DURATION = 1.05;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double bell = (0.72 * std::sin(2.0 * PI_D * 440.0 * t) +
+                                 0.42 * std::sin(2.0 * PI_D * 882.5 * t) +
+                                 0.26 * std::sin(2.0 * PI_D * 1318.5 * t)) *
+                                std::exp(-t * 3.1);
+            const double hit = 0.55 * std::sin(2.0 * PI_D * 2200.0 * t) * std::exp(-t * 42.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.25 * (bell + hit)) * fadeInOut(t, DURATION, 0.002, 0.14));
+        }
+        normalizePcm(out.data, 0.92f);
+        return true;
+    }
+
+    case SoundId::DuelLeadPing: {
+        // Crisp 2-note rising lead-change notification chime.
+        constexpr double DURATION = 0.28;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double n1 = 0.52 * std::sin(2.0 * PI_D * 880.0 * t) * std::exp(-t * 14.0);
+            const double t2 = std::max(t - 0.075, 0.0);
+            const double n2 = (t >= 0.075) ? (0.64 * std::sin(2.0 * PI_D * 1318.51 * t2) * std::exp(-t2 * 11.0)) : 0.0;
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.15 * (n1 + n2)) * fadeInOut(t, DURATION, 0.002, 0.04));
+        }
+        normalizePcm(out.data, 0.86f);
+        return true;
+    }
+
+    case SoundId::DuelTick: {
+        // Tight percussive final-5s clock tick (caller increments pitch +5% per tick).
+        constexpr double DURATION = 0.11;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double click = 0.45 * std::sin(2.0 * PI_D * 1950.0 * t) * std::exp(-t * 95.0);
+            const double ping = 0.68 * std::sin(2.0 * PI_D * 932.33 * t) * std::exp(-t * 26.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.12 * (click + ping)) * fadeInOut(t, DURATION, 0.001, 0.02));
+        }
+        normalizePcm(out.data, 0.84f);
+        return true;
+    }
+
+    case SoundId::DuelVictory: {
+        // Victorious brass/synth 4-note crown fanfare (F5-A5-C6-F6).
+        constexpr double DURATION = 1.10;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        constexpr double NOTES[4] = {698.456, 880.0, 1046.50, 1396.91};
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double bass = 0.50 * std::sin(2.0 * PI_D * 116.54 * t) * std::exp(-t * 2.8);
+            double horn = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                const double dt = t - static_cast<double>(k) * 0.070;
+                if (dt >= 0.0) {
+                    horn += 0.44 * std::tanh(1.3 * std::sin(2.0 * PI_D * NOTES[k] * dt)) * std::exp(-dt * 4.2);
+                }
+            }
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.2 * (bass + horn)) * fadeInOut(t, DURATION, 0.003, 0.14));
+        }
+        normalizePcm(out.data, 0.92f);
+        return true;
+    }
+
+    case SoundId::DuelRoastCue: {
+        // Dry comedic muted trombone "ba-dum-wah" sting for 0-point Co-op roast.
+        constexpr double DURATION = 0.82;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double f = (t < 0.24) ? 293.66 : ((t < 0.46) ? 277.18 : (261.63 - 52.0 * (t - 0.46)));
+            const double vib = 1.0 + (t >= 0.46 ? 0.018 * std::sin(2.0 * PI_D * 7.5 * t) : 0.0);
+            const double br = 0.62 * std::tanh(2.1 * std::sin(2.0 * PI_D * f * vib * t)) +
+                              0.22 * std::sin(2.0 * PI_D * (2.0 * f) * t);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(br * std::exp(-t * 1.7) * fadeInOut(t, DURATION, 0.006, 0.10));
+        }
+        normalizePcm(out.data, 0.86f);
+        return true;
+    }
+
+    case SoundId::TacticalNukeBlast: {
+        // Massive nuclear shockwave boom: turbine siren drop + sub-bass detonation + crackling debris tail.
+        constexpr double DURATION = 1.95;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        std::uint32_t rngState = 0x9E3779B9u;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            rngState = rngState * 1664525u + 1013904223u;
+            const double nse = static_cast<double>(static_cast<std::int32_t>(rngState)) / 2147483648.0;
+            const double sub = 0.95 * std::sin(2.0 * PI_D * (95.0 * std::exp(-t * 4.5) + 30.0) * t) * std::exp(-t * 2.0);
+            const double roar = 0.72 * nse * std::exp(-t * 2.6);
+            const double crack = 0.35 * std::tanh(2.2 * std::sin(2.0 * PI_D * 180.0 * t) * nse) * std::exp(-t * 5.2);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.55 * (sub + roar + crack)) * fadeInOut(t, DURATION, 0.003, 0.22));
+        }
+        normalizePcm(out.data, 0.97f);
+        return true;
+    }
+
+    case SoundId::VexCannonShot: {
+        // Punchy Commander VEX heavy plasma-rail cannon blast.
+        constexpr double DURATION = 0.24;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        std::uint32_t rngState = 0xA511E9B3u;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            rngState = rngState * 1664525u + 1013904223u;
+            const double nse = static_cast<double>(static_cast<std::int32_t>(rngState)) / 2147483648.0;
+            const double thump = 0.85 * std::sin(2.0 * PI_D * (210.0 * std::exp(-t * 18.0) + 52.0) * t) * std::exp(-t * 14.0);
+            const double rail = 0.42 * std::sin(2.0 * PI_D * 920.0 * t) * std::exp(-t * 26.0);
+            const double crisp = 0.32 * nse * std::exp(-t * 30.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.38 * (thump + rail + crisp)) * fadeInOut(t, DURATION, 0.001, 0.03));
+        }
+        normalizePcm(out.data, 0.90f);
+        return true;
+    }
+
     default:
         return false;
     }
@@ -1106,6 +1656,165 @@ bool playTrackEventEvents(const Event& e, const SoundEventContext& ctx) {
         return true;
     case EventKind::VexDefeated:
         ctx.audio.play(SoundId::VexDefeated, nullptr, 1.0f, 1.0f, e.delay);
+        return true;
+    // --- v3.0 Overdrive & Evacuation (M2) ---
+    case EventKind::OverdriveVoteStart:
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.75f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::ContractStart, nullptr, 0.88f, 0.94f, e.delay + 0.10f);
+        return true;
+    case EventKind::OverdriveEngaged:
+        if (e.value == 1) {
+            // 1.0 s silence -> industrial klaxon + bass drop + 0.8 s duck -> radio crackle
+            ctx.audio.triggerSilence(1.0f);
+            ctx.audio.triggerDuck(0.8f, 0.60f, true, 1.0f);
+            ctx.audio.play(SoundId::OverdriveKlaxon, nullptr, 1.0f, 1.0f, e.delay + 1.0f);
+            ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.68f, 1.0f, e.delay + 2.55f);
+        } else {
+            ctx.audio.triggerDuck(0.8f, 0.60f, true, 0.0f);
+            ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.72f, 1.04f, e.delay);
+            ctx.audio.play(SoundId::OverdriveKlaxon, nullptr, 0.70f, 1.12f, e.delay + 0.08f);
+        }
+        return true;
+    case EventKind::EvacStart:
+        ctx.audio.triggerDuck(0.8f, 0.60f, true, 0.0f);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.72f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::EvacFlare, &e.pos, 0.96f, 1.0f, e.delay + 0.06f, false);
+        return true;
+    case EventKind::EvacSuccess:
+        ctx.audio.triggerDuck(0.8f, 0.60f, false, 0.0f);
+        ctx.audio.play(SoundId::EvacVictory, nullptr, 1.0f, 1.0f, e.delay);
+        return true;
+    // --- v3.0 Chaos Mutators & Mid-Wave Events (M3) ---
+    case EventKind::ChaosMutatorAnnounce:
+        ctx.audio.triggerDuck(0.55f, 0.68f, true, 0.0f);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.72f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::MutatorAnnounce, nullptr, 0.92f, 1.0f, e.delay + 0.06f);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.55f, 1.05f, e.delay + 0.86f);
+        return true;
+    case EventKind::MidWaveEventStart:
+        ctx.audio.triggerDuck(0.8f, 0.60f, true, 0.0f);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.75f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::MidWaveFeverStart, nullptr, 0.98f, 1.0f, e.delay + 0.06f);
+        return true;
+    case EventKind::MidWaveEventWarning:
+        ctx.audio.play(SoundId::MidWavePowerDown, nullptr, 0.88f, 1.0f, e.delay);
+        return true;
+    case EventKind::MidWaveEventEnd:
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.65f, 0.92f, e.delay);
+        return true;
+    case EventKind::WeaponRouletteSwap:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::RouletteSwap, nullptr, 0.88f, 1.0f, e.delay);
+        }
+        return true;
+    case EventKind::ChainReactionBlast:
+        ctx.audio.play(SoundId::OverdriveActive, &e.pos, 0.75f, 1.25f, e.delay, ctx.occluded(e.pos));
+        return true;
+    // --- v3.0 Run-Upgrades (M4) ---
+    case EventKind::UpgradeDraftStart:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.52f, 1.04f, e.delay);
+            ctx.audio.play(SoundId::UpgradeDraftOpen, nullptr, 0.90f, 1.0f, e.delay + 0.04f);
+        }
+        return true;
+    case EventKind::UpgradePicked:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::UpgradeSelect, nullptr, 0.92f, 1.0f, e.delay);
+        }
+        return true;
+    case EventKind::UpgradeLost:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::UpgradeLost, nullptr, 0.90f, 1.0f, e.delay);
+        }
+        return true;
+    case EventKind::ChainLightningArc:
+        ctx.audio.play(SoundId::ChainLightningZap, &e.direction, 0.78f,
+                       1.0f + 0.06f * static_cast<float>(e.value) + ctx.pitch(0.04f), e.delay,
+                       ctx.occluded(e.direction));
+        return true;
+    case EventKind::UpgradeShockwave:
+        ctx.audio.play(SoundId::UpgradeShockwave, &e.pos, 0.98f, e.value == 2 ? 1.12f : 1.0f, e.delay,
+                       ctx.occluded(e.pos));
+        return true;
+    case EventKind::FocusFireBlast:
+        ctx.audio.play(SoundId::OverdriveActive, &e.pos, 0.82f, 1.18f, e.delay, ctx.occluded(e.pos));
+        return true;
+    case EventKind::UpgradeProc:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::LootDrop, nullptr, 0.50f, 1.16f, e.delay);
+        }
+        return true;
+    case EventKind::MysteryCrateSpawn:
+        ctx.audio.play(SoundId::CrateSpawnSonar, &e.pos, 0.92f, 1.0f, e.delay, false);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.42f, 1.05f, e.delay + 0.05f);
+        return true;
+    case EventKind::MysteryCrateOpen:
+        ctx.audio.play(SoundId::MenuClick, &e.pos, 0.72f, 1.15f, e.delay, false);
+        return true;
+    case EventKind::MysteryCrateTick:
+        ctx.audio.play(SoundId::CrateRouletteTick, &e.pos, 0.86f,
+                       1.0f + 0.05f * static_cast<float>(std::clamp(e.value, 0, 12)), e.delay, false);
+        return true;
+    case EventKind::MysteryCrateResult: {
+        const auto oc = static_cast<MysteryOutcome>(e.value);
+        if (oc == MysteryOutcome::ClownTrap) {
+            ctx.audio.triggerDuck(0.80f, 0.58f, true, e.delay);
+            ctx.audio.play(SoundId::CrateClownBuzzer, &e.pos, 0.98f, 1.0f, e.delay, false);
+        } else if (oc == MysteryOutcome::AggroMagnet || oc == MysteryOutcome::SelfishDeal ||
+                   oc == MysteryOutcome::PeaShooter) {
+            ctx.audio.triggerDuck(0.70f, 0.62f, true, e.delay);
+            ctx.audio.play(SoundId::CrateTrollSting, nullptr, 0.92f, 1.0f, e.delay);
+        } else {
+            ctx.audio.triggerDuck(0.75f, 0.62f, true, e.delay);
+            ctx.audio.play(SoundId::CrateJackpot, nullptr, 0.96f, 1.0f, e.delay);
+        }
+        return true;
+    }
+    case EventKind::PeaShooterShot:
+        ctx.audio.play(SoundId::PeaShooterPlop, (ctx.ownSlot >= 0 && e.player != ctx.ownSlot) ? &e.pos : nullptr,
+                       0.90f, ctx.pitch(0.08f), e.delay,
+                       (ctx.ownSlot >= 0 && e.player != ctx.ownSlot) ? ctx.occluded(e.pos) : false);
+        return true;
+    case EventKind::DuelStart:
+        ctx.audio.triggerDuck(0.80f, 0.58f, true, e.delay);
+        ctx.audio.play(SoundId::DuelGong, nullptr, 0.96f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.45f, 1.04f, e.delay + 0.08f);
+        return true;
+    case EventKind::DuelLeadChange:
+        ctx.audio.play(SoundId::DuelLeadPing, nullptr, 0.82f, 1.0f, e.delay);
+        return true;
+    case EventKind::DuelFinalTick:
+        ctx.audio.play(SoundId::DuelTick, nullptr, 0.84f,
+                       1.0f + 0.05f * static_cast<float>(std::clamp(e.value, 0, 5)), e.delay);
+        return true;
+    case EventKind::DuelEnd: {
+        const bool won = (e.value & 256) != 0;
+        ctx.audio.triggerDuck(0.75f, 0.62f, true, e.delay);
+        ctx.audio.play(won ? SoundId::DuelVictory : SoundId::CrateTrollSting, nullptr, 0.94f, 1.0f, e.delay);
+        return true;
+    }
+    case EventKind::DuelRoast:
+        ctx.audio.triggerDuck(0.55f, 0.70f, true, e.delay);
+        ctx.audio.play(SoundId::DuelRoastCue, nullptr, 0.88f, 1.0f, e.delay);
+        return true;
+    case EventKind::TacticalNukeDetonate:
+        ctx.audio.triggerDuck(1.0f, 0.50f, true, e.delay);
+        ctx.audio.play(SoundId::TacticalNukeBlast, nullptr, 1.0f, 1.0f, e.delay);
+        return true;
+    case EventKind::CrownLost:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::CrateTrollSting, nullptr, 0.88f, 0.92f, e.delay);
+        }
+        return true;
+    case EventKind::DictatorChosen:
+        if (ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot) {
+            ctx.audio.play(SoundId::MenuClick, nullptr, 0.86f, 1.12f, e.delay);
+        }
+        return true;
+    case EventKind::VexCannonShot:
+        ctx.audio.play(SoundId::VexCannonShot, (ctx.ownSlot >= 0 && e.player != ctx.ownSlot) ? &e.pos : nullptr,
+                       0.92f, ctx.pitch(0.05f), e.delay,
+                       (ctx.ownSlot >= 0 && e.player != ctx.ownSlot) ? ctx.occluded(e.pos) : false);
         return true;
     default:
         return false;

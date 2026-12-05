@@ -39,6 +39,12 @@ const char* medalName(Medal m) {
     case Medal::RiskTaker: return "Risk Master";
     case Medal::GuardianAngel: return "Guardian Angel";
     case Medal::LastBreath: return "On Your Last Breath";
+    case Medal::Extracted: return "Extracted";
+    case Medal::OverdriveVeteran: return "Overdrive Veteran";
+    case Medal::Crowned: return "Crowned";
+    case Medal::DuelChampion: return "Duel Champion";
+    case Medal::ClownSurvivor: return "Clown Survivor";
+    case Medal::DoubleChaos: return "Double Chaos";
     }
     return "?";
 }
@@ -78,6 +84,12 @@ const char* medalId(Medal m) {
     case Medal::RiskTaker: return "risk_winner";
     case Medal::GuardianAngel: return "guardian_angel";
     case Medal::LastBreath: return "last_breath";
+    case Medal::Extracted: return "extracted";
+    case Medal::OverdriveVeteran: return "overdrive_veteran";
+    case Medal::Crowned: return "crowned";
+    case Medal::DuelChampion: return "duel_champion";
+    case Medal::ClownSurvivor: return "clown_survivor";
+    case Medal::DoubleChaos: return "double_chaos";
     }
     return "?";
 }
@@ -92,6 +104,8 @@ MedalTier medalTier(Medal m) {
     case Medal::Untouchable:
     case Medal::RiskTaker:
     case Medal::LastBreath:
+    case Medal::OverdriveVeteran:
+    case Medal::DoubleChaos:
         return MedalTier::Gold;
     case Medal::Longshot:
     case Medal::Wallbang:
@@ -108,6 +122,8 @@ MedalTier medalTier(Medal m) {
     case Medal::Pyromaniac:
     case Medal::NightHunter:
     case Medal::GuardianAngel:
+    case Medal::Extracted:
+    case Medal::Crowned:
         return MedalTier::Silver;
     default:
         return MedalTier::Bronze;
@@ -198,6 +214,18 @@ std::vector<RoundAward> computeRoundAwards(const std::vector<RoundAwardPlayer>& 
             }
         }
     }
+    addBest(
+        RoundAwardKind::DuelKing,
+        [](const RoundAwardPlayer& p) { return p.duelWins; },
+        [](const RoundAwardPlayer& p) { return p.maxCrownStacks; }, 1);
+    addBest(
+        RoundAwardKind::CrownBearer,
+        [](const RoundAwardPlayer& p) { return p.maxCrownStacks; },
+        [](const RoundAwardPlayer& p) { return p.duelWins; }, 1);
+    addBest(
+        RoundAwardKind::ChaosMagnet,
+        [](const RoundAwardPlayer& p) { return p.mysteryCrates; },
+        [](const RoundAwardPlayer& p) { return p.kills; }, 1);
     addBest(
         RoundAwardKind::Headhunter,
         [](const RoundAwardPlayer& p) { return p.headshots; },
@@ -517,6 +545,50 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
         if (b.pvp.enemyShotBlipTimer <= a.pvp.enemyShotBlipTimer) {
             s.pvp.enemyShotBlipTimer = lerp(a.pvp.enemyShotBlipTimer, b.pvp.enemyShotBlipTimer, t);
         }
+    }
+    if (a.overdrive.evacVoteActive && b.overdrive.evacVoteActive &&
+        b.overdrive.evacVoteRemaining <= a.overdrive.evacVoteRemaining) {
+        s.overdrive.evacVoteRemaining = lerp(a.overdrive.evacVoteRemaining, b.overdrive.evacVoteRemaining, t);
+    }
+    if (a.overdrive.evacActive && b.overdrive.evacActive &&
+        b.overdrive.evacRemaining <= a.overdrive.evacRemaining) {
+        s.overdrive.evacRemaining = lerp(a.overdrive.evacRemaining, b.overdrive.evacRemaining, t);
+    }
+    if (a.overdrive.midWaveEvent != MidWaveEvent::None && a.overdrive.midWaveEvent == b.overdrive.midWaveEvent &&
+        b.overdrive.midWaveRemaining <= a.overdrive.midWaveRemaining) {
+        s.overdrive.midWaveRemaining = lerp(a.overdrive.midWaveRemaining, b.overdrive.midWaveRemaining, t);
+    }
+    if (a.overdrive.crateActive && b.overdrive.crateActive && a.overdrive.crateOpening && b.overdrive.crateOpening &&
+        b.overdrive.crateRouletteRemaining <= a.overdrive.crateRouletteRemaining) {
+        s.overdrive.crateRouletteRemaining =
+            lerp(a.overdrive.crateRouletteRemaining, b.overdrive.crateRouletteRemaining, t);
+    }
+    if (a.overdrive.duelActive && b.overdrive.duelActive && b.overdrive.duelRemaining <= a.overdrive.duelRemaining) {
+        s.overdrive.duelRemaining = lerp(a.overdrive.duelRemaining, b.overdrive.duelRemaining, t);
+    }
+    if (a.player.overdrive.promptKind == b.player.overdrive.promptKind &&
+        a.player.overdrive.promptKind != OverdrivePromptKind::None &&
+        b.player.overdrive.promptRemaining <= a.player.overdrive.promptRemaining) {
+        s.player.overdrive.promptRemaining =
+            lerp(a.player.overdrive.promptRemaining, b.player.overdrive.promptRemaining, t);
+    }
+    if (a.player.overdrive.tempWeapon != OverdriveTempWeapon::None &&
+        a.player.overdrive.tempWeapon == b.player.overdrive.tempWeapon &&
+        b.player.overdrive.tempWeaponRemaining <= a.player.overdrive.tempWeaponRemaining) {
+        s.player.overdrive.tempWeaponRemaining =
+            lerp(a.player.overdrive.tempWeaponRemaining, b.player.overdrive.tempWeaponRemaining, t);
+    }
+    if (b.player.overdrive.godModeRemaining <= a.player.overdrive.godModeRemaining) {
+        s.player.overdrive.godModeRemaining =
+            lerp(a.player.overdrive.godModeRemaining, b.player.overdrive.godModeRemaining, t);
+    }
+    if (b.player.overdrive.hudDisruptRemaining <= a.player.overdrive.hudDisruptRemaining) {
+        s.player.overdrive.hudDisruptRemaining =
+            lerp(a.player.overdrive.hudDisruptRemaining, b.player.overdrive.hudDisruptRemaining, t);
+    }
+    if (b.player.overdrive.aggroMagnetRemaining <= a.player.overdrive.aggroMagnetRemaining) {
+        s.player.overdrive.aggroMagnetRemaining =
+            lerp(a.player.overdrive.aggroMagnetRemaining, b.player.overdrive.aggroMagnetRemaining, t);
     }
     return s;
 }

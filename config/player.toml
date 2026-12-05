@@ -124,6 +124,13 @@ xp_night_hunter         = 175
 xp_risk_winner       = 250
 xp_guardian_angel         = 150
 xp_last_breath     = 250
+# --- v3.0 Overdrive medals (6) ---
+xp_extracted          = 250
+xp_overdrive_veteran  = 350
+xp_crowned            = 200
+xp_duel_champion      = 150
+xp_clown_survivor     = 175
+xp_double_chaos       = 400
 
 [coop]
 revive_shield_duration       = 3.0

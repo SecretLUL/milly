@@ -122,39 +122,46 @@ ads_time     = 0.05
 weight_kg   = 0.25
 
 [quickscope_optic]
-name             = "Quick-Aim Sight"
+name             = "Micro Reflex Sight"
 slot             = "optic"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow"]
-description     = "Ultralight open micro sight for lightning-fast aiming and quick strafing while aiming."
-model           = "optic_micro"
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
+description      = "Ultralight open micro sight for faster aiming and strafing, slightly more aimed spread at range."
+model            = "optic_micro"
 optic            = "red_dot"
 ads_time         = -0.10
-sprint_to_fire = -0.08
-ads_speed       = 0.08
-weight_kg       = 0.04
+sprint_to_fire   = -0.06
+ads_speed        = 0.08
+ads_spread       = 0.25
+weight_kg        = 0.04
+
+[quickscope_optic.pistol]
+description      = "Ultralight slide-mounted micro sight for faster aiming and strafing, slightly more aimed spread."
+weight_kg        = 0.03
 
 [quickscope_optic.sniper_rifle]
-name             = "5x Quickscope Scope"
-description     = "Light 5x short scope for quickscoping: extremely fast aim time and snap shots, more wobble when held long."
-model           = "scope_quickscope"
+name             = "Compact 5x Scope"
+description      = "Light 5x short scope for aggressive mid-range play: fast aiming and target switches, more sway when held long."
+model            = "scope_quickscope"
 optic            = "scope"
 zoom             = 5.0
-ads_time         = -0.28
-sprint_to_fire = -0.16
-ads_speed       = 0.12
-sway          = 0.20
-weight_kg       = -0.45
+ads_time         = -0.26
+sprint_to_fire   = -0.14
+ads_speed        = 0.12
+ads_spread       = 0.0
+sway             = 0.22
+weight_kg        = -0.45
 
 [quickscope_optic.dmr]
-name             = "Scout Quickscope 3x"
-description     = "Compact 3x short scope: faster aim than classic scopes, ideal for quick target switches."
-model           = "scope_quickscope"
+name             = "Scout 3x Scope"
+description      = "Compact 3x short scope: faster aiming and movement than classic scopes, slightly more aimed spread."
+model            = "scope_quickscope"
 optic            = "scope"
 zoom             = 3.0
 ads_time         = -0.06
-sprint_to_fire = -0.06
-ads_speed       = 0.06
-weight_kg       = 0.14
+sprint_to_fire   = -0.06
+ads_speed        = 0.06
+ads_spread       = 0.20
+weight_kg        = 0.14
 
 
 [silencer]
@@ -486,73 +493,74 @@ weight_kg       = 1.10
 [barrel_carbon]
 name             = "Carbon Lightweight Barrel"
 slot             = "barrel"
-weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow"]
-description     = "Ultralight carbon barrel for max speed and lightning-fast aim, less range and more recoil."
-model           = "barrel_carbon"
-ads_time         = -0.15
-sprint_to_fire = -0.14
-walk_speed       = 0.04
-ads_speed       = 0.10
-draw_time           = -0.14
-range       = -0.15
-recoil_up  = 0.15
-weight_kg       = -0.45
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow"]
+description      = "Ultralight carbon barrel for maximum mobility and fast draw while keeping range, noticeably more recoil."
+model            = "barrel_carbon"
+ads_time         = -0.10
+sprint_to_fire   = -0.10
+walk_speed       = 0.05
+ads_speed        = 0.12
+draw_time        = -0.16
+range            = -0.05
+recoil_up        = 0.18
+recoil_side      = 0.12
+weight_kg        = -0.45
 
 [barrel_carbon.sniper_rifle]
-name             = "Carbon Quickscope Barrel"
-description     = "Ultralight ported carbon barrel: extremely fast aim time and nimble quickscoping, slightly less range."
-ads_time         = -0.16
-sprint_to_fire = -0.18
+description      = "Ultralight ported carbon barrel: much lighter with faster movement, draw and aim, more recoil and sway."
+ads_time         = -0.14
+sprint_to_fire   = -0.14
 walk_speed       = 0.05
-ads_speed       = 0.15
-draw_time           = -0.16
-range       = -0.18
-recoil_up  = 0.18
-sway          = 0.12
-weight_kg       = -1.05
+ads_speed        = 0.15
+draw_time        = -0.18
+range            = -0.08
+recoil_up        = 0.22
+recoil_side      = 0.12
+sway             = 0.16
+weight_kg        = -1.05
 
 [barrel_carbon.lmg]
 name             = "Carbon Assault Barrel"
-description     = "Ultralight barrel with a massive weight advantage: move and aim noticeably faster, more recoil."
-ads_time         = -0.20
-sprint_to_fire = -0.18
+description      = "Ultralight barrel with a massive weight advantage: move and aim noticeably faster, more recoil."
+ads_time         = -0.16
+sprint_to_fire   = -0.14
 walk_speed       = 0.06
-ads_speed       = 0.14
-weight_kg       = -1.25
+ads_speed        = 0.14
+weight_kg        = -1.25
 
 [barrel_carbon.pistol]
-description     = "Ultralight match carbon barrel: lightning-fast draw and aim, slightly more recoil."
-ads_time         = -0.15
-sprint_to_fire = -0.15
-draw_time           = -0.18
-weight_kg       = -0.12
+description      = "Ultralight match carbon barrel: lightning-fast draw and aim, noticeably more recoil."
+ads_time         = -0.12
+sprint_to_fire   = -0.12
+draw_time        = -0.20
+weight_kg        = -0.12
 
 [barrel_carbon.deagle]
-description     = "Lightweight carbon barrel sleeve: noticeably faster draw and aim, more recoil."
-ads_time         = -0.16
-draw_time           = -0.18
-weight_kg       = -0.30
+description      = "Lightweight carbon barrel sleeve: noticeably faster draw and aim, more recoil."
+ads_time         = -0.12
+draw_time        = -0.20
+weight_kg        = -0.30
 
 [barrel_carbon.revolver]
-description     = "Light carbon barrel sleeve: lightning-fast draw and aim, more recoil."
-ads_time         = -0.16
-draw_time           = -0.18
-weight_kg       = -0.24
+description      = "Light carbon barrel sleeve: lightning-fast draw and aim, more recoil."
+ads_time         = -0.12
+draw_time        = -0.20
+weight_kg        = -0.24
 
 [barrel_carbon.assault_rifle_silenced]
 name             = "Carbon Integral Suppressor"
-description     = "Ultralight carbon suppressor sleeve: faster aim and movement, slightly less range."
-weight_kg       = -0.45
+description      = "Ultralight carbon suppressor sleeve: faster draw and movement, more recoil."
+weight_kg        = -0.45
 
 [barrel_carbon.crossbow]
 name             = "Carbon Crossbow Limbs"
-description     = "Ultralight high-modulus carbon crossbow limbs: lightning-fast aim and very agile, bolts slightly slower."
-projectile_speed  = -0.06
-range       = 0.0
-ads_time         = -0.18
+description      = "Ultralight high-modulus carbon crossbow limbs: faster aim and very agile, bolts slightly slower."
+projectile_speed = -0.06
+range            = 0.0
+ads_time         = -0.14
 walk_speed       = 0.05
-ads_speed       = 0.12
-weight_kg       = -0.55
+ads_speed        = 0.12
+weight_kg        = -0.55
 
 
 [vertical_grip]
@@ -577,26 +585,25 @@ weight_kg   = 0.10
 [handstop]
 name             = "Skeleton Hand Stop"
 slot             = "underbarrel"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower"]
-description     = "Ultralight hand stop for aggressive movement: faster running, strafing, sliding and aiming, slightly more recoil."
-model           = "handstop"
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower"]
+description      = "Ultralight hand stop for aggressive movement: faster running, strafing, sliding and sprint-to-fire, slightly more recoil."
+model            = "handstop"
 walk_speed       = 0.05
-ads_speed       = 0.18
-slide_speed     = 0.12
-sprint_to_fire = -0.16
-ads_time         = -0.10
-recoil_up  = 0.10
-weight_kg       = -0.05
+ads_speed        = 0.20
+slide_speed      = 0.14
+sprint_to_fire   = -0.15
+recoil_up        = 0.12
+weight_kg        = -0.05
 
 [handstop.sniper_rifle]
-description     = "Compact chassis hand stop for fast quickscoping, quick sliding and nimble movement while aiming."
-ads_time         = -0.10
-sprint_to_fire = -0.16
-ads_speed       = 0.20
-walk_speed       = 0.04
-slide_speed     = 0.10
-sway          = 0.12
-weight_kg       = -0.08
+description      = "Compact chassis hand stop for agile movement: faster strafing, sliding and sprint-to-fire, slightly more sway."
+walk_speed       = 0.05
+ads_speed        = 0.20
+slide_speed      = 0.12
+sprint_to_fire   = -0.15
+recoil_up        = 0.10
+sway             = 0.14
+weight_kg        = -0.08
 
 [bipod]
 name                = "Bipod"
@@ -1188,28 +1195,29 @@ weight_kg   = -0.25
 [stock_assault]
 name             = "Assault Skeleton Stock"
 slot             = "stock"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg"]
-description     = "Telescoping wire skeleton stock for fast movement: strong speed while aiming, quicker slide and aim, slightly more recoil."
-model           = "stock_assault"
-ads_speed       = 0.25
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg"]
+description      = "Telescoping wire skeleton stock for mobile gunfights: strong aiming strafe and slide speed with quicker handling, more recoil."
+model            = "stock_assault"
+ads_speed        = 0.24
 walk_speed       = 0.05
-slide_speed     = 0.14
-sprint_to_fire = -0.16
-ads_time         = -0.11
-recoil_up  = 0.16
-recoil_side = 0.14
-weight_kg       = -0.32
+slide_speed      = 0.14
+sprint_to_fire   = -0.12
+ads_time         = -0.08
+recoil_up        = 0.18
+recoil_side      = 0.16
+weight_kg        = -0.32
 
 [stock_assault.sniper_rifle]
-name             = "Quickscope Skeleton Stock"
-description     = "Ultralight short stock for quickscoping: extremely fast aim time, strong strafe and slide speed, more sway."
-ads_time         = -0.12
-sprint_to_fire = -0.18
-ads_speed       = 0.22
+description      = "Ultralight wire stock for mobile sniper play: strong strafe and slide speed with faster handling, more recoil and sway."
+ads_time         = -0.10
+sprint_to_fire   = -0.14
+ads_speed        = 0.22
 walk_speed       = 0.05
-slide_speed     = 0.12
-sway          = 0.22
-weight_kg       = -0.55
+slide_speed      = 0.12
+recoil_up        = 0.18
+recoil_side      = 0.14
+sway             = 0.24
+weight_kg        = -0.55
 
 [stock_assault.lmg]
 name             = "Assault Slide Stock"
@@ -1243,31 +1251,33 @@ weight_kg       = 0.02
 [grip_ergonomic]
 name         = "Ergonomic Grip"
 slot         = "grip"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
-description = "Faster aim."
-model       = "grip_ergonomic"
-ads_time     = -0.07
-weight_kg   = 0.05
+weapons      = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
+description  = "Faster aim."
+model        = "grip_ergonomic"
+ads_time     = -0.10
+weight_kg    = 0.05
 
 [grip_quick_ads]
-name             = "Quick-Aim Grip Tape"
+name             = "Competition Grip Tape"
 slot             = "grip"
-weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
-description     = "Grippy competition tape for quickscoping: much faster ADS, draw and after sprinting, slightly more recoil."
-model           = "grip_quick_ads"
-ads_time         = -0.15
-sprint_to_fire = -0.12
-draw_time           = -0.18
-recoil_up  = 0.10
-recoil_side = 0.08
-weight_kg       = -0.04
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
+description      = "High-traction competition tape: much faster weapon draw, quicker aiming and sprint-to-fire, noticeably more recoil."
+model            = "grip_quick_ads"
+draw_time        = -0.22
+ads_time         = -0.11
+sprint_to_fire   = -0.11
+recoil_up        = 0.14
+recoil_side      = 0.12
+weight_kg        = -0.04
 
 [grip_quick_ads.sniper_rifle]
-description     = "Competition tape for sniper quickscoping: lightning-fast ADS and weapon swap, slightly more sway when aiming long."
-ads_time         = -0.15
-sprint_to_fire = -0.15
-draw_time           = -0.20
-sway          = 0.12
+description      = "High-traction competition tape: much faster weapon draw, quicker aiming and sprint-to-fire, more recoil and sway."
+draw_time        = -0.22
+ads_time         = -0.12
+sprint_to_fire   = -0.12
+recoil_up        = 0.15
+recoil_side      = 0.12
+sway             = 0.15
 
 
 [laser]
@@ -1310,21 +1320,22 @@ weight_kg = 0.09
 [tactical_laser]
 name             = "Tactical Laser"
 slot             = "side_rail"
-weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
-description     = "Compact aim laser for quickscoping: extremely fast aim time and sprint-to-fire. Enemies can see the beam."
-model           = "tactical_laser"
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
+description      = "Compact green aim laser: faster aiming, quicker sprint-to-fire and tighter aimed precision. Enemies can see the beam."
+model            = "tactical_laser"
 laser            = true
-ads_time         = -0.16
-sprint_to_fire = -0.15
-hip_spread  = -0.10
-weight_kg       = 0.06
+ads_time         = -0.14
+sprint_to_fire   = -0.12
+ads_spread       = -0.12
+weight_kg        = 0.06
 
 [tactical_laser.sniper_rifle]
-description     = "Precision quickscope laser: much faster ADS, quicker ready-to-fire after sprinting, less sway."
-ads_time         = -0.16
-sprint_to_fire = -0.18
-sway          = -0.25
-weight_kg       = 0.06
+description      = "Compact green aim laser: faster aiming, quicker sprint-to-fire and steadier scope. Enemies can see the beam."
+ads_time         = -0.15
+sprint_to_fire   = -0.15
+ads_spread       = 0.0
+sway             = -0.25
+weight_kg        = 0.06
 
 [tactical_laser.pistol]
 weight_kg = 0.04
@@ -2088,3 +2099,11 @@ weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "l
 description = "Trophy: Iron skull for veterans of Hardcore mode. Cosmetic only."
 model       = "trophy_hardcore_skull"
 color        = "#E2E4E8"
+
+[trophy_overdrive_hazard]
+name         = "Hazard"
+slot         = "charm"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
+description = "Trophy: Black-and-yellow Overdrive hazard emblem for Wave 20 veterans. Cosmetic only."
+model       = "trophy_overdrive_hazard"
+color        = "#F2C220"

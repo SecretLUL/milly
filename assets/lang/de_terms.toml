@@ -1576,3 +1576,18 @@
 "“ unlocked" = "“ freigeschaltet"
 "“ unlocked for all weapons" = "“ für alle Waffen freigeschaltet"
 "„Pondering the Cosmos“ (Ruskerdax, CC0) – plays in menus, workbench, lobby and results." = "„Pondering the Cosmos“ (Ruskerdax, CC0) – spielt in Menüs, Werkbank, Lobby und Auswertung."
+
+# --- v3.0 M7: Overdrive medals, cosmetics, and unlock reasons ---
+"Extracted" = "Evakuiert"
+"Overdrive Veteran" = "Overdrive-Veteran"
+"Crowned" = "Gekrönt"
+"Duel Champion" = "Duell-Champion"
+"Clown Survivor" = "Clown-Überlebender"
+"Double Chaos" = "Doppel-Chaos"
+"Hazard" = "Gefahrenzeichen"
+"Trophy: Black-and-yellow Overdrive hazard emblem for Wave 20 veterans. Cosmetic only." = "Trophäe: Schwarz-gelbes Overdrive-Gefahrenzeichen für Welle-20-Veteranen. Nur Aussehen."
+"OVERDRIVE" = "OVERDRIVE"
+"Complete {0} Evacuation" = "Schließe {0} Evakuierung ab"
+"Complete {0} Evacuations" = "Schließe {0} Evakuierungen ab"
+"Reach Overdrive Wave {0}" = "Erreiche Overdrive-Welle {0}"
+"Reach Wave {0} in Overdrive" = "Erreiche Welle {0} im Overdrive"

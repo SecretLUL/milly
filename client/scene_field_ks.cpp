@@ -24,7 +24,9 @@ void appendFieldKsLights(const GameState& s, SceneFrame& frame, double visualTim
 bool drawFirstPersonFieldKs(const World& world, const GameState& sView, const GameState& sWorld,
                             const CameraData& camera, double targetTime, SceneFrame& frame) {
     if (drawFirstPersonKsAirstrike(world, sView, sWorld, camera, targetTime, frame)) return true;
-    return drawFirstPersonKsJuggernaut(world, sView, camera, targetTime, frame);
+    if (drawFirstPersonKsJuggernaut(world, sView, camera, targetTime, frame)) return true;
+    if (drawFirstPersonForbiddenMinigun(sView, camera, targetTime, frame)) return true;
+    return drawFirstPersonVexCannon(sView, camera, targetTime, frame);
 }
 
 void drawHudFieldKs(const HudContext& ctx) {

@@ -773,6 +773,35 @@ void Game::updatePlayerBuffs() {
         else if (s.vexBuffKind == VexBuffKind::Speed) speedMult *= std::max(kv.buffSpeedFactor, 1.0f);
         else if (s.vexBuffKind == VexBuffKind::FireRate) rateMult *= std::max(kv.buffFireRateFactor, 1.0f);
     }
+    const OverdriveValues& od = values_->overdrive;
+    if (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever) {
+        const float tf = std::max(od.turboSpeedFactor, 1.0f);
+        speedMult *= tf;
+        rateMult *= tf;
+    }
+    if (p_.bloodlustSpeedRem > 0.0f) {
+        speedMult *= (1.0f + std::max(od.bloodlustSpeedBonus, 0.0f));
+    }
+    if (s.overdrive.godModeRemaining > 0.0f) {
+        speedMult *= std::max(od.godModeSpeedFactor, 1.0f);
+    }
+    if (p_.endlessRushRem > 0.0f && p_.endlessRushStacks > 0) {
+        if (const int erTier = upgradeTier(RunUpgrade::EndlessRush); erTier > 0) {
+            const float perStack = erTier == 1 ? od.endlessRushRofT1 : (erTier == 2 ? od.endlessRushRofT2 : od.endlessRushRofT3);
+            rateMult *= (1.0f + std::max(perStack, 0.0f) * static_cast<float>(p_.endlessRushStacks));
+        }
+    }
+    if (coopActive_ && anyTeammateDowned(activePlayer_)) {
+        if (const int sbTier = upgradeTier(RunUpgrade::SacrificeBuff); sbTier > 0) {
+            const float bonus = sbTier == 1 ? od.sacrificeRofT1 : (sbTier == 2 ? od.sacrificeRofT2 : od.sacrificeRofT3);
+            rateMult *= (1.0f + std::max(bonus, 0.0f));
+        }
+    }
+    if (s.overdrive.crownStacks > 0) {
+        const float stacks = static_cast<float>(s.overdrive.crownStacks);
+        dmgMult *= (1.0f + std::max(od.crownDamageBonus, 0.0f) * stacks);
+        rateMult *= (1.0f + std::max(od.crownRofBonus, 0.0f) * stacks);
+    }
     weapon_.damage = base.damage * dmgMult;
     weapon_.moveSpeedFactor = base.moveSpeedFactor * speedMult;
     weapon_.fireRate = base.fireRate * rateMult;
@@ -788,6 +817,10 @@ void Game::updatePlayerBuffs() {
         if (s.vexBuffWaves > 0 && s.vexBuffKind == VexBuffKind::Reload) {
             reloadFactor *= std::clamp(kv.buffReloadFactor, 0.45f, 1.0f);
         }
+        if (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever) {
+            reloadFactor /= std::max(od.turboSpeedFactor, 1.0f);
+        }
+        reloadFactor = std::max(reloadFactor, 0.15f);
         if (reloadFactor < 0.999f) {
             const float extraDt = DT * (1.0f / reloadFactor - 1.0f);
             p_.reloadRem = std::max(p_.reloadRem - extraDt, 0.0f);
@@ -1214,7 +1247,25 @@ void Game::moveMortar() {
             const MortarTarget hit = mt;
             s_.mortarTargets.erase(s_.mortarTargets.begin() + static_cast<std::ptrdiff_t>(i));
 
-            if (hit.owner < 0) {
+            if (hit.owner == -2) {
+                const OverdriveValues& od = values_->overdrive;
+                const float rad = hit.radius > 0.0f ? hit.radius : od.artilleryRadius;
+                const std::size_t evStart = events_.size();
+                {
+                    const SourceScope source(source_, {KillSource::Other, -1});
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::ArtilleryPanic, EnemyType::Soldier});
+                    explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, rad, od.artilleryDamage, 1.0f, false);
+                }
+                for (std::size_t k = evStart; k < events_.size(); ++k) {
+                    if (events_[k].kind == EventKind::Explosion) {
+                        events_[k].value = EXPLOSION_ARTILLERY_PANIC;
+                        if (coopActive_) events_[k].player = -1;
+                        break;
+                    }
+                }
+                emit(EventKind::MortarImpact, hit.pos, rad);
+                if (coopActive_) events_.back().player = -1;
+            } else if (hit.owner < 0) {
                 const CommanderVexValues& kv = values_->commanderVex;
                 float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
                                ? values_->waveRisk.noRegenDamageFactor

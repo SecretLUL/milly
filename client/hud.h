@@ -107,6 +107,38 @@ struct HudExtras {
     int vexSubtitleLine = 0;                // 1..10 (active VEX voice line, 0 = none)
     float vexSubtitleSince = -1.0f;         // seconds since voice line start (< 0 = waiting for delay)
     float vexSubtitleDuration = 0.0f;       // total duration incl. fade-out
+    // v3.0 Overdrive & Evacuation banners (M2/M3)
+    float overdriveEngagedSince = 100.0f;
+    int overdriveEngagedKind = 0;
+    float evacStartSince = 100.0f;
+    float mutatorAnnounceSince = 100.0f;
+    int mutatorAnnounceCode = 0;
+    float midWaveStartSince = 100.0f;
+    int midWaveStartKind = 0;
+    float rouletteSwapSince = 100.0f;
+    int rouletteSwapWeapon = -1;
+    // v3.0 M4 Run-Upgrades toast
+    float upgradeToastSince = 100.0f;
+    int upgradeToastCode = 0; // upgIdx | (tier << 8)
+    bool upgradeToastLost = false;
+    // v3.0 M5 Mystery Crate banners
+    float mysterySpawnSince = 100.0f;
+    float mysteryOutcomeSince = 100.0f;
+    int mysteryOutcomeKind = 0;
+    int mysteryOutcomePlayer = -1;
+    // v3.0 M6 30s Duels / Solo Challenges banners
+    float duelStartSince = 100.0f;
+    int duelStartKind = 0;
+    int duelStartReward = 0;
+    float duelEndSince = 100.0f;
+    int duelEndReward = 0;
+    bool duelEndWon = false;
+    bool duelEndSolo = false;
+    std::string duelEndWinner;
+    float dictatorChosenSince = 100.0f;
+    int dictatorChosenMutator = 0;
+    float nukeDetonateSince = 100.0f;
+    int nukeDetonateKills = 0;
 };
 
 // Enemy faction name in one place; announcements and menus use it from here.

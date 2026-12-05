@@ -62,6 +62,11 @@ struct PlayerStats {
     int pvpKills = 0;
     int pvpDeaths = 0;
     int pvpHeadshots = 0;
+    // --- v3.0 Overdrive stats ---
+    int evacuations = 0;
+    int bestOverdriveWave = 0;
+    int duelWins = 0;
+    int mysteryCrates = 0;
 };
 
 struct Progress {

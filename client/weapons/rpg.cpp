@@ -291,6 +291,14 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
             b.steel({0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DARK);
             b.steel({0.0f, oy + 0.011f, 0.055f}, {0.032f, 0.0035f, 0.028f}, RPG_DARK);
             model.sightHeight = oy;
+        } else if (optik == "optic_micro") {
+            const float oy = 0.085f;
+            b.steel({0.0f, 0.0715f, 0.055f}, {0.025f, 0.007f, 0.042f}, RPG_DARK);
+            b.steel({0.0f, 0.0755f, 0.042f}, {0.014f, 0.003f, 0.012f}, 0xC83A28);
+            b.steel({-0.0120f, 0.084f, 0.055f}, {0.0028f, 0.020f, 0.016f}, RPG_DARK);
+            b.steel({0.0120f, 0.084f, 0.055f}, {0.0028f, 0.020f, 0.016f}, RPG_DARK);
+            b.steel({0.0f, 0.0935f, 0.055f}, {0.025f, 0.0028f, 0.015f}, RPG_DARK);
+            model.sightHeight = oy;
         } else if (optik == "holo") {
             const float oy = 0.090f;
             b.steel({0.0f, 0.073f, 0.055f}, {0.032f, 0.014f, 0.064f}, RPG_DARK);
@@ -457,6 +465,159 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
 
     model.muzzle = {0.0f, y0, tubeFront + 0.015f};
     model.ejectionPort = {0.0f, y0, tubeBack - 0.165f};
+}
+
+static void quadConeZ(WeaponBuilder& b, float x, float y, float z0, float d0, float z1, float d1, int steps,
+                      unsigned int color, InstanceKind kind = InstanceKind::WeaponSteel) {
+    const float dz = (z1 - z0) / static_cast<float>(steps);
+    const float segL = std::fabs(dz) * 1.18f;
+    for (int i = 0; i < steps; ++i) {
+        const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(steps);
+        const float z = z0 + (z1 - z0) * t;
+        const float d = d0 + (d1 - d0) * t;
+        b.cylinderZ({x, y, z}, d, segL, color, kind);
+    }
+}
+
+void buildForbiddenQuadRpg(const WeaponPose& pose, WeaponModel& model) {
+    model = WeaponModel{};
+    WeaponBuilder b{model};
+
+    constexpr unsigned int Q_OBS = 0x16181E;
+    constexpr unsigned int Q_DARK = 0x101216;
+    constexpr unsigned int Q_GUN = 0x2C313A;
+    constexpr unsigned int Q_GOLD = 0xD8A228;
+    constexpr unsigned int Q_GOLD_DARK = 0x9E7218;
+    constexpr unsigned int Q_GLOW = 0xFFC838;
+    constexpr unsigned int Q_HEAD = 0x3A4532;
+    constexpr unsigned int Q_BORE = 0x07080A;
+
+    const float y0 = 0.042f;
+    constexpr float OFF = 0.027f;
+
+    // --- 1. Symmetrical 2x2 Quad Barrel Cluster ---
+    for (float sx : {-1.0f, 1.0f}) {
+        for (float sy : {-1.0f, 1.0f}) {
+            const float tx = sx * OFF;
+            const float ty = y0 + sy * OFF;
+            b.cylinderZ({tx, ty, 0.010f}, 0.043f, 0.700f, Q_OBS, InstanceKind::WeaponSteel);
+            b.cylinderZ({tx, ty, 0.326f}, 0.0465f, 0.048f, Q_GUN, InstanceKind::WeaponSteel);
+            b.cylinderZ({tx, ty, 0.354f}, 0.0490f, 0.014f, Q_DARK, InstanceKind::WeaponSteel);
+            b.cylinderZ({tx, ty, 0.3605f}, 0.0480f, 0.0055f, Q_GOLD, InstanceKind::WeaponBare);
+            b.cylinderZ({tx, ty, 0.362f}, 0.036f, 0.006f, Q_BORE, InstanceKind::Normal);
+
+            if (!pose.magRemoved) {
+                b.cylinderZ({tx, ty, 0.366f}, 0.032f, 0.020f, Q_HEAD, InstanceKind::WeaponSteel);
+                quadConeZ(b, tx, ty, 0.376f, 0.032f, 0.412f, 0.010f, 5, Q_HEAD, InstanceKind::WeaponSteel);
+                b.cylinderZ({tx, ty, 0.378f}, 0.0335f, 0.006f, Q_GOLD, InstanceKind::WeaponBare);
+                b.cylinderZ({tx, ty, 0.415f}, 0.009f, 0.008f, Q_GLOW, InstanceKind::Emissive);
+            }
+
+            quadConeZ(b, tx, ty, -0.340f, 0.044f, -0.382f, 0.052f, 4, Q_DARK, InstanceKind::WeaponSteel);
+            b.cylinderZ({tx, ty, -0.384f}, 0.053f, 0.008f, Q_GUN, InstanceKind::WeaponSteel);
+            b.cylinderZ({tx, ty, -0.387f}, 0.040f, 0.005f, Q_BORE, InstanceKind::Normal);
+        }
+    }
+
+    // --- 2. Solid Structural Core & M202-Style Tactical Box Housing ---
+    b.steel({0.0f, y0, 0.010f}, {0.032f, 0.032f, 0.670f}, Q_DARK, Mat4{}, Shape::Box);
+
+    // Front armored shroud collar
+    b.steel({0.0f, y0, 0.285f}, {0.106f, 0.106f, 0.058f}, Q_GUN, Mat4{}, Shape::Bevel);
+    b.bare({0.0f, y0 + 0.0545f, 0.285f}, {0.072f, 0.005f, 0.044f}, Q_GOLD);
+    b.bare({0.0f, y0 - 0.0545f, 0.285f}, {0.072f, 0.005f, 0.044f}, Q_GOLD);
+    for (float sx : {-1.0f, 1.0f}) {
+        b.steel({sx * 0.055f, y0, 0.285f}, {0.006f, 0.078f, 0.048f}, Q_OBS);
+        b.bare({sx * 0.0585f, y0, 0.306f}, {0.003f, 0.062f, 0.006f}, Q_GOLD);
+        b.cylinderX({sx * 0.056f, y0 + 0.024f, 0.270f}, 0.0065f, 0.008f, BARE_STEEL, InstanceKind::WeaponBare);
+        b.cylinderX({sx * 0.056f, y0 - 0.024f, 0.270f}, 0.0065f, 0.008f, BARE_STEEL, InstanceKind::WeaponBare);
+    }
+
+    // Mid-chassis receiver casing
+    b.steel({0.0f, y0, 0.070f}, {0.108f, 0.106f, 0.256f}, Q_OBS, Mat4{}, Shape::Bevel);
+    b.steel({0.0f, y0 + 0.0545f, 0.070f}, {0.088f, 0.006f, 0.244f}, Q_GUN);
+    for (float sx : {-1.0f, 1.0f}) {
+        b.steel({sx * 0.055f, y0 + 0.033f, 0.070f}, {0.005f, 0.016f, 0.236f}, Q_GUN);
+        b.steel({sx * 0.055f, y0 - 0.033f, 0.070f}, {0.005f, 0.016f, 0.236f}, Q_GUN);
+        b.bare({sx * 0.0555f, y0 + 0.0445f, 0.070f}, {0.0045f, 0.0065f, 0.224f}, Q_GOLD);
+        for (int i = 0; i < 4; ++i) {
+            b.steel({sx * 0.0555f, y0 - 0.014f, 0.124f + static_cast<float>(i) * 0.016f}, {0.005f, 0.022f, 0.007f},
+                    Q_DARK, Mat4{}, Shape::Box);
+        }
+        b.bare({sx * 0.056f, y0, -0.042f}, {0.007f, 0.036f, 0.024f}, Q_GOLD_DARK);
+    }
+
+    // Left-flank 4-Barrel Armed LED Readout
+    b.steel({-0.0555f, y0 + 0.004f, 0.058f}, {0.005f, 0.024f, 0.108f}, Q_DARK, Mat4{}, Shape::Box);
+    for (int i = 0; i < 4; ++i) {
+        b.part({-0.0582f, y0 + 0.004f, 0.022f + static_cast<float>(i) * 0.024f}, {0.0025f, 0.013f, 0.012f}, Q_GLOW,
+               Mat4{}, InstanceKind::Emissive, Shape::Box);
+    }
+
+    // Rear clamp collar, blast manifold & lower chassis saddle
+    b.steel({0.0f, y0, -0.265f}, {0.106f, 0.106f, 0.044f}, Q_GUN, Mat4{}, Shape::Bevel);
+    b.bare({0.0f, y0, -0.265f}, {0.1095f, 0.1095f, 0.010f}, Q_GOLD, Mat4{}, Shape::Bevel);
+    b.steel({0.0f, y0, -0.332f}, {0.108f, 0.108f, 0.028f}, Q_OBS, Mat4{}, Shape::Bevel);
+    b.steel({0.0f, -0.015f, 0.112f}, {0.044f, 0.022f, 0.245f}, Q_DARK);
+
+    // --- 3. Top Picatinny Rail & Integrated Obsidian/Gold Reflex Quad-Sight ---
+    b.steel({0.0f, 0.102f, 0.135f}, {0.026f, 0.009f, 0.340f}, Q_DARK);
+    for (int i = 0; i < 8; ++i) {
+        b.steel({0.0f, 0.107f, -0.010f + static_cast<float>(i) * 0.040f}, {0.028f, 0.0035f, 0.014f}, Q_GUN);
+    }
+    b.steel({0.0f, 0.110f, 0.065f}, {0.032f, 0.011f, 0.064f}, Q_DARK);
+    b.steel({-0.0185f, 0.127f, 0.065f}, {0.005f, 0.028f, 0.046f}, Q_OBS);
+    b.steel({0.0185f, 0.127f, 0.065f}, {0.005f, 0.028f, 0.046f}, Q_OBS);
+    b.steel({0.0f, 0.141f, 0.065f}, {0.042f, 0.005f, 0.046f}, Q_OBS);
+    b.bare({0.0f, 0.1445f, 0.065f}, {0.028f, 0.003f, 0.042f}, Q_GOLD);
+    b.part({0.0f, 0.127f, 0.072f}, {0.031f, 0.022f, 0.003f}, 0x223E4E, Mat4{}, InstanceKind::Glass, Shape::Box);
+    {
+        auto fl = b.floating();
+        b.part({0.0f, 0.127f, 0.070f}, {0.0032f, 0.0032f, 0.003f}, Q_GLOW, Mat4{}, InstanceKind::Emissive, Shape::Box);
+    }
+    b.steel({-0.010f, 0.115f, 0.302f}, {0.004f, 0.018f, 0.014f}, Q_DARK);
+    b.steel({0.010f, 0.115f, 0.302f}, {0.004f, 0.018f, 0.014f}, Q_DARK);
+    b.part({0.0f, 0.122f, 0.302f}, {0.003f, 0.004f, 0.004f}, Q_GLOW, Mat4{}, InstanceKind::Emissive, Shape::Box);
+
+    // --- 4. Two-Handed Grips, Trigger Assembly & Hands ---
+    b.steel({0.0f, -0.024f, 0.195f}, {0.027f, 0.050f, 0.092f}, Q_DARK);
+    b.cylinderX({0.0f, -0.020f, 0.172f}, 0.007f, 0.032f, RPG_PIN, InstanceKind::WeaponBare);
+    b.cylinderX({0.0f, -0.036f, 0.218f}, 0.006f, 0.030f, RPG_PIN, InstanceKind::WeaponBare);
+    b.steel({0.0f, -0.014f, 0.260f}, {0.020f, 0.018f, 0.054f}, Q_DARK);
+    b.steel({0.0f, -0.048f, 0.258f}, {0.010f, 0.0050f, 0.048f}, Q_DARK, rotationX(-0.04f));
+    b.steel({0.0f, -0.031f, 0.281f}, {0.010f, 0.038f, 0.0055f}, Q_DARK, rotationX(0.18f));
+    b.bare({0.0f, -0.026f, 0.254f}, {0.005f, 0.025f, 0.007f}, Q_GOLD, rotationX(-0.22f));
+
+    constexpr unsigned int Q_GRIP = 0x1D2026;
+    const Mat4 gripTilt = rotationX(0.05f);
+    b.steel({0.0f, -0.051f, 0.190f}, {0.029f, 0.014f, 0.040f}, Q_DARK, gripTilt);
+    b.polymer({0.0f, -0.097f, 0.188f}, {0.027f, 0.092f, 0.037f}, Q_GRIP, gripTilt, Shape::Bevel);
+    b.bare({0.0f, -0.141f, 0.186f}, {0.026f, 0.009f, 0.036f}, Q_GOLD_DARK, gripTilt, Shape::Bevel);
+    b.cylinderX({0.0f, -0.096f, 0.188f}, 0.0065f, 0.0295f, BARE_STEEL, InstanceKind::WeaponBare);
+
+    b.steel({0.0f, -0.011f, 0.022f}, {0.028f, 0.024f, 0.038f}, Q_DARK);
+    b.polymer({0.0f, -0.066f, 0.022f}, {0.025f, 0.098f, 0.034f}, Q_GRIP, Mat4{}, Shape::Bevel);
+    b.bare({0.0f, -0.114f, 0.022f}, {0.024f, 0.008f, 0.033f}, Q_GOLD_DARK, Mat4{}, Shape::Bevel);
+    b.cylinderX({0.0f, -0.066f, 0.022f}, 0.0062f, 0.0275f, BARE_STEEL, InstanceKind::WeaponBare);
+
+    if (pose.hands) {
+        b.polymer({0.008f, -0.095f, 0.190f}, {0.044f, 0.066f, 0.050f}, GLOVE, rotationX(0.06f));
+        b.polymer({0.028f, -0.092f, 0.196f}, {0.008f, 0.042f, 0.022f}, KNUCKLE, rotationX(0.06f));
+        b.polymer({0.096f, -0.172f, 0.042f}, {0.062f, 0.062f, 0.31f}, SLEEVE, rotationY(-0.34f) * rotationX(-0.32f));
+        b.polymer({0.046f, -0.128f, 0.132f}, {0.058f, 0.058f, 0.042f}, CUFF, rotationY(-0.34f) * rotationX(-0.32f));
+
+        const Vec3 leftHand{-0.012f, -0.070f, 0.022f};
+        b.polymer(leftHand, {0.046f, 0.062f, 0.056f}, GLOVE, rotationX(0.04f));
+        b.polymer(leftHand + Vec3{-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNUCKLE, rotationX(0.04f));
+        b.polymer(leftHand + Vec3{-0.078f, -0.088f, -0.150f}, {0.060f, 0.060f, 0.29f}, SLEEVE,
+                  rotationY(0.36f) * rotationX(-0.36f));
+        b.polymer(leftHand + Vec3{-0.036f, -0.042f, -0.065f}, {0.056f, 0.056f, 0.040f}, CUFF,
+                  rotationY(0.36f) * rotationX(-0.36f));
+    }
+
+    model.sightHeight = 0.127f;
+    model.muzzle = {0.0f, y0, 0.425f};
+    model.ejectionPort = {0.0f, y0, -0.395f};
 }
 
 } // namespace milly

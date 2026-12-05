@@ -36,6 +36,8 @@ int achieved(const ProfileItemValues& p, const Progress& prog, int level) {
     }
     case ProfileCondition::HardcoreWave: return s.bestHardcoreWave;
     case ProfileCondition::Revives: return s.revives;
+    case ProfileCondition::Evacuations: return s.evacuations;
+    case ProfileCondition::OverdriveWave: return s.bestOverdriveWave;
     }
     return 0;
 }
@@ -127,6 +129,9 @@ std::string profileLockReason(const Values& values, const Progress& prog, const 
     case ProfileCondition::WaveBossWins: return "Defeat " + target + " wave bosses" + progress;
     case ProfileCondition::HardcoreWave: return "Reach Wave " + target + " in Hardcore" + progress;
     case ProfileCondition::Revives: return "Revive " + target + " teammates" + progress;
+    case ProfileCondition::Evacuations:
+        return "Complete " + target + (s.target == 1 ? " Evacuation" : " Evacuations") + progress;
+    case ProfileCondition::OverdriveWave: return "Reach Overdrive Wave " + target + progress;
     }
     return "locked";
 }

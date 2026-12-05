@@ -8,6 +8,7 @@
 #include "core/ks_juggernaut.h"
 #include "core/ks_turret.h"
 #include "core/math.h"
+#include "core/overdrive.h"
 
 #include <algorithm>
 #include <array>
@@ -87,7 +88,7 @@ struct PlayerState {
     float stimRatio = 0.0f;       // 0..1: stim injection animation progress
     bool hasC4Active = false;        // at least one own C4 is in the world
     bool canInteract = false;        // interactable world object / rare loot in [E] range
-    std::uint8_t interactKind = 0;   // 0=none, 1=ammo crate, 2=plate crate, 3=supply, 4=loan weapon
+    std::uint8_t interactKind = 0;   // 0=none, 1=ammo crate, 2=plate crate, 3=supply, 4=loan weapon, 5=mystery crate
     int killstreak = 0;              // kills without death / down
     std::uint8_t streakReadyMask = 0; // bit i = killstreak slot i (0..2) is ready
     std::uint8_t buffMask = 0;       // bit 0 = damage buff, bit 1 = speed buff, bit 2 = overdrive
@@ -115,6 +116,7 @@ struct PlayerState {
     KsAirstrikePlayer ksAirstrike;   // core/ks_airstrike.h
     KsTurretPlayer ksTurret;         // core/ks_turret.h
     KsJuggernautPlayer ksJuggernaut; // core/ks_juggernaut.h
+    OverdrivePlayerState overdrive;  // core/overdrive.h (v3.0 Overdrive & Chaos)
 };
 
 // Breath hold (sniper scope): steady duration, penalty duration, recovery duration.
@@ -211,7 +213,7 @@ inline float enemyBulk(EnemyType type) {
 
 // What killed an enemy (or downed/killed a player when KillSource::PlayerDowned):
 // only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
-enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak, PlayerDowned };
+enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak, PlayerDowned, DuelRoast };
 
 // Specific cause when KillFeedEntry::source == KillSource::PlayerDowned (stored in KillFeedEntry::weapon as i8).
 enum class DownedCause : std::int8_t {
@@ -241,6 +243,9 @@ enum class DownedCause : std::int8_t {
     SelfNapalm = 23,
     FriendlyFire = 24,
     BledOut = 25,
+    ToxicFog = 26,
+    ArtilleryPanic = 27,
+    Bloodlust = 28,
 };
 
 // Medals for special kills. Core decides when a medal is earned; client only displays it.
@@ -278,8 +283,14 @@ enum class Medal : std::uint8_t {
     RiskTaker,       // 30: accepted wave-risk wave survived
     GuardianAngel,   // 31: revived a teammate in co-op
     LastBreath,      // 32: killed an enemy while downed in last stand
+    Extracted,       // 33: v3.0 completed an Evacuation defense
+    OverdriveVeteran,// 34: v3.0 survived an Overdrive milestone wave (15, 20, 25...)
+    Crowned,         // 35: v3.0 claimed The Crown in a 30s Duel or Solo Challenge
+    DuelChampion,    // 36: v3.0 won a 30s Team Duel or Solo Target Challenge
+    ClownSurvivor,   // 37: v3.0 survived 15 s after triggering a Mystery Crate Clown Trap
+    DoubleChaos,     // 38: v3.0 survived a Wave 21+ Double Chaos Mutator wave
 };
-inline constexpr int MEDAL_COUNT = 33;
+inline constexpr int MEDAL_COUNT = 39;
 enum class MedalTier : std::uint8_t { Bronze = 0, Silver = 1, Gold = 2 };
 // Display name and file identifier.
 const char* medalName(Medal m);
@@ -289,7 +300,22 @@ MedalTier medalTier(Medal m);
 const char* streakName(int kills);
 
 struct ProgressEvent {
-    enum class Kind : std::uint8_t { Kill, Wave, Checkpoint, Streak, Medal, TeamBonus, BossWin, Revive, PvpDeath, PvpMatchEnd };
+    enum class Kind : std::uint8_t {
+        Kill,
+        Wave,
+        Checkpoint,
+        Streak,
+        Medal,
+        TeamBonus,
+        BossWin,
+        Revive,
+        PvpDeath,
+        PvpMatchEnd,
+        Evacuation,
+        OverdriveWave,
+        DuelWin,
+        MysteryCrate,
+    };
     Kind kind = Kind::Kill;
     EnemyType enemy = EnemyType::Soldier;
     KillSource source = KillSource::Other;
@@ -340,6 +366,7 @@ struct SoldierState {
     bool droneActive = false;     // Engineer: hovering shield drone active above shoulder
     float droneHpFraction = 0.0f; // Engineer: 0..1 remaining HP of shield drone
     bool shieldFieldActive = false; // Engineer: shield/regeneration field active (while drone alive)
+    bool mini = false;            // v3.0 Overdrive: Mini-Invasion 0.5x scale & hitbox
 };
 
 // Corpses remain for 30 s after death, fading out smoothly over the last 1.5 s.
@@ -395,6 +422,8 @@ struct Grenade {
     int stuckToSoldier = -1;
     Vec3 stuckOffset{};
     EnemyType ownerEnemy = EnemyType::Soldier; // server/core-only: which enemy threw/fired this projectile
+    bool isClusterChild = false;               // server/core-only: prevents recursive cluster splits
+    std::uint8_t bonusCluster = 0;             // server/core-only: extra mini-grenades on detonation
 };
 
 // Smoke cloud from a smoke grenade.
@@ -444,6 +473,7 @@ struct FireField {
     float damagePerSec = 48.0f;
     std::int8_t owner = 0;
     EnemyType ownerEnemy = EnemyType::Pyro; // server/core-only: enemy type for enemy fire patches (owner < 0)
+    bool noSelfDamage = false;              // server/core-only: Fire Trail never hurts runner/teammates
 };
 
 // Placeable world objects: C4, Claymore, Ammo Crate, Plate Crate, Supply Crate.
@@ -617,6 +647,7 @@ enum class XpKind : std::uint8_t {
     BossKill,
     PvpRoundWin,
     PvpMatchWin,
+    Evacuation,
 };
 
 struct XpPopup {
@@ -691,6 +722,9 @@ struct HudState {
     int explosionKills = 0;                // kills by explosions, grenades, barrels, or grenade launcher
     int specialistKills = 0;               // specialists killed
     float damageTaken = 0.0f;              // total damage taken (armor + health)
+    int duelWins = 0;                      // v3.0 Overdrive: 30s duels / solo challenges won this round
+    int mysteryCrates = 0;                 // v3.0 Overdrive: mystery crates opened this round
+    int maxCrownStacks = 0;                // v3.0 Overdrive: peak Crown stacks held this round
 };
 
 // Visible state of another player in co-op (empty in solo).
@@ -722,6 +756,9 @@ struct TeammateState {
     int explosionKills = 0;
     int specialistKills = 0;
     int damageTaken = 0;
+    int duelWins = 0;
+    int mysteryCrates = 0;
+    int maxCrownStacks = 0;
     bool knifeEquipped = false;
     bool hasRentalWeapon = false;
     std::uint32_t rentalWeaponSeed = 0;
@@ -741,6 +778,9 @@ enum class RoundAwardKind : std::uint8_t {
     SpecialistHunter,
     Unbreakable,
     DamageLeader,
+    DuelKing,
+    ChaosMagnet,
+    CrownBearer,
 };
 
 struct RoundAwardPlayer {
@@ -755,6 +795,9 @@ struct RoundAwardPlayer {
     int damage = 0;
     int damageTaken = 0;
     int wave = 0;
+    int duelWins = 0;
+    int mysteryCrates = 0;
+    int maxCrownStacks = 0;
 };
 
 struct RoundAward {
@@ -905,6 +948,7 @@ struct GameState {
     SpectatorState spectator;             // 1st-person spectator view in co-op (empty when inactive)
     FieldKsWorld fieldKs;                 // stations, napalm, player sentries, drones, etc.
     PvpState pvp;                         // 1v1 PvP duel state (inactive in PvE)
+    OverdriveWorldState overdrive;        // v3.0 Post-Wave-10 Overdrive & Chaos world state
 };
 
 inline bool isBlackoutActive(const GameState& s) {

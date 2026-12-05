@@ -623,7 +623,7 @@ TEST_CASE("Co-op round awards at round end: 2-4 deterministic title cards from r
     }
 }
 
-TEST_CASE("Medals (2026-11-30 expansion): all 33 medals have name, id, tier and XP in player.toml") {
+TEST_CASE("Medals: all 39 medals have name, id, tier and XP in player.toml") {
     const Values& v = *loadTestValues();
     std::set<std::string> ids;
     for (int i = 0; i < MEDAL_COUNT; ++i) {
@@ -675,7 +675,7 @@ TEST_CASE("Medals (2026-11-30 expansion): Defused (Bomber close) and network rou
     shootAt(*game, Vec3{0.0f, 0.0f, 3.5f} + CHEST);
     CHECK(medals(*game, Medal::Defused) == 1);
 
-    // Network roundtrip of the compactly encoded 33 medals in the snapshot
+    // Network roundtrip of the compactly encoded 39 medals in the snapshot
     PacketSnapshot snap;
     snap.player.pos = {1.0f, 0.0f, 2.0f};
     snap.medals[static_cast<std::size_t>(Medal::Untouchable)] = 2;

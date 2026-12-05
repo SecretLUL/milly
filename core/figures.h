@@ -53,6 +53,8 @@ struct Figure {
     // Bulk: 0 = normal, 1 = Juggernaut in bomb suit (wider/deeper parts, full-face helmet).
     // Derived from enemy type (enemyBulk in game_state.h), not sent over the network.
     float bulk = 0.0f;
+    // Uniform scale factor: 1.0 = normal, 0.5 = Mini-Invasion enemy (derived from SoldierState::mini).
+    float scale = 1.0f;
     // Climb ratio (0 = normal, 1 = mantling over a ledge or onto a container).
     float climb = 0.0f;
 };

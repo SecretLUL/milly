@@ -414,7 +414,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: PacketFieldKsWorld worst case (all
 TEST_CASE("Integration Field & Killstreaks: kill feed carries killstreak kind without protocol change or extra byte") {
     // Kill feed icon (Board #35): for KillSource::Killstreak, KillstreakKind is stored in existing `weapon` field
     // (i8 in Event packet). Same packet size as before (-1), exact roundtrip, protocol stays v16.
-    CHECK(NET_PROTOCOL_VERSION == 17); // v16: 33 medals (compact encoding)
+    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
     PacketEvents oldPkt;
     oldPkt.serverTick = 77;
     KillFeedEntry km;

@@ -85,6 +85,12 @@ inline unsigned int medalColorRgb(Medal m) {
     case Medal::RiskTaker: return 0xC84678;
     case Medal::GuardianAngel: return 0x48B068;
     case Medal::LastBreath: return 0xB83248;
+    case Medal::Extracted: return 0x36CC80;
+    case Medal::OverdriveVeteran: return 0xF2C220;
+    case Medal::Crowned: return 0xECB22A;
+    case Medal::DuelChampion: return 0xE26C2C;
+    case Medal::ClownSurvivor: return 0xD64892;
+    case Medal::DoubleChaos: return 0xC438E8;
     }
     return 0xF5F5F5;
 }
@@ -143,6 +149,12 @@ inline const char* medalDescription(Medal m) {
     case Medal::RiskTaker: return T("progress.survived_an_accepted_wave_risk", "Survived an accepted Wave Risk wave.");
     case Medal::GuardianAngel: return T("progress.revived_a_downed_teammate_in", "Revived a downed teammate in Co-op.");
     case Medal::LastBreath: return T("progress.killed_an_enemy_while_downed", "Killed an enemy while downed with the Last Stand pistol.");
+    case Medal::Extracted: return T("progress.completed_an_evacuation_defense", "Completed a 45 s Central Yard Evacuation defense.");
+    case Medal::OverdriveVeteran: return T("progress.survived_overdrive_milestone", "Survived an Overdrive milestone wave (Wave 15, 20, 25...).");
+    case Medal::Crowned: return T("progress.claimed_the_crown", "Claimed The Crown in a 30s Duel or Solo Challenge.");
+    case Medal::DuelChampion: return T("progress.won_a_30s_duel", "Won a 30-second Team Duel or Solo Target Challenge.");
+    case Medal::ClownSurvivor: return T("progress.survived_clown_trap", "Survived a Mystery Crate Clown Trap ambush without going down.");
+    case Medal::DoubleChaos: return T("progress.survived_double_chaos", "Survived a Wave 21+ wave with two simultaneous Chaos Mutators.");
     }
     return "";
 }
@@ -206,15 +218,15 @@ inline void menuTile(const char* icon, const std::string& value, const char* tit
     d->AddRectFilled(p, ImVec2(p.x + width, p.y + height), styleColor(s.surface, 0.85f));
     d->AddRectFilled(p, ImVec2(p.x + width, p.y + std::max(2.0f, std::round(3.0f * s.scale))),
                      styleColor(emphasized ? s.accent : s.line, emphasized ? 1.0f : 0.9f));
-    const float ih = std::round(0.27f * height);
-    menuIconCentered(d, icon, p.x + 0.5f * width, p.y + 0.24f * height, ih, iconColor);
-    const float sz = s.fontSize * 1.6f;
+    const float ih = std::round(0.25f * height);
+    menuIconCentered(d, icon, p.x + 0.5f * width, p.y + 0.21f * height, ih, iconColor);
+    const float sz = std::min(s.fontSize * 1.6f, height * 0.36f);
     const ImVec2 ts = bold->CalcTextSizeA(sz, 10000.0f, 0.0f, value.c_str());
-    d->AddText(bold, sz, ImVec2(std::round(p.x + 0.5f * (width - ts.x)), std::round(p.y + 0.40f * height)),
+    d->AddText(bold, sz, ImVec2(std::round(p.x + 0.5f * (width - ts.x)), std::round(p.y + 0.36f * height)),
                styleColor(emphasized ? s.accentLight : s.text), value.c_str());
-    const float sz2 = s.fontSize * 0.8f;
+    const float sz2 = std::min(s.fontSize * 0.8f, height * 0.19f);
     const ImVec2 ts2 = regular->CalcTextSizeA(sz2, 10000.0f, 0.0f, title);
-    d->AddText(regular, sz2, ImVec2(std::round(p.x + 0.5f * (width - ts2.x)), std::round(p.y + height - ts2.y - 0.07f * height)),
+    d->AddText(regular, sz2, ImVec2(std::round(p.x + 0.5f * (width - ts2.x)), std::round(p.y + height - ts2.y - 0.06f * height)),
                styleColor(s.muted), title);
     ImGui::Dummy(ImVec2(width, height));
 }

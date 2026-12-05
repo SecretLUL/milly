@@ -208,8 +208,8 @@ float weightFactor(float perKg, float weight) {
 
 TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 42 parts (incl. 7 movement & quickscope parts), 41 camos, 9 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 92);
+    // 42 parts (incl. 7 lightweight & mobility parts), 41 camos, 10 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 93);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
@@ -225,7 +225,7 @@ TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slot
     CHECK(perSlot[Slot::Trigger] == 2);
     CHECK(perSlot[Slot::ConversionKit] == 1);
     CHECK(perSlot[Slot::Cosmetic] == 41);
-    CHECK(perSlot[Slot::Charm] == 9);
+    CHECK(perSlot[Slot::Charm] == 10);
     for (const AttachmentValues& a : values.attachments) {
         CAPTURE(a.id);
         CAPTURE(weaponId(a.weaponClass));
@@ -235,7 +235,7 @@ TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slot
     }
 }
 
-TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 23 parts (plus cosmetics)") {
+TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 24 parts (plus cosmetics)") {
     const Values& values = *baseValues();
     auto withoutCosmetics = [&](WeaponClass k) {
         int n = 0;
@@ -245,9 +245,9 @@ TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 23 parts (plus cosmetics)
     CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 42);
     CHECK(withoutCosmetics(WeaponClass::Smg) == 38);
     CHECK(withoutCosmetics(WeaponClass::Shotgun) == 33);
-    CHECK(withoutCosmetics(WeaponClass::Pistol) == 23);
+    CHECK(withoutCosmetics(WeaponClass::Pistol) == 24);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
-        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 50);
+        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 51);
     }
     // Pistol has no underbarrel slot; shotgun has no fire mode conversion.
     CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
@@ -327,7 +327,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 93);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 94);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
@@ -568,7 +568,7 @@ TEST_CASE("Weight: all slots equipped simultaneously, weapon becomes heavy and s
     CHECK(measureWalkSpeed(buildWith(values, {"no_stock"})) > measureWalkSpeed(Build{}));
 }
 
-TEST_CASE("Movement & quick-scoping: ADS strafe speed, slide boost, and sniper quickscope build") {
+TEST_CASE("Lightweight & mobility parts: ADS strafe speed, slide boost, and distinct slot roles") {
     const Values& values = *baseValues();
 
     // 1. ADS strafe speed: assault stock + skeleton handstop make aiming movement noticeably faster.
@@ -602,20 +602,20 @@ TEST_CASE("Movement & quick-scoping: ADS strafe speed, slide boost, and sniper q
     CHECK(maxMove > maxNaked * 1.20f);
     CHECK(distMove > distNaked * 1.30f);
 
-    // 3. Sniper quick-scoping: full quickscope build on L115A3 drastically reduces ADS and sprint-to-fire.
-    const Build qsBuild = buildWith(values,
-                                          {"quickscope_optic", "barrel_carbon", "handstop", "mag_compact", "stock_assault",
-                                           "grip_quick_ads", "tactical_laser"},
-                                          WeaponClass::Sniper);
+    // 3. Agile sniper build: full lightweight/mobility build on L115A3 drastically reduces ADS and sprint-to-fire.
+    const Build agileBuild = buildWith(values,
+                                       {"quickscope_optic", "barrel_carbon", "handstop", "mag_compact", "stock_assault",
+                                        "grip_quick_ads", "tactical_laser"},
+                                       WeaponClass::Sniper);
     const WeaponValues snNaked = computeWeapon(values, Build{}, WeaponClass::Sniper);
-    const WeaponValues snQs = computeWeapon(values, qsBuild, WeaponClass::Sniper);
-    CHECK(snQs.zoom == doctest::Approx(5.0f));
-    CHECK(snQs.laser);
-    CHECK(snQs.adsTime < 0.14f);
-    CHECK(snQs.adsTime < 0.35f * snNaked.adsTime);
-    CHECK(snQs.sprintToFire < 0.14f);
-    CHECK(measureAds(qsBuild, WeaponClass::Sniper) < measureAds(Build{}, WeaponClass::Sniper) / 2);
-    CHECK(measureSprintToFire(qsBuild, WeaponClass::Sniper) <
+    const WeaponValues snAgile = computeWeapon(values, agileBuild, WeaponClass::Sniper);
+    CHECK(snAgile.zoom == doctest::Approx(5.0f));
+    CHECK(snAgile.laser);
+    CHECK(snAgile.adsTime < 0.16f);
+    CHECK(snAgile.adsTime < 0.45f * snNaked.adsTime);
+    CHECK(snAgile.sprintToFire < 0.15f);
+    CHECK(measureAds(agileBuild, WeaponClass::Sniper) < measureAds(Build{}, WeaponClass::Sniper) / 2);
+    CHECK(measureSprintToFire(agileBuild, WeaponClass::Sniper) <
           measureSprintToFire(Build{}, WeaponClass::Sniper) / 2);
 
     // 4. Tactical laser: reduces ADS time, sprint-to-fire, and sway on L115A3.
@@ -625,6 +625,64 @@ TEST_CASE("Movement & quick-scoping: ADS strafe speed, slide boost, and sniper q
     CHECK(snLaser.adsTime < snNaked.adsTime);
     CHECK(snLaser.sprintToFire < snNaked.sprintToFire);
     CHECK(snLaser.sway < snNaked.sway);
+
+    // 5. No player-facing "quickscope" hint anywhere, and micro optic fits all 17 weapons.
+    auto containsQuickscope = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s.find("quickscope") != std::string::npos;
+    };
+    for (const AttachmentValues& a : values.attachments) {
+        CAPTURE(a.id);
+        CAPTURE(weaponId(a.weaponClass));
+        CHECK_FALSE(containsQuickscope(a.name));
+        CHECK_FALSE(containsQuickscope(a.description));
+    }
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        CAPTURE(weaponId(wc));
+        CHECK(findAttachment(values, "quickscope_optic", wc) != nullptr);
+    }
+
+    // 6. Distinct slot roles & trade-offs on Assault Rifle (no strict upgrades).
+    const WeaponValues arNaked = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+    const WeaponValues arRedDot = computeWeapon(values, buildWith(values, {"red_dot"}), WeaponClass::AssaultRifle);
+    const WeaponValues arMicro = computeWeapon(values, buildWith(values, {"quickscope_optic"}), WeaponClass::AssaultRifle);
+    CHECK(arMicro.adsTime < arRedDot.adsTime);
+    CHECK(arMicro.adsSpread > arRedDot.adsSpread);
+
+    const WeaponValues arShort = computeWeapon(values, buildWith(values, {"barrel_short"}), WeaponClass::AssaultRifle);
+    const WeaponValues arCarbon = computeWeapon(values, buildWith(values, {"barrel_carbon"}), WeaponClass::AssaultRifle);
+    CHECK(arCarbon.rangeFull > arShort.rangeFull);
+    CHECK(arCarbon.moveSpeedFactor > arShort.moveSpeedFactor);
+    CHECK(arCarbon.drawTime < arShort.drawTime);
+    CHECK(arCarbon.recoilUp > arShort.recoilUp);
+
+    const WeaponValues arAngled = computeWeapon(values, buildWith(values, {"angled_grip"}), WeaponClass::AssaultRifle);
+    const WeaponValues arHandstop = computeWeapon(values, buildWith(values, {"handstop"}), WeaponClass::AssaultRifle);
+    CHECK(arHandstop.moveSpeedFactor > arAngled.moveSpeedFactor);
+    CHECK(arHandstop.adsMoveSpeedFactor > arAngled.adsMoveSpeedFactor);
+    CHECK(arHandstop.slideSpeedFactor > arAngled.slideSpeedFactor);
+    CHECK(arHandstop.sprintToFire < arAngled.sprintToFire);
+    CHECK(arAngled.adsTime < arHandstop.adsTime);
+    CHECK(arAngled.recoilUp == doctest::Approx(arNaked.recoilUp));
+
+    const WeaponValues arErgo = computeWeapon(values, buildWith(values, {"grip_ergonomic"}), WeaponClass::AssaultRifle);
+    const WeaponValues arTape = computeWeapon(values, buildWith(values, {"grip_tape"}), WeaponClass::AssaultRifle);
+    const WeaponValues arCompGrip = computeWeapon(values, buildWith(values, {"grip_quick_ads"}), WeaponClass::AssaultRifle);
+    CHECK(arErgo.adsTime < arNaked.adsTime);
+    CHECK(arErgo.recoilUp == doctest::Approx(arNaked.recoilUp));
+    CHECK(arCompGrip.drawTime < arErgo.drawTime);
+    CHECK(arCompGrip.drawTime < arTape.drawTime);
+    CHECK(arCompGrip.recoilUp > arNaked.recoilUp);
+    CHECK(arTape.sprintToFire < arCompGrip.sprintToFire);
+
+    const WeaponValues arLaser = computeWeapon(values, buildWith(values, {"laser"}), WeaponClass::AssaultRifle);
+    const WeaponValues arTacLaser = computeWeapon(values, buildWith(values, {"tactical_laser"}), WeaponClass::AssaultRifle);
+    CHECK(arLaser.hipSpread < arNaked.hipSpread);
+    CHECK(arTacLaser.hipSpread == doctest::Approx(arNaked.hipSpread));
+    CHECK(arTacLaser.adsSpread < arNaked.adsSpread);
+    CHECK(arTacLaser.adsTime < arLaser.adsTime);
+    CHECK(arTacLaser.sprintToFire < arLaser.sprintToFire);
 }
 
 TEST_CASE("Workbench: stat bars change with every part that has an effect") {

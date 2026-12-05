@@ -42,6 +42,7 @@ void Game::prepareWaves() {
     s_.waves = WaveState{};
     s_.waves.phase = WavePhase::Prep;
     s_.waves.remaining = values_->waves.prepTime;
+    resetOverdriveState();
 }
 
 // Equipment at the start of the round (with loadout perks, M4b).
@@ -98,6 +99,8 @@ void Game::stopWaves() {
     queue_.clear();
     s_.mortarTargets.clear();
     resetVexState();
+    endOverdriveWave();
+    resetOverdriveState();
     removeAllSentries();
     std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
 }
@@ -471,6 +474,16 @@ void Game::startWaveInternal(int number) {
     ws.contractProgress = 0.0f;
     objectiveWaitTimer_ = 0.0f;
     objectiveStartedForWave_ = false;
+    // Clear any transient Evacuate vote or active Evacuation when starting a regular wave (e.g. jumpToWave).
+    s_.overdrive.evacVoteActive = false;
+    s_.overdrive.evacVoteRemaining = 0.0f;
+    s_.overdrive.voteEvacMask = 0;
+    s_.overdrive.voteOverdriveMask = 0;
+    s_.overdrive.evacActive = false;
+    s_.overdrive.evacHolding = false;
+    s_.overdrive.evacSucceeded = false;
+    s_.overdrive.evacRemaining = 0.0f;
+    evacSpawnTimer_ = 0.0f;
     resetVexState();
     std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
     // Special wave (v9): activate announced preview from pause (suppressed on boss waves).
@@ -597,6 +610,7 @@ void Game::startWaveInternal(int number) {
     ws.gateMask = 0;
     spawnTimer_ = 0.0f;
     withoutContact_ = 0.0f;
+    startOverdriveWave(number);
     emit(EventKind::WaveStart, s_.player.pos, static_cast<float>(number));
     if (coopActive_) events_.back().player = -1;
 }
@@ -674,12 +688,24 @@ void Game::manageWaves() {
     }
     ws.time += DT;
     ws.paused = wavesPaused_;
+    if (ws.phase == WavePhase::Combat && !s_.overdrive.evacActive) {
+        toxicFogGraceRem_ = std::max(toxicFogGraceRem_ - DT, 0.0f);
+    }
     if (wavesPaused_) return;
     const WaveValues& w = values_->waves;
 
     if (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) {
+        if (ws.phase == WavePhase::Break && s_.overdrive.evacVoteActive) {
+            tickOverdriveVote();
+            if (s_.overdrive.evacActive) return;
+        }
         ws.remaining -= DT;
-        if (ws.remaining <= 0.0f) startWaveInternal(ws.wave + 1);
+        if (!s_.overdrive.evacVoteActive && ws.remaining <= 0.0f) startWaveInternal(ws.wave + 1);
+        return;
+    }
+
+    if (s_.overdrive.evacActive) {
+        updateOverdriveEvac();
         return;
     }
 
@@ -687,9 +713,12 @@ void Game::manageWaves() {
     if (ws.bossBlackoutRemaining > 0.0f) {
         ws.bossBlackoutRemaining = std::max(ws.bossBlackoutRemaining - DT, 0.0f);
     }
-    const float spawnFactor = (ws.specialActive == SpecialWave::Ambush)
-                                  ? std::clamp(values_->specialWaves.ambushSpawnFactor, 0.25f, 1.0f)
-                                  : 1.0f;
+    float spawnFactor = (ws.specialActive == SpecialWave::Ambush)
+                            ? std::clamp(values_->specialWaves.ambushSpawnFactor, 0.25f, 1.0f)
+                            : 1.0f;
+    if (s_.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever) {
+        spawnFactor /= std::max(values_->overdrive.overchargeSpawnFactor, 1.0f);
+    }
     const float spawnInterval = std::max(w.spawnInterval * spawnFactor, 0.0f);
     spawnTimer_ = std::max(spawnTimer_ - DT, -spawnInterval);
     int living = livingSoldiers();
@@ -700,6 +729,8 @@ void Game::manageWaves() {
         ++living;
         if (spawnInterval <= 0.0f) continue;
     }
+
+    updateOverdriveWorldTick();
 
     // Variant A (Phase 2 Boss Finale): after the last regular enemy of a boss wave,
     // start the 4.5s boss announcement (calm before the storm), then Commander VEX drops from the sky!
@@ -749,6 +780,16 @@ void Game::manageWaves() {
             if (s_.player.dead || s_.player.bledOut) return;
             if (!p_.waveDamageTaken) awardMedal(Medal::Untouchable);
             if (oldRisk != WaveRisk::None) awardMedal(Medal::RiskTaker);
+            if (s_.overdrive.active) {
+                if (ws.wave >= 15 && (ws.wave % 5 == 0)) awardMedal(Medal::OverdriveVeteran);
+                if (s_.overdrive.mutators[0] != ChaosMutator::None && s_.overdrive.mutators[1] != ChaosMutator::None) {
+                    awardMedal(Medal::DoubleChaos);
+                }
+                if (p_.clownSurvivorRem > 0.0f) {
+                    p_.clownSurvivorRem = 0.0f;
+                    awardMedal(Medal::ClownSurvivor);
+                }
+            }
             p_.waveDamageTaken = false;
             p_.blackoutKills = 0;
         };
@@ -806,7 +847,8 @@ void Game::manageWaves() {
             updateWaveRiskThreshold();
         }
         chooseSpecialWavePreview(nextWave);
-        // Return loan weapons ("for this wave") on Combat -> Pause transition before refillAfterWave() refills.
+        // Return Overdrive mutators/roulette/mid-wave state + loan weapons on Combat -> Pause transition before refill.
+        endOverdriveWave();
         if (!coopActive_) {
             if (p_.loanWeaponActive && ws.wave >= p_.loanWeaponWave) {
                 returnLoanWeapon();
@@ -847,12 +889,31 @@ void Game::manageWaves() {
             emit(EventKind::Checkpoint, s_.player.pos, static_cast<float>(xp));
             if (coopActive_) events_.back().player = -1;
         }
+        const OverdriveValues& od = values_->overdrive;
+        if (od.fromWave > 0 && ws.wave >= od.fromWave &&
+            (ws.wave - od.fromWave) % std::max(od.voteEveryWaves, 1) == 0) {
+            ws.remaining = std::max(od.voteDuration, 1.0f);
+            startOverdriveVote();
+        } else if (s_.overdrive.active && shouldOfferUpgradeAfterWave(ws.wave)) {
+            offerRunUpgradeDraftToAll();
+            if (anyPlayerHasUpgradePrompt()) {
+                ws.remaining = std::max(ws.remaining, std::max(od.upgradePickDuration, 1.0f));
+            }
+        }
     }
 }
 
 // Spawns an enemy at a gate the player cannot see and that is far enough away.
 // Returns false if not possible right now.
 bool Game::spawnEnemyInWave(EnemyType type) {
+    return spawnEnemyAtGate(type, false);
+}
+
+bool Game::spawnMiniEnemyInWave(EnemyType type) {
+    return spawnEnemyAtGate(type, true);
+}
+
+bool Game::spawnEnemyAtGate(EnemyType type, bool mini) {
     if (!nav_.ready() || map_.entrances.empty()) return false;
     const WaveValues& w = values_->waves;
     const Vec3 player = s_.player.pos;
@@ -885,7 +946,8 @@ bool Game::spawnEnemyInWave(EnemyType type) {
                                    : map_.entrances[good[rng_.nextInt(static_cast<std::uint32_t>(good.size()))]];
     Vec3 pos = gate;
     if (const auto p = nav_.randomPoint(gate, 2.0f, rng_)) pos = *p;
-    const bool spawned = occupySlot(type, pos, yawTo(pos, player)) >= 0;
+    const bool spawned = (mini ? occupyMiniSlot(type, pos, yawTo(pos, player))
+                               : occupySlot(type, pos, yawTo(pos, player))) >= 0;
     // M5d, step 16.2: remember which gate enemies are currently arriving at for HUD (not a rule).
     if (spawned) {
         const int dir = (std::abs(gate.z) >= std::abs(gate.x))
@@ -1022,6 +1084,7 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
     if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
         speed *= values_->waveRisk.aggressiveSpeedFactor;
     }
+    speed *= overdriveEnemySpeedFactor(g);
     // Climbable enemy types: agile melee & infantry (Rusher, Soldier, Infiltrator, Bomber, Phantom).
     // Heavily armored / shield-bearing / ranged specialists intentionally do not climb.
     const bool canClimb = type == EnemyType::Rusher || type == EnemyType::Soldier || type == EnemyType::Infiltrator ||

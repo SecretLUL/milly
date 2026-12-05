@@ -78,6 +78,9 @@ void Game::emitImpact(EventKind type, Vec3 pos, Vec3 normal, Vec3 dir, float str
 const Build& Game::buildAtSlot(int slot) const {
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int idx = std::clamp(slot, 0, n - 1);
+    if (p_.rouletteActive && idx == std::clamp(p_.rouletteSlot, 0, n - 1)) {
+        return p_.rouletteWeaponBuild;
+    }
     if (p_.downedBackupPistolActive && idx == 1) {
         static const Build EMPTY_BUILD{};
         return EMPTY_BUILD;
@@ -156,6 +159,20 @@ void Game::setValues(std::shared_ptr<const Values> values) {
             p_.savedSecondaryWeapon = loanW;
         } else {
             weapons_[static_cast<std::size_t>(lp)] = loanW;
+        }
+    }
+    if (p_.rouletteActive) {
+        const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+        const int rp = std::clamp(p_.rouletteSlot, 0, n - 1);
+        sanitize(p_.rouletteWeaponBuild, *values_, p_.rouletteWeaponKind);
+        WeaponValues rw = computeWeapon(*values_, p_.rouletteWeaponBuild, p_.rouletteWeaponKind);
+        rw.reloadTime *= perk_.reloadFactor;
+        rw.reloadEmpty *= perk_.reloadFactor;
+        rw.sprintToFire *= perk_.sprintToFireFactor;
+        if (p_.downedBackupPistolActive && rp == 1) {
+            p_.savedSecondaryWeapon = rw;
+        } else {
+            weapons_[static_cast<std::size_t>(rp)] = rw;
         }
     }
     if (p_.downedBackupPistolActive) {
@@ -257,6 +274,10 @@ void Game::step(const Input& input) {
     progress_.clear();
     sounds_.clear();
 
+    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+        return;
+    }
+
     // Tracers are only visible for a few ticks.
     for (Tracer& tracer : s_.tracers) tracer.age += DT;
     std::erase_if(s_.tracers, [](const Tracer& tracer) { return tracer.age > 0.07f; });
@@ -266,6 +287,7 @@ void Game::step(const Input& input) {
 
     movePlayer(input);
     handleWaveRisk(input, 0);
+    handleOverdriveInput(input, 0);
     updateInteractHint();
     if ((input.buttons & BTN_PLATE) == 0) p_.ePlateLock = false;
     Input inEquip = input;
@@ -288,11 +310,20 @@ void Game::step(const Input& input) {
     handleStim(input);
     handleKillstreaks(inEvents);
     handlePing(input);
+    updateOverdrivePlayerTick();
     updatePlayerBuffs();
     ksJuggernautPlayerTick();  // Skeleton 29.11.2026, group "juggernaut"
-    if (!ksJuggernautWeapon(input)) {
+    if (!ksJuggernautWeapon(input) && !handleOverdriveTempWeapon(input)) {
         switchWeapon(input);
         handleWeapon(input);
+        if (p_.rouletteSwapPending) {
+            p_.rouletteSwapPending = false;
+            if (hasChaosMutator(s_.overdrive, ChaosMutator::WeaponRoulette) && !s_.player.dead &&
+                !s_.player.downed && !s_.player.bledOut && !s_.player.ksJuggernaut.suitActive &&
+                s_.player.overdrive.tempWeapon == OverdriveTempWeapon::None) {
+                applyWeaponRouletteSwap(false);
+            }
+        }
     }
     handleInspect(input);
     p_.prevButtons = input.buttons;
@@ -312,9 +343,11 @@ void Game::step(const Input& input) {
         ksTurretWorldTick();
         moveMortar();
         manageWaves();
-        updateMiniObjective();
-        moveEnemies();
-        moveSentries();
+        if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
+            updateMiniObjective();
+            moveEnemies();
+            moveSentries();
+        }
     } else {
         moveSoldiers();
     }
@@ -365,13 +398,26 @@ void Game::movePlayer(const Input& in) {
     if (std::isfinite(in.pitch)) p.pitch = std::clamp(in.pitch, -MAX_PITCH, MAX_PITCH);
     const float baseMaxHp = (pvpActive_ || map_.pvp) ? values_->pvp.maxHealth : w.maxHealth;
     const float hpFactor = (!pvpActive_ && !map_.pvp && s_.waves.hardcore) ? values_->hardcore.playerHpFactor : 1.0f;
-    p.healthMax = std::max(baseMaxHp * hpFactor, 1.0f);
+    const bool oneShotFiesta = map_.waves && s_.waves.phase == WavePhase::Combat &&
+                               hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta);
+    p.healthMax = oneShotFiesta
+                      ? static_cast<float>(std::max(values_->overdrive.oneshotPlayerHits, 1)) * 50.0f
+                      : std::max(baseMaxHp * hpFactor, 1.0f);
     p.health = std::min(p.health, p.healthMax);
     if (map_.waves) {
-        const ArmorValues& a = values_->armor;
-        const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
-        p.armorMax = static_cast<float>(a.plates + perk_.vestPlates) * a.pointsPerPlate * armorFactor;
-        p.armor = std::min(p.armor, p.armorMax);
+        if (oneShotFiesta) {
+            p.armorMax = 0.0f;
+            p.armor = 0.0f;
+            p.plateRatio = 0.0f;
+        } else {
+            const ArmorValues& a = values_->armor;
+            const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+            p.armorMax = static_cast<float>(a.plates + perk_.vestPlates) * a.pointsPerPlate * armorFactor;
+            if (p.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon) {
+                p.armorMax += std::max(values_->overdrive.vexModeArmor, 50.0f);
+            }
+            p.armor = std::min(p.armor, p.armorMax);
+        }
     }
 
     if (p.dead || p.bledOut) {
@@ -429,7 +475,9 @@ void Game::movePlayer(const Input& in) {
     p_.withoutHit += DT;
     const bool regenBlocked =
         (pvpActive_ && !values_->pvp.autoHeal) ||
-        (map_.waves && s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen) ||
+        (map_.waves && s_.waves.phase == WavePhase::Combat &&
+         (s_.waves.riskActive == WaveRisk::NoRegen || hasChaosMutator(s_.overdrive, ChaosMutator::Bloodlust) ||
+          oneShotFiesta)) ||
         (s_.waves.hardcore && values_->hardcore.noRegen);
     if (!regenBlocked && p_.withoutHit >= w.regenDelay * perk_.regenFactor && p.health < p.healthMax) {
         p.health = std::min(p.health + w.regenPerSec * DT, p.healthMax);
@@ -569,6 +617,15 @@ void Game::movePlayer(const Input& in) {
             }
             if (p.vexBuffWaves > 0 && p.vexBuffKind == VexBuffKind::Speed) {
                 knifeBuffSpeed *= std::max(values_->commanderVex.buffSpeedFactor, 1.0f);
+            }
+            if (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever) {
+                knifeBuffSpeed *= std::max(values_->overdrive.turboSpeedFactor, 1.0f);
+            }
+            if (p_.bloodlustSpeedRem > 0.0f) {
+                knifeBuffSpeed *= (1.0f + std::max(values_->overdrive.bloodlustSpeedBonus, 0.0f));
+            }
+            if (p.overdrive.godModeRemaining > 0.0f) {
+                knifeBuffSpeed *= std::max(values_->overdrive.godModeSpeedFactor, 1.0f);
             }
             weaponSpeed = values_->knife.equippedSpeedFactor * knifeBuffSpeed;
         }
@@ -726,7 +783,7 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     PlayerState& p = s_.player;
     if (p.dead || p.downed || p.bledOut || damage <= 0.0f) return;
     s_.hud.damage.push_back({yawTo(p.pos, fromPos), 0.0f});
-    if (invulnerable_ || fieldNewDamageShield()) return;
+    if (invulnerable_ || fieldNewDamageShield() || p.overdrive.godModeRemaining > 0.0f) return;
     // Skeleton 29.11.2026 (group "juggernaut"): suit & bonus armor absorb first.
     damage = ksJuggernautDamage(damage);
     if (damage <= 0.0f) return;
@@ -737,8 +794,17 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     }
     p_.withoutHit = 0.0f;
     p_.waveDamageTaken = true;
+    onDuelPlayerDamaged(activePlayer_);
+    const bool bypassArmor = (playerDamage_.cause == DownedCause::Bloodlust);
+    if (map_.waves && s_.waves.phase == WavePhase::Combat &&
+        hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta)) {
+        if (p_.oneShotGraceRem > 0.0f) return;
+        p_.oneShotGraceRem = 0.15f;
+        const int hits = std::max(values_->overdrive.oneshotPlayerHits, 1);
+        damage = std::max(p.healthMax / static_cast<float>(hits), 1.0f);
+    }
     // Armor absorbs first (M3). If a plate breaks, you hear it.
-    if (p.armor > 0.0f) {
+    if (!bypassArmor && p.armor > 0.0f) {
         const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
         const float perPlate = std::max(values_->armor.pointsPerPlate * armorFactor, 1.0f);
         const float before = p.armor;
@@ -748,6 +814,12 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         s_.hud.damageTaken += absorbed;
         if (std::ceil(before / perPlate - 1.0e-4f) > std::ceil(p.armor / perPlate - 1.0e-4f)) {
             emit(EventKind::PlateBreak, p.pos);
+        }
+        if (before > 0.0f && p.armor <= 0.0f && map_.waves && !pvpActive_ && p_.emergencyNukeCooldown <= 0.0f) {
+            if (const int enTier = upgradeTier(RunUpgrade::EmergencyNuke); enTier > 0) {
+                p_.emergencyNukeCooldown = std::max(values_->overdrive.emergencyNukeCooldown, 0.5f);
+                triggerEmergencyNuke(enTier);
+            }
         }
         if (damage <= 0.0f) {
             s_.hud.damageFlash = std::max(s_.hud.damageFlash, 0.5f);
@@ -762,6 +834,7 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     emit(EventKind::PlayerDamage, p.pos);
     // Skeleton 29.11.2026 (group "field"): emergency adrenaline can prevent down/death.
     if (p.health <= 0.0f && fieldNewBeforeDownOrDeath()) return;
+    if (p.health <= 0.0f && tryOverdriveFreeSelfRevive()) return;
     if (p.health <= 0.0f) {
         p.health = 0.0f;
         p.reviveShieldRemaining = 0.0f;
@@ -863,6 +936,15 @@ void Game::restart() {
     p_.loanWeaponBuild = Build{};
     p_.loanWeaponEmptyTimer = 0.0f;
     p_.loanWeaponWave = 0;
+    p_.rouletteActive = false;
+    p_.rouletteSlot = 0;
+    p_.rouletteWeaponSeed = 0;
+    p_.rouletteWeaponBuild = Build{};
+    p_.rouletteTimer = 0.0f;
+    p_.rouletteKills = 0;
+    p_.toxicFogAccum = 0.0f;
+    p_.bloodlustSpeedRem = 0.0f;
+    p_.oneShotGraceRem = 0.0f;
     p_.downedBackupPistolActive = false;
     p_.weaponBeforeDown = 0;
     computeWeapons();
@@ -881,6 +963,7 @@ void Game::restart() {
     s_.view.slideRatio = 0.0f;
     p_.withoutHit = 0.0f;
     p_.waveDamageTaken = true;
+    onDuelPlayerDamaged(activePlayer_);
     p_.knifeTime = -1.0f;
     p_.knifeTarget = -1;
     p_.knifeHit = false;

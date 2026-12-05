@@ -168,7 +168,7 @@ struct MedalValues {
     float parkourMaxTime = 2.5f;         // seconds after mantle
     float pyroWindow = 4.0f;             // seconds between 2 fire kills
     int nightHunterKills = 5;            // kills during blackout
-    std::array<int, 33> xp{};
+    std::array<int, 39> xp{};
     template <typename T>
     int xpFor(T m) const {
         const auto idx = static_cast<std::size_t>(m);
@@ -839,6 +839,118 @@ struct PvpValues {
     int matchWinXp = 500;
 };
 
+struct OverdriveValues {
+    bool loaded = false;
+    // [general]
+    int fromWave = 10;
+    int voteEveryWaves = 5;
+    float voteDuration = 20.0f;
+    float evacDuration = 45.0f;
+    float evacZoneRadius = 8.5f;
+    int doubleMutatorFromWave = 21;
+    int evacXpBase = 1500;
+    int evacXpStep = 1500;
+    int upgradeEveryWaves = 3;
+    float upgradePickDuration = 15.0f;
+    int crateEveryMin = 2;
+    int crateEveryMax = 3;
+    float crateRouletteDuration = 2.0f;
+    float duelDuration = 30.0f;
+    // [mutators]
+    float toxicFogHeight = 1.0f;
+    float toxicFogGrace = 6.0f;
+    float toxicFogDps = 18.0f;
+    float rouletteInterval = 20.0f;
+    int rouletteKills = 4;
+    float chainRadius = 5.5f;
+    float chainDamage = 165.0f;
+    int oneshotPlayerHits = 2;
+    float bloodlustDrainDps = 8.0f;
+    float bloodlustKillHealShare = 0.25f;
+    float bloodlustSpeedBonus = 0.30f;
+    float bloodlustSpeedDuration = 4.0f;
+    float artilleryInterval = 4.0f;
+    float artilleryWarning = 1.8f;
+    float artilleryRadius = 5.5f;
+    float artilleryDamage = 120.0f;
+    // [events]
+    float overchargeDuration = 15.0f;
+    float overchargeSpawnFactor = 2.0f;
+    float turboDuration = 20.0f;
+    float turboSpeedFactor = 1.60f;
+    float miniDuration = 15.0f;
+    int miniCount = 25;
+    float miniScale = 0.50f;
+    float miniSpeedFactor = 1.65f;
+    // [upgrades]
+    float multishotSpreadDeg = 1.8f;
+    float chainLightningRadius = 7.0f;
+    float chainLightningDmgT1 = 45.0f;
+    float chainLightningDmgT2 = 70.0f;
+    float chainLightningDmgT3 = 100.0f;
+    float endlessRushWindow = 3.0f;
+    float endlessRushRofT1 = 0.10f;
+    float endlessRushRofT2 = 0.15f;
+    float endlessRushRofT3 = 0.20f;
+    float fireTrailDpsT1 = 25.0f;
+    float fireTrailDpsT2 = 40.0f;
+    float fireTrailDpsT3 = 60.0f;
+    float fireTrailDurationT1 = 3.0f;
+    float fireTrailDurationT2 = 4.5f;
+    float fireTrailDurationT3 = 6.0f;
+    float emergencyNukeCooldown = 6.0f;
+    float emergencyNukeRadiusT1 = 8.0f;
+    float emergencyNukeRadiusT2 = 10.0f;
+    float emergencyNukeRadiusT3 = 12.0f;
+    float emergencyNukeDmgT1 = 160.0f;
+    float emergencyNukeDmgT2 = 240.0f;
+    float emergencyNukeDmgT3 = 340.0f;
+    float kamikazeDmgT1 = 120.0f;
+    float kamikazeDmgT2 = 175.0f;
+    float kamikazeDmgT3 = 240.0f;
+    float vampireArmorT1 = 0.20f;
+    float vampireArmorT2 = 0.30f;
+    float vampireArmorT3 = 0.40f;
+    int clusterCountT1 = 3;
+    int clusterCountT2 = 4;
+    int clusterCountT3 = 5;
+    float focusFireMultT1 = 3.0f;
+    float focusFireMultT2 = 3.5f;
+    float focusFireMultT3 = 4.0f;
+    float focusFireBlastDmg = 140.0f;
+    float medicNovaRadiusT1 = 6.0f;
+    float medicNovaRadiusT2 = 8.0f;
+    float medicNovaRadiusT3 = 10.0f;
+    float medicNovaDmgT1 = 120.0f;
+    float medicNovaDmgT2 = 180.0f;
+    float medicNovaDmgT3 = 250.0f;
+    float sacrificeRofT1 = 0.50f;
+    float sacrificeRofT2 = 0.75f;
+    float sacrificeRofT3 = 1.00f;
+    // [mystery_crate]
+    float jackpotChance = 0.60f;
+    float godModeDuration = 20.0f;
+    float godModeSpeedFactor = 2.0f;
+    float aggroDuration = 15.0f;
+    float selfishFlashDuration = 1.0f;
+    float selfishHudDisruptDuration = 15.0f;
+    float peaShooterDuration = 20.0f;
+    int clownBomberCount = 3;
+    int clownMiniRusherCount = 6;
+    // [duels]
+    int soloTargetMelee = 5;
+    int soloTargetHeadshot = 6;
+    int soloTargetExplosive = 5;
+    int soloTargetParkour = 5;
+    int soloTargetUntouchable = 8;
+    float crownDamageBonus = 0.15f;
+    float crownRofBonus = 0.15f;
+    float vexModeDuration = 30.0f;
+    float vexModeArmor = 500.0f;
+    float nukeWaveClearShare = 0.90f;
+    float nukeVexHpShare = 0.40f;
+};
+
 struct SoldierValues {
     float health = 0, walkSpeed = 0, runSpeed = 0;
     float sightRange = 0, sightAngle = 0, closeRange = 0;
@@ -930,6 +1042,8 @@ enum class ChallengeKind : std::uint8_t {
     Bomber,       // Bombers killed
     Shieldbearer, // Shieldbearers killed
     HardcoreWave, // Reach a wave in Hardcore mode
+    Evacuation,   // Complete an Evacuation defense
+    OverdriveWave,// Reach an Overdrive wave
 };
 const char* challengeKindId(ChallengeKind kind);
 std::optional<ChallengeKind> challengeKindFromId(const std::string& id);
@@ -979,8 +1093,10 @@ enum class ProfileCondition : std::uint8_t {
     WaveBossWins,  // combined wins over the four wave bosses
     HardcoreWave,  // best wave in Hardcore mode
     Revives,       // teammates revived
+    Evacuations,   // completed Overdrive evacuations
+    OverdriveWave, // highest Overdrive wave reached
 };
-inline constexpr int PROFILE_CONDITION_COUNT = 12;
+inline constexpr int PROFILE_CONDITION_COUNT = 14;
 enum class ProfileFrame : std::uint8_t { Gray, Bronze, Silver, Gold };
 const char* profileKindId(ProfileKind kind);
 std::optional<ProfileKind> profileKindFromId(const std::string& id);
@@ -1094,6 +1210,7 @@ struct Values {
     BossWaveValues bossWave;
     CoopValues coop;
     PvpValues pvp;
+    OverdriveValues overdrive;
     std::vector<AttachmentValues> attachments; // in file order
     std::vector<PerkValues> perks;             // in file order
     ProgressValues progress;
@@ -1103,18 +1220,19 @@ struct Values {
 };
 
 // Loads player.toml, weapons.toml, enemies.toml, attachments.toml, waves.toml, perks.toml,
-// progress.toml, and pvp.toml from `dir`.
+// progress.toml, pvp.toml, and overdrive.toml from `dir`.
 // On error (missing file, typo in key, missing/out-of-range value): returns empty and sets *error.
 std::optional<Values> loadValues(const std::string& dir, std::string* error);
 
 // Loads values from strings instead of files (for tests).
-// perks.toml, progress.toml, and pvp.toml may be null (defaults used).
+// perks.toml, progress.toml, pvp.toml, and overdrive.toml may be null (defaults used).
 std::optional<Values> loadValuesFromText(const std::string& playerToml, const std::string& weaponsToml,
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml = nullptr,
                                          const std::string* perksToml = nullptr,
                                          const std::string* progressToml = nullptr,
-                                         const std::string* pvpToml = nullptr);
+                                         const std::string* pvpToml = nullptr,
+                                         const std::string* overdriveToml = nullptr);
 
 // Returns the perk with this ID or nullptr.
 const PerkValues* findPerk(const Values& values, const std::string& id);
@@ -1129,7 +1247,7 @@ public:
 
 private:
     std::string dir_;
-    long long timestamps_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    long long timestamps_[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
 };
 
 } // namespace milly

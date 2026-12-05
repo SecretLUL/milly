@@ -629,6 +629,14 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
             loadPlayerContext(nearest);
             endDownedPistol();
             savePlayerContext(nearest);
+            if (map_.waves && !pvpActive_) {
+                const int mnTier = std::clamp<int>(
+                    helper.player.overdrive.upgradeTiers[static_cast<std::size_t>(RunUpgrade::MedicNova)], 0,
+                    RUN_UPGRADE_MAX_TIER);
+                if (mnTier > 0) {
+                    triggerMedicNova(p, nearest, victim.player.pos, mnTier);
+                }
+            }
         }
     }
 
@@ -651,8 +659,11 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
                 sl.player.dead = true;
                 loadPlayerContext(p);
                 endDownedPistol();
+                penalizeBleedoutUpgradeLoss(p);
+                penalizeBleedoutCrownLoss(p);
                 pushPlayerDownedFeed(p, true, {DownedCause::BledOut, EnemyType::Soldier, -1, false});
                 savePlayerContext(p);
+                refreshOverdriveTeammateVisuals();
                 activePlayer_ = p;
                 emit(EventKind::PlayerBledOut, sl.player.pos);
             }
@@ -661,6 +672,9 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
 }
 
 int Game::chooseEnemyTargetCoop(std::size_t index) const {
+    if (const int mag = activeAggroMagnetSlot(); mag >= 0) {
+        return mag;
+    }
     const SoldierState& g = s_.soldiers[index];
     const SoldierInternal& intern = soldiers_[index];
     // If previous target is still targetable and close/visible, slightly prefer it (prevents jitter).
@@ -767,10 +781,14 @@ void Game::moveEnemiesCoop() {
             }
         }
         const int prevTarget = intern.targetPlayer;
+        const int magTarget = activeAggroMagnetSlot();
         const bool isCoopVex =
             s_.soldiers[i].type == EnemyType::CommanderVex && s_.vex.active &&
             s_.vex.soldierIndex == static_cast<int>(i) && vexCoopOffenseFactor() > 0.0f;
-        if (isCoopVex) {
+        if (magTarget >= 0) {
+            intern.targetPlayer = magTarget;
+            intern.lastPos = slots_[static_cast<std::size_t>(magTarget)].player.pos;
+        } else if (isCoopVex) {
             if (!isPlayerTargetable(intern.targetPlayer)) {
                 const int neu = chooseVexTargetPlayer(i);
                 if (neu >= 0) {
@@ -859,6 +877,10 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
     progress_.clear();
     sounds_.clear();
 
+    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+        return;
+    }
+
     for (Tracer& tracer : s_.tracers) tracer.age += DT;
     std::erase_if(s_.tracers, [](const Tracer& tracer) { return tracer.age > 0.07f; });
     for (Explosion& explosion : s_.explosions) explosion.age += DT;
@@ -914,10 +936,12 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
             }
             movePlayer(inMove);
             handleWaveRisk(in, p);
+            handleOverdriveInput(in, p);
             s_.player.canInteract = false;
             s_.player.interactKind = 0;
             s_.player.throwRatio = std::max(s_.player.throwRatio - DT / 0.35f, 0.0f);
             handlePing(in);
+            updateOverdrivePlayerTick();
             updatePlayerBuffs();
 
             std::vector<Figure> backup;
@@ -947,12 +971,20 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                 handleWeapon(inEmpty);
             }
             if (hasLag) restoreEnemies(backup, &shieldBackup);
+            if (p_.rouletteSwapPending) {
+                p_.rouletteSwapPending = false;
+                if (hasChaosMutator(s_.overdrive, ChaosMutator::WeaponRoulette) && !s_.player.dead &&
+                    !s_.player.downed && !s_.player.bledOut && !s_.player.ksJuggernaut.suitActive) {
+                    applyWeaponRouletteSwap(false);
+                }
+            }
 
             updateView(inMove);
             updateHud();
         } else {
             movePlayer(in);
             handleWaveRisk(in, p);
+            handleOverdriveInput(in, p);
             updateInteractHint();
             Input inEvents = in;
             if (sl.player.revivingTarget >= 0 || sl.player.canRevive) {
@@ -983,6 +1015,7 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                 handleKillstreaks(inEvents);
             }
             handlePing(in);
+            updateOverdrivePlayerTick();
             updatePlayerBuffs();
             if (!pvpActive_ || values_->pvp.killstreaksEnabled) {
                 ksJuggernautPlayerTick(); // Skeleton 29.11.2026, group "juggernaut"
@@ -995,11 +1028,27 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                                 applyLagCompensation(lagTick[static_cast<std::size_t>(p)], backup,
                                                      lagFrac[static_cast<std::size_t>(p)], &shieldBackup);
             // Skeleton 29.11.2026 (group "juggernaut"): in the suit, the minigun leads (with same lag compensation).
-            if (!ksJuggernautWeapon(in)) {
+            if (!ksJuggernautWeapon(in) && !handleOverdriveTempWeapon(in)) {
                 switchWeapon(in);
                 handleWeapon(in);
+                if (p_.rouletteSwapPending) {
+                    p_.rouletteSwapPending = false;
+                    if (hasChaosMutator(s_.overdrive, ChaosMutator::WeaponRoulette) && !s_.player.dead &&
+                        !s_.player.downed && !s_.player.bledOut && !s_.player.ksJuggernaut.suitActive &&
+                        s_.player.overdrive.tempWeapon == OverdriveTempWeapon::None) {
+                        applyWeaponRouletteSwap(false);
+                    }
+                }
             }
             if (hasLag) restoreEnemies(backup, &shieldBackup);
+            if (p_.rouletteSwapPending) {
+                p_.rouletteSwapPending = false;
+                if (hasChaosMutator(s_.overdrive, ChaosMutator::WeaponRoulette) && !s_.player.dead &&
+                    !s_.player.downed && !s_.player.bledOut && !s_.player.ksJuggernaut.suitActive &&
+                    s_.player.overdrive.tempWeapon == OverdriveTempWeapon::None) {
+                    applyWeaponRouletteSwap(false);
+                }
+            }
 
             handleInspect(in);
             updateView(in);
@@ -1043,9 +1092,11 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
         ksTurretWorldTick();
         moveMortar();
         manageWaves();
-        updateMiniObjective();
-        moveEnemiesCoop();
-        moveSentries();
+        if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
+            updateMiniObjective();
+            moveEnemiesCoop();
+            moveSentries();
+        }
     }
 
     // Track C: apply transitions after enemy/explosion/wave logic in the same tick to the downed pistol.
@@ -1297,6 +1348,10 @@ void Game::stepClientPrediction(const Input& inputIn) {
     progress_.clear();
     sounds_.clear();
 
+    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+        return;
+    }
+
     for (Tracer& tracer : s_.tracers) tracer.age += DT;
     std::erase_if(s_.tracers, [](const Tracer& tracer) { return tracer.age > 0.07f; });
     for (Explosion& explosion : s_.explosions) explosion.age += DT;
@@ -1460,7 +1515,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
             fieldNewClientPrediction(input);
             ksAirstrikeClientPrediction(input);
             ksTurretClientPrediction(input);
-            if (!ksJuggernautClientPrediction(input)) {
+            if (!ksJuggernautClientPrediction(input) && !handleOverdriveTempWeaponClientPrediction(input)) {
                 switchWeapon(input);
                 // Local weapon animation (aim, recoil, reload, fire for instant feel).
                 // Enemy hits come authoritatively from the server!

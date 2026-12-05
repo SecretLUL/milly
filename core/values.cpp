@@ -80,7 +80,7 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         s.checkUnknown();
     }
     {
-        static_assert(MEDAL_COUNT == 33, "Check MedalValues::xp size");
+        static_assert(MEDAL_COUNT == 39, "Check MedalValues::xp size");
         Section s(file, f, "medals", errors);
         w.medals.longshotMinDist = s.number("long_shot_min", 1, 1000);
         w.medals.closeCallMaxHp = s.number("knife_edge_max", 1, 1000);
@@ -1129,6 +1129,141 @@ void readPvp(const toml::table& file, PvpValues& p, std::vector<std::string>& er
     }
 }
 
+void readOverdrive(const toml::table& file, OverdriveValues& o, std::vector<std::string>& errors) {
+    const std::string f = FILES[8];
+    checkSections(file, f, {"general", "mutators", "events", "upgrades", "mystery_crate", "duels"}, errors);
+    if (file.contains("general")) {
+        Section s(file, f, "general", errors);
+        o.fromWave = s.integer("from_wave", 1, 100);
+        o.voteEveryWaves = s.integer("vote_every_waves", 1, 50);
+        o.voteDuration = s.number("vote_duration", 2.0, 120.0);
+        o.evacDuration = s.number("evac_duration", 5.0, 300.0);
+        o.evacZoneRadius = s.number("evac_zone_radius", 2.0, 30.0);
+        o.doubleMutatorFromWave = s.integer("double_mutator_from_wave", 1, 200);
+        o.evacXpBase = s.integer("evac_xp_base", 0, 100000);
+        o.evacXpStep = s.integer("evac_xp_step", 0, 100000);
+        o.upgradeEveryWaves = s.integer("upgrade_every_waves", 1, 20);
+        o.upgradePickDuration = s.number("upgrade_pick_duration", 3.0, 60.0);
+        o.crateEveryMin = s.integer("crate_every_min", 1, 20);
+        o.crateEveryMax = s.integer("crate_every_max", 1, 20);
+        o.crateRouletteDuration = s.number("crate_roulette_duration", 0.5, 10.0);
+        o.duelDuration = s.number("duel_duration", 5.0, 120.0);
+        s.checkUnknown();
+        if (errors.empty() && o.crateEveryMin > o.crateEveryMax) {
+            errors.push_back(f + ", [general]: crate_every_min must not exceed crate_every_max.");
+        }
+    }
+    if (file.contains("mutators")) {
+        Section s(file, f, "mutators", errors);
+        o.toxicFogHeight = s.number("toxic_fog_height", -5.0, 20.0);
+        o.toxicFogGrace = s.number("toxic_fog_grace", 0.0, 30.0);
+        o.toxicFogDps = s.number("toxic_fog_dps", 1.0, 500.0);
+        o.rouletteInterval = s.number("roulette_interval", 3.0, 120.0);
+        o.rouletteKills = s.integer("roulette_kills", 1, 50);
+        o.chainRadius = s.number("chain_radius", 1.0, 25.0);
+        o.chainDamage = s.number("chain_damage", 1.0, 2000.0);
+        o.oneshotPlayerHits = s.integer("oneshot_player_hits", 1, 10);
+        o.bloodlustDrainDps = s.number("bloodlust_drain_dps", 0.5, 200.0);
+        o.bloodlustKillHealShare = s.number("bloodlust_kill_heal_share", 0.01, 1.0);
+        o.bloodlustSpeedBonus = s.number("bloodlust_speed_bonus", 0.0, 2.0);
+        o.bloodlustSpeedDuration = s.number("bloodlust_speed_duration", 0.5, 30.0);
+        o.artilleryInterval = s.number("artillery_interval", 1.0, 30.0);
+        o.artilleryWarning = s.number("artillery_warning", 0.3, 10.0);
+        o.artilleryRadius = s.number("artillery_radius", 1.0, 25.0);
+        o.artilleryDamage = s.number("artillery_damage", 1.0, 2000.0);
+        s.checkUnknown();
+    }
+    if (file.contains("events")) {
+        Section s(file, f, "events", errors);
+        o.overchargeDuration = s.number("overcharge_duration", 3.0, 60.0);
+        o.overchargeSpawnFactor = s.number("overcharge_spawn_factor", 1.0, 5.0);
+        o.turboDuration = s.number("turbo_duration", 3.0, 60.0);
+        o.turboSpeedFactor = s.number("turbo_speed_factor", 1.0, 3.0);
+        o.miniDuration = s.number("mini_duration", 3.0, 60.0);
+        o.miniCount = s.integer("mini_count", 1, 56);
+        o.miniScale = s.number("mini_scale", 0.25, 1.0);
+        o.miniSpeedFactor = s.number("mini_speed_factor", 1.0, 3.0);
+        s.checkUnknown();
+    }
+    if (file.contains("upgrades")) {
+        Section s(file, f, "upgrades", errors);
+        o.multishotSpreadDeg = s.number("multishot_spread_deg", 0.0, 15.0);
+        o.chainLightningRadius = s.number("chain_lightning_radius", 1.0, 30.0);
+        o.chainLightningDmgT1 = s.number("chain_lightning_dmg_t1", 1.0, 2000.0);
+        o.chainLightningDmgT2 = s.number("chain_lightning_dmg_t2", 1.0, 2000.0);
+        o.chainLightningDmgT3 = s.number("chain_lightning_dmg_t3", 1.0, 2000.0);
+        o.endlessRushWindow = s.number("endless_rush_window", 0.5, 20.0);
+        o.endlessRushRofT1 = s.number("endless_rush_rof_t1", 0.01, 1.0);
+        o.endlessRushRofT2 = s.number("endless_rush_rof_t2", 0.01, 1.0);
+        o.endlessRushRofT3 = s.number("endless_rush_rof_t3", 0.01, 1.0);
+        o.fireTrailDpsT1 = s.number("fire_trail_dps_t1", 1.0, 1000.0);
+        o.fireTrailDpsT2 = s.number("fire_trail_dps_t2", 1.0, 1000.0);
+        o.fireTrailDpsT3 = s.number("fire_trail_dps_t3", 1.0, 1000.0);
+        o.fireTrailDurationT1 = s.number("fire_trail_duration_t1", 0.5, 20.0);
+        o.fireTrailDurationT2 = s.number("fire_trail_duration_t2", 0.5, 20.0);
+        o.fireTrailDurationT3 = s.number("fire_trail_duration_t3", 0.5, 20.0);
+        o.emergencyNukeCooldown = s.number("emergency_nuke_cooldown", 0.5, 60.0);
+        o.emergencyNukeRadiusT1 = s.number("emergency_nuke_radius_t1", 1.0, 30.0);
+        o.emergencyNukeRadiusT2 = s.number("emergency_nuke_radius_t2", 1.0, 30.0);
+        o.emergencyNukeRadiusT3 = s.number("emergency_nuke_radius_t3", 1.0, 30.0);
+        o.emergencyNukeDmgT1 = s.number("emergency_nuke_dmg_t1", 1.0, 5000.0);
+        o.emergencyNukeDmgT2 = s.number("emergency_nuke_dmg_t2", 1.0, 5000.0);
+        o.emergencyNukeDmgT3 = s.number("emergency_nuke_dmg_t3", 1.0, 5000.0);
+        o.kamikazeDmgT1 = s.number("kamikaze_dmg_t1", 1.0, 5000.0);
+        o.kamikazeDmgT2 = s.number("kamikaze_dmg_t2", 1.0, 5000.0);
+        o.kamikazeDmgT3 = s.number("kamikaze_dmg_t3", 1.0, 5000.0);
+        o.vampireArmorT1 = s.number("vampire_armor_t1", 0.01, 1.0);
+        o.vampireArmorT2 = s.number("vampire_armor_t2", 0.01, 1.0);
+        o.vampireArmorT3 = s.number("vampire_armor_t3", 0.01, 1.0);
+        o.clusterCountT1 = s.integer("cluster_count_t1", 1, 10);
+        o.clusterCountT2 = s.integer("cluster_count_t2", 1, 10);
+        o.clusterCountT3 = s.integer("cluster_count_t3", 1, 10);
+        o.focusFireMultT1 = s.number("focus_fire_mult_t1", 1.0, 10.0);
+        o.focusFireMultT2 = s.number("focus_fire_mult_t2", 1.0, 10.0);
+        o.focusFireMultT3 = s.number("focus_fire_mult_t3", 1.0, 10.0);
+        o.focusFireBlastDmg = s.number("focus_fire_blast_dmg", 1.0, 5000.0);
+        o.medicNovaRadiusT1 = s.number("medic_nova_radius_t1", 1.0, 30.0);
+        o.medicNovaRadiusT2 = s.number("medic_nova_radius_t2", 1.0, 30.0);
+        o.medicNovaRadiusT3 = s.number("medic_nova_radius_t3", 1.0, 30.0);
+        o.medicNovaDmgT1 = s.number("medic_nova_dmg_t1", 1.0, 5000.0);
+        o.medicNovaDmgT2 = s.number("medic_nova_dmg_t2", 1.0, 5000.0);
+        o.medicNovaDmgT3 = s.number("medic_nova_dmg_t3", 1.0, 5000.0);
+        o.sacrificeRofT1 = s.number("sacrifice_rof_t1", 0.05, 3.0);
+        o.sacrificeRofT2 = s.number("sacrifice_rof_t2", 0.05, 3.0);
+        o.sacrificeRofT3 = s.number("sacrifice_rof_t3", 0.05, 3.0);
+        s.checkUnknown();
+    }
+    if (file.contains("mystery_crate")) {
+        Section s(file, f, "mystery_crate", errors);
+        o.jackpotChance = s.number("jackpot_chance", 0.0, 1.0);
+        o.godModeDuration = s.number("god_mode_duration", 2.0, 60.0);
+        o.godModeSpeedFactor = s.number("god_mode_speed_factor", 1.0, 4.0);
+        o.aggroDuration = s.number("aggro_duration", 2.0, 60.0);
+        o.selfishFlashDuration = s.number("selfish_flash_duration", 0.1, 5.0);
+        o.selfishHudDisruptDuration = s.number("selfish_hud_disrupt_duration", 2.0, 60.0);
+        o.peaShooterDuration = s.number("pea_shooter_duration", 2.0, 60.0);
+        o.clownBomberCount = s.integer("clown_bomber_count", 1, 20);
+        o.clownMiniRusherCount = s.integer("clown_mini_rusher_count", 1, 30);
+        s.checkUnknown();
+    }
+    if (file.contains("duels")) {
+        Section s(file, f, "duels", errors);
+        o.soloTargetMelee = s.integer("solo_target_melee", 1, 50);
+        o.soloTargetHeadshot = s.integer("solo_target_headshot", 1, 50);
+        o.soloTargetExplosive = s.integer("solo_target_explosive", 1, 50);
+        o.soloTargetParkour = s.integer("solo_target_parkour", 1, 50);
+        o.soloTargetUntouchable = s.integer("solo_target_untouchable", 1, 50);
+        o.crownDamageBonus = s.number("crown_damage_bonus", 0.0, 2.0);
+        o.crownRofBonus = s.number("crown_rof_bonus", 0.0, 2.0);
+        o.vexModeDuration = s.number("vex_mode_duration", 5.0, 120.0);
+        o.vexModeArmor = s.number("vex_mode_armor", 0.0, 5000.0);
+        o.nukeWaveClearShare = s.number("nuke_wave_clear_share", 0.1, 1.0);
+        o.nukeVexHpShare = s.number("nuke_vex_hp_share", 0.05, 1.0);
+        s.checkUnknown();
+    }
+    o.loaded = true;
+}
+
 std::uint64_t computeChecksum(const std::string texts[FILE_COUNT]) {
     std::uint64_t h = 0xCBF29CE484222325ull;
     for (int i = 0; i < FILES_IN_CHECKSUM; ++i) {
@@ -1166,7 +1301,8 @@ long long modTimestamp(const std::string& file) {
 std::optional<Values> loadValuesFromText(const std::string& playerToml, const std::string& weaponsToml,
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml, const std::string* perksToml,
-                                         const std::string* progressToml, const std::string* pvpToml) {
+                                         const std::string* progressToml, const std::string* pvpToml,
+                                         const std::string* overdriveToml) {
     const std::string texts[FILE_COUNT] = {playerToml,
                                            weaponsToml,
                                            enemiesToml,
@@ -1174,7 +1310,8 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
                                            wavesToml ? *wavesToml : std::string(),
                                            perksToml ? *perksToml : std::string(),
                                            progressToml ? *progressToml : std::string(),
-                                           pvpToml ? *pvpToml : std::string()};
+                                           pvpToml ? *pvpToml : std::string(),
+                                           overdriveToml ? *overdriveToml : std::string()};
     Values values;
     std::vector<std::string> messages;
     for (int i = 0; i < FILE_COUNT; ++i) {
@@ -1182,6 +1319,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
         if (i == 5 && !perksToml) continue;
         if (i == 6 && !progressToml) continue;
         if (i == 7 && !pvpToml) continue;
+        if (i == 8 && !overdriveToml) continue;
         try {
             const toml::table file = toml::parse(texts[i]);
             if (i == 0) {
@@ -1195,6 +1333,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
             if (i == 5) readPerks(file, values.perks, messages);
             if (i == 6) values_internal::readProgress(file, values, messages);
             if (i == 7) readPvp(file, values.pvp, messages);
+            if (i == 8) readOverdrive(file, values.overdrive, messages);
         } catch (const toml::parse_error& e) {
             std::ostringstream text;
             text << FILES[i] << ", line " << e.source().begin.line << ": File is unreadable ("
@@ -1217,7 +1356,7 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
         const std::string path = dir + "/" + FILES[i];
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            if (i >= 5) continue; // perks.toml, progress.toml, and pvp.toml are optional
+            if (i >= 5) continue; // perks.toml, progress.toml, pvp.toml, and overdrive.toml are optional
             if (error) *error = "Config file not found: " + path;
             return std::nullopt;
         }
@@ -1227,7 +1366,8 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
         texts[i] = content.str();
     }
     return loadValuesFromText(texts[0], texts[1], texts[2], texts[3], error, &texts[4], present[5] ? &texts[5] : nullptr,
-                              present[6] ? &texts[6] : nullptr, present[7] ? &texts[7] : nullptr);
+                              present[6] ? &texts[6] : nullptr, present[7] ? &texts[7] : nullptr,
+                              present[8] ? &texts[8] : nullptr);
 }
 
 ValuesWatcher::ValuesWatcher(std::string dir) : dir_(std::move(dir)) {
