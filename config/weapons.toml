@@ -282,12 +282,12 @@ ads_spread     = 0.10
 move_spread = 2.4
 air_spread     = 4.5
 
-recoil_up        = 1.55
-recoil_side       = 1.20
-recoil_ads_factor = 0.75
-recoil_recovery    = 4.5
+recoil_up        = 1.30
+recoil_side       = 0.92
+recoil_ads_factor = 0.68
+recoil_recovery    = 5.2
 recoil_speed       = 28.0
-camera_kick            = 2.35
+camera_kick            = 1.95
 recoil_pattern = [
   [ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 1.0], [ 0.35, 0.95], [ 0.55, 0.95],
   [ 0.45, 0.9], [-0.25, 0.9], [-0.65, 0.85], [-0.85, 0.75], [-0.55, 0.7],
@@ -383,12 +383,12 @@ ads_spread     = 0.02
 move_spread = 2.0
 air_spread     = 3.8
 
-recoil_up        = 3.25
-recoil_side       = 1.25
-recoil_ads_factor = 0.72
-recoil_recovery    = 5.5
+recoil_up        = 2.35
+recoil_side       = 0.85
+recoil_ads_factor = 0.65
+recoil_recovery    = 6.8
 recoil_speed       = 32.0
-camera_kick            = 2.45
+camera_kick            = 1.85
 recoil_pattern = [
   [ 0.0, 1.0], [ 0.2, 1.0], [-0.2, 0.95], [ 0.3, 0.9], [-0.25, 0.85],
   [ 0.25, 0.85], [-0.3, 0.8], [ 0.2, 0.8],

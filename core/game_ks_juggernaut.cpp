@@ -44,18 +44,7 @@ struct KsJuggernautLogic {
         ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
         gm.p_.shotQueued = 0;
         gm.p_.pumpTimer = -1.0f;
-        const float factor = std::exp(-std::max(w.recoilRecovery, 4.0f) * DT);
-        gm.p_.recoilTargetYaw *= factor;
-        gm.p_.recoilTargetPitch *= factor;
-        if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
-            s.recoilYaw -= s.swayYaw;
-            s.recoilPitch -= s.swayPitch;
-            s.swayYaw = s.swayPitch = 0.0f;
-            gm.p_.swayStrength = 0.0f;
-        }
-        const float follow = 1.0f - std::exp(-std::max(w.recoilSpeed, 8.0f) * DT);
-        s.recoilYaw += (gm.p_.recoilTargetYaw - s.recoilYaw) * follow;
-        s.recoilPitch += (gm.p_.recoilTargetPitch - s.recoilPitch) * follow;
+        gm.stepRecoilRecovery(std::max(w.recoilRecovery, 4.0f), std::max(w.recoilSpeed, 8.0f), true, true);
         if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);
         else s.breath = std::min(s.breath + DT / BREATH_RECOVERY, 1.0f);
     }

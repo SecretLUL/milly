@@ -338,3 +338,84 @@ TEST_CASE("Weapon: cannot shoot while mantling or dead") {
     CHECK(game.state().weapon.shotNumber == before);
     CHECK(length(game.state().player.pos - pos) < 0.001f);
 }
+
+TEST_CASE("Weapon: scope camera kick reduction and workbench stat + no-auto-reset recoil carry") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+
+    // 1. High-zoom optics (> 2.0x) reduce adsCameraKickFactor and report it in Workbench stats.
+    const WeaponValues sksIron = computeWeapon(*values, Build{}, WeaponClass::Dmr);
+    Build sks4xBuild;
+    sks4xBuild.in(Slot::Optic) = "scope_4x";
+    const WeaponValues sks4x = computeWeapon(*values, sks4xBuild, WeaponClass::Dmr);
+    CHECK(sksIron.adsCameraKickFactor == doctest::Approx(1.0f));
+    CHECK(sks4x.adsCameraKickFactor == doctest::Approx(0.75f));
+
+    bool foundExtraKick = false;
+    for (const ExtraStatChange& ch : extraStatChanges(sksIron, sks4x)) {
+        if (std::string(ch.id) == "scope_camera_kick") {
+            foundExtraKick = true;
+            CHECK(ch.before == doctest::Approx(100.0f));
+            CHECK(ch.after == doctest::Approx(75.0f));
+            CHECK(ch.rating > 0);
+        }
+    }
+    CHECK(foundExtraKick);
+
+    bool foundDetailKick = false;
+    for (const WeaponStat& st : weaponStats(sks4x)) {
+        if (std::string(st.name) == "Scope Camera Kick") {
+            foundDetailKick = true;
+            CHECK(st.value == doctest::Approx(75.0f));
+        }
+    }
+    CHECK(foundDetailKick);
+
+    // Verify ADS cameraKick in-game is scaled by adsCameraKickFactor.
+    auto shootOneAdsKick = [&](const Build& b) {
+        Loadout lo;
+        lo.primary = WeaponClass::Dmr;
+        lo.buildOf(WeaponClass::Dmr) = b;
+        Game g(buildEmptyMap(), values, 7, lo);
+        runTicks(g, BTN_AIM, seconds(g.weapon().adsTime) + 5);
+        g.step({BTN_AIM | BTN_FIRE, 0.0f, 0.0f});
+        return g.state().view.cameraKick;
+    };
+    const float kickIron = shootOneAdsKick(Build{});
+    const float kick4x = shootOneAdsKick(sks4xBuild);
+    CHECK(kick4x == doctest::Approx(kickIron * 0.75f).epsilon(0.02));
+
+    // 2. Releasing sustained fire drains core recoilPitch into consumeRecoilCarry() so total aim pitch stays lifted.
+    Game g(buildEmptyMap(), values, 11);
+    float liveYaw = 0.0f, livePitch = 0.0f;
+    for (int t = 0; t < 18; ++t) {
+        g.step({BTN_FIRE, liveYaw, livePitch});
+        float cy = 0.0f, cp = 0.0f;
+        g.consumeRecoilCarry(cy, cp);
+        liveYaw += cy;
+        livePitch += cp;
+    }
+    const float peakPitch = livePitch + g.state().player.recoilPitch;
+    REQUIRE(peakPitch > 0.02f);
+
+    // Release trigger for 2.5 seconds -> core recoil returns to 0 while carried into livePitch.
+    for (int t = 0; t < seconds(2.5f); ++t) {
+        g.step({0u, liveYaw, livePitch});
+        float cy = 0.0f, cp = 0.0f;
+        g.consumeRecoilCarry(cy, cp);
+        liveYaw += cy;
+        livePitch += cp;
+    }
+    CHECK(std::fabs(g.state().player.recoilPitch) < 0.0005f);
+    CHECK(livePitch == doctest::Approx(peakPitch).epsilon(0.01));
+
+    // ADS breath sway alone must NOT accumulate recoil carry.
+    Loadout sniperLo;
+    sniperLo.primary = WeaponClass::Sniper;
+    Game swayGame(buildEmptyMap(), values, 13, sniperLo);
+    runTicks(swayGame, BTN_AIM, seconds(2.0f));
+    float sy = 0.0f, sp = 0.0f;
+    swayGame.consumeRecoilCarry(sy, sp);
+    CHECK(std::fabs(sy) < 1.0e-5f);
+    CHECK(std::fabs(sp) < 1.0e-5f);
+}

@@ -142,8 +142,9 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         ks.overdriveDuration = s.number("overdrive_duration", 2, 120);
         ks.overdriveDamageFactor = s.number("overdrive_damage_factor", 1, 5);
         ks.overdriveSpeedFactor = s.number("overdrive_speed_factor", 1, 3);
-        ks.overdriveFireRateFactor = s.optNumber("overdrive_fire_rate_factor", 1, 3, 1.25f);
-        ks.overdriveReloadFactor = s.optNumber("overdrive_reload_factor", 0.2, 1, 0.75f);
+        ks.overdriveFireRateFactor = s.optNumber("overdrive_fire_rate_factor", 1, 3, 1.30f);
+        ks.overdriveReloadFactor = s.optNumber("overdrive_reload_factor", 0.2, 1, 0.70f);
+        ks.overdriveRecoilFactor = s.optNumber("overdrive_recoil_factor", 0.1, 1, 0.70f);
         s.checkUnknown();
     }
     if (file.contains("field_medic")) {
@@ -629,6 +630,7 @@ void readPart(Section& s, AttachmentValues& w) {
     w.range = s.optNumber("range", REL_MIN, REL_MAX);
     w.recoilUp = s.optNumber("recoil_up", REL_MIN, REL_MAX);
     w.recoilSide = s.optNumber("recoil_side", REL_MIN, REL_MAX);
+    w.cameraKick = s.optNumber("camera_kick", REL_MIN, REL_MAX);
     w.hipSpread = s.optNumber("hip_spread", REL_MIN, REL_MAX);
     w.adsSpread = s.optNumber("ads_spread", REL_MIN, REL_MAX);
     w.adsTime = s.optNumber("ads_time", REL_MIN, REL_MAX);

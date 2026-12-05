@@ -43,7 +43,8 @@ void drawBossNameplates(const HudContext& ctx) {
         const float headY = e.type == EnemyType::CommanderVex
                                 ? (2.20f * std::max(1.0f, e.figure.bulk))
                                 : (e.type == EnemyType::Juggernaut ? 2.44f
-                                : (e.type == EnemyType::Pyro ? 2.34f : 2.24f));
+                                : (e.type == EnemyType::Pyro ? 2.34f : 2.24f)) *
+                                      (e.mini ? std::clamp(e.figure.scale, 0.35f, 1.0f) : 1.0f);
         float px = 0.0f, py = 0.0f;
         if (!projectPoint(ctx.camera, aspect, e.figure.pos + Vec3{0.0f, headY, 0.0f}, &px, &py)) continue;
         const float sx = px * w;
@@ -66,7 +67,13 @@ void drawBossNameplates(const HudContext& ctx) {
         std::string extraStatus;
         Color extraColor = BOSS_WHITE;
         float miniBar = -1.0f;
-        if (e.type == EnemyType::Pyro) {
+        Color miniBarColor{102, 226, 255, 255};
+        if (e.type == EnemyType::Juggernaut) {
+            extraStatus = e.helmet ? T("bosses.helmet_intact", "Helmet intact")
+                                   : T("bosses.helmet_destroyed", "Helmet destroyed");
+            extraColor = e.helmet ? Color{118, 218, 255, 255} : Color{255, 136, 118, 220};
+            if (e.helmet) miniBar = std::clamp(e.helmetHpFraction, 0.0f, 1.0f);
+        } else if (e.type == EnemyType::Pyro) {
             icon = "enemy_pyro";
             name = T("bosses.pyro", "Pyro");
             accent = Color{255, 138, 52, 255};
@@ -125,7 +132,7 @@ void drawBossNameplates(const HudContext& ctx) {
                 const float dY = subY + gSub + 2.0f * m;
                 DrawRectangleRec(Rectangle{barX, dY, barW, std::max(2.0f, 2.5f * m)}, withAlpha(Color{0, 0, 0, 160}, alpha));
                 DrawRectangleRec(Rectangle{barX, dY, barW * miniBar, std::max(2.0f, 2.5f * m)},
-                                 withAlpha(Color{102, 226, 255, 255}, alpha));
+                                 withAlpha(miniBarColor, alpha));
             }
         }
     }

@@ -242,8 +242,35 @@ TEST_CASE("Co-op protocol: all packets pack and unpack exactly") {
     // the "Gunmaster" perk three. Each slot arrives with weapon, ammo, reserve, and reload state.
     // The active weapon and stowed weapon are not sent separately in the packet: the receiver reads them
     // from the slots ("activeWeapon" slot and the slot after it).
+    // Protocol v19: Crossbow GRENADE_BOLT preserves boltEffect & helmetPenetration across snapshots.
     {
-        CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
+        PacketSnapshot boltSnap;
+        boltSnap.serverTick = 901;
+        Grenade b1;
+        b1.kind = GRENADE_BOLT;
+        b1.pos = {1.0f, 1.5f, 6.0f};
+        b1.vel = {0.0f, 0.0f, 95.0f};
+        b1.boltEffect = static_cast<std::uint8_t>(ProjectileEffect::ExplosiveBolt);
+        b1.helmetPenetration = false;
+        Grenade b2 = b1;
+        b2.boltEffect = static_cast<std::uint8_t>(ProjectileEffect::Bolt);
+        b2.helmetPenetration = true;
+        boltSnap.grenades.push_back(b1);
+        boltSnap.grenades.push_back(b2);
+        const auto raw = packSnapshot(boltSnap);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        REQUIRE(out.grenades.size() == 2);
+        CHECK(out.grenades[0].kind == GRENADE_BOLT);
+        CHECK(out.grenades[0].boltEffect == static_cast<std::uint8_t>(ProjectileEffect::ExplosiveBolt));
+        CHECK_FALSE(out.grenades[0].helmetPenetration);
+        CHECK(out.grenades[1].kind == GRENADE_BOLT);
+        CHECK(out.grenades[1].boltEffect == static_cast<std::uint8_t>(ProjectileEffect::Bolt));
+        CHECK(out.grenades[1].helmetPenetration);
+    }
+
+    {
+        CHECK(NET_PROTOCOL_VERSION == 19); // v19: Juggernaut helmet fraction + crossbow bolt variant
         PacketSnapshot three = snap;
         three.waves.riskOffer = WaveRisk::MoreSpecialists;
         three.waves.riskActive = WaveRisk::Aggressive;
@@ -2042,7 +2069,7 @@ TEST_CASE("Co-op spectating: input, snapshot protocol, MTU, and 1st-person view 
 TEST_CASE("Co-op up to 10 players (protocol v13): spawns, scaling, 16-bit masks, snapshot & 10-client server") {
     using namespace milly;
     CHECK(MAX_COOP_PLAYERS == 10);
-    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
+    CHECK(NET_PROTOCOL_VERSION == 19); // v19: Juggernaut helmet fraction + crossbow bolt variant
 
     auto values = testValues();
     Loadout lo;

@@ -326,6 +326,37 @@ void Game::swapWeapon(int target) {
     p_.breathWant = false;
 }
 
+void Game::stepRecoilRecovery(float recoveryRate, float followSpeed, bool recovering, bool clearSway) {
+    PlayerState& s = s_.player;
+    const float pureYawBefore = s.recoilYaw - s.swayYaw;
+    const float purePitchBefore = s.recoilPitch - s.swayPitch;
+    if (clearSway) {
+        s.swayYaw = 0.0f;
+        s.swayPitch = 0.0f;
+        p_.swayStrength = 0.0f;
+    }
+    s.recoilYaw = pureYawBefore;
+    s.recoilPitch = purePitchBefore;
+    if (recovering) {
+        const float factor = std::exp(-recoveryRate * DT);
+        p_.recoilTargetYaw *= factor;
+        p_.recoilTargetPitch *= factor;
+        if (std::fabs(p_.recoilTargetYaw) < 1.0e-6f) p_.recoilTargetYaw = 0.0f;
+        if (std::fabs(p_.recoilTargetPitch) < 1.0e-6f) p_.recoilTargetPitch = 0.0f;
+    }
+    const float follow = 1.0f - std::exp(-followSpeed * DT);
+    s.recoilYaw += (p_.recoilTargetYaw - s.recoilYaw) * follow;
+    s.recoilPitch += (p_.recoilTargetPitch - s.recoilPitch) * follow;
+    if (std::fabs(s.recoilYaw) < 1.0e-6f && p_.recoilTargetYaw == 0.0f) s.recoilYaw = 0.0f;
+    if (std::fabs(s.recoilPitch) < 1.0e-6f && p_.recoilTargetPitch == 0.0f) s.recoilPitch = 0.0f;
+    if (recovering) {
+        const float dYaw = s.recoilYaw - pureYawBefore;
+        const float dPitch = s.recoilPitch - purePitchBefore;
+        if (std::fabs(s.recoilYaw) < std::fabs(pureYawBefore)) p_.recoilCarryYaw -= dYaw;
+        if (std::fabs(s.recoilPitch) < std::fabs(purePitchBefore)) p_.recoilCarryPitch -= dPitch;
+    }
+}
+
 void Game::handleWeapon(const Input& e) {
     const WeaponValues& w = weapon_;
     PlayerState& s = s_.player;
@@ -378,18 +409,7 @@ void Game::handleWeapon(const Input& e) {
         p_.fireIdle += DT;
         p_.shotQueued = 0;
         p_.pumpTimer = -1.0f;
-        const float factor = std::exp(-w.recoilRecovery * DT);
-        p_.recoilTargetYaw *= factor;
-        p_.recoilTargetPitch *= factor;
-        if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
-            s.recoilYaw -= s.swayYaw;
-            s.recoilPitch -= s.swayPitch;
-            s.swayYaw = s.swayPitch = 0.0f;
-            p_.swayStrength = 0.0f;
-        }
-        const float follow = 1.0f - std::exp(-w.recoilSpeed * DT);
-        s.recoilYaw += (p_.recoilTargetYaw - s.recoilYaw) * follow;
-        s.recoilPitch += (p_.recoilTargetPitch - s.recoilPitch) * follow;
+        stepRecoilRecovery(w.recoilRecovery, w.recoilSpeed, true, true);
         if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);
         else s.breath = std::min(s.breath + DT / BREATH_RECOVERY, 1.0f);
         syncWeaponState();
@@ -670,19 +690,9 @@ void Game::handleWeapon(const Input& e) {
     }
 
     // --- Recoil ---
-    if (p_.fireIdle > std::min(1.6f * interval, 0.18f)) {
-        const float factor = std::exp(-w.recoilRecovery * DT);
-        p_.recoilTargetYaw *= factor;
-        p_.recoilTargetPitch *= factor;
-    }
+    const bool recovering = p_.fireIdle > std::min(1.6f * interval, 0.18f);
     if (p_.fireIdle > 0.30f) p_.shotInBurst = 0;
-    if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
-        s.recoilYaw -= s.swayYaw;
-        s.recoilPitch -= s.swayPitch;
-    }
-    const float follow = 1.0f - std::exp(-w.recoilSpeed * DT);
-    s.recoilYaw += (p_.recoilTargetYaw - s.recoilYaw) * follow;
-    s.recoilPitch += (p_.recoilTargetPitch - s.recoilPitch) * follow;
+    stepRecoilRecovery(w.recoilRecovery, w.recoilSpeed, recovering, false);
     handleSway(e, canAct, deployed);
     if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
         s.recoilYaw += s.swayYaw;
@@ -1109,6 +1119,8 @@ void Game::fire(float offset) {
         p_.pumpReported = false;
     }
 
+    const float odRecoil =
+        s.overdriveRemaining > 0.0f ? std::clamp(values_->killstreaks.overdriveRecoilFactor, 0.1f, 1.0f) : 1.0f;
     const std::vector<RecoilStep>& pattern = w.recoilPattern;
     if (!pattern.empty()) {
         const int count = static_cast<int>(pattern.size());
@@ -1117,7 +1129,7 @@ void Game::fire(float offset) {
             const int loop = std::min(4, count);
             i = count - loop + (i - count) % loop;
         }
-        const float factor = lerp(1.0f, w.recoilAdsFactor, s.adsRatio) * (ws.bipodDeployed ? w.bipodFactor : 1.0f);
+        const float factor = lerp(1.0f, w.recoilAdsFactor, s.adsRatio) * (ws.bipodDeployed ? w.bipodFactor : 1.0f) * odRecoil;
         p_.recoilTargetPitch += degToRad(w.recoilUp * pattern[static_cast<std::size_t>(i)].up) * factor;
         p_.recoilTargetYaw -= degToRad(w.recoilSide * pattern[static_cast<std::size_t>(i)].side) * factor;
     }
@@ -1126,9 +1138,11 @@ void Game::fire(float offset) {
 
     ws.muzzleFlash = 1.0f;
     ++ws.shotNumber;
+    const float kickScale = lerp(1.0f, w.adsCameraKickFactor, s.adsRatio) * odRecoil;
+    const float effKick = w.cameraKick * kickScale;
     s_.view.weaponKick = std::min(s_.view.weaponKick + 1.0f, 1.6f);
-    s_.view.cameraKick = std::min(s_.view.cameraKick + w.cameraKick, 2.5f * std::max(w.cameraKick, 0.01f));
-    s_.view.cameraRoll += ((ws.shotNumber & 1) ? 0.6f : -0.6f) * w.cameraKick;
+    s_.view.cameraKick = std::min(s_.view.cameraKick + effKick, 2.5f * std::max(effKick, 0.01f));
+    s_.view.cameraRoll += ((ws.shotNumber & 1) ? 0.6f : -0.6f) * effKick;
     if (w.isProjectile && w.projectileEffect == ProjectileEffect::Explosion) emit(EventKind::GrenadeLaunch, start, 1.0f, offset);
     else if (s.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) emit(EventKind::PeaShooterShot, start, 1.0f, offset);
     else emit(w.suppressor ? EventKind::ShotSuppressed : EventKind::Shot, start, 1.0f, offset);
@@ -1187,12 +1201,15 @@ void Game::fireUnderbarrel(float offset) {
         emit(EventKind::ShotgunShot, start, 1.0f, offset);
     }
 
-    p_.recoilTargetPitch += degToRad(kick) * lerp(1.0f, weapon_.recoilAdsFactor, s.adsRatio);
+    const float odRecoil =
+        s.overdriveRemaining > 0.0f ? std::clamp(values_->killstreaks.overdriveRecoilFactor, 0.1f, 1.0f) : 1.0f;
+    p_.recoilTargetPitch += degToRad(kick) * lerp(1.0f, weapon_.recoilAdsFactor, s.adsRatio) * odRecoil;
     sound(s.pos, values_->perception.hearRangeShot, true);
     p_.fireIdle = 0.0f;
     ++ws.shotNumber;
+    const float effKick = weapon_.cameraKick * lerp(1.0f, weapon_.adsCameraKickFactor, s.adsRatio) * odRecoil;
     s_.view.weaponKick = 1.6f;
-    s_.view.cameraKick = std::min(s_.view.cameraKick + 2.0f * weapon_.cameraKick, 3.0f * std::max(weapon_.cameraKick, 0.01f));
+    s_.view.cameraKick = std::min(s_.view.cameraKick + 2.0f * effKick, 3.0f * std::max(effKick, 0.01f));
 }
 
 } // namespace milly

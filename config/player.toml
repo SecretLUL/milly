@@ -162,15 +162,16 @@ mortar_kills           = 9
 mortar_salvos          = 5
 mortar_duration           = 1.6
 mortar_warning      = 0.50
-mortar_spread        = 5.2
-mortar_damage         = 340.0
-mortar_radius          = 6.5
+mortar_spread        = 4.5
+mortar_damage         = 500.0
+mortar_radius          = 7.5
 overdrive_kills         = 13
 overdrive_duration         = 15.0
-overdrive_damage_factor   = 1.25
-overdrive_speed_factor     = 1.20
-overdrive_fire_rate_factor = 1.25
-overdrive_reload_factor    = 0.75
+overdrive_damage_factor   = 1.30
+overdrive_speed_factor     = 1.25
+overdrive_fire_rate_factor = 1.30
+overdrive_reload_factor    = 0.70
+overdrive_recoil_factor    = 0.70
 
 
 [field_medic]
@@ -203,10 +204,10 @@ boss_factor        = 0.5
 
 [ks_napalm]
 kills                  = 11
-length                 = 22.0
-width                 = 6.0
+length                 = 28.0
+width                 = 8.5
 duration                  = 12.0
-damage_per_sec        = 45.0
+damage_per_sec        = 80.0
 warning_time             = 1.5
 target_range        = 120.0
 player_damage_factor = 0.0

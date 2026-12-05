@@ -458,6 +458,7 @@ void Effects::process(const World& world, const Settings& settings, float aspect
     updateBarrelSmoke(world, settings, aspectRatio, startTime, endTime);
 
     updateFireFieldsAndRockets(world, startTime);
+    trackCrossbowBolts(world, startTime, endTime);
     if (hasGameRules(world.scene()) && world.state().game.overdrive.evacActive && (world.state().tick % 6u) == 0u) {
         const Vec3 base = world.state().game.overdrive.evacZonePos + Vec3{0.0f, 0.25f, 0.0f};
         Plume& f = newSmoke(startTime);
@@ -927,8 +928,75 @@ void Effects::cleanup(const Settings& settings, double startTime, double endTime
     cap(lights_, 32);
     std::erase_if(sniperTracers_, [&](const SniperTracer& sp) { return sp.start + static_cast<double>(sp.duration) < endTime; });
     cap(sniperTracers_, 12);
+    std::erase_if(boltTrails_, [&](const BoltTrailSegment& bt) { return bt.start + static_cast<double>(bt.duration) < endTime; });
+    cap(boltTrails_, 256);
     cap(fire_, static_cast<std::size_t>(maxFire));
     cap(smoke_, static_cast<std::size_t>(maxSmoke));
+}
+
+void Effects::trackCrossbowBolts(const World& world, double startTime, double /*endTime*/) {
+    if (!hasGameRules(world.scene())) {
+        trackedBolts_.clear();
+        return;
+    }
+    const GameState& gs = world.state().game;
+    const Vec3 eyePos = gs.player.pos + Vec3{0.0f, gs.player.eyeHeight, 0.0f};
+    std::vector<bool> used(trackedBolts_.size(), false);
+    std::vector<TrackedBolt> nextTracked;
+
+    for (const Grenade& g : gs.grenades) {
+        if (g.kind != GRENADE_BOLT || g.resting) continue;
+        const float speed = length(g.vel);
+        if (speed < 1.0f) continue;
+
+        std::size_t bestIdx = trackedBolts_.size();
+        float bestDist = 2.5f;
+        for (std::size_t i = 0; i < trackedBolts_.size(); ++i) {
+            if (used[i]) continue;
+            const TrackedBolt& prev = trackedBolts_[i];
+            if (prev.boltEffect != g.boltEffect || prev.ap != g.helmetPenetration) continue;
+            const Vec3 pred = prev.pos + prev.vel * static_cast<float>(TICK_DURATION);
+            const float d = length(g.pos - pred);
+            if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+
+        Vec3 from{};
+        if (bestIdx < trackedBolts_.size()) {
+            used[bestIdx] = true;
+            from = trackedBolts_[bestIdx].pos;
+        } else {
+            const Vec3 dir = g.vel * (1.0f / speed);
+            from = g.pos - dir * std::min(speed * static_cast<float>(TICK_DURATION), 1.5f);
+        }
+
+        nextTracked.push_back({g.pos, g.vel, g.boltEffect, g.helmetPenetration});
+
+        const Vec3 seg = g.pos - from;
+        const float segLen = length(seg);
+        if (segLen < 0.04f || length(g.pos - eyePos) < 0.55f) continue;
+
+        Vec3 clippedFrom = from;
+        if (length(from - eyePos) < 0.55f) {
+            const Vec3 dir = seg * (1.0f / segLen);
+            const float shift = std::min(0.55f, segLen * 0.7f);
+            clippedFrom = from + dir * shift;
+        }
+
+        const CrossbowBoltPalette pal = crossbowBoltPalette(g.boltEffect, g.helmetPenetration);
+        BoltTrailSegment segOut;
+        segOut.start = startTime;
+        segOut.duration = 0.42f;
+        segOut.from = clippedFrom;
+        segOut.to = g.pos;
+        linearFrom(pal.coreHex, segOut.coreColor);
+        linearFrom(pal.trailHex, segOut.trailColor);
+        boltTrails_.push_back(segOut);
+    }
+
+    trackedBolts_ = std::move(nextTracked);
 }
 
 } // namespace milly

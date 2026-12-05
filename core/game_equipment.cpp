@@ -1000,6 +1000,8 @@ void Game::boltHitsSoldier(Grenade& g, int bestSoldier, int bestPart, Vec3 hitPo
             } else if (head && soldier.helmet) {
                 SoldierInternal& intern = soldiers_[idx];
                 intern.helmetRem -= g.damage * zone * aFac * g.armoredDamageFactor;
+                s_.soldiers[idx].helmetHpFraction =
+                    (intern.helmetMax > 0.0f) ? std::clamp(intern.helmetRem / intern.helmetMax, 0.0f, 1.0f) : 0.0f;
                 intern.alert = 3.0f;
                 s_.soldiers[idx].hitFlash = 1.0f;
                 s_.hud.hitmarker = 1.0f;

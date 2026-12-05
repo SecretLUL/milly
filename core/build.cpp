@@ -112,6 +112,7 @@ bool hasSlot(const Values& values, WeaponClass weaponClass, Slot slot) {
 
 WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass weaponClass) {
     WeaponValues w = values.baseWeapon(weaponClass);
+    if (w.zoom > 2.0f) w.adsCameraKickFactor = 0.75f;
     float weight = w.weightKg;
     float magazine = static_cast<float>(w.magazine);
 
@@ -162,7 +163,9 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         if (a->optic != OpticKind::None) {
             w.optic = a->optic;
             w.zoom = a->zoom;
+            w.adsCameraKickFactor = 1.0f;
         }
+        w.adsCameraKickFactor *= 1.0f + a->cameraKick;
         if (a->zoom > 0.0f) w.zoom = a->zoom;
         if (a->underbarrel != UnderbarrelKind::None) w.underbarrel = a->underbarrel;
         w.suppressor = w.suppressor || a->suppressor;
@@ -187,6 +190,7 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
     w.muzzleFlashFactor = std::max(w.muzzleFlashFactor, 0.0f);
     w.loudness = std::max(w.loudness, 0.0f);
     w.bipodFactor = std::max(w.bipodFactor, 0.0f);
+    w.adsCameraKickFactor = std::clamp(w.adsCameraKickFactor, 0.2f, 2.0f);
 
     // Weight: every kg above base weight slows handling.
     w.totalWeight = std::max(weight, 0.1f);
@@ -227,7 +231,7 @@ bool hasAdvantage(const AttachmentValues& a) {
     if (a.burnDuration > 0 && a.burnDamagePerSec > 0) return true;
     if (a.drawTime < 0 || a.pelletSpread != 0 || a.pellets > 0 || a.noPump) return true;
     if (a.fastShells > 0 && a.fastReload < 0) return true;
-    if (a.sway < 0 || a.helmetPenetration) return true;
+    if (a.sway < 0 || a.cameraKick < 0 || a.helmetPenetration) return true;
     if (a.explosionRadius > 0 || a.fixedExplosionRadius > 0 || a.projectileSpeed > 0 || a.noSingleReload ||
         a.hasProjectileEffect) {
         return true;
@@ -308,6 +312,7 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
         rpg ? 18.0f : ((shotgun || sniper || launcher || heavyPistol) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f))), false, 2);
     add("Horizontal Recoil", "deg", w.recoilSide, 0.0f,
         (shotgun || sniper || launcher || heavyPistol) ? 4.5f : ((dmr || lmg) ? 2.5f : 2.3f), false, 2);
+    add("Scope Camera Kick", "%", 100.0f * w.adsCameraKickFactor, 25.0f, 150.0f, false, 0);
     add("Hip Spread", "deg", w.hipSpread, 0.0f, sniper ? 10.0f : (dmr ? 6.0f : 4.5f), false, 2);
     add("ADS Time", "s", w.adsTime, 0.0f,
         (sniper || lmg || rpg) ? 0.85f : ((launcher || dmr || flame || w.weaponClass == WeaponClass::Aa12) ? 0.6f : 0.45f), false, 3);
@@ -392,6 +397,7 @@ std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const Weapo
     num("kugeln", static_cast<float>(std::max(v.pellets, 1)), static_cast<float>(std::max(n.pellets, 1)), "", 0, 0);
     num("brandschaden", v.burnDamagePerSec, n.burnDamagePerSec, "/s", 0, 1);
     num("bipod", 100.0f * v.bipodFactor, 100.0f * n.bipodFactor, "%", 0, -1);
+    num("scope_camera_kick", 100.0f * v.adsCameraKickFactor, 100.0f * n.adsCameraKickFactor, "%", 0, -1);
     num("zweites_nachladen", 100.0f * v.fastReloadFactor, 100.0f * n.fastReloadFactor, "%", 0, -1);
     num("feuerstoss", 100.0f * v.burstFireRateFactor, 100.0f * n.burstFireRateFactor, "%", 0, 1);
     num("schnelle_patronen", static_cast<float>(v.fastShells), static_cast<float>(n.fastShells), "", 0, 1);

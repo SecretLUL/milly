@@ -259,6 +259,8 @@ public:
     void syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo);
     // Co-op client: reconciles recoil and internal recoilTarget cleanly without fighting handleWeapon().
     void syncClientRecoil(float yaw, float pitch, bool hardReset);
+    // Client camera carry: drains recovered recoil delta so releasing fire never snaps aim back to center.
+    void consumeRecoilCarry(float& yaw, float& pitch);
     // 1v1 PvP client: deterministically applies the round's Mirror Random loadout from pvpSeed_ + roundNum.
     void applyClientPvpMirrorLoadout(int roundNum);
     // Co-op client: spawns a local ragdoll corpse for an enemy death reported by server.
@@ -383,6 +385,7 @@ private:
         float grenadeCooldown = 0.0f;
         float flashlightTime = 0.0f; // how long blinded by flashlight
         float helmetRem = 0.0f;
+        float helmetMax = 0.0f;
         float stepDist = 0.0f;
         bool free = false;       // slot is unoccupied (wave mode)
         int targetPlayer = 0;    // co-op: which player slot this enemy is pursuing
@@ -504,6 +507,7 @@ private:
         int shotInBurst = 0;
         float fireIdle = 10.0f;
         float recoilTargetYaw = 0.0f, recoilTargetPitch = 0.0f;
+        float recoilCarryYaw = 0.0f, recoilCarryPitch = 0.0f;
         int shotQueued = 0;
         float reloadDuration = 1.0f;
         bool reloadUnderbarrel = false;
@@ -665,6 +669,7 @@ private:
     void handleInspect(const Input& e);
     void switchWeapon(const Input& e);
     void handleSway(const Input& e, bool actionable, bool bipodDeployed);
+    void stepRecoilRecovery(float recoveryRate, float followSpeed, bool recovering, bool clearSway);
     void knockHelmetOff(std::size_t id, Vec3 pos, Vec3 dir);
     void swapWeapon(int target);
     void syncWeaponState();

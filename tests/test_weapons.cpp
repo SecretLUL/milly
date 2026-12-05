@@ -912,10 +912,10 @@ TEST_CASE("M249 (LMG): noticeably stronger recoil compared to M4A1") {
     const WeaponValues& m4 = values.baseWeapon(WeaponClass::AssaultRifle);
     CHECK(lmg.name == "M249");
     CHECK(lmg.recoilUp >= 1.0f);
-    CHECK(lmg.recoilUp > m4.recoilUp * 1.25f);
+    CHECK(lmg.recoilUp > m4.recoilUp * 1.10f);
     CHECK(lmg.recoilSide >= 0.55f);
-    CHECK(lmg.recoilSide > m4.recoilSide * 1.3f);
-    CHECK(lmg.cameraKick > m4.cameraKick * 1.15f);
+    CHECK(lmg.recoilSide > m4.recoilSide * 1.05f);
+    CHECK(lmg.cameraKick >= m4.cameraKick);
 }
 
 TEST_CASE("Combat knife slot: key 4 equips/holsters knife, +15% speed, LMB slash, RMB heavy stab, 1/2/3 switch back") {

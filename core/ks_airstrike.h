@@ -96,6 +96,7 @@ struct KsAirstrikePlayerInternal {
 struct KsAirstrikeWorldInternal {
     std::vector<float> enemyDebuff; // Jammer Pulse: remaining debuff per enemy (indexed like GameState::soldiers)
     std::vector<float> enemyBurn;   // Napalm: afterburn per enemy (sets/clears SoldierState::burning)
+    std::vector<std::int8_t> enemyBurnOwner; // Napalm: owner slot for afterburn damage attribution
     // Napalm: impact height per grid cell (indexed like fieldKs.airstrike.napalm; cell i * across + j).
     std::vector<std::vector<float>> napalmHeights;
 };

@@ -421,8 +421,8 @@ TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; 
     CHECK(otherKills == 0);
     CHECK(game.state().player.killstreak == streakBefore); // Napalm kills do not recharge the streak
 
-    // After `duration` the carpet is gone, and nothing keeps burning.
-    while (elapsed < nv.warningTime + nv.duration + 1.0f) tick();
+    // After `duration` and afterburn (`1.5 s`), the carpet is gone and nothing keeps burning.
+    while (elapsed < nv.warningTime + nv.duration + 1.8f) tick();
     CHECK(game.state().fieldKs.airstrike.napalm.empty());
     CHECK(game.state().fieldKs.empty());
     if (enemy(game, jugger).alive) CHECK(enemy(game, jugger).burning == doctest::Approx(0.0f));
@@ -1018,4 +1018,34 @@ TEST_CASE("KS Airstrike: [C] while aiming Napalm behaves like Mortar aiming (ser
         CHECK(game.state().player.ksAirstrike.napalmAiming == (charge < 1.0f));
         CHECK((game.state().player.streakReadyMask & 2u) != 0u);
     }
+}
+
+TEST_CASE("KS Airstrike: Napalm 1.5s real afterburn continues dealing damage after carpet expires") {
+    auto w = std::make_shared<Values>(*loadTestValues());
+    w->killstreaks.napalm.duration = 2.0f; // short carpet so Juggernaut survives and takes afterburn afterward
+    Game game(airWaveMap(), w, 91, airLoadout());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({});
+    const int jug = game.spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 14.0f}, PI);
+    REQUIRE(jug >= 0);
+
+    game.mutableState().player.streakReadyMask = 0x2u;
+    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 14.0f});
+    game.step(nb.e(BTN_FIRE));
+    REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
+
+    // Run until the carpet itself expires.
+    runTicks(game, 0, seconds(w->killstreaks.napalm.warningTime + w->killstreaks.napalm.duration) + 2, nb.yaw, nb.pitch);
+    REQUIRE(game.state().fieldKs.airstrike.napalm.empty());
+    REQUIRE(enemy(game, jug).alive);
+    CHECK(enemy(game, jug).burning > 0.8f);
+    const float hpAtExpiry = enemy(game, jug).health;
+
+    // Run 1.6 s more: 1.5 s afterburn deals real burn damage and then stops.
+    runTicks(game, 0, seconds(1.6f), nb.yaw, nb.pitch);
+    CHECK(enemy(game, jug).health < hpAtExpiry - 20.0f);
+    CHECK(enemy(game, jug).burning == doctest::Approx(0.0f));
 }

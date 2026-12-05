@@ -106,6 +106,7 @@ struct WeaponValues {
     float adsMoveSpeedFactor = 1.0f;  // multiplier on player.adsSpeedFactor
     float slideSpeedFactor = 1.0f;    // multiplier on slide start speed & glide
     float zoom = 0;                   // optic magnification (0 = iron sights)
+    float adsCameraKickFactor = 1.0f; // multiplier on cameraKick when aiming in ADS/scope
     OpticKind optic = OpticKind::None;
     UnderbarrelKind underbarrel = UnderbarrelKind::None;
     bool suppressor = false, tracer = true, laser = false, flashlight = false, fireModes = false;
@@ -325,8 +326,8 @@ struct KillstreakValues {
     float mortarDuration = 1.6f, mortarWarning = 0.50f, mortarSpread = 5.2f;
     float mortarDamage = 340.0f, mortarRadius = 6.5f;
     int overdriveKills = 13;
-    float overdriveDuration = 15.0f, overdriveDamageFactor = 1.25f, overdriveSpeedFactor = 1.20f;
-    float overdriveFireRateFactor = 1.25f, overdriveReloadFactor = 0.75f;
+    float overdriveDuration = 15.0f, overdriveDamageFactor = 1.30f, overdriveSpeedFactor = 1.25f;
+    float overdriveFireRateFactor = 1.30f, overdriveReloadFactor = 0.70f, overdriveRecoilFactor = 0.70f;
     JammerPulseValues jammerPulse;
     PlayerSentryValues sentry;
     HunterDroneValues drones;

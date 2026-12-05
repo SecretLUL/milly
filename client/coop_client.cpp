@@ -1169,6 +1169,9 @@ void CoopClient::interpolateForFrame(WorldState& state, double timeSec) {
                                              : lerp(gea.state.teleportEffect, geb.state.teleportEffect, t);
                     dst.katanaFraction = mixFractionForward(gea.state.katanaFraction, geb.state.katanaFraction, t);
                     dst.droneHpFraction = lerp(gea.state.droneHpFraction, geb.state.droneHpFraction, t);
+                    dst.helmetHpFraction =
+                        (geb.state.helmet && gea.state.helmet) ? lerp(gea.state.helmetHpFraction, geb.state.helmetHpFraction, t)
+                                                               : geb.state.helmetHpFraction;
                     if (gea.state.type == geb.state.type &&
                         std::fabs(geb.state.maxHealth - gea.state.maxHealth) < 1.0f) {
                         dst.health = lerp(gea.state.health, geb.state.health, t);

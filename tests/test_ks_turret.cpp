@@ -1079,9 +1079,10 @@ TEST_CASE("Killstreak tuning (#5, #6): Mortar & Sentry interpolation and Combat 
         CHECK(mid.fieldKs.turret.sentries[0].remaining == doctest::Approx(39.5f));
     }
 
-    SUBCASE("Combat Overdrive grants a 25% faster reload speed bonus") {
+    SUBCASE("Combat Overdrive grants faster reload speed and 30% recoil reduction") {
         const auto values = loadTestValues();
-        CHECK(values->killstreaks.overdriveReloadFactor == doctest::Approx(0.75f));
+        CHECK(values->killstreaks.overdriveReloadFactor == doctest::Approx(0.70f));
+        CHECK(values->killstreaks.overdriveRecoilFactor == doctest::Approx(0.70f));
         Loadout lo;
         lo.killstreaks = {KillstreakKind::Overdrive, KillstreakKind::Uav, KillstreakKind::MortarStrike};
 
@@ -1114,9 +1115,28 @@ TEST_CASE("Killstreak tuning (#5, #6): Mortar & Sentry interpolation and Combat 
         const int normalTicks = measureReloadTicks(false);
         const int overdriveTicks = measureReloadTicks(true);
         MESSAGE("Reload ticks: normal=" << normalTicks << ", overdrive=" << overdriveTicks);
-        // Overdrive reload_factor = 0.75 -> ~25% faster reload.
         CHECK(static_cast<float>(overdriveTicks) ==
               doctest::Approx(static_cast<float>(normalTicks) * values->killstreaks.overdriveReloadFactor).epsilon(0.05));
+
+        auto measureShotRecoil = [&](bool withOverdrive) {
+            Game game(openWaveMapTurret(), values, 81, lo);
+            game.setInvulnerable(true);
+            game.stopWaves();
+            game.step({});
+            if (withOverdrive) {
+                makeReady(game, 0);
+                pressKey(game, BTN_STREAK_1);
+                REQUIRE(game.state().player.overdriveRemaining > 10.0f);
+            }
+            game.step({BTN_FIRE, 0.0f, 0.0f});
+            game.step({});
+            return game.state().player.recoilPitch;
+        };
+        const float normalRecoil = measureShotRecoil(false);
+        const float overdriveRecoil = measureShotRecoil(true);
+        CHECK(normalRecoil > 0.0f);
+        CHECK(overdriveRecoil ==
+              doctest::Approx(normalRecoil * values->killstreaks.overdriveRecoilFactor).epsilon(0.05));
     }
 }
 

@@ -1642,7 +1642,12 @@ int Game::occupyMiniSlot(EnemyType type, Vec3 pos, float facing) {
     g.health = std::max(g.health * 0.45f, 35.0f);
     g.maxHealth = g.health;
     intern.maxHealth = g.health;
-    if (intern.helmetRem > 0.0f) intern.helmetRem *= 0.5f;
+    if (intern.helmetRem > 0.0f) {
+        intern.helmetRem *= 0.5f;
+        intern.helmetMax *= 0.5f;
+        g.helmetHpFraction =
+            (g.helmet && intern.helmetMax > 0.0f) ? std::clamp(intern.helmetRem / intern.helmetMax, 0.0f, 1.0f) : 0.0f;
+    }
     refreshAllEnemySpeeds();
     return idx;
 }

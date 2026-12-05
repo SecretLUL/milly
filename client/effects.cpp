@@ -106,6 +106,8 @@ void Effects::reset(std::uint64_t seed) {
     kicks_.clear();
     lights_.clear();
     sniperTracers_.clear();
+    boltTrails_.clear();
+    trackedBolts_.clear();
     xpChain_ = 0;
     xpChainLast_ = -100.0;
     plateBreakTime_ = -100.0;
@@ -504,6 +506,26 @@ void Effects::draw(double time, std::vector<Instance>& instances, bool flyingCas
                 instances.push_back(makeColoredInstance(alongDir(mid, dir, thickness, trailLen),
                                                         colorTrail, InstanceKind::Emissive));
             }
+        }
+    }
+
+    // --- Crossbow colored bolt trails (fade smoothly along the curved flight arc) ---
+    for (const BoltTrailSegment& seg : boltTrails_) {
+        const float age = static_cast<float>(time - seg.start);
+        if (age < 0.0f || age > seg.duration) continue;
+        const Vec3 d = seg.to - seg.from;
+        const float len = length(d);
+        if (len < 0.04f) continue;
+        const Vec3 dir = d * (1.0f / len);
+        const float u = age / seg.duration;
+        const float fade = (1.0f - u) * (1.0f - 0.30f * u);
+        if (fade <= 0.03f) continue;
+        const Vec3 mid = seg.from + dir * (0.5f * len);
+        instances.push_back(
+            makeColoredInstance(alongDir(mid, dir, 0.024f * fade, len), seg.trailColor, InstanceKind::Emissive));
+        if (fade > 0.15f) {
+            instances.push_back(
+                makeColoredInstance(alongDir(mid, dir, 0.011f * fade, len), seg.coreColor, InstanceKind::Emissive));
         }
     }
 }

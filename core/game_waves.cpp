@@ -1019,14 +1019,16 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
         break;
     case EnemyType::Armored:
         g.health = values_->armored.health;
-        g.helmet = true;
-        intern.helmetRem = values_->armored.helmet;
+        g.helmet = values_->armored.helmet > 0.0f;
+        intern.helmetRem = intern.helmetMax = values_->armored.helmet;
+        g.helmetHpFraction = g.helmet ? 1.0f : 0.0f;
         speed = values_->armored.walkSpeed;
         break;
     case EnemyType::Juggernaut:
         g.health = values_->juggernaut.health;
-        g.helmet = true;
-        intern.helmetRem = values_->juggernaut.helmet;
+        g.helmet = values_->juggernaut.helmet > 0.0f;
+        intern.helmetRem = intern.helmetMax = values_->juggernaut.helmet;
+        g.helmetHpFraction = g.helmet ? 1.0f : 0.0f;
         intern.belt = values_->juggernaut.belt;
         speed = values_->juggernaut.walkSpeed;
         break;

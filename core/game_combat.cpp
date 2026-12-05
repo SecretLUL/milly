@@ -13,6 +13,8 @@ using namespace game_helpers;
 
 void Game::knockHelmetOff(std::size_t id, Vec3 pos, Vec3 dir) {
     s_.soldiers[id].helmet = false;
+    s_.soldiers[id].helmetHpFraction = 0.0f;
+    soldiers_[id].helmetRem = 0.0f;
     FlyingHelmet helmet;
     helmet.pos = pos;
     helmet.vel = dir * 4.0f + Vec3{rng_.range(-1.0f, 1.0f), 4.5f, rng_.range(-1.0f, 1.0f)};
@@ -136,6 +138,8 @@ void Game::hitSoldier(std::size_t id, int part, float distance, Vec3 dir, const 
             SoldierInternal& intern = soldiers_[id];
             const float hcFactor = (s_.waves.hardcore && !soldier.dummy) ? values_->hardcore.playerDamageFactor : 1.0f;
             intern.helmetRem -= k.damage * zone * falloff * factor * armorFactor * vsArmor * hcFactor;
+            s_.soldiers[id].helmetHpFraction =
+                (intern.helmetMax > 0.0f) ? std::clamp(intern.helmetRem / intern.helmetMax, 0.0f, 1.0f) : 0.0f;
             intern.alert = 3.0f;
             s_.soldiers[id].hitFlash = 1.0f;
             s_.hud.hitmarker = 1.0f;

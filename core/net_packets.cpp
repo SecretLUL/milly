@@ -1021,8 +1021,12 @@ void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntr
             const std::uint16_t maxHp1 = static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(effMax, 1.0f, 65535.0f)), 1l, 65535l));
             w.u16(maxHp1);
         }
-        // Boss Offensive Phase 1: 1 extra byte ONLY for Pyromaniac/Phantom/Technician (0 extra bytes for all other enemies!).
-        if (g.type == EnemyType::Pyro) {
+        // Boss Offensive Phase 1 + Juggernaut helmet HP: 1 extra byte ONLY for Juggernaut/Pyro/Phantom/Technician.
+        if (g.type == EnemyType::Juggernaut) {
+            const std::uint8_t hh8 = static_cast<std::uint8_t>(
+                std::clamp(std::lround(std::clamp(g.helmetHpFraction, 0.0f, 1.0f) * 255.0f), 0l, 255l));
+            w.u8(hh8);
+        } else if (g.type == EnemyType::Pyro) {
             w.u8(static_cast<std::uint8_t>((g.tankIntact ? 1u : 0u) | (g.flameActive ? 2u : 0u) | (g.staggered ? 4u : 0u)));
         } else if (g.type == EnemyType::Phantom) {
             const std::uint8_t kf4 = packNorm4(g.katanaFraction);
@@ -1083,10 +1087,13 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
             if (!r.u16(maxHp1)) return false;
             g.maxHealth = std::max({static_cast<float>(maxHp1), g.health, 1.0f});
         }
-        if (g.type == EnemyType::Pyro || g.type == EnemyType::Phantom || g.type == EnemyType::Technician) {
+        if (g.type == EnemyType::Juggernaut || g.type == EnemyType::Pyro || g.type == EnemyType::Phantom ||
+            g.type == EnemyType::Technician) {
             std::uint8_t bb = 0;
             if (!r.u8(bb)) return false;
-            if (g.type == EnemyType::Pyro) {
+            if (g.type == EnemyType::Juggernaut) {
+                g.helmetHpFraction = g.helmet ? (static_cast<float>(bb) / 255.0f) : 0.0f;
+            } else if (g.type == EnemyType::Pyro) {
                 g.tankIntact = (bb & 1u) != 0u;
                 g.flameActive = (bb & 2u) != 0u;
                 g.staggered = (bb & 4u) != 0u;
@@ -1118,6 +1125,11 @@ void writeSnapshotWorldObjects(Writer& w, const PacketSnapshot& p) {
         w.b(g.fromEnemy);
         w.b(g.resting);
         w.f(g.spin);
+        if (g.kind == GRENADE_BOLT) {
+            const std::uint8_t boltBits =
+                static_cast<std::uint8_t>((g.boltEffect & 0x7Fu) | (g.helmetPenetration ? 0x80u : 0u));
+            w.u8(boltBits);
+        }
     }
 
     // Smoke clouds
@@ -1218,6 +1230,12 @@ bool readSnapshotWorldObjects(Reader& r, PacketSnapshot& p) {
             return false;
         }
         g.kind = type;
+        if (g.kind == GRENADE_BOLT) {
+            std::uint8_t boltBits = 0;
+            if (!r.u8(boltBits)) return false;
+            g.boltEffect = static_cast<std::uint8_t>(boltBits & 0x7Fu);
+            g.helmetPenetration = (boltBits & 0x80u) != 0u;
+        }
     }
 
     std::uint8_t nSm = 0;

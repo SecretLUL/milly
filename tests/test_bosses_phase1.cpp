@@ -497,7 +497,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
     CHECK(simulate() == simulate());
 
     // 2. Co-op snapshot roundtrip & MTU check (< 1350 B) with all 4 mini-bosses, 3 sentries, 9 teammates + 20 enemies!
-    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
+    CHECK(NET_PROTOCOL_VERSION == 19); // v19: Juggernaut helmet fraction + crossbow bolt variant
     PacketSnapshot snap;
     snap.serverTick = 555;
     snap.player.stunRemaining = 0.48f;
@@ -545,6 +545,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
         jg.index = 3;
         jg.state.type = EnemyType::Juggernaut;
         jg.state.helmet = true;
+        jg.state.helmetHpFraction = 0.65f;
         jg.state.health = 7200.0f;
         jg.state.maxHealth = 15000.0f; // > 6500 HP without 6500 clamp
         snap.enemies.push_back(jg);
@@ -604,6 +605,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
     CHECK(out.enemies[2].state.maxHealth == doctest::Approx(850.0f));
     CHECK(out.enemies[3].state.type == EnemyType::Juggernaut);
     CHECK(out.enemies[3].state.helmet);
+    CHECK(out.enemies[3].state.helmetHpFraction == doctest::Approx(0.65f).epsilon(0.01));
     CHECK(out.enemies[3].state.health == doctest::Approx(7200.0f));
     CHECK(out.enemies[3].state.maxHealth == doctest::Approx(15000.0f));
     REQUIRE(out.sentries.size() == 3);

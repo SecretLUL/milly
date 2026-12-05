@@ -1727,6 +1727,8 @@ void Game::syncClientRecoil(float yaw, float pitch, bool hardReset) {
         p_.swayStrength = 0.0f;
         p_.recoilTargetYaw = yaw;
         p_.recoilTargetPitch = pitch;
+        p_.recoilCarryYaw = 0.0f;
+        p_.recoilCarryPitch = 0.0f;
         p_.shotInBurst = 0;
         p_.fireIdle = 1.0f;
         s_.view.weaponKick = 0.0f;
@@ -1736,6 +1738,13 @@ void Game::syncClientRecoil(float yaw, float pitch, bool hardReset) {
         p_.recoilTargetYaw = yaw - s_.player.swayYaw;
         p_.recoilTargetPitch = pitch - s_.player.swayPitch;
     }
+}
+
+void Game::consumeRecoilCarry(float& yaw, float& pitch) {
+    yaw = p_.recoilCarryYaw;
+    pitch = p_.recoilCarryPitch;
+    p_.recoilCarryYaw = 0.0f;
+    p_.recoilCarryPitch = 0.0f;
 }
 
 void Game::spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float facing, float crouch, int part, Vec3 impulse,

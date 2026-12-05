@@ -303,6 +303,7 @@ struct AttachmentValues {
     SkinCategory skinCategory = SkinCategory::Tactical;
 
     float sway = 0;                 // relative: scope sway
+    float cameraKick = 0;           // relative: ADS/scope camera kick
     bool helmetPenetration = false; // penetrates armored helmet (e.g. L115A3 AP ammo)
 
     float explosionRadius = 0;  // relative: explosion radius for projectile weapons

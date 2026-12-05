@@ -12,6 +12,7 @@
 #include "client/renderer_types.h"
 #include "core/map.h"
 #include "core/math.h"
+#include "core/values_types.h"
 
 #include <cstdint>
 #include <vector>
@@ -48,6 +49,28 @@ struct EffectSound {
     float pitch = 1.0f;
     float delay = 0.0f; // seconds after tick start
 };
+
+// Visual palette for Crossbow bolt tip & colored tracer trail (shared by scene_frame & effects).
+struct CrossbowBoltPalette {
+    unsigned int tipHex = 0xC8D8CEu;
+    unsigned int coreHex = 0xE8FFF0u;
+    unsigned int trailHex = 0x4CE88Au;
+    bool emissiveTip = false;
+};
+
+inline CrossbowBoltPalette crossbowBoltPalette(std::uint8_t boltEffect, bool helmetPenetration) {
+    switch (static_cast<ProjectileEffect>(boltEffect)) {
+    case ProjectileEffect::ExplosiveBolt:
+        return {0xFF5820u, 0xFFF2D6u, 0xFF6020u, true};
+    case ProjectileEffect::FlashBolt:
+        return {0xF2FAFFu, 0xFFFFFFu, 0x96E8FFu, true};
+    case ProjectileEffect::SmokeBolt:
+        return {0x9BAAB8u, 0xE4ECF2u, 0x8FA4B6u, false};
+    default:
+        if (helmetPenetration) return {0x46A8FFu, 0xE8F6FFu, 0x3298FFu, true};
+        return {0xC8D8CEu, 0xE8FFF0u, 0x4CE88Au, false};
+    }
+}
 
 // Surface material: determines decal, particles, and sound.
 enum class SurfaceKind : std::uint8_t { Concrete, Metal, Wood, Target };
@@ -201,6 +224,22 @@ public:
         Vec3 from, to;
     };
 
+    // Lingering colored trajectory segment behind flying Crossbow bolts.
+    struct BoltTrailSegment {
+        double start = 0.0;
+        float duration = 0.42f;
+        Vec3 from, to;
+        float coreColor[3] = {1.0f, 1.0f, 1.0f};
+        float trailColor[3] = {0.3f, 0.9f, 0.5f};
+    };
+
+    struct TrackedBolt {
+        Vec3 pos;
+        Vec3 vel;
+        std::uint8_t boltEffect = 0;
+        bool ap = false;
+    };
+
 private:
     void spawnMagazine(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time);
     void spawnImpact(const World& world, Vec3 pos, Vec3 normal, Vec3 dir, float strength, bool exitHole, double time);
@@ -212,6 +251,7 @@ private:
     void updateBurningEnemies(const World& world, double startTime);
     void trackJuggernauts(const World& world, double startTime, double endTime);
     void trackBosses(const World& world, double startTime, double endTime);
+    void trackCrossbowBolts(const World& world, double startTime, double endTime);
     void spawnFlame(Vec3 pos, float size, double time);
     void updateBarrelSmoke(const World& world, const Settings& settings, float aspectRatio, double startTime, double endTime);
     Plume& newFire(double time);
@@ -254,6 +294,8 @@ private:
     std::vector<CameraKick> kicks_;
     std::vector<FlashLight> lights_;
     std::vector<SniperTracer> sniperTracers_;
+    std::vector<BoltTrailSegment> boltTrails_;
+    std::vector<TrackedBolt> trackedBolts_;
     int xpChain_ = 0;
     double xpChainLast_ = -100.0;
     double plateBreakTime_ = -100.0;

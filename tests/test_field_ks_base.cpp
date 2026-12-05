@@ -116,8 +116,17 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(ks.sentry.ammo == 120);
     CHECK(ks.sentry.hp == doctest::Approx(450.0f));
     CHECK(ks.drones.count == 5);
-    CHECK(ks.mortarDamage == doctest::Approx(340.0f));
-    CHECK(ks.overdriveReloadFactor == doctest::Approx(0.75f));
+    CHECK(ks.mortarDamage == doctest::Approx(500.0f));
+    CHECK(ks.mortarRadius == doctest::Approx(7.5f));
+    CHECK(ks.mortarSpread == doctest::Approx(4.5f));
+    CHECK(ks.overdriveDamageFactor == doctest::Approx(1.30f));
+    CHECK(ks.overdriveSpeedFactor == doctest::Approx(1.25f));
+    CHECK(ks.overdriveFireRateFactor == doctest::Approx(1.30f));
+    CHECK(ks.overdriveReloadFactor == doctest::Approx(0.70f));
+    CHECK(ks.overdriveRecoilFactor == doctest::Approx(0.70f));
+    CHECK(ks.napalm.length == doctest::Approx(28.0f));
+    CHECK(ks.napalm.width == doctest::Approx(8.5f));
+    CHECK(ks.napalm.damagePerSec == doctest::Approx(80.0f));
     CHECK(ks.napalm.duration == doctest::Approx(12.0f));
     CHECK(ks.juggernaut.ammo == 450);
     CHECK(ks.juggernaut.fireRate == doctest::Approx(1400.0f));
@@ -414,7 +423,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: PacketFieldKsWorld worst case (all
 TEST_CASE("Integration Field & Killstreaks: kill feed carries killstreak kind without protocol change or extra byte") {
     // Kill feed icon (Board #35): for KillSource::Killstreak, KillstreakKind is stored in existing `weapon` field
     // (i8 in Event packet). Same packet size as before (-1), exact roundtrip, protocol stays v16.
-    CHECK(NET_PROTOCOL_VERSION == 18); // v18: Overdrive & Chaos foundation
+    CHECK(NET_PROTOCOL_VERSION == 19); // v19: Juggernaut helmet fraction + crossbow bolt variant
     PacketEvents oldPkt;
     oldPkt.serverTick = 77;
     KillFeedEntry km;

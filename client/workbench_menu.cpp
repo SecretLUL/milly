@@ -148,6 +148,7 @@ std::vector<EffectItem> effectsOf(const AttachmentValues& a) {
     percent("stat_range", T("workbench.range", "Range"), a.range, true);
     percent("stat_recoil", T("workbench.vertical_recoil", "Vertical recoil"), a.recoilUp, false);
     percent("stat_recoil_side", T("workbench.horizontal_recoil", "Horizontal recoil"), a.recoilSide, false);
+    percent("stat_recoil", T("workbench.scope_camera_kick", "Scope camera kick"), a.cameraKick, false);
     percent("bipod", T("workbench.recoil_when_bipodded", "Recoil when bipodded"), a.bipodRecoil, false);
     percent("stat_spread", T("workbench.hip_spread", "Hip spread"), a.hipSpread, false);
     percent("stat_ads_time", T("workbench.spread_when_aiming", "Spread when aiming"), a.adsSpread, false);

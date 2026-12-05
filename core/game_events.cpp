@@ -188,6 +188,9 @@ void Game::updateMiniObjective() {
                     hvt.maxHealth = hvtIntern.maxHealth;
                     hvt.helmet = true;
                     hvtIntern.helmetRem = std::max(hvtIntern.helmetRem, values_->armored.helmet);
+                    hvtIntern.helmetMax = std::max(hvtIntern.helmetMax, hvtIntern.helmetRem);
+                    hvt.helmetHpFraction =
+                        hvtIntern.helmetMax > 0.0f ? std::clamp(hvtIntern.helmetRem / hvtIntern.helmetMax, 0.0f, 1.0f) : 0.0f;
 
                     ws.contractKind = MiniContractKind::Hvt;
                     ws.contractActive = true;
@@ -1418,8 +1421,11 @@ void Game::testSetMiniObjective(MiniContractKind kind, Vec3 pos, int targetIndex
                 std::max(soldiers_[static_cast<std::size_t>(targetIndex)].maxHealth * factor, hvt.health);
             hvt.maxHealth = soldiers_[static_cast<std::size_t>(targetIndex)].maxHealth;
             hvt.helmet = true;
-            soldiers_[static_cast<std::size_t>(targetIndex)].helmetRem =
-                std::max(soldiers_[static_cast<std::size_t>(targetIndex)].helmetRem, values_->armored.helmet);
+            SoldierInternal& hvtIntern = soldiers_[static_cast<std::size_t>(targetIndex)];
+            hvtIntern.helmetRem = std::max(hvtIntern.helmetRem, values_->armored.helmet);
+            hvtIntern.helmetMax = std::max(hvtIntern.helmetMax, hvtIntern.helmetRem);
+            hvt.helmetHpFraction =
+                hvtIntern.helmetMax > 0.0f ? std::clamp(hvtIntern.helmetRem / hvtIntern.helmetMax, 0.0f, 1.0f) : 0.0f;
             ws.contractPos = hvt.figure.pos;
         }
     } else if (kind == MiniContractKind::Supply && s_.worldObjects.size() < MAX_WORLD_OBJECTS) {

@@ -224,6 +224,59 @@ TEST_CASE("Juggernaut: hitboxes are as thick as his armor suit, helmet as big as
     CHECK_FALSE(hits(EnemyType::Soldier, 0.15f, 1.78f, false));
 }
 
+TEST_CASE("Juggernaut: dynamic helmetHpFraction and live-reload enemy HP/helmet updates") {
+    const auto values = loadTestValues();
+    auto game = newGame(openArea(), values);
+    game->setInvulnerable(true);
+    game->setEnemiesStandStill(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 10.0f}, 0.0f);
+    REQUIRE(eIdx >= 0);
+    const SoldierState& es = enemy(*game, eIdx);
+    REQUIRE(es.helmet);
+    CHECK(es.helmetHpFraction == doctest::Approx(1.0f));
+    CHECK(es.maxHealth == doctest::Approx(values->juggernaut.health));
+
+    // Shoot helmet once -> helmetHpFraction drops proportionally, health stays untouched.
+    const FigurePose pose = computePose(es.figure);
+    const Vec3 head = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
+    const AimAngles aim = aimAt(*game, head);
+    runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 10, aim.yaw, aim.pitch);
+    game->step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+    REQUIRE(es.helmet);
+    const float fracAfterOneHit = es.helmetHpFraction;
+    CHECK(fracAfterOneHit < 1.0f);
+    CHECK(fracAfterOneHit > 0.0f);
+    CHECK(es.health == doctest::Approx(values->juggernaut.health));
+
+    // Live-reload config with doubled Juggernaut HP & helmet: active Juggernaut scales dynamically
+    // while preserving the remaining helmet fraction!
+    Values edited = *values;
+    edited.juggernaut.health *= 2.0f;
+    edited.juggernaut.helmet *= 2.0f;
+    game->setValues(std::make_shared<const Values>(edited));
+    CHECK(es.maxHealth == doctest::Approx(edited.juggernaut.health));
+    CHECK(es.health == doctest::Approx(edited.juggernaut.health));
+    CHECK(es.helmetHpFraction == doctest::Approx(fracAfterOneHit).epsilon(0.001));
+
+    // Also verify downward live-reload preserves remaining helmet fraction.
+    edited.juggernaut.helmet = 150.0f;
+    game->setValues(std::make_shared<const Values>(edited));
+    CHECK(es.helmetHpFraction == doctest::Approx(fracAfterOneHit).epsilon(0.001));
+
+    // Break the rest of the helmet -> helmetHpFraction hits 0.0f cleanly.
+    int safety = 0;
+    while (es.helmet && safety < 60) {
+        const FigurePose p2 = computePose(es.figure);
+        const Vec3 h2 = transformPoint(p2[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
+        const AimAngles a2 = aimAt(*game, h2);
+        game->step({BTN_AIM | BTN_FIRE, a2.yaw, a2.pitch});
+        ++safety;
+        runTicks(*game, BTN_AIM, 25, a2.yaw, a2.pitch);
+    }
+    CHECK_FALSE(es.helmet);
+    CHECK(es.helmetHpFraction == doctest::Approx(0.0f));
+}
+
 TEST_CASE("Juggernaut: boss HP, minigun spin-up, sustained fire, cool-down and reload") {
     const auto values = loadTestValues();
     const JuggernautValues& j = values->juggernaut;

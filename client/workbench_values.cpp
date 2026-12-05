@@ -114,6 +114,7 @@ const ChangeName CHANGE_NAMES[] = {
     {"kugeln", "workbench_delta.bullets_per_shot", "Bullets per shot"},
     {"brandschaden", "workbench_delta.burn_damage", "Burn damage"},
     {"bipod", "workbench_delta.recoil_when_bipod_deployed", "Recoil when bipod deployed"},
+    {"scope_camera_kick", "workbench_delta.scope_camera_kick", "Scope camera kick"},
     {"zweites_nachladen", "workbench_delta.every_second_reload", "Every second reload"},
     {"feuerstoss", "workbench_delta.fire_rate_in_burst", "Fire rate in burst"},
     {"schnelle_patronen", "workbench_delta.fast_loaded_rounds", "Fast-loaded rounds"},

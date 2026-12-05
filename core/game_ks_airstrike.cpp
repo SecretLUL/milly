@@ -14,7 +14,8 @@ using namespace game_helpers;
 
 namespace {
 
-constexpr float NAPALM_AFTERBURN = 0.6f;     // seconds an enemy keeps burning after leaving the carpet
+constexpr float NAPALM_AFTERBURN = 1.5f;     // seconds an enemy keeps burning after leaving the carpet
+constexpr float NAPALM_AFTERBURN_DPS_FACTOR = 0.5f; // afterburn DPS fraction relative to carpet DPS
 constexpr float NAPALM_CRACKLE_INTERVAL = 2.5f; // seconds between crackle events per carpet (audio)
 constexpr float NAPALM_HEIGHT_BELOW = 0.6f;  // enemy feet may be this far below impact height
 constexpr float NAPALM_HEIGHT_ABOVE = 1.8f;  // ...and this far above (step, crate), else no burn
@@ -377,22 +378,10 @@ void KsAirstrikeLogic::tickNapalm(Game& game) {
     auto& heights = game.ksAirstrikeWorld_.napalmHeights;
     heights.resize(w.napalm.size());
     std::vector<float>& burn = game.ksAirstrikeWorld_.enemyBurn;
+    std::vector<std::int8_t>& burnOwner = game.ksAirstrikeWorld_.enemyBurnOwner;
     burn.resize(std::max(burn.size(), game.s_.soldiers.size()), 0.0f);
-
-    for (std::size_t i = 0; i < burn.size(); ++i) {
-        if (burn[i] <= 0.0f) continue;
-        if (i >= game.s_.soldiers.size() || !game.s_.soldiers[i].alive) {
-            burn[i] = 0.0f;
-            continue;
-        }
-        burn[i] = std::max(burn[i] - DT, 0.0f);
-        SoldierState& g = game.s_.soldiers[i];
-        if (burn[i] > 0.0f) {
-            g.burning = std::max(g.burning, burn[i]);
-        } else if (game.soldiers_[i].burnRem <= 0.0f) {
-            g.burning = 0.0f;
-        }
-    }
+    burnOwner.resize(burn.size(), static_cast<std::int8_t>(-1));
+    std::vector<std::uint8_t> inCarpet(game.s_.soldiers.size(), 0u);
 
     int reports = 0;
     for (std::size_t k = 0; k < w.napalm.size();) {
@@ -435,7 +424,11 @@ void KsAirstrikeLogic::tickNapalm(Game& game) {
                 if (!g.alive || g.dummy || game.soldiers_[i].free) continue;
                 if (!napalmBurningAt(zl, g.figure.pos) || !standingInCarpet(zl, fh, g.figure.pos)) continue;
                 const bool fresh = i < burn.size() && burn[i] <= 0.0f;
-                if (i < burn.size()) burn[i] = NAPALM_AFTERBURN;
+                if (i < burn.size()) {
+                    burn[i] = NAPALM_AFTERBURN;
+                    burnOwner[i] = zl.owner;
+                }
+                if (i < inCarpet.size()) inCarpet[i] = 1u;
                 g.burning = std::max(g.burning, NAPALM_AFTERBURN);
                 const Vec3 pos = g.figure.pos + Vec3{0.0f, 0.85f, 0.0f};
                 if (dmg > 0.0f) {
@@ -473,6 +466,33 @@ void KsAirstrikeLogic::tickNapalm(Game& game) {
             }
         }
         ++k;
+    }
+
+    const float afterburnDmg = std::max(nw.damagePerSec, 0.0f) * NAPALM_AFTERBURN_DPS_FACTOR * DT;
+    for (std::size_t i = 0; i < burn.size(); ++i) {
+        if (burn[i] <= 0.0f) continue;
+        if (i < inCarpet.size() && inCarpet[i] != 0u) continue;
+        if (i >= game.s_.soldiers.size() || !game.s_.soldiers[i].alive || game.soldiers_[i].free) {
+            burn[i] = 0.0f;
+            burnOwner[i] = -1;
+            continue;
+        }
+        burn[i] = std::max(burn[i] - DT, 0.0f);
+        SoldierState& g = game.s_.soldiers[i];
+        if (burn[i] > 0.0f) {
+            g.burning = std::max(game.soldiers_[i].burnRem, burn[i]);
+            if (afterburnDmg > 0.0f) {
+                const Game::PlayerContextScope ctx(game, burnOwner[i] >= 0 ? static_cast<int>(burnOwner[i]) : 0);
+                const Game::SourceScope source(game.source_,
+                                               {KillSource::Killstreak, static_cast<int>(KillstreakKind::Napalm)});
+                const Vec3 pos = g.figure.pos + Vec3{0.0f, 0.85f, 0.0f};
+                game.damageSoldier(i, afterburnDmg, static_cast<int>(BodyPartKind::Chest), pos, {}, Game::HitKind::Burn,
+                                   false);
+            }
+        } else {
+            burnOwner[i] = -1;
+            if (game.soldiers_[i].burnRem <= 0.0f) g.burning = 0.0f;
+        }
     }
 }
 

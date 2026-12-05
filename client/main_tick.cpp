@@ -54,6 +54,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
         if (a.o.record && !f.coopInGame) a.recording.ticks.push_back(input);
 
         a.prev = a.world->state();
+        bool didPvpLookSnap = false;
         if (f.coopInGame) {
             int spectatorTargetSlot = -1;
             if (a.world->state().game.player.bledOut) {
@@ -77,6 +78,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             a.coop->stepInGame(*a.world, input);
             float snapY = 0.0f, snapP = 0.0f;
             if (a.coop->consumePvpLookSnap(snapY, snapP)) {
+                didPvpLookSnap = true;
                 a.liveYaw = snapY;
                 a.livePitch = snapP;
                 a.clickAnglesRemembered = false;
@@ -261,6 +263,24 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             a.world->finishCoopClientStep(std::move(evList));
         } else {
             a.world->step(input);
+        }
+        if (a.world->game()) {
+            float carryYaw = 0.0f, carryPitch = 0.0f;
+            a.world->game()->consumeRecoilCarry(carryYaw, carryPitch);
+            const PlayerState& psCarry = a.world->state().game.player;
+            if (!a.playback && a.live && !a.isOverlayOpen() && !didPvpLookSnap && !psCarry.dead && !psCarry.bledOut &&
+                (carryYaw != 0.0f || carryPitch != 0.0f)) {
+                a.liveYaw += carryYaw;
+                const float oldPitch = a.livePitch;
+                a.livePitch = std::clamp(a.livePitch + carryPitch, -MAX_PITCH, MAX_PITCH);
+                const float appliedPitch = a.livePitch - oldPitch;
+                if (a.clickAnglesRemembered) {
+                    a.clickYaw += carryYaw;
+                    a.clickPitch = std::clamp(a.clickPitch + appliedPitch, -MAX_PITCH, MAX_PITCH);
+                }
+                a.prev.game.player.recoilYaw -= carryYaw;
+                a.prev.game.player.recoilPitch -= appliedPitch;
+            }
         }
         const GameState& gsNow = a.world->state().game;
         const bool hasSpectatorAudio = a.isGame && gsNow.player.bledOut && gsNow.spectator.active;

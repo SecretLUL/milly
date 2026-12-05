@@ -47,7 +47,9 @@ namespace milly {
 //      KillFeed victimName and ProgressEvent pvp flag.
 // v18 (04.12.2026): v3.0 Post-Wave-10 Overdrive & Chaos Update foundation: conditional OverdriveWorld packet
 //      (bit 7 of snapshot phase; 0 extra bytes when Overdrive is inactive), 1-bit mini scale flag in enemy block.
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 18;
+// v19 (05.12.2026): Juggernaut helmetHpFraction (1 B in mini-boss enemy block) and Crossbow GRENADE_BOLT variant byte
+//      (boltEffect + helmetPenetration flag in snapshot grenade block).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 19;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

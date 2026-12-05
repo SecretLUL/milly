@@ -378,6 +378,7 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
             st.move = lerp(sa.move, sb.move, t);
             st.katanaFraction = sb.katanaFraction >= sa.katanaFraction ? lerp(sa.katanaFraction, sb.katanaFraction, t) : sb.katanaFraction;
             st.teleportEffect = sb.teleportEffect > sa.teleportEffect ? sb.teleportEffect : lerp(sa.teleportEffect, sb.teleportEffect, t);
+            st.helmetHpFraction = (sb.helmet && sa.helmet) ? lerp(sa.helmetHpFraction, sb.helmetHpFraction, t) : sb.helmetHpFraction;
             if (sa.type == sb.type && std::fabs(sb.maxHealth - sa.maxHealth) < 1.0f) {
                 st.health = lerp(sa.health, sb.health, t);
             }

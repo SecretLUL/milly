@@ -137,7 +137,8 @@ int Game::livingSoldiers() const {
 }
 
 void Game::setValues(std::shared_ptr<const Values> values) {
-    const PlayerValues oldPv = values_->player;
+    const Values oldValues = *values_;
+    const PlayerValues& oldPv = oldValues.player;
     values_ = std::move(values);
     const PlayerValues& newPv = values_->player;
     // If body dimensions changed, recreate the player capsule.
@@ -258,6 +259,74 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         }
     }
     syncWeaponState();
+
+    // Live-reload active enemies (e.g. Juggernaut HP / helmet edited in config/enemies.toml).
+    auto enemyBaseHp = [](const Values& v, EnemyType t) -> float {
+        switch (t) {
+        case EnemyType::Soldier: return v.soldier.health;
+        case EnemyType::Rusher: return v.rusher.health;
+        case EnemyType::Armored: return v.armored.health;
+        case EnemyType::Juggernaut: return v.juggernaut.health;
+        case EnemyType::Infiltrator: return v.infiltrator.health;
+        case EnemyType::Grenadier: return v.grenadier.health;
+        case EnemyType::Sniper: return v.sniperEnemy.health;
+        case EnemyType::Bomber: return v.bomber.health;
+        case EnemyType::Shieldbearer: return v.shieldbearer.health;
+        case EnemyType::Pyro: return v.pyro.health;
+        case EnemyType::Phantom: return v.phantom.health;
+        case EnemyType::Technician: return v.technician.health;
+        case EnemyType::CommanderVex: return v.commanderVex.health;
+        }
+        return 0.0f;
+    };
+    const std::size_t nSoldiers = std::min(s_.soldiers.size(), soldiers_.size());
+    for (std::size_t i = 0; i < nSoldiers; ++i) {
+        SoldierState& g = s_.soldiers[i];
+        SoldierInternal& intern = soldiers_[i];
+        if (!g.alive || g.dummy || intern.free) continue;
+        const float oldHp = enemyBaseHp(oldValues, g.type);
+        const float newHp = enemyBaseHp(*values_, g.type);
+        if (oldHp > 0.0f && newHp > 0.0f && std::fabs(newHp - oldHp) > 1.0e-4f) {
+            const float ratio = newHp / oldHp;
+            g.health *= ratio;
+            g.maxHealth = std::max(g.maxHealth * ratio, g.health);
+            intern.maxHealth = g.maxHealth;
+            if (g.type == EnemyType::CommanderVex && s_.vex.active && s_.vex.soldierIndex == static_cast<int>(i)) {
+                s_.vex.health = g.health;
+                s_.vex.healthMax = g.maxHealth;
+            }
+        }
+        if (g.type == EnemyType::Armored || g.type == EnemyType::Juggernaut) {
+            const float oldH = g.type == EnemyType::Juggernaut ? oldValues.juggernaut.helmet : oldValues.armored.helmet;
+            const float newH = g.type == EnemyType::Juggernaut ? values_->juggernaut.helmet : values_->armored.helmet;
+            if (std::fabs(newH - oldH) > 1.0e-4f) {
+                if (newH <= 0.0f) {
+                    g.helmet = false;
+                    intern.helmetRem = 0.0f;
+                    intern.helmetMax = 0.0f;
+                    g.helmetHpFraction = 0.0f;
+                } else if (g.helmet) {
+                    const float r = intern.helmetMax > 0.0f ? std::clamp(intern.helmetRem / intern.helmetMax, 0.0f, 1.0f) : 1.0f;
+                    intern.helmetMax = newH * (g.mini ? 0.5f : 1.0f);
+                    intern.helmetRem = intern.helmetMax * r;
+                    g.helmetHpFraction = r;
+                }
+            }
+        } else if (g.type == EnemyType::Pyro && g.tankIntact) {
+            const float oldT = oldValues.pyro.tankHp;
+            const float newT = values_->pyro.tankHp;
+            if (oldT > 0.0f && newT > 0.0f && std::fabs(newT - oldT) > 1.0e-4f) {
+                intern.tankRem *= (newT / oldT);
+            }
+        } else if (g.type == EnemyType::Technician && g.droneActive) {
+            const float oldD = oldValues.technician.droneHp;
+            const float newD = values_->technician.droneHp;
+            if (oldD > 0.0f && newD > 0.0f && std::fabs(newD - oldD) > 1.0e-4f) {
+                intern.droneRem *= (newD / oldD);
+                g.droneHpFraction = std::clamp(intern.droneRem / std::max(newD, 1.0f), 0.0f, 1.0f);
+            }
+        }
+    }
 }
 
 void Game::teleportPlayer(Vec3 pos, float yaw) {
@@ -269,6 +338,9 @@ void Game::teleportPlayer(Vec3 pos, float yaw) {
     s_.player.mantling = false;
     s_.player.sliding = false;
     p_.slideTime = p_.slideEntrySpeed = p_.slidePeakSpeed = 0.0f;
+    p_.recoilTargetYaw = p_.recoilTargetPitch = 0.0f;
+    p_.recoilCarryYaw = p_.recoilCarryPitch = 0.0f;
+    s_.player.recoilYaw = s_.player.recoilPitch = 0.0f;
     p_.prevYaw = yaw;
 }
 
@@ -985,6 +1057,7 @@ void Game::restart() {
     removeAllSentries();
     resetVexState();
     p_.recoilTargetYaw = p_.recoilTargetPitch = 0.0f;
+    p_.recoilCarryYaw = p_.recoilCarryPitch = 0.0f;
     p_.airTime = p_.jumpBuffer = p_.slideCooldown = p_.climbCooldown = 0.0f;
     p_.slideTime = p_.slideEntrySpeed = p_.slidePeakSpeed = 0.0f;
     s_.view.slideRatio = 0.0f;
@@ -1149,6 +1222,9 @@ std::uint64_t Game::checksum() const {
         } else if (soldier.type == EnemyType::Technician) {
             integer(soldier.droneActive ? 1 : 0);
             num(soldier.droneHpFraction);
+        } else if (soldier.type == EnemyType::Juggernaut) {
+            integer(soldier.helmet ? 1 : 0);
+            num(soldier.helmetHpFraction);
         }
     }
     num(p.stunRemaining);

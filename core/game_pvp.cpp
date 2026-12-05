@@ -169,6 +169,8 @@ void Game::applyClientPvpMirrorLoadout(int roundNum) {
     p_.reloadCounterSlot.fill(0);
     p_.recoilTargetYaw = 0.0f;
     p_.recoilTargetPitch = 0.0f;
+    p_.recoilCarryYaw = 0.0f;
+    p_.recoilCarryPitch = 0.0f;
     p_.shotInBurst = 0;
     p_.fireIdle = 1.0f;
     p_.reloadRem = 0.0f;

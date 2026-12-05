@@ -365,6 +365,7 @@ struct SoldierState {
     float katanaFraction = 0.0f;  // Phantom: 0 = shurikens ready & katana on back, >0 = katana drawn/slash (0..1)
     bool droneActive = false;     // Engineer: hovering shield drone active above shoulder
     float droneHpFraction = 0.0f; // Engineer: 0..1 remaining HP of shield drone
+    float helmetHpFraction = 0.0f; // Juggernaut/Armored: 0..1 remaining helmet HP
     bool shieldFieldActive = false; // Engineer: shield/regeneration field active (while drone alive)
     bool mini = false;            // v3.0 Overdrive: Mini-Invasion 0.5x scale & hitbox
 };

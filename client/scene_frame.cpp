@@ -4,6 +4,7 @@
 // (weapon in hand), scene_frame_workbench.cpp (workbench, table loadout, test image); shared: scene_frame_internal.h.
 #include "client/scene_frame.h"
 #include "client/color.h"
+#include "client/effects.h"
 
 #include "client/industrial_world.h"
 #include "client/killhouse_world.h"
@@ -1097,17 +1098,14 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                                                0x4CD45A, InstanceKind::Normal, Shape::Bevel));
             frame.world.push_back(makeInstance(bm * translation({0.0f, 0.0f, -0.17f}) * scaling({0.005f, 0.044f, 0.08f}),
                                                0x4CD45A, InstanceKind::Normal, Shape::Bevel));
-            const ProjectileEffect effect = static_cast<ProjectileEffect>(grenade.boltEffect);
-            const bool explosive = effect == ProjectileEffect::ExplosiveBolt;
-            const bool flash = effect == ProjectileEffect::FlashBolt;
-            const bool smoke = effect == ProjectileEffect::SmokeBolt;
-            const unsigned int headColor = explosive ? 0xFF5820 : (flash ? 0xF0F4FA : (smoke ? 0x9AA4B0 : 0xB8C0C8));
-            const InstanceKind headKind = explosive ? InstanceKind::Emissive : InstanceKind::Normal;
+            const CrossbowBoltPalette pal = crossbowBoltPalette(grenade.boltEffect, grenade.helmetPenetration);
+            const InstanceKind headKind = pal.emissiveTip ? InstanceKind::Emissive : InstanceKind::Normal;
             frame.world.push_back(makeInstance(bm * translation({0.0f, 0.0f, 0.22f}) * scaling({0.028f, 0.028f, 0.065f}),
-                                               headColor, headKind, Shape::Bevel));
+                                               pal.tipHex, headKind, Shape::Bevel));
             if (!grenade.resting) {
-                beam(frame.world, grenade.pos - dir * 0.20f, grenade.pos - dir * 1.1f, 0.012f,
-                     explosive ? 0xFF8C42 : 0xD8E2EC);
+                const float distEye = length(grenade.pos - c.eye);
+                const float tailLen = std::min(2.2f, std::max(0.35f, distEye - 0.35f));
+                beam(frame.world, grenade.pos - dir * 0.16f, grenade.pos - dir * tailLen, 0.016f, pal.trailHex);
             }
             continue;
         }

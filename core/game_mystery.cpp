@@ -632,18 +632,7 @@ bool Game::handleOverdriveTempWeapon(const Input& e) {
     p_.shotQueued = 0;
     p_.pumpTimer = -1.0f;
 
-    const float factor = std::exp(-std::max(w.recoilRecovery, 4.0f) * DT);
-    p_.recoilTargetYaw *= factor;
-    p_.recoilTargetPitch *= factor;
-    if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
-        s.recoilYaw -= s.swayYaw;
-        s.recoilPitch -= s.swayPitch;
-        s.swayYaw = s.swayPitch = 0.0f;
-        p_.swayStrength = 0.0f;
-    }
-    const float follow = 1.0f - std::exp(-std::max(w.recoilSpeed, 8.0f) * DT);
-    s.recoilYaw += (p_.recoilTargetYaw - s.recoilYaw) * follow;
-    s.recoilPitch += (p_.recoilTargetPitch - s.recoilPitch) * follow;
+    stepRecoilRecovery(std::max(w.recoilRecovery, 4.0f), std::max(w.recoilSpeed, 8.0f), true, true);
     if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);
     else s.breath = std::min(s.breath + DT / BREATH_RECOVERY, 1.0f);
 
