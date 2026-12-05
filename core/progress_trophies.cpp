@@ -154,7 +154,7 @@ void recordTrophies(Progress& p, const Values& values, const ProgressEvent& e,
             }
         } else if (tc.kind == ChallengeKind::OverdriveWave) {
             if ((e.kind == ProgressEvent::Kind::OverdriveWave ||
-                 (e.kind == ProgressEvent::Kind::Evacuation && e.wave > 10)) &&
+                 (e.kind == ProgressEvent::Kind::Evacuation && e.wave > values.overdrive.fromWave)) &&
                 e.wave > nextVal) {
                 nextVal = e.wave;
                 changed = true;

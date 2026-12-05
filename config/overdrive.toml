@@ -1,12 +1,12 @@
 # Post-Wave-10 Overdrive & Chaos Update tuning values (live-reloaded on save).
 
 [general]
-from_wave = 10
+from_wave = 7
 vote_every_waves = 5
 vote_duration = 20.0
 evac_duration = 45.0
 evac_zone_radius = 8.5
-double_mutator_from_wave = 21
+double_mutator_from_wave = 13
 evac_xp_base = 1500
 evac_xp_step = 1500
 upgrade_every_waves = 3
@@ -40,9 +40,9 @@ overcharge_spawn_factor = 2.0
 turbo_duration = 20.0
 turbo_speed_factor = 1.60
 mini_duration = 15.0
-mini_count = 25
-mini_scale = 0.50
-mini_speed_factor = 1.65
+mini_count = 14
+mini_scale = 0.62
+mini_speed_factor = 1.15
 
 [upgrades]
 multishot_spread_deg = 1.8

@@ -905,7 +905,7 @@ void Game::detonateBomber(std::size_t index) {
     SoldierInternal& intern = soldiers_[index];
     if (!g.alive) return;
 
-    const Vec3 explPos = g.figure.pos + Vec3{0.0f, 1.0f, 0.0f};
+    const Vec3 explPos = g.figure.pos + Vec3{0.0f, 1.0f * g.figure.scale, 0.0f};
     const BomberValues& b = values_->bomber;
     const Vec3 impulse{0.0f, 5.5f, 0.0f};
 
@@ -942,9 +942,11 @@ void Game::detonateBomber(std::size_t index) {
     source_ = {KillSource::Other, -1};
     // Spares other enemies (like enemy grenades), but deals full damage to nearby players.
     const float hcFactor = s_.waves.hardcore ? values_->hardcore.enemyDamageFactor : 1.0f;
+    const float blastRadius = g.mini ? (b.radius * 0.65f) : b.radius;
+    const float blastDamage = (g.mini ? (b.damage * 0.30f) : b.damage) * hcFactor;
     {
         const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
-        explode(explPos, b.radius, b.damage * hcFactor, 1.0f, true);
+        explode(explPos, blastRadius, blastDamage, 1.0f, true);
     }
     source_ = prev;
 }
@@ -978,7 +980,8 @@ void Game::fightBomber(std::size_t index, float distance) {
         }
         intern.fuseTimer += DT;
         turnEnemyToward(index, p.pos, values_->soldier.turnSpeed);
-        if (intern.fuseTimer >= b.detonateTime) {
+        const float fuseLimit = g.mini ? (b.detonateTime * 1.65f) : b.detonateTime;
+        if (intern.fuseTimer >= fuseLimit) {
             detonateBomber(index);
         }
         return;

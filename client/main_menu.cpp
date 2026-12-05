@@ -965,7 +965,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             res.spawnMysteryForce = 2;
         }
 
-        if (styleButton((std::string(T("sandbox.overdrive_evac_vote", "Trigger Vote (W10)")) + "##sk_od_vote").c_str(),
+        if (styleButton((std::string(T("sandbox.overdrive_evac_vote", "Trigger Vote (W7)")) + "##sk_od_vote").c_str(),
                         ImVec2(halfW, smallH))) {
             res.triggerEvacVote = true;
         }

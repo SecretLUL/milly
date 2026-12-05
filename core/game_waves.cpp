@@ -790,7 +790,11 @@ void Game::manageWaves() {
             if (!p_.waveDamageTaken) awardMedal(Medal::Untouchable);
             if (oldRisk != WaveRisk::None) awardMedal(Medal::RiskTaker);
             if (s_.overdrive.active) {
-                if (ws.wave >= 15 && (ws.wave % 5 == 0)) awardMedal(Medal::OverdriveVeteran);
+                const OverdriveValues& odMedal = values_->overdrive;
+                const int odStep = std::max(odMedal.voteEveryWaves, 1);
+                if (ws.wave >= odMedal.fromWave + odStep && (ws.wave - odMedal.fromWave) % odStep == 0) {
+                    awardMedal(Medal::OverdriveVeteran);
+                }
                 if (s_.overdrive.mutators[0] != ChaosMutator::None && s_.overdrive.mutators[1] != ChaosMutator::None) {
                     awardMedal(Medal::DoubleChaos);
                 }

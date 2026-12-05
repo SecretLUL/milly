@@ -843,12 +843,12 @@ struct PvpValues {
 struct OverdriveValues {
     bool loaded = false;
     // [general]
-    int fromWave = 10;
+    int fromWave = 7;
     int voteEveryWaves = 5;
     float voteDuration = 20.0f;
     float evacDuration = 45.0f;
     float evacZoneRadius = 8.5f;
-    int doubleMutatorFromWave = 21;
+    int doubleMutatorFromWave = 13;
     int evacXpBase = 1500;
     int evacXpStep = 1500;
     int upgradeEveryWaves = 3;
@@ -880,9 +880,9 @@ struct OverdriveValues {
     float turboDuration = 20.0f;
     float turboSpeedFactor = 1.60f;
     float miniDuration = 15.0f;
-    int miniCount = 25;
-    float miniScale = 0.50f;
-    float miniSpeedFactor = 1.65f;
+    int miniCount = 14;
+    float miniScale = 0.62f;
+    float miniSpeedFactor = 1.15f;
     // [upgrades]
     float multishotSpreadDeg = 1.8f;
     float chainLightningRadius = 7.0f;

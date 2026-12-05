@@ -527,14 +527,17 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
 
     if (soldier.type == EnemyType::Bomber && !intern.dummy) {
         const BomberValues& bm = values_->bomber;
-        const Vec3 explPos = soldier.figure.pos + Vec3{0.0f, 1.0f, 0.0f};
+        const Vec3 explPos = soldier.figure.pos + Vec3{0.0f, 1.0f * soldier.figure.scale, 0.0f};
+        const float deathRad = soldier.mini ? (bm.deathRadius * 0.55f) : bm.deathRadius;
+        const float deathDmg = soldier.mini ? (bm.deathDamage * 0.35f) : bm.deathDamage;
+        const float playerSelfFactor = soldier.mini ? 0.35f : 1.0f;
         const DamageSource prevSource = source_;
         const bool prevDirect = explosionDirect_;
         const int killsBefore = s_.hud.kills;
         source_ = {KillSource::Other, -1};
         {
             const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
-            explode(explPos, bm.deathRadius, bm.deathDamage, 1.0f, false);
+            explode(explPos, deathRad, deathDmg, playerSelfFactor, false);
         }
         source_ = prevSource;
         explosionDirect_ = prevDirect;

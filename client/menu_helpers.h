@@ -150,11 +150,11 @@ inline const char* medalDescription(Medal m) {
     case Medal::GuardianAngel: return T("progress.revived_a_downed_teammate_in", "Revived a downed teammate in Co-op.");
     case Medal::LastBreath: return T("progress.killed_an_enemy_while_downed", "Killed an enemy while downed with the Last Stand pistol.");
     case Medal::Extracted: return T("progress.completed_an_evacuation_defense", "Completed a 45 s Central Yard Evacuation defense.");
-    case Medal::OverdriveVeteran: return T("progress.survived_overdrive_milestone", "Survived an Overdrive milestone wave (Wave 15, 20, 25...).");
+    case Medal::OverdriveVeteran: return T("progress.survived_overdrive_milestone", "Survived an Overdrive milestone wave (Wave 12, 17, 22...).");
     case Medal::Crowned: return T("progress.claimed_the_crown", "Claimed The Crown in a 30s Duel or Solo Challenge.");
     case Medal::DuelChampion: return T("progress.won_a_30s_duel", "Won a 30-second Team Duel or Solo Target Challenge.");
     case Medal::ClownSurvivor: return T("progress.survived_clown_trap", "Survived a Mystery Crate Clown Trap ambush without going down.");
-    case Medal::DoubleChaos: return T("progress.survived_double_chaos", "Survived a Wave 21+ wave with two simultaneous Chaos Mutators.");
+    case Medal::DoubleChaos: return T("progress.survived_double_chaos", "Survived a Wave 13+ wave with two simultaneous Chaos Mutators.");
     }
     return "";
 }

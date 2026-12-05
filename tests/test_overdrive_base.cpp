@@ -14,9 +14,9 @@ TEST_CASE("Overdrive config: overdrive.toml loads, validates errors, and stays e
     const auto values = loadValues(configDir(), &err);
     REQUIRE_MESSAGE(values.has_value(), "loadValues failed: " << err);
     CHECK(values->overdrive.loaded);
-    CHECK(values->overdrive.fromWave == 10);
+    CHECK(values->overdrive.fromWave == 7);
     CHECK(values->overdrive.voteEveryWaves == 5);
-    CHECK(values->overdrive.doubleMutatorFromWave == 21);
+    CHECK(values->overdrive.doubleMutatorFromWave == 13);
     CHECK(values->overdrive.crateEveryMin <= values->overdrive.crateEveryMax);
 
     const std::string p = readConfigFile("player.toml");

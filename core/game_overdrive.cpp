@@ -548,7 +548,7 @@ void Game::testSetOverdriveShowcase(const std::string& mode) {
     } else if (mode == "banner") {
         removeAllEnemies();
         setWavesPaused(true);
-        s_.waves.wave = std::max(values_->overdrive.fromWave + 1, 11);
+        s_.waves.wave = std::max(values_->overdrive.fromWave + 1, 8);
         s_.waves.phase = WavePhase::Combat;
         s_.waves.total = 28;
         s_.waves.left = 28;
@@ -875,7 +875,12 @@ float Game::overdriveEnemySpeedFactor(const SoldierState& g) const {
         mult *= std::max(values_->overdrive.turboSpeedFactor, 1.0f);
     }
     if (g.mini) {
-        mult *= std::max(values_->overdrive.miniSpeedFactor, 1.0f);
+        if (g.type == EnemyType::Bomber) {
+            // Keep Mini-Bombers kiteable (~5 m/s) instead of hyper-sprinting onto the player.
+            mult *= 0.80f;
+        } else {
+            mult *= std::max(values_->overdrive.miniSpeedFactor, 1.0f);
+        }
     }
     return mult;
 }
@@ -1207,22 +1212,37 @@ void Game::startOverdriveWave(int waveNumber) {
         if (coopActive_) events_.back().player = -1;
     }
 
-    midWaveEventsRemaining_ = (waveNumber >= od.doubleMutatorFromWave) ? (1 + static_cast<int>(rng_.nextInt(2))) : 1;
-    midWaveScheduleTimer_ = rng_.range(8.0f, 15.0f);
+    // Stagger Overdrive mechanics wave-by-wave after the Wave 7 vote:
+    // +1 (W8): Chaos Mutator, +2 (W9): Mid-Wave Events, +3 (W10): Mystery Crates, +4 (W11): 30s Duels.
+    const int odStep = waveNumber - od.fromWave;
+    if (odStep >= 2) {
+        midWaveEventsRemaining_ = (waveNumber >= od.doubleMutatorFromWave) ? (1 + static_cast<int>(rng_.nextInt(2))) : 1;
+        midWaveScheduleTimer_ = rng_.range(8.0f, 15.0f);
+    } else {
+        midWaveEventsRemaining_ = 0;
+        midWaveScheduleTimer_ = -1.0f;
+    }
     lastMidWaveEvent_ = MidWaveEvent::None;
 
-    const int minEvery = std::max(od.crateEveryMin, 1);
-    const int maxEvery = std::max(od.crateEveryMax, minEvery);
-    if (nextCrateWave_ <= 0) {
-        nextCrateWave_ = waveNumber + std::max(minEvery - 1, 0);
+    if (odStep >= 3) {
+        const int minEvery = std::max(od.crateEveryMin, 1);
+        const int maxEvery = std::max(od.crateEveryMax, minEvery);
+        if (nextCrateWave_ <= 0) {
+            nextCrateWave_ = waveNumber;
+        }
+        if (waveNumber >= nextCrateWave_) {
+            crateScheduledForWave_ = true;
+            crateSpawnTimer_ = rng_.range(6.0f, 11.5f);
+            nextCrateWave_ = waveNumber + minEvery + static_cast<int>(rng_.nextInt(static_cast<std::uint32_t>(maxEvery - minEvery + 1)));
+        }
     }
-    if (waveNumber >= nextCrateWave_) {
-        crateScheduledForWave_ = true;
-        crateSpawnTimer_ = rng_.range(6.0f, 11.5f);
-        nextCrateWave_ = waveNumber + minEvery + static_cast<int>(rng_.nextInt(static_cast<std::uint32_t>(maxEvery - minEvery + 1)));
+    if (odStep >= 4) {
+        duelScheduledForWave_ = true;
+        duelScheduleTimer_ = rng_.range(12.0f, 18.0f);
+    } else {
+        duelScheduledForWave_ = false;
+        duelScheduleTimer_ = -1.0f;
     }
-    duelScheduledForWave_ = true;
-    duelScheduleTimer_ = rng_.range(12.0f, 18.0f);
     if (!coopActive_) {
         if (p_.killTaxWavesRem > 0) s_.player.overdrive.killTaxActive = true;
     } else {
@@ -1601,12 +1621,12 @@ void Game::updateOverdriveWorldTick() {
             if (coopActive_) events_.back().player = -1;
         }
         if (s_.overdrive.midWaveEvent == MidWaveEvent::MiniInvasion) {
-            miniSpawnTimer_ = std::max(miniSpawnTimer_ - DT, -0.22f);
+            miniSpawnTimer_ = std::max(miniSpawnTimer_ - DT, -0.45f);
             int living = livingSoldiers();
             while (!miniQueue_.empty() && living < maxSimultaneousEnemies() && miniSpawnTimer_ <= 0.0f) {
                 if (!spawnMiniEnemyInWave(miniQueue_.back())) break;
                 miniQueue_.pop_back();
-                miniSpawnTimer_ += 0.22f;
+                miniSpawnTimer_ += 0.45f;
                 ++living;
             }
         }
@@ -1639,7 +1659,11 @@ int Game::occupyMiniSlot(EnemyType type, Vec3 pos, float facing) {
     SoldierInternal& intern = soldiers_[static_cast<std::size_t>(idx)];
     g.mini = true;
     g.figure.scale = std::clamp(values_->overdrive.miniScale, 0.35f, 0.85f);
-    g.health = std::max(g.health * 0.45f, 35.0f);
+    if (type == EnemyType::Bomber) {
+        g.health = std::max(g.health * 0.25f, 18.0f);
+    } else {
+        g.health = std::max(g.health * 0.35f, 25.0f);
+    }
     g.maxHealth = g.health;
     intern.maxHealth = g.health;
     if (intern.helmetRem > 0.0f) {

@@ -656,12 +656,12 @@ std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& value
     case ProgressEvent::Kind::Evacuation:
         if (p.stats.evacuations < 1000000000) ++p.stats.evacuations;
         if (e.wave > 0) p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
-        if (e.wave > 10) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
+        if (e.wave > values.overdrive.fromWave) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
         grantPlayerXp(p, values, e.xp, notices);
         break;
     case ProgressEvent::Kind::OverdriveWave:
         if (e.wave > 0) p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
-        if (e.wave > 10) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
+        if (e.wave > values.overdrive.fromWave) p.stats.bestOverdriveWave = std::max(p.stats.bestOverdriveWave, e.wave);
         break;
     case ProgressEvent::Kind::DuelWin:
         if (p.stats.duelWins < 1000000000) ++p.stats.duelWins;

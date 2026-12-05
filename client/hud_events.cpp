@@ -1175,7 +1175,7 @@ void drawOverdriveVoteStrip(const HudContext& ctx, float pulse) {
     }
 
     const int step = ctx.extras.values ? std::max(ctx.extras.values->overdrive.voteEveryWaves, 1) : 5;
-    const int fromW = ctx.extras.values ? ctx.extras.values->overdrive.fromWave : 10;
+    const int fromW = ctx.extras.values ? ctx.extras.values->overdrive.fromWave : 7;
     const int xpBase = ctx.extras.values ? ctx.extras.values->overdrive.evacXpBase : 1500;
     const int xpStep = ctx.extras.values ? ctx.extras.values->overdrive.evacXpStep : 1500;
     const int evacXp = xpBase + std::max((ctx.s.waves.wave - fromW) / step, 0) * xpStep;
@@ -1526,7 +1526,7 @@ MidWaveDisplay describeMidWave(MidWaveEvent ev, const Values* values) {
     case MidWaveEvent::MiniInvasion:
         d.icon = "enemy_juggernaut";
         d.name = T("overdrive.mid_mini", "MINI-INVASION");
-        d.sub = T("overdrive.mid_mini_sub", "25 half-scale hyper-fast Juggernauts or Bombers incoming");
+        d.sub = T("overdrive.mid_mini_sub", "Mini-scale Juggernauts or Bombers incoming");
         d.accent = Color{255, 196, 52, 255};
         d.duration = od ? std::max(od->miniDuration, 1.0f) : 15.0f;
         break;

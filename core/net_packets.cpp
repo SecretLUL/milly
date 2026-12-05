@@ -1070,7 +1070,7 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         g.blinded = (gFlags & 16u) != 0 ? 1.0f : 0.0f;
         g.shieldWindow = (g.type == EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
         g.mini = (g.type != EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
-        g.figure.scale = g.mini ? 0.5f : 1.0f;
+        g.figure.scale = g.mini ? 0.62f : 1.0f;
         g.shieldOpen = static_cast<float>((gFlags >> 6) & 0x03u) / 3.0f;
         g.figure.yaw = unpackAngle16(facing);
         g.figure.walkPhase = unpackPhase8(walk);
