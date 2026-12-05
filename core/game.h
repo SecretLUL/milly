@@ -262,7 +262,8 @@ public:
     // 1v1 PvP client: deterministically applies the round's Mirror Random loadout from pvpSeed_ + roundNum.
     void applyClientPvpMirrorLoadout(int roundNum);
     // Co-op client: spawns a local ragdoll corpse for an enemy death reported by server.
-    void spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float dir, float crouch, int part, Vec3 impulse);
+    void spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float dir, float crouch, int part, Vec3 impulse,
+                           bool mini = false);
     void updateClientCorpses();
     Physics& physics() { return physics_; }
     GameState& mutableState() { return s_; }
@@ -310,9 +311,14 @@ private:
         int prev = -1;
         int target = -1;
         bool switched = false;
+        bool saveTarget = false;
         PlayerContextScope(Game& g, int newSlot) : game(g), prev(g.activePlayer_), target(newSlot) {
             if (!game.coopActive_ || target < 0 || target >= MAX_COOP_PLAYERS ||
-                !game.slots_[static_cast<std::size_t>(target)].occupied || target == prev) {
+                !game.slots_[static_cast<std::size_t>(target)].occupied) {
+                return;
+            }
+            saveTarget = true;
+            if (target == prev) {
                 return;
             }
             if (prev >= 0 && prev < MAX_COOP_PLAYERS && game.slots_[static_cast<std::size_t>(prev)].occupied) {
@@ -322,8 +328,10 @@ private:
             switched = true;
         }
         ~PlayerContextScope() {
+            if (saveTarget) {
+                game.savePlayerContext(target);
+            }
             if (!switched) return;
-            game.savePlayerContext(target);
             if (prev >= 0 && prev < MAX_COOP_PLAYERS && game.slots_[static_cast<std::size_t>(prev)].occupied) {
                 game.loadPlayerContext(prev);
             } else {
@@ -585,6 +593,7 @@ private:
         bool endlessRushRefillPending = false;
         float fireTrailCooldown = 0.0f;
         float emergencyNukeCooldown = 0.0f;
+        float kamikazeReloadCooldown = 0.0f;
         int chainLightningArcsTick = 0;
 
         // v3.0 Overdrive M5 (Mystery Crate temporary weapons)
@@ -606,6 +615,7 @@ private:
         int vexCannonShotCounter = 0;
         std::uint8_t killTaxWavesRem = 0;
         bool dictatorPromptQueued = false;
+        int upgradePromptsQueued = 0;
         float clownSurvivorRem = 0.0f;
     };
 
@@ -1084,6 +1094,10 @@ private:
     Vec3 bossLandingPos_{};
 
     // --- v3.0 Overdrive & Evacuation internals (game_overdrive.cpp) ---
+    bool isOverdriveSoloRules() const { return !coopActive_ || coopPlayerCount() <= 1; }
+    static void resetPlayerOverdriveInternal(PlayerInternal& pi);
+    static WeaponValues buildOverdriveTempWeaponValues(const Values& values, const PerkEffect& perk,
+                                                       OverdriveTempWeapon kind);
     Vec3 computeEvacZonePos() const;
     void startOverdriveVote();
     void handleOverdriveInput(const Input& in, int playerSlot);
@@ -1092,7 +1106,7 @@ private:
     void startEvacuation();
     void updateOverdriveEvac();
     void startOverdriveWave(int waveNumber);
-    void endOverdriveWave();
+    void endOverdriveWave(bool advanceWave = true);
     void updateOverdrivePlayerTick();
     void updateOverdriveWorldTick();
     void startMidWaveEvent(MidWaveEvent ev, EnemyType forcedMiniType = EnemyType::Soldier);
@@ -1115,6 +1129,8 @@ private:
     float miniSpawnTimer_ = 0.0f;
     int chainReactionDepth_ = 0;
     float toxicFogGraceRem_ = 0.0f;
+    float delayedUpgradeDraftTimer_ = 0.0f;
+    bool environmentalDamage_ = false;
 
     // --- v3.0 Overdrive M4: Run-Upgrades (game_upgrades.cpp) ---
     int upgradeTier(RunUpgrade u) const;
@@ -1146,7 +1162,7 @@ private:
     void updateMysteryCrateWorldTick();
     void equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec);
     void restoreOverdriveTempWeapon();
-    void restoreAllOverdriveTempWeapons();
+    void restoreAllOverdriveTempWeapons(bool keepVexCannon = false);
     bool handleOverdriveTempWeapon(const Input& e);
     bool handleOverdriveTempWeaponClientPrediction(const Input& e);
     int activeAggroMagnetSlot() const;

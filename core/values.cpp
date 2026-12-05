@@ -1138,7 +1138,7 @@ void readOverdrive(const toml::table& file, OverdriveValues& o, std::vector<std:
         o.voteEveryWaves = s.integer("vote_every_waves", 1, 50);
         o.voteDuration = s.number("vote_duration", 2.0, 120.0);
         o.evacDuration = s.number("evac_duration", 5.0, 300.0);
-        o.evacZoneRadius = s.number("evac_zone_radius", 2.0, 30.0);
+        o.evacZoneRadius = s.number("evac_zone_radius", 2.0, 25.5);
         o.doubleMutatorFromWave = s.integer("double_mutator_from_wave", 1, 200);
         o.evacXpBase = s.integer("evac_xp_base", 0, 100000);
         o.evacXpStep = s.integer("evac_xp_step", 0, 100000);

@@ -125,8 +125,8 @@ TEST_CASE("Overdrive M3 Mutator: Toxic Fog Y-threshold, Grace Period, High Groun
     Game g(buildIndustrialMap(), values, 301);
     g.startWave(11);
     g.removeAllEnemies();
-    g.setWavesPaused(true);
     g.mutableState().waves.phase = WavePhase::Combat;
+    g.mutableState().waves.left = 10;
     g.sandboxSetOverdriveActive(true);
     g.sandboxSetMutator(0, ChaosMutator::ToxicFog);
 

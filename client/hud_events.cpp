@@ -1183,7 +1183,8 @@ void drawOverdriveVoteStrip(const HudContext& ctx, float pulse) {
     const std::string keyEvac = keyFor(ctx.extras, KeyAction::OverdriveChoice1);
     const std::string keyOd = keyFor(ctx.extras, KeyAction::OverdriveChoice2);
     const std::string windowTitle = T("overdrive.vote_window_title", "EXTRACTION WINDOW");
-    const std::string tieHint = ctx.extras.coopActive
+    const bool showCoopVote = ctx.extras.coopActive && !ctx.extras.onlineSolo && !ctx.s.teammates.empty();
+    const std::string tieHint = showCoopVote
                                     ? std::string(T("overdrive.vote_tie_coop", "Majority wins · Tie/timeout -> Overdrive"))
                                     : std::string(T("overdrive.vote_tie_solo", "Choose your next objective"));
     const std::string evacTitle = T("overdrive.vote_evac_title", "EVACUATE");
@@ -1365,7 +1366,7 @@ void drawOverdriveVoteStrip(const HudContext& ctx, float pulse) {
 
         // Co-op vote counter pill on right side of CTA bar
         float ctaRightLim = ctaX + ctaW - 8.0f * m;
-        if (ctx.extras.coopActive) {
+        if (showCoopVote) {
             const std::string vTxt = std::to_string(votes);
             const float vw = std::max(24.0f * m, ctx.hud.textWidth(vTxt, gKey) + 12.0f * m);
             const Rectangle vr{ctaX + ctaW - vw - 6.0f * m, ctaY + 0.5f * (ctaH - keyH), vw, keyH};
@@ -2409,7 +2410,7 @@ void drawOverdriveDuelBanner(const HudContext& ctx, float pulse) {
         drawBannerBox("streak_mortar",
                       Tf("overdrive.nuke_detonated_banner", "TACTICAL NUKE DETONATED  ·  {0} HOSTILES VAPORIZED",
                          {std::to_string(ctx.extras.nukeDetonateKills)}),
-                      T("overdrive.duel_rew_nuke_desc", "Press [F5] to clear 90% of wave & strip VEX shield"),
+                      T("overdrive.nuke_detonated_sub", "Orbital strike impact confirmed"),
                       Color{255, 198, 56, 255}, ctx.extras.nukeDetonateSince, 2.8f);
     }
     if (ctx.extras.duelEndSince >= 0.0f && ctx.extras.duelEndSince < 3.4f && ctx.extras.duelEndReward > 0) {
@@ -2421,10 +2422,13 @@ void drawOverdriveDuelBanner(const HudContext& ctx, float pulse) {
                                                  {rName})
                                             : Tf("overdrive.duel_solo_lost_banner",
                                                  "CHALLENGE FAILED  ·  PRIZE FORFEIT ({0})", {rName}))
-                                     : Tf("overdrive.duel_winner_banner", "DUEL WINNER: {0}  ·  PRIZE: {1}",
-                                          {ctx.extras.duelEndWinner.empty() ? std::string("Player 1")
-                                                                            : ctx.extras.duelEndWinner,
-                                           rName});
+                                     : (ctx.extras.duelEndWon
+                                            ? Tf("overdrive.duel_winner_banner", "DUEL WINNER: {0}  ·  PRIZE: {1}",
+                                                 {ctx.extras.duelEndWinner.empty() ? std::string("Player 1")
+                                                                                   : ctx.extras.duelEndWinner,
+                                                  rName})
+                                            : Tf("overdrive.duel_draw_banner",
+                                                 "DUEL DRAW  ·  NO WINNER — PRIZE FORFEIT ({0})", {rName}));
         drawBannerBox(ctx.extras.duelEndWon ? "trophy_cup" : "warning", head, rewardDesc(rew),
                       ctx.extras.duelEndWon ? Color{255, 212, 52, 255} : Color{255, 92, 74, 255},
                       ctx.extras.duelEndSince, 3.4f);

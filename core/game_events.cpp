@@ -485,7 +485,10 @@ bool Game::pickUpLootItem(std::size_t index) {
         break;
     }
     case LOOT_RENTAL_WEAPON: {
-        if (s.ksJuggernaut.suitActive) return false;
+        if (s.ksJuggernaut.suitActive || p_.rouletteActive ||
+            s.overdrive.tempWeapon != OverdriveTempWeapon::None) {
+            return false;
+        }
         const int wkIdx = std::clamp(item.weapon, 0, WEAPON_COUNT - 1);
         const WeaponClass wk = static_cast<WeaponClass>(wkIdx);
         const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
@@ -1252,6 +1255,12 @@ void Game::moveMortar() {
                 const float rad = hit.radius > 0.0f ? hit.radius : od.artilleryRadius;
                 const std::size_t evStart = events_.size();
                 {
+                    struct EnvGuard {
+                        bool& flag;
+                        bool prev;
+                        explicit EnvGuard(bool& f) : flag(f), prev(f) { f = true; }
+                        ~EnvGuard() { flag = prev; }
+                    } envGuard(environmentalDamage_);
                     const SourceScope source(source_, {KillSource::Other, -1});
                     const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::ArtilleryPanic, EnemyType::Soldier});
                     explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, rad, od.artilleryDamage, 1.0f, false);

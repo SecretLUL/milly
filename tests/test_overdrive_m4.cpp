@@ -131,15 +131,22 @@ TEST_CASE("Overdrive M4 Draft Cadence, Solo Filter, Tier 3 Cap & Timeout Auto-Pi
         clearWaveQuick(g);
         REQUIRE(g.state().overdrive.evacVoteActive);
 
-        // [F6] chooses Overdrive -> engages Overdrive + opens W10 boss Run-Upgrade draft
+        // [F6] chooses Overdrive -> engages Overdrive; W10 first-activation draft waits past the 1.0 s silence
         g.step({BTN_CHOICE_2, PI, 0.0f});
         CHECK(g.state().overdrive.active);
         CHECK_FALSE(g.state().overdrive.evacVoteActive);
-        CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::UpgradeCards);
-        CHECK(hasEvent(g, EventKind::UpgradeDraftStart));
+        CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::None);
+        CHECK_FALSE(hasEvent(g, EventKind::UpgradeDraftStart));
 
-        // Pick Card 1 via [F5] (release buttons for 1 tick first because prevButtons held BTN_CHOICE_2)
-        g.step({0u, PI, 0.0f});
+        bool draftStarted = false;
+        for (int t = 0; t < seconds(1.6f); ++t) {
+            g.step({0u, PI, 0.0f});
+            if (hasEvent(g, EventKind::UpgradeDraftStart)) draftStarted = true;
+        }
+        CHECK(draftStarted);
+        CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::UpgradeCards);
+
+        // Pick Card 1 via [F5]
         const std::uint8_t card0 = g.state().player.overdrive.promptOptions[0];
         REQUIRE(card0 < RUN_UPGRADE_COUNT);
         g.step({BTN_CHOICE_1, PI, 0.0f});

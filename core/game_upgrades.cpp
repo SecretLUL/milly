@@ -27,12 +27,6 @@ float tierValue(int tier, float t1, float t2, float t3) {
     return tier == 1 ? t1 : 0.0f;
 }
 
-int tierValueInt(int tier, int t1, int t2, int t3) {
-    if (tier >= 3) return t3;
-    if (tier == 2) return t2;
-    return tier == 1 ? t1 : 0;
-}
-
 } // namespace
 
 int Game::upgradeTier(RunUpgrade u) const {
@@ -53,21 +47,27 @@ bool Game::shouldOfferUpgradeAfterWave(int wave) const {
 
 bool Game::offerRunUpgradeDraftForActivePlayer(int playerSlot) {
     if (!map_.waves || pvpActive_) return false;
+    const bool soloRules = isOverdriveSoloRules();
     std::vector<std::uint8_t> pool;
     pool.reserve(RUN_UPGRADE_COUNT);
     for (int i = 0; i < RUN_UPGRADE_COUNT; ++i) {
         const auto u = static_cast<RunUpgrade>(i);
-        if (!coopActive_ && isCoopOnlyUpgrade(u)) continue;
+        if (soloRules && isCoopOnlyUpgrade(u)) continue;
         if (s_.player.overdrive.upgradeTiers[static_cast<std::size_t>(i)] >= RUN_UPGRADE_MAX_TIER) continue;
         pool.push_back(static_cast<std::uint8_t>(i));
     }
     if (pool.empty()) return false;
 
+    OverdrivePlayerState& op = s_.player.overdrive;
+    if (op.promptKind != OverdrivePromptKind::None) {
+        if (p_.upgradePromptsQueued < 8) ++p_.upgradePromptsQueued;
+        return true;
+    }
+
     for (std::size_t i = pool.size(); i > 1; --i) {
         std::swap(pool[i - 1], pool[rng_.nextInt(static_cast<std::uint32_t>(i))]);
     }
 
-    OverdrivePlayerState& op = s_.player.overdrive;
     op.promptKind = OverdrivePromptKind::UpgradeCards;
     op.promptRemaining = std::max(values_->overdrive.upgradePickDuration, 1.0f);
     op.promptOptions = {0xFFu, 0xFFu, 0xFFu};
@@ -98,13 +98,17 @@ void Game::offerRunUpgradeDraftToAll() {
 
 bool Game::anyPlayerHasUpgradePrompt() const {
     if (!coopActive_) {
-        return s_.player.overdrive.promptKind == OverdrivePromptKind::UpgradeCards;
+        return s_.player.overdrive.promptKind != OverdrivePromptKind::None ||
+               p_.upgradePromptsQueued > 0 || p_.dictatorPromptQueued;
     }
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         const PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
         if (!sl.occupied) continue;
         const OverdrivePlayerState& op = (p == activePlayer_) ? s_.player.overdrive : sl.player.overdrive;
-        if (op.promptKind == OverdrivePromptKind::UpgradeCards) return true;
+        const PlayerInternal& pi = (p == activePlayer_) ? p_ : sl.internal;
+        if (op.promptKind != OverdrivePromptKind::None || pi.upgradePromptsQueued > 0 || pi.dictatorPromptQueued) {
+            return true;
+        }
     }
     return false;
 }
@@ -131,6 +135,10 @@ void Game::applyRunUpgradeChoice(int playerSlot, int optionIdx) {
     updatePlayerBuffs();
     refreshOverdriveTeammateVisuals();
 
+    while (p_.upgradePromptsQueued > 0) {
+        --p_.upgradePromptsQueued;
+        if (offerRunUpgradeDraftForActivePlayer(playerSlot)) return;
+    }
     if (p_.dictatorPromptQueued) {
         offerDictatorPromptForActivePlayer(playerSlot);
         return;
@@ -190,13 +198,19 @@ void Game::penalizeBleedoutUpgradeLoss(int playerSlot) {
 void Game::flushEndlessRushRefill() {
     if (!p_.endlessRushRefillPending) return;
     p_.endlessRushRefillPending = false;
-    if (s_.player.dead || s_.player.downed || s_.player.bledOut || s_.player.ksJuggernaut.suitActive) return;
+    if (s_.player.dead || s_.player.downed || s_.player.bledOut || s_.player.ksJuggernaut.suitActive ||
+        s_.player.knifeEquipped || weapon_.magazine <= 0) {
+        return;
+    }
 
     s_.weapon.ammo = std::max(s_.weapon.ammo, weapon_.magazine);
-    if (s_.weapon.reloading) {
+    if (s_.weapon.reloading && !p_.reloadUnderbarrel && !p_.fieldExtra.smLoadingSpecial) {
         s_.weapon.reloading = false;
         s_.weapon.reloadRatio = 0.0f;
+        s_.weapon.reloadTime = 0.0f;
+        s_.weapon.chamberRatio = 0.0f;
         p_.reloadRem = 0.0f;
+        p_.reloadUnderbarrel = false;
         emit(EventKind::ReloadEnd, eye());
     }
     syncWeaponState();

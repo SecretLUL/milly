@@ -12,8 +12,43 @@ namespace milly {
 
 using namespace game_helpers;
 
+void Game::resetPlayerOverdriveInternal(PlayerInternal& pi) {
+    pi.rouletteActive = false;
+    pi.rouletteSlot = 0;
+    pi.rouletteWeaponSeed = 0;
+    pi.rouletteWeaponBuild = Build{};
+    pi.rouletteTimer = 0.0f;
+    pi.rouletteKills = 0;
+    pi.rouletteSwapPending = false;
+    pi.toxicFogAccum = 0.0f;
+    pi.bloodlustSpeedRem = 0.0f;
+    pi.oneShotGraceRem = 0.0f;
+    pi.endlessRushStacks = 0;
+    pi.endlessRushRem = 0.0f;
+    pi.endlessRushRefillPending = false;
+    pi.fireTrailCooldown = 0.0f;
+    pi.emergencyNukeCooldown = 0.0f;
+    pi.kamikazeReloadCooldown = 0.0f;
+    pi.chainLightningArcsTick = 0;
+    pi.tempWepSaved = false;
+    pi.tempWepSlot = 0;
+    pi.savedTempReloadCounter = 0;
+    pi.forbiddenMinigunSpin = 0.0f;
+    pi.forbiddenMinigunSpinning = false;
+    pi.forbiddenMinigunShotTimer = 0.0f;
+    pi.forbiddenMinigunShotCounter = 0;
+    pi.vexArmorApplied = false;
+    pi.savedVexArmorMax = 0.0f;
+    pi.vexCannonShotTimer = 0.0f;
+    pi.vexCannonShotCounter = 0;
+    pi.killTaxWavesRem = 0;
+    pi.dictatorPromptQueued = false;
+    pi.upgradePromptsQueued = 0;
+    pi.clownSurvivorRem = 0.0f;
+}
+
 void Game::resetOverdriveState() {
-    restoreAllOverdriveTempWeapons();
+    restoreAllOverdriveTempWeapons(false);
     restoreAllWeaponRoulettes();
     s_.overdrive = OverdriveWorldState{};
     s_.overdrive.evacZonePos = computeEvacZonePos();
@@ -27,6 +62,8 @@ void Game::resetOverdriveState() {
     miniSpawnTimer_ = 0.0f;
     chainReactionDepth_ = 0;
     toxicFogGraceRem_ = 0.0f;
+    delayedUpgradeDraftTimer_ = 0.0f;
+    environmentalDamage_ = false;
     nextCrateWave_ = 0;
     crateScheduledForWave_ = false;
     crateSpawnTimer_ = -1.0f;
@@ -44,57 +81,13 @@ void Game::resetOverdriveState() {
     duelLastFinalSec_ = 6;
     dictatorMutatorPending_ = ChaosMutator::None;
     s_.player.overdrive = OverdrivePlayerState{};
-    p_.toxicFogAccum = 0.0f;
-    p_.bloodlustSpeedRem = 0.0f;
-    p_.oneShotGraceRem = 0.0f;
-    p_.rouletteSwapPending = false;
-    p_.endlessRushStacks = 0;
-    p_.endlessRushRem = 0.0f;
-    p_.endlessRushRefillPending = false;
-    p_.fireTrailCooldown = 0.0f;
-    p_.emergencyNukeCooldown = 0.0f;
-    p_.chainLightningArcsTick = 0;
-    p_.tempWepSaved = false;
-    p_.tempWepSlot = 0;
-    p_.forbiddenMinigunSpin = 0.0f;
-    p_.forbiddenMinigunSpinning = false;
-    p_.forbiddenMinigunShotTimer = 0.0f;
-    p_.forbiddenMinigunShotCounter = 0;
-    p_.vexArmorApplied = false;
-    p_.savedVexArmorMax = 0.0f;
-    p_.vexCannonShotTimer = 0.0f;
-    p_.vexCannonShotCounter = 0;
-    p_.killTaxWavesRem = 0;
-    p_.dictatorPromptQueued = false;
-    p_.clownSurvivorRem = 0.0f;
+    resetPlayerOverdriveInternal(p_);
     chainLightningDepth_ = 0;
     focusFireDepth_ = 0;
     if (coopActive_) {
         for (PlayerSlot& sl : slots_) {
             sl.player.overdrive = OverdrivePlayerState{};
-            sl.internal.toxicFogAccum = 0.0f;
-            sl.internal.bloodlustSpeedRem = 0.0f;
-            sl.internal.oneShotGraceRem = 0.0f;
-            sl.internal.rouletteSwapPending = false;
-            sl.internal.endlessRushStacks = 0;
-            sl.internal.endlessRushRem = 0.0f;
-            sl.internal.endlessRushRefillPending = false;
-            sl.internal.fireTrailCooldown = 0.0f;
-            sl.internal.emergencyNukeCooldown = 0.0f;
-            sl.internal.chainLightningArcsTick = 0;
-            sl.internal.tempWepSaved = false;
-            sl.internal.tempWepSlot = 0;
-            sl.internal.forbiddenMinigunSpin = 0.0f;
-            sl.internal.forbiddenMinigunSpinning = false;
-            sl.internal.forbiddenMinigunShotTimer = 0.0f;
-            sl.internal.forbiddenMinigunShotCounter = 0;
-            sl.internal.vexArmorApplied = false;
-            sl.internal.savedVexArmorMax = 0.0f;
-            sl.internal.vexCannonShotTimer = 0.0f;
-            sl.internal.vexCannonShotCounter = 0;
-            sl.internal.killTaxWavesRem = 0;
-            sl.internal.dictatorPromptQueued = false;
-            sl.internal.clownSurvivorRem = 0.0f;
+            resetPlayerOverdriveInternal(sl.internal);
         }
     }
 }
@@ -186,7 +179,9 @@ void Game::handleOverdriveInput(const Input& in, int playerSlot) {
     }
 
     if (s_.player.overdrive.promptKind == OverdrivePromptKind::None && choice == 1 &&
-        s_.player.overdrive.tacticalNukeArmed && !s_.player.dead && !s_.player.bledOut) {
+        s_.player.overdrive.tacticalNukeArmed && !s_.player.dead && !s_.player.bledOut &&
+        s_.waves.phase == WavePhase::Combat &&
+        (livingSoldiers() > 0 || !queue_.empty() || !miniQueue_.empty())) {
         detonateTacticalNuke(playerSlot);
     }
 }
@@ -263,9 +258,17 @@ void Game::resolveOverdriveVote() {
     events_.back().value = firstActivation ? 1 : 2;
     if (coopActive_) events_.back().player = -1;
     if (shouldOfferUpgradeAfterWave(s_.waves.wave)) {
-        offerRunUpgradeDraftToAll();
-        if (anyPlayerHasUpgradePrompt()) {
-            s_.waves.remaining = std::max(s_.waves.remaining, std::max(values_->overdrive.upgradePickDuration, 4.5f));
+        if (firstActivation) {
+            // Delay the first Overdrive draft until after the 1.0 s silence + klaxon sequence so audio silence
+            // stays unbroken and the cards HUD does not jump downward when the hazard banner appears.
+            delayedUpgradeDraftTimer_ = 1.5f;
+            s_.waves.remaining =
+                std::max(s_.waves.remaining, std::max(values_->overdrive.upgradePickDuration, 4.5f) + 1.5f);
+        } else {
+            offerRunUpgradeDraftToAll();
+            if (anyPlayerHasUpgradePrompt()) {
+                s_.waves.remaining = std::max(s_.waves.remaining, std::max(values_->overdrive.upgradePickDuration, 4.5f));
+            }
         }
     }
     refreshOverdriveTeammateVisuals();
@@ -836,7 +839,7 @@ OverdrivePlayerState Game::overdrivePlayerForSlot(int slot) const {
     if (slot < 0 || slot >= MAX_COOP_PLAYERS) return {};
     const PlayerSlot& sl = slots_[static_cast<std::size_t>(slot)];
     if (!sl.occupied) return {};
-    return sl.player.overdrive;
+    return (slot == activePlayer_) ? s_.player.overdrive : sl.player.overdrive;
 }
 
 void Game::refreshOverdriveTeammateVisuals() {
@@ -845,7 +848,7 @@ void Game::refreshOverdriveTeammateVisuals() {
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         const PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
         if (!sl.occupied) continue;
-        const OverdrivePlayerState& op = sl.player.overdrive;
+        const OverdrivePlayerState& op = (p == activePlayer_) ? s_.player.overdrive : sl.player.overdrive;
         const bool godMode = op.godModeRemaining > 0.01f;
         const bool aggro = op.aggroMagnetRemaining > 0.01f;
         const bool hudDisrupt = op.hudDisruptRemaining > 0.01f;
@@ -914,10 +917,19 @@ void Game::applyOneShotFiestaToPlayers() {
     const float targetHp = static_cast<float>(std::max(values_->overdrive.oneshotPlayerHits, 1)) * 50.0f;
     auto applyOne = [&](PlayerState& p) {
         p.healthMax = targetHp;
-        p.health = std::min(p.health, targetHp);
-        p.armorMax = 0.0f;
-        p.armor = 0.0f;
-        p.plateRatio = 0.0f;
+        if (!p.dead && !p.downed && !p.bledOut) {
+            p.health = targetHp;
+        } else {
+            p.health = std::min(p.health, targetHp);
+        }
+        if (p.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon) {
+            p.armorMax = std::max(values_->overdrive.vexModeArmor, 50.0f);
+            p.armor = std::min(p.armor, p.armorMax);
+        } else {
+            p.armorMax = 0.0f;
+            p.armor = 0.0f;
+            p.plateRatio = 0.0f;
+        }
     };
     if (!coopActive_) {
         applyOne(s_.player);
@@ -925,13 +937,18 @@ void Game::applyOneShotFiestaToPlayers() {
         for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
             if (!slots_[static_cast<std::size_t>(p)].occupied) continue;
             applyOne(slots_[static_cast<std::size_t>(p)].player);
+            if (p == activePlayer_) applyOne(s_.player);
         }
     }
 }
 
 void Game::applyWeaponRouletteSwap(bool initial) {
     if (!map_.waves) return;
-    if (s_.player.ksJuggernaut.suitActive) return;
+    if (s_.player.ksJuggernaut.suitActive || s_.player.overdrive.tempWeapon != OverdriveTempWeapon::None) return;
+
+    if (p_.downedBackupPistolActive) {
+        endDownedPistol();
+    }
 
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int curActive = std::clamp(s_.activeWeapon, 0, n - 1);
@@ -949,10 +966,6 @@ void Game::applyWeaponRouletteSwap(bool initial) {
         p_.savedRouletteReloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(slot)];
         p_.rouletteActive = true;
         p_.rouletteSlot = slot;
-    }
-
-    if (p_.downedBackupPistolActive && slot == 1) {
-        endDownedPistol();
     }
 
     WeaponClass nextKind = static_cast<WeaponClass>(rng_.nextInt(static_cast<std::uint32_t>(WEAPON_COUNT)));
@@ -985,6 +998,8 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     p_.rouletteWeaponKind = nextKind;
     p_.rouletteWeaponBuild = rBuild;
     p_.rouletteWeaponSeed = seed;
+    s_.player.overdrive.rouletteSlot = static_cast<std::uint8_t>(slot);
+    s_.player.overdrive.rouletteSeed = seed;
     p_.rouletteTimer = std::max(values_->overdrive.rouletteInterval, 2.0f);
     p_.rouletteKills = 0;
     p_.rouletteSwapPending = false;
@@ -1103,6 +1118,8 @@ void Game::restoreWeaponRoulette() {
     p_.rouletteTimer = 0.0f;
     p_.rouletteKills = 0;
     p_.rouletteSwapPending = false;
+    s_.player.overdrive.rouletteSlot = 0;
+    s_.player.overdrive.rouletteSeed = 0;
     updatePlayerBuffs();
     syncWeaponState();
 }
@@ -1120,7 +1137,7 @@ void Game::restoreAllWeaponRoulettes() {
 }
 
 void Game::startOverdriveWave(int waveNumber) {
-    endOverdriveWave();
+    endOverdriveWave(false);
     if (!s_.overdrive.active) return;
 
     if (waveNumber > values_->overdrive.fromWave) {
@@ -1213,19 +1230,20 @@ void Game::startOverdriveWave(int waveNumber) {
             PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
             if (!sl.occupied) continue;
             sl.player.overdrive.killTaxActive = (sl.internal.killTaxWavesRem > 0);
+            if (p == activePlayer_) s_.player.overdrive.killTaxActive = sl.player.overdrive.killTaxActive;
         }
     }
     refreshOverdriveTeammateVisuals();
 }
 
-void Game::endOverdriveWave() {
+void Game::endOverdriveWave(bool advanceWave) {
     if (s_.overdrive.duelActive) {
         finishDuel();
     }
     duelScheduledForWave_ = false;
     duelScheduleTimer_ = -1.0f;
     const bool hadOneShot = hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta);
-    restoreAllOverdriveTempWeapons();
+    restoreAllOverdriveTempWeapons(true);
     restoreAllWeaponRoulettes();
     s_.overdrive.mutators = {ChaosMutator::None, ChaosMutator::None};
     s_.overdrive.crateActive = false;
@@ -1251,7 +1269,7 @@ void Game::endOverdriveWave() {
         pi.toxicFogAccum = 0.0f;
         pi.bloodlustSpeedRem = 0.0f;
         pi.oneShotGraceRem = 0.0f;
-        if (pi.killTaxWavesRem > 0) {
+        if (advanceWave && pi.killTaxWavesRem > 0) {
             --pi.killTaxWavesRem;
         }
         ps.overdrive.killTaxActive = (pi.killTaxWavesRem > 0);
@@ -1262,6 +1280,9 @@ void Game::endOverdriveWave() {
             ps.health = std::min(ps.health, ps.healthMax);
             const ArmorValues& av = values_->armor;
             ps.armorMax = static_cast<float>(av.plates + pk.vestPlates) * av.pointsPerPlate * armorFactor;
+            if (ps.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon) {
+                ps.armorMax += std::max(values_->overdrive.vexModeArmor, 50.0f);
+            }
         }
     };
     if (!coopActive_) {
@@ -1271,8 +1292,8 @@ void Game::endOverdriveWave() {
         for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
             PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
             if (!sl.occupied) continue;
-            resetPlayerTransient(sl.player, sl.internal, sl.perk);
             const PlayerContextScope ctx(*this, p);
+            resetPlayerTransient(s_.player, p_, perk_);
             updatePlayerBuffs();
         }
     }
@@ -1368,6 +1389,7 @@ void Game::updateOverdrivePlayerTick() {
     p_.oneShotGraceRem = std::max(p_.oneShotGraceRem - DT, 0.0f);
     p_.chainLightningArcsTick = 0;
     p_.emergencyNukeCooldown = std::max(p_.emergencyNukeCooldown - DT, 0.0f);
+    p_.kamikazeReloadCooldown = std::max(p_.kamikazeReloadCooldown - DT, 0.0f);
     p_.fireTrailCooldown = std::max(p_.fireTrailCooldown - DT, 0.0f);
     if (p_.endlessRushRem > 0.0f) {
         p_.endlessRushRem = std::max(p_.endlessRushRem - DT, 0.0f);
@@ -1376,10 +1398,18 @@ void Game::updateOverdrivePlayerTick() {
         }
     }
     flushEndlessRushRefill();
-    tickRunUpgradePrompt(activePlayer_);
-    tickDictatorPrompt(activePlayer_);
-    if (p_.dictatorPromptQueued && s_.player.overdrive.promptKind == OverdrivePromptKind::None) {
-        offerDictatorPromptForActivePlayer(activePlayer_);
+    if (!s_.overdrive.evacVoteActive) {
+        tickRunUpgradePrompt(activePlayer_);
+        tickDictatorPrompt(activePlayer_);
+        if (s_.player.overdrive.promptKind == OverdrivePromptKind::None) {
+            while (p_.upgradePromptsQueued > 0) {
+                --p_.upgradePromptsQueued;
+                if (offerRunUpgradeDraftForActivePlayer(activePlayer_)) break;
+            }
+            if (s_.player.overdrive.promptKind == OverdrivePromptKind::None && p_.dictatorPromptQueued) {
+                offerDictatorPromptForActivePlayer(activePlayer_);
+            }
+        }
     }
 
     bool refreshVisuals = false;
@@ -1459,16 +1489,29 @@ void Game::updateOverdrivePlayerTick() {
     if (hasChaosMutator(s_.overdrive, ChaosMutator::Bloodlust) && s_.waves.sinceWaveStart >= 2.0f &&
         !p.dead && !p.downed && !p.bledOut && !invulnerable_ && !fieldNewDamageShield() &&
         p.overdrive.godModeRemaining <= 0.0f) {
-        const float drain = std::max(od.bloodlustDrainDps, 0.0f) * DT;
+        const float reviveFactor =
+            (p.reviveShieldRemaining > 0.0f) ? std::clamp(values_->coop.reviveShieldFactor, 0.0f, 1.0f) : 1.0f;
+        const float drain = std::max(od.bloodlustDrainDps, 0.0f) * DT * reviveFactor;
         if (drain > 0.0f) {
-            const float loss = std::min(p.health, drain);
-            p.health -= loss;
-            s_.hud.damageTaken += loss;
-            p_.waveDamageTaken = true;
-            if (p.health <= 0.0f) {
-                p.health = 0.01f;
-                const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::Bloodlust, EnemyType::Soldier});
-                damagePlayer(1.0f, p.pos);
+            if (p.ksJuggernaut.suitActive) {
+                // Drain Juggernaut Suit armor at the normal Bloodlust rate without 60 Hz damagePlayer/hit-arrow spam.
+                const float suitLoss = std::min(p.ksJuggernaut.armor, drain);
+                p.ksJuggernaut.armor -= suitLoss;
+                s_.hud.damageTaken += suitLoss;
+                p_.waveDamageTaken = true;
+                if (p.ksJuggernaut.armor <= 0.5f) {
+                    ksJuggernautDamage(1.0f);
+                }
+            } else {
+                const float loss = std::min(p.health, drain);
+                p.health -= loss;
+                s_.hud.damageTaken += loss;
+                p_.waveDamageTaken = true;
+                if (p.health <= 0.0f) {
+                    p.health = 0.01f;
+                    const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::Bloodlust, EnemyType::Soldier});
+                    damagePlayer(1.0f, p.pos);
+                }
             }
         }
     }

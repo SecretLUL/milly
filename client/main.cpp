@@ -1228,6 +1228,7 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
     hudExtras.friendlyFireDowned = a.banner.lastFfDowned;
     hudExtras.friendlyFireName = a.banner.lastFfName;
     hudExtras.coopActive = f.coopInGame;
+    hudExtras.onlineSolo = f.coopInGame && a.coop->isSolo();
     hudExtras.pingMs = a.coop->pingMs();
     hudExtras.allUnlocked = a.coop->allUnlocked();
     hudExtras.ownSlot = f.coopInGame ? static_cast<std::int8_t>(a.coop->ownSlot()) : 0;

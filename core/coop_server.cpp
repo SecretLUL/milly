@@ -1374,10 +1374,13 @@ void CoopServer::stepRoom(Room& room) {
             --c.pvpSpawnLookGraceTicks;
         }
     }
+    const WavePhase prevWavePhase = room.game->state().waves.phase;
     room.game->stepCoop(inputs, active, lagTick, lagFrac);
     const bool pvpRoundReset =
         room.isPvp1v1 && (room.game->state().pvp.round != prevPvpRound ||
                           (prevPvpPhase != PvpPhase::Freeze && room.game->state().pvp.phase == PvpPhase::Freeze));
+    const bool waveEndedNow = !room.isPvp1v1 && prevWavePhase != WavePhase::End &&
+                              room.game->state().waves.phase == WavePhase::End;
     if (pvpRoundReset) {
         const std::uint32_t roundTick = room.game->coopTick();
         for (int p = 0; p < room.maxPlayers(); ++p) {
@@ -1394,7 +1397,7 @@ void CoopServer::stepRoom(Room& room) {
         }
     }
     sendRoundData(room);
-    if (pvpRoundReset) {
+    if (pvpRoundReset || waveEndedNow) {
         for (int p = 0; p < room.maxPlayers(); ++p) {
             if (room.clients[static_cast<std::size_t>(p)].occupied) {
                 sendImmediateSnapshot(room, p);

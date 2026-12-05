@@ -51,6 +51,7 @@ struct HudExtras {
     float plateBreakSince = 100.0f;           // seconds since an armor plate broke
     // Co-op & Scoreboard
     bool coopActive = false;
+    bool onlineSolo = false;
     int pingMs = 0;
     bool allUnlocked = false;
     bool spectatorFirstPerson = true;

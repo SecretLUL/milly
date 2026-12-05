@@ -63,6 +63,9 @@ bool isLocallyPredictedEvent(EventKind kind) {
     case EventKind::MinigunEmpty:
     // Special magazine completion locally predicted (prevents duplicate sound on co-op client)
     case EventKind::SpecialMagLoaded:
+    // v3.0 Overdrive temp weapons locally predicted (0 ms)
+    case EventKind::VexCannonShot:
+    case EventKind::PeaShooterShot:
         return true;
     default:
         return false;
@@ -425,11 +428,33 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         game->applyClientPvpMirrorLoadout(static_cast<int>(snap.pvp.round));
         lastAppliedPvpMirrorRound_ = static_cast<int>(snap.pvp.round);
     }
+    // v18: apply Overdrive world + own player state BEFORE syncClientWeapon() so ForbiddenRpg,
+    // PeaShooter, and WeaponRoulette seed/slot are reconstructed with exact server values.
+    const OverdriveTempWeapon prevTempWeapon = s.player.overdrive.tempWeapon;
+    const std::uint32_t prevRouletteSeed = s.player.overdrive.rouletteSeed;
+    const std::uint8_t prevRouletteSlot = s.player.overdrive.rouletteSlot;
+    if (snap.hasOverdrive) {
+        s.overdrive = lastOverdrive_.world;
+        s.player.overdrive = lastOverdrive_.player;
+        s.hud.duelWins = s.player.overdrive.roundDuelWins;
+        s.hud.mysteryCrates = s.player.overdrive.roundMysteryCrates;
+        s.hud.maxCrownStacks = s.player.overdrive.roundMaxCrownStacks;
+    } else {
+        s.overdrive = OverdriveWorldState{};
+        s.player.overdrive = OverdrivePlayerState{};
+        lastOverdrive_ = PacketOverdriveWorld{};
+    }
+    const bool overdriveWeaponChanged =
+        (prevTempWeapon != s.player.overdrive.tempWeapon) ||
+        (prevRouletteSeed != s.player.overdrive.rouletteSeed) ||
+        (prevRouletteSlot != s.player.overdrive.rouletteSlot);
+
     const int targetSlots = std::clamp(snap.weaponCount, 2, STATE_WEAPON_SLOTS);
     bool weaponMismatch = (s.activeWeapon != snap.activeWeapon) ||
                           (s.weapon.weaponClass != snap.weapon.weaponClass) ||
                           (s.weaponCount != targetSlots) ||
                           rentalChanged ||
+                          overdriveWeaponChanged ||
                           (s.weapon.magazine != snap.weapon.magazine) ||
                           (s.weapon.underbarrelKind != snap.weapon.underbarrelKind) ||
                           (s.weapon.fireMode != snap.weapon.fireMode);
@@ -567,13 +592,8 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         s.fieldKs = FieldKsWorld{};
         lastFieldKs_ = PacketFieldKsWorld{}; // also reset tick: after "Again", counting starts fresh
     }
-    // v18: Overdrive world + own Overdrive player state arrive in PacketOverdriveWorld.
+    // v18: mirror synced Overdrive teammate counters onto s.teammates (world/player were applied before syncClientWeapon).
     if (snap.hasOverdrive) {
-        s.overdrive = lastOverdrive_.world;
-        s.player.overdrive = lastOverdrive_.player;
-        s.hud.duelWins = s.player.overdrive.roundDuelWins;
-        s.hud.mysteryCrates = s.player.overdrive.roundMysteryCrates;
-        s.hud.maxCrownStacks = s.player.overdrive.roundMaxCrownStacks;
         for (TeammateState& tm : s.teammates) {
             for (const OverdriveTeammateVisual& tv : s.overdrive.teammateVisuals) {
                 if (static_cast<int>(tv.slot) == tm.slot) {
@@ -584,10 +604,6 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
                 }
             }
         }
-    } else {
-        s.overdrive = OverdriveWorldState{};
-        s.player.overdrive = OverdrivePlayerState{};
-        lastOverdrive_ = PacketOverdriveWorld{};
     }
 }
 
@@ -602,7 +618,8 @@ void CoopClient::applyEvents(World& world, const PacketEvents& ep) {
             const EnemyType type = static_cast<EnemyType>(ev.value & 0xF);
             const int part = (ev.value >> 4) & 0xFF;
             const bool helmet = (ev.value & (1 << 12)) != 0;
-            game->spawnClientCorpse(type, helmet, ev.pos, ev.strength, ev.delay, part, ev.direction);
+            const bool mini = (ev.value & (1 << 13)) != 0;
+            game->spawnClientCorpse(type, helmet, ev.pos, ev.strength, ev.delay, part, ev.direction, mini);
             continue;
         }
         // Do not play own locally predicted sounds twice.

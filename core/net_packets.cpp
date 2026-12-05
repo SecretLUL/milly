@@ -1756,12 +1756,14 @@ std::vector<std::uint8_t> packOverdriveWorld(const PacketOverdriveWorld& p) {
         }
     }
     if (hasPlayer) {
-        // Pack 11 upgrade tiers (2 bits each -> 22 bits in 3 bytes)
+        // Pack 11 upgrade tiers (2 bits each -> 22 bits in 3 bytes); bit 22 flags active WeaponRoulette seed.
         std::uint32_t tierBits = 0u;
         for (int i = 0; i < RUN_UPGRADE_COUNT; ++i) {
             const std::uint32_t t = static_cast<std::uint32_t>(std::min<int>(op.upgradeTiers[static_cast<std::size_t>(i)], RUN_UPGRADE_MAX_TIER));
             tierBits |= (t << (i * 2));
         }
+        const bool hasRoulette = op.rouletteSeed != 0u;
+        if (hasRoulette) tierBits |= (1u << 22);
         w.u8(static_cast<std::uint8_t>(tierBits & 0xFFu));
         w.u8(static_cast<std::uint8_t>((tierBits >> 8) & 0xFFu));
         w.u8(static_cast<std::uint8_t>((tierBits >> 16) & 0xFFu));
@@ -1793,6 +1795,10 @@ std::vector<std::uint8_t> packOverdriveWorld(const PacketOverdriveWorld& p) {
         w.u8(op.roundDuelWins);
         w.u8(op.roundMysteryCrates);
         w.u8(op.roundMaxCrownStacks);
+        if (hasRoulette) {
+            w.u8(op.rouletteSlot);
+            w.u32(op.rouletteSeed);
+        }
     }
     return w.buf;
 }
@@ -1929,6 +1935,9 @@ bool unpackOverdriveWorld(const std::uint8_t* data, std::size_t size, PacketOver
             op.aggroMagnetRemaining = unpackTenths16(rem10);
         }
         if (!r.u8(op.roundDuelWins) || !r.u8(op.roundMysteryCrates) || !r.u8(op.roundMaxCrownStacks)) return false;
+        if ((tierBits & (1u << 22)) != 0u) {
+            if (!r.u8(op.rouletteSlot) || !r.u32(op.rouletteSeed)) return false;
+        }
     }
     return r.ok;
 }

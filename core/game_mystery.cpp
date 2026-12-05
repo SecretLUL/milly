@@ -109,11 +109,12 @@ MysteryOutcome Game::rollMysteryOutcome() {
         }
     }
 
+    const bool soloRules = isOverdriveSoloRules();
     std::vector<MysteryOutcome> tricks;
     tricks.reserve(4);
     for (MysteryOutcome m : {MysteryOutcome::ClownTrap, MysteryOutcome::AggroMagnet,
                              MysteryOutcome::SelfishDeal, MysteryOutcome::PeaShooter}) {
-        if (!coopActive_ && isCoopOnlyMystery(m)) continue;
+        if (soloRules && isCoopOnlyMystery(m)) continue;
         tricks.push_back(m);
     }
     if (tricks.empty()) return MysteryOutcome::PeaShooter;
@@ -197,11 +198,16 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
         const PlayerContextScope ctx(*this, safeSlot);
         s_.player.overdrive.godModeRemaining = std::max(od.godModeDuration, 1.0f);
         s_.player.health = s_.player.healthMax;
-        s_.weapon.ammo = std::max(s_.weapon.ammo, weapon_.magazine);
-        if (s_.weapon.reloading) {
-            s_.weapon.reloading = false;
-            s_.weapon.reloadRatio = 0.0f;
-            p_.reloadRem = 0.0f;
+        if (!s_.player.knifeEquipped && !s_.player.ksJuggernaut.suitActive && weapon_.magazine > 0) {
+            s_.weapon.ammo = std::max(s_.weapon.ammo, weapon_.magazine);
+            if (s_.weapon.reloading && !p_.reloadUnderbarrel && !p_.fieldExtra.smLoadingSpecial) {
+                s_.weapon.reloading = false;
+                s_.weapon.reloadRatio = 0.0f;
+                s_.weapon.reloadTime = 0.0f;
+                s_.weapon.chamberRatio = 0.0f;
+                p_.reloadRem = 0.0f;
+                p_.reloadUnderbarrel = false;
+            }
         }
         updatePlayerBuffs();
         syncWeaponState();
@@ -266,6 +272,7 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
 
         int living = livingSoldiers();
         const int cap = maxSimultaneousEnemies();
+        int spawned = 0;
         for (int k = 0; k < desiredCount && living < cap; ++k) {
             const float ang = (2.0f * PI * static_cast<float>(k)) / static_cast<float>(desiredCount) + rng_.range(-0.25f, 0.25f);
             const float rad = rng_.range(4.5f, 9.0f);
@@ -281,6 +288,7 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
             const int idx = spawnBombers ? occupySlot(EnemyType::Bomber, pos, facing)
                                          : occupyMiniSlot(EnemyType::Rusher, pos, facing);
             if (idx < 0) break;
+            ++spawned;
             ++living;
             ++s_.waves.total;
             ++s_.waves.left;
@@ -293,7 +301,7 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
             startCombat(static_cast<std::size_t>(idx), true);
         }
         refreshAllEnemySpeeds();
-        {
+        if (spawned > 0) {
             const PlayerContextScope ctx(*this, safeSlot);
             if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
                 p_.clownSurvivorRem = 15.0f;
@@ -343,6 +351,42 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
     refreshOverdriveTeammateVisuals();
 }
 
+WeaponValues Game::buildOverdriveTempWeaponValues(const Values& values, const PerkEffect& perk,
+                                                  OverdriveTempWeapon kind) {
+    WeaponValues rw{};
+    if (kind == OverdriveTempWeapon::ForbiddenRpg) {
+        rw = computeWeapon(values, Build{}, WeaponClass::Rpg);
+        rw.magazine = 4;
+        rw.fireRate = 110.0f;
+        rw.automatic = false;
+        rw.fireModes = false;
+        rw.selfDamageFactor *= 0.25f;
+        rw.reloadTime *= 0.55f;
+        rw.reloadEmpty *= 0.55f;
+    } else if (kind == OverdriveTempWeapon::PeaShooter) {
+        rw = computeWeapon(values, Build{}, WeaponClass::Pistol);
+        rw.magazine = 1;
+        rw.damage = 12.0f;
+        rw.headFactor = 1.25f;
+        rw.bodyFactor = 1.0f;
+        rw.limbFactor = 0.85f;
+        rw.recoilUp = 0.25f;
+        rw.recoilSide = 0.15f;
+        rw.cameraKick = 0.08f;
+        rw.reloadTime = 0.65f;
+        rw.reloadEmpty = 0.65f;
+        rw.automatic = false;
+        rw.fireModes = false;
+        rw.loudness = 0.25f;
+    } else {
+        rw = computeWeapon(values, Build{}, WeaponClass::Lmg);
+    }
+    rw.reloadTime *= perk.reloadFactor;
+    rw.reloadEmpty *= perk.reloadFactor;
+    rw.sprintToFire *= perk.sprintToFireFactor;
+    return rw;
+}
+
 void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec) {
     if (!map_.waves || kind == OverdriveTempWeapon::None) return;
     if (s_.player.overdrive.tempWeapon != OverdriveTempWeapon::None) {
@@ -350,6 +394,9 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     }
     if (p_.rouletteActive) {
         restoreWeaponRoulette();
+    }
+    if (p_.downedBackupPistolActive) {
+        endDownedPistol();
     }
 
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
@@ -371,7 +418,10 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     s_.weapon.pumpRatio = 0.0f;
     s_.weapon.reloading = false;
     s_.weapon.reloadRatio = 0.0f;
+    s_.weapon.reloadTime = 0.0f;
+    s_.weapon.chamberRatio = 0.0f;
     p_.reloadRem = 0.0f;
+    p_.reloadUnderbarrel = false;
     p_.shotTimer = 0.0f;
     p_.shotQueued = 0;
     p_.shotInBurst = 0;
@@ -405,10 +455,6 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     p_.reloadCounterSlot[static_cast<std::size_t>(slot)] = p_.reloadCounter;
     syncWeaponState();
 
-    if (p_.downedBackupPistolActive && slot == 1) {
-        endDownedPistol();
-    }
-
     p_.tempWepSaved = true;
     p_.tempWepSlot = slot;
     p_.savedTempWeapon = weapons_[static_cast<std::size_t>(slot)];
@@ -416,37 +462,7 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     p_.savedTempKind = weapons_[static_cast<std::size_t>(slot)].weaponClass;
     p_.savedTempReloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(slot)];
 
-    WeaponValues rw{};
-    if (kind == OverdriveTempWeapon::ForbiddenRpg) {
-        rw = computeWeapon(*values_, Build{}, WeaponClass::Rpg);
-        rw.magazine = 4;
-        rw.fireRate = 110.0f;
-        rw.automatic = false;
-        rw.fireModes = false;
-        rw.selfDamageFactor *= 0.25f;
-        rw.reloadTime *= 0.55f;
-        rw.reloadEmpty *= 0.55f;
-    } else if (kind == OverdriveTempWeapon::PeaShooter) {
-        rw = computeWeapon(*values_, Build{}, WeaponClass::Pistol);
-        rw.magazine = 1;
-        rw.damage = 12.0f;
-        rw.headFactor = 1.25f;
-        rw.bodyFactor = 1.0f;
-        rw.limbFactor = 0.85f;
-        rw.recoilUp = 0.25f;
-        rw.recoilSide = 0.15f;
-        rw.cameraKick = 0.08f;
-        rw.reloadTime = 0.65f;
-        rw.reloadEmpty = 0.65f;
-        rw.automatic = false;
-        rw.fireModes = false;
-        rw.loudness = 0.25f;
-    } else {
-        rw = computeWeapon(*values_, Build{}, WeaponClass::Lmg);
-    }
-    rw.reloadTime *= perk_.reloadFactor;
-    rw.reloadEmpty *= perk_.reloadFactor;
-    rw.sprintToFire *= perk_.sprintToFireFactor;
+    const WeaponValues rw = buildOverdriveTempWeaponValues(*values_, perk_, kind);
 
     weapons_[static_cast<std::size_t>(slot)] = rw;
     s_.activeWeapon = slot;
@@ -569,15 +585,22 @@ void Game::restoreOverdriveTempWeapon() {
     refreshOverdriveTeammateVisuals();
 }
 
-void Game::restoreAllOverdriveTempWeapons() {
+void Game::restoreAllOverdriveTempWeapons(bool keepVexCannon) {
+    auto shouldRestore = [&]() {
+        if (keepVexCannon && s_.player.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon &&
+            s_.player.overdrive.tempWeaponRemaining > 0.0f && !s_.player.dead && !s_.player.bledOut) {
+            return false;
+        }
+        return true;
+    };
     if (!coopActive_) {
-        restoreOverdriveTempWeapon();
+        if (shouldRestore()) restoreOverdriveTempWeapon();
         return;
     }
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         if (!slots_[static_cast<std::size_t>(p)].occupied) continue;
         const PlayerContextScope ctx(*this, p);
-        restoreOverdriveTempWeapon();
+        if (shouldRestore()) restoreOverdriveTempWeapon();
     }
 }
 

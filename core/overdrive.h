@@ -206,6 +206,8 @@ struct OverdrivePlayerState {
     std::uint8_t roundDuelWins = 0;
     std::uint8_t roundMysteryCrates = 0;
     std::uint8_t roundMaxCrownStacks = 0;
+    std::uint8_t rouletteSlot = 0;
+    std::uint32_t rouletteSeed = 0;
 
     bool operator==(const OverdrivePlayerState&) const = default;
 };
@@ -217,7 +219,8 @@ inline bool hasOverdrivePlayer(const OverdrivePlayerState& p) {
     return p.promptKind != OverdrivePromptKind::None || p.crownStacks > 0 || p.freeSelfRevive ||
            p.tacticalNukeArmed || p.killTaxActive || p.tempWeapon != OverdriveTempWeapon::None ||
            p.godModeRemaining > 0.01f || p.hudDisruptRemaining > 0.01f || p.aggroMagnetRemaining > 0.01f ||
-           p.roundDuelWins > 0 || p.roundMysteryCrates > 0 || p.roundMaxCrownStacks > 0;
+           p.roundDuelWins > 0 || p.roundMysteryCrates > 0 || p.roundMaxCrownStacks > 0 ||
+           p.rouletteSeed != 0u;
 }
 
 inline int totalUpgradeTiers(const OverdrivePlayerState& p) {

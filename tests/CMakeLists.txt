@@ -24,6 +24,7 @@ add_executable(milly_tests
   test_overdrive_m5.cpp
   test_overdrive_m6.cpp
   test_overdrive_m7.cpp
+  test_overdrive_audit.cpp
   test_figures.cpp
   test_progress.cpp
   test_crowding.cpp

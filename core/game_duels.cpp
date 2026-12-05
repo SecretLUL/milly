@@ -45,13 +45,14 @@ void Game::startDuel(DuelKind forcedKind, DuelReward forcedReward) {
         kind = pool.empty() ? DuelKind::Headhunter : pool[rng_.nextInt(static_cast<std::uint32_t>(pool.size()))];
     }
 
+    const bool soloRules = isOverdriveSoloRules();
     DuelReward reward = forcedReward;
-    if (reward == DuelReward::None || (!coopActive_ && isCoopOnlyDuelReward(reward))) {
+    if (reward == DuelReward::None || (soloRules && isCoopOnlyDuelReward(reward))) {
         std::vector<DuelReward> pool;
         pool.reserve(DUEL_REWARD_COUNT);
         for (int i = 1; i <= DUEL_REWARD_COUNT; ++i) {
             const auto r = static_cast<DuelReward>(i);
-            if (!coopActive_ && isCoopOnlyDuelReward(r)) continue;
+            if (soloRules && isCoopOnlyDuelReward(r)) continue;
             if (r != lastDuelReward_) pool.push_back(r);
         }
         reward = pool.empty() ? DuelReward::TacticalNuke
@@ -71,7 +72,7 @@ void Game::startDuel(DuelKind forcedKind, DuelReward forcedReward) {
     duelLastLeader_ = -1;
     duelLastFinalSec_ = 6;
 
-    if (!coopActive_) {
+    if (soloRules) {
         int tgt = 5;
         switch (kind) {
         case DuelKind::MeleePsycho: tgt = std::max(od.soloTargetMelee, 1); break;
@@ -122,7 +123,7 @@ void Game::refreshDuelTop3(bool emitLeadChange) {
         ow.duelTop3[i] = {static_cast<std::int8_t>(list[i].slot), list[i].score};
     }
 
-    if (emitLeadChange && topN > 0 && list[0].score > 0 && list[0].slot != duelLastLeader_) {
+    if (emitLeadChange && ow.duelSoloTarget == 0 && topN > 0 && list[0].score > 0 && list[0].slot != duelLastLeader_) {
         duelLastLeader_ = list[0].slot;
         emit(EventKind::DuelLeadChange, slots_[static_cast<std::size_t>(duelLastLeader_)].player.pos, 1.0f);
         events_.back().player = static_cast<std::int8_t>(duelLastLeader_);
@@ -176,7 +177,7 @@ void Game::recordDuelKill(int killerSlot, HitKind hitKind, bool head) {
     duelScoreTick_[static_cast<std::size_t>(safeSlot)] = ++duelSeqCounter_;
     refreshDuelTop3(true);
 
-    if (!coopActive_ && ow.duelSoloTarget > 0 && score >= ow.duelSoloTarget) {
+    if (ow.duelSoloTarget > 0 && score >= ow.duelSoloTarget) {
         finishDuel();
     }
 }
@@ -228,10 +229,11 @@ void Game::finishDuel() {
     if (!ow.duelActive) return;
 
     refreshDuelTop3(false);
+    const bool soloChallenge = (ow.duelSoloTarget > 0);
     int winnerSlot = -1;
-    if (!coopActive_) {
-        if (ow.duelSoloTarget > 0 && duelScores_[0] >= ow.duelSoloTarget) {
-            winnerSlot = 0;
+    if (soloChallenge) {
+        if (ow.duelTop3[0].slot >= 0 && ow.duelTop3[0].score >= ow.duelSoloTarget) {
+            winnerSlot = static_cast<int>(ow.duelTop3[0].slot);
         }
     } else if (ow.duelTop3[0].slot >= 0 && ow.duelTop3[0].score > 0) {
         winnerSlot = static_cast<int>(ow.duelTop3[0].slot);
@@ -242,7 +244,7 @@ void Game::finishDuel() {
     ow.duelRemaining = 0.0f;
 
     emit(EventKind::DuelEnd, s_.player.pos, 1.0f);
-    events_.back().value = static_cast<int>(reward) | (winnerSlot >= 0 ? 256 : 0) | (!coopActive_ ? 512 : 0);
+    events_.back().value = static_cast<int>(reward) | (winnerSlot >= 0 ? 256 : 0) | (soloChallenge ? 512 : 0);
     events_.back().player = static_cast<std::int8_t>(winnerSlot);
 
     if (winnerSlot >= 0) {
@@ -331,7 +333,7 @@ void Game::grantDuelReward(int winnerSlot, DuelReward reward) {
             }
             break;
         case DuelReward::KillTax:
-            if (coopActive_) {
+            if (!isOverdriveSoloRules()) {
                 op.killTaxActive = true;
                 p_.killTaxWavesRem = (s_.waves.phase == WavePhase::Combat) ? 2 : 1;
             }
@@ -345,6 +347,11 @@ void Game::grantDuelReward(int winnerSlot, DuelReward reward) {
 
 bool Game::offerDictatorPromptForActivePlayer(int playerSlot) {
     if (!map_.waves || pvpActive_) return false;
+    OverdrivePlayerState& op = s_.player.overdrive;
+    if (op.promptKind != OverdrivePromptKind::None) {
+        p_.dictatorPromptQueued = true;
+        return true;
+    }
     const bool nextBoss = isBossWave(s_.waves.wave + 1);
     std::vector<std::uint8_t> pool;
     pool.reserve(CHAOS_MUTATOR_COUNT);
@@ -358,7 +365,7 @@ bool Game::offerDictatorPromptForActivePlayer(int playerSlot) {
     for (std::size_t i = pool.size(); i > 1; --i) {
         std::swap(pool[i - 1], pool[rng_.nextInt(static_cast<std::uint32_t>(i))]);
     }
-    OverdrivePlayerState& op = s_.player.overdrive;
+
     op.promptKind = OverdrivePromptKind::DictatorMutator;
     op.promptOptions = {pool[0], pool[1], 0};
     op.promptRemaining = std::max(values_->overdrive.upgradePickDuration, 1.0f);
@@ -389,6 +396,16 @@ void Game::applyDictatorChoice(int playerSlot, int optionIdx) {
     emit(EventKind::DictatorChosen, s_.player.pos, 1.0f);
     events_.back().value = static_cast<int>(dictatorMutatorPending_);
     events_.back().player = static_cast<std::int8_t>(playerSlot);
+
+    while (p_.upgradePromptsQueued > 0) {
+        --p_.upgradePromptsQueued;
+        if (offerRunUpgradeDraftForActivePlayer(playerSlot)) return;
+    }
+
+    if (s_.waves.phase == WavePhase::Break && !s_.overdrive.evacVoteActive && !anyPlayerHasUpgradePrompt() &&
+        s_.waves.remaining > 4.5f) {
+        s_.waves.remaining = 3.5f;
+    }
 }
 
 void Game::tickDictatorPrompt(int playerSlot) {
@@ -401,6 +418,7 @@ void Game::tickDictatorPrompt(int playerSlot) {
 
 void Game::detonateTacticalNuke(int callerSlot) {
     if (!map_.waves || pvpActive_ || !s_.player.overdrive.tacticalNukeArmed) return;
+    if (s_.waves.phase != WavePhase::Combat || (livingSoldiers() == 0 && queue_.empty() && miniQueue_.empty())) return;
     const int safeSlot = coopActive_ ? firstValidCoopSlot(slots_, callerSlot) : 0;
     const OverdriveValues& od = values_->overdrive;
 
@@ -450,6 +468,19 @@ void Game::detonateTacticalNuke(int callerSlot) {
             s_.waves.left = std::max(s_.waves.left - removeQueue, livingSoldiers());
             s_.waves.total = std::max(s_.waves.total - removeQueue, s_.waves.left);
             killed += removeQueue;
+        }
+    }
+
+    // Also thin active Mini-Invasion spawn queue proportionally.
+    if (!miniQueue_.empty()) {
+        const int removeMini =
+            std::clamp(static_cast<int>(std::floor(static_cast<float>(miniQueue_.size()) * clearShare)),
+                       0, static_cast<int>(miniQueue_.size()));
+        if (removeMini > 0) {
+            miniQueue_.erase(miniQueue_.end() - removeMini, miniQueue_.end());
+            s_.waves.left = std::max(s_.waves.left - removeMini, livingSoldiers());
+            s_.waves.total = std::max(s_.waves.total - removeMini, s_.waves.left);
+            killed += removeMini;
         }
     }
 
@@ -566,10 +597,13 @@ void Game::applyKillTaxOnTeammateKill(int killerSlot) {
         const WeaponValues& wv = sl.weapons[static_cast<std::size_t>(slotIdx)];
         if (!sl.player.knifeEquipped && !sl.player.ksJuggernaut.suitActive && wv.magazine > 0) {
             sl.weaponState.ammo = std::max(sl.weaponState.ammo, wv.magazine);
-            if (sl.weaponState.reloading) {
+            if (sl.weaponState.reloading && !sl.internal.reloadUnderbarrel && !sl.internal.fieldExtra.smLoadingSpecial) {
                 sl.weaponState.reloading = false;
                 sl.weaponState.reloadRatio = 0.0f;
+                sl.weaponState.reloadTime = 0.0f;
+                sl.weaponState.chamberRatio = 0.0f;
                 sl.internal.reloadRem = 0.0f;
+                sl.internal.reloadUnderbarrel = false;
             }
             sl.weaponSlots[static_cast<std::size_t>(slotIdx)] = sl.weaponState;
         }
@@ -715,7 +749,12 @@ bool Game::handleVexCannonClientPrediction(const Input& e) {
         return true;
     }
 
-    const float interval = 60.0f / 360.0f;
+    const OverdriveValues& od = values_->overdrive;
+    const float crownRof = 1.0f + std::max(od.crownRofBonus, 0.0f) * static_cast<float>(s.overdrive.crownStacks);
+    const float rpm = 360.0f * crownRof * (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever
+                                               ? std::max(od.turboSpeedFactor, 1.0f)
+                                               : 1.0f);
+    const float interval = 60.0f / std::max(rpm, 60.0f);
     const Vec3 look = lookDirection(s.yaw, s.pitch);
     const Vec3 right{-std::cos(s.yaw), 0.0f, std::sin(s.yaw)};
     const Vec3 muzz = eye() + look * 0.90f + right * 0.16f + Vec3{0.0f, -0.18f, 0.0f};

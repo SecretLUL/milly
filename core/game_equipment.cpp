@@ -223,7 +223,7 @@ void Game::handleEquipment(const Input& in) {
                     throwGrenade(GRENADE_MOLOTOV, 0.0f);
                 }
             } else if (lethal == LethalKind::C4) {
-                if (p.empRemaining <= 0.0f && p.hasC4Active && (!infGrenades && p.fragGrenades <= 0 || p_.doubleGTimer > 0.0f)) {
+                if (p.empRemaining <= 0.0f && p.hasC4Active && ((!infGrenades && p.fragGrenades <= 0) || p_.doubleGTimer > 0.0f)) {
                     p_.doubleGTimer = 0.0f;
                     p_.equipmentCooldown = 0.25f;
                     detonateAllC4(activePlayer_);

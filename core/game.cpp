@@ -3,6 +3,7 @@
 #include "core/checksum.h"
 #include "core/game_helpers.h"
 #include "core/net_bytes.h"
+#include "core/net.h"
 #include "core/tick.h"
 
 #include <algorithm>
@@ -78,6 +79,12 @@ void Game::emitImpact(EventKind type, Vec3 pos, Vec3 normal, Vec3 dir, float str
 const Build& Game::buildAtSlot(int slot) const {
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int idx = std::clamp(slot, 0, n - 1);
+    if ((s_.player.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter ||
+         s_.player.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg) &&
+        p_.tempWepSaved && idx == std::clamp(p_.tempWepSlot, 0, n - 1)) {
+        static const Build EMPTY_BUILD{};
+        return EMPTY_BUILD;
+    }
     if (p_.rouletteActive && idx == std::clamp(p_.rouletteSlot, 0, n - 1)) {
         return p_.rouletteWeaponBuild;
     }
@@ -175,6 +182,27 @@ void Game::setValues(std::shared_ptr<const Values> values) {
             weapons_[static_cast<std::size_t>(rp)] = rw;
         }
     }
+    if (p_.tempWepSaved &&
+        (s_.player.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg ||
+         s_.player.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter)) {
+        const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+        const int tp = std::clamp(p_.tempWepSlot, 0, n - 1);
+        const bool keepRental = p_.loanWeaponActive && p_.rentalWeaponSlot == tp;
+        const WeaponClass origKind = keepRental ? p_.loanWeaponKind : p_.savedTempKind;
+        const Build& origBuild = keepRental ? p_.loanWeaponBuild : loadout_.buildOf(origKind);
+        WeaponValues savedW = computeWeapon(*values_, origBuild, origKind);
+        savedW.reloadTime *= perk_.reloadFactor;
+        savedW.reloadEmpty *= perk_.reloadFactor;
+        savedW.sprintToFire *= perk_.sprintToFireFactor;
+        p_.savedTempWeapon = savedW;
+
+        const WeaponValues tw = buildOverdriveTempWeaponValues(*values_, perk_, s_.player.overdrive.tempWeapon);
+        if (p_.downedBackupPistolActive && tp == 1) {
+            p_.savedSecondaryWeapon = tw;
+        } else {
+            weapons_[static_cast<std::size_t>(tp)] = tw;
+        }
+    }
     if (p_.downedBackupPistolActive) {
         if (!p_.loanWeaponActive || std::clamp(p_.rentalWeaponSlot, 0, MAX_WEAPON_SLOTS - 1) != 1) {
             p_.savedSecondaryWeapon = weapons_[1];
@@ -192,7 +220,7 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         const WeaponState newFull = fullWeapon(slot);
         ws.magazine = wv.magazine;
         ws.ammo = std::min(ws.ammo, wv.magazine);
-        if (newFull.reserveMax >= 0) {
+        if (ws.reserveMax >= 0 && newFull.reserveMax >= 0) {
             const int delta = newFull.reserveMax - ws.reserveMax;
             ws.reserveMax = newFull.reserveMax;
             if (ws.reserve >= 0) ws.reserve = std::clamp(ws.reserve + (delta > 0 ? delta : 0), 0, ws.reserveMax);
@@ -406,9 +434,14 @@ void Game::movePlayer(const Input& in) {
     p.health = std::min(p.health, p.healthMax);
     if (map_.waves) {
         if (oneShotFiesta) {
-            p.armorMax = 0.0f;
-            p.armor = 0.0f;
-            p.plateRatio = 0.0f;
+            if (p.overdrive.tempWeapon == OverdriveTempWeapon::VexCannon) {
+                p.armorMax = std::max(values_->overdrive.vexModeArmor, 50.0f);
+                p.armor = std::min(p.armor, p.armorMax);
+            } else {
+                p.armorMax = 0.0f;
+                p.armor = 0.0f;
+                p.plateRatio = 0.0f;
+            }
         } else {
             const ArmorValues& a = values_->armor;
             const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
@@ -797,7 +830,9 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     onDuelPlayerDamaged(activePlayer_);
     const bool bypassArmor = (playerDamage_.cause == DownedCause::Bloodlust);
     if (map_.waves && s_.waves.phase == WavePhase::Combat &&
-        hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta)) {
+        hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta) &&
+        playerDamage_.cause != DownedCause::ToxicFog &&
+        playerDamage_.cause != DownedCause::Bloodlust) {
         if (p_.oneShotGraceRem > 0.0f) return;
         p_.oneShotGraceRem = 0.15f;
         const int hits = std::max(values_->overdrive.oneshotPlayerHits, 1);
@@ -936,15 +971,7 @@ void Game::restart() {
     p_.loanWeaponBuild = Build{};
     p_.loanWeaponEmptyTimer = 0.0f;
     p_.loanWeaponWave = 0;
-    p_.rouletteActive = false;
-    p_.rouletteSlot = 0;
-    p_.rouletteWeaponSeed = 0;
-    p_.rouletteWeaponBuild = Build{};
-    p_.rouletteTimer = 0.0f;
-    p_.rouletteKills = 0;
-    p_.toxicFogAccum = 0.0f;
-    p_.bloodlustSpeedRem = 0.0f;
-    p_.oneShotGraceRem = 0.0f;
+    resetPlayerOverdriveInternal(p_);
     p_.downedBackupPistolActive = false;
     p_.weaponBeforeDown = 0;
     computeWeapons();
@@ -1163,6 +1190,14 @@ std::uint64_t Game::checksum() const {
         writeKsTurretWorld(fk, s_.fieldKs.turret);
         writeKsJuggernautWorld(fk, s_.fieldKs.juggernaut);
         bytes(fk.buf.data(), fk.buf.size());
+    }
+    if (!s_.overdrive.empty() || hasOverdrivePlayer(p.overdrive)) {
+        PacketOverdriveWorld ow;
+        ow.serverTick = 0;
+        ow.world = s_.overdrive;
+        ow.player = p.overdrive;
+        const auto odBytes = packOverdriveWorld(ow);
+        bytes(odBytes.data(), odBytes.size());
     }
     const std::uint64_t nav = nav_.checksum();
     bytes(&nav, sizeof nav);

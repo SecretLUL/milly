@@ -167,6 +167,21 @@ void Game::setLoadout(const Loadout& loadout) {
     p_.rouletteTimer = 0.0f;
     p_.rouletteKills = 0;
     p_.rouletteSwapPending = false;
+    p_.tempWepSaved = false;
+    p_.tempWepSlot = 0;
+    p_.savedTempReloadCounter = 0;
+    p_.forbiddenMinigunSpin = 0.0f;
+    p_.forbiddenMinigunSpinning = false;
+    p_.forbiddenMinigunShotTimer = 0.0f;
+    p_.forbiddenMinigunShotCounter = 0;
+    p_.vexArmorApplied = false;
+    p_.savedVexArmorMax = 0.0f;
+    p_.vexCannonShotTimer = 0.0f;
+    p_.vexCannonShotCounter = 0;
+    s_.player.overdrive.tempWeapon = OverdriveTempWeapon::None;
+    s_.player.overdrive.tempWeaponRemaining = 0.0f;
+    s_.player.overdrive.rouletteSlot = 0;
+    s_.player.overdrive.rouletteSeed = 0;
     p_.downedBackupPistolActive = false;
     p_.weaponBeforeDown = 0;
     s_.player.hasRentalWeapon = false;
@@ -436,9 +451,11 @@ void Game::handleWeapon(const Input& e) {
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
         emit(EventKind::ReloadStart, eye());
-        if (map_.waves && !pvpActive_ && !ws.underbarrelActive && !fieldNewLoadingSpecial()) {
+        if (map_.waves && !pvpActive_ && !ws.underbarrelActive && !fieldNewLoadingSpecial() &&
+            p_.kamikazeReloadCooldown <= 0.0f) {
             if (const int krTier = upgradeTier(RunUpgrade::KamikazeReload); krTier > 0) {
                 triggerKamikazeReload(krTier);
+                p_.kamikazeReloadCooldown = 2.0f;
             }
         }
     };

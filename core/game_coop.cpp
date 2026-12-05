@@ -269,6 +269,7 @@ void Game::removeCoopPlayer(int slot) {
     navVex_.setObstacleAtSlot(slot, {}, {}, false);
     updateWaveRiskThreshold();
     adaptVexToPlayerCount();
+    refreshOverdriveTeammateVisuals();
 }
 
 void Game::setCoopLoadout(int slot, const Loadout& loadout) {
@@ -557,7 +558,10 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
             victim.player.downed = false;
             victim.player.bledOut = false;
             victim.player.dead = false;
-            victim.player.health = std::max(victim.player.healthMax * 0.5f, 50.0f);
+            const bool oneShotFiesta = map_.waves && s_.waves.phase == WavePhase::Combat &&
+                                       hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta);
+            victim.player.health = oneShotFiesta ? victim.player.healthMax
+                                                 : std::max(victim.player.healthMax * 0.5f, 50.0f);
             victim.player.bleedoutRemaining = 0.0f;
             victim.player.reviveProgress = 0.0f;
             victim.internal.withoutHit = 0.0f;
@@ -1257,6 +1261,9 @@ void Game::buildTeammateList(int withoutSlot, std::vector<TeammateState>& out) c
         m.explosionKills = sl.hud.explosionKills;
         m.specialistKills = sl.hud.specialistKills;
         m.damageTaken = static_cast<int>(sl.hud.damageTaken + 0.5f);
+        m.duelWins = sl.player.overdrive.roundDuelWins;
+        m.mysteryCrates = sl.player.overdrive.roundMysteryCrates;
+        m.maxCrownStacks = sl.player.overdrive.roundMaxCrownStacks;
         out.push_back(std::move(m));
     }
 }
@@ -1600,14 +1607,49 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
         s_.player.rentalWeaponSeed = 0;
     }
 
+    // v3.0 Overdrive: sync WeaponRoulette and temporary weapons (ForbiddenRpg, PeaShooter) on client.
+    const OverdriveTempWeapon tw = s_.player.overdrive.tempWeapon;
+    const bool hasTempWepSlot =
+        (tw == OverdriveTempWeapon::ForbiddenRpg || tw == OverdriveTempWeapon::PeaShooter);
+    if (hasTempWepSlot) {
+        p_.tempWepSaved = true;
+        p_.tempWepSlot = act;
+    } else {
+        p_.tempWepSaved = false;
+        p_.tempWepSlot = 0;
+    }
+
+    const bool hasRoulette =
+        !hasTempWepSlot && s_.player.overdrive.rouletteSeed != 0u &&
+        static_cast<int>(s_.player.overdrive.rouletteSlot) < n;
+    const int rp = hasRoulette ? std::clamp<int>(s_.player.overdrive.rouletteSlot, 0, n - 1) : -1;
+    if (hasRoulette) {
+        const WeaponClass rWc = static_cast<WeaponClass>(
+            std::clamp(slots[static_cast<std::size_t>(rp)].weaponClass, 0, WEAPON_COUNT - 1));
+        p_.rouletteActive = true;
+        p_.rouletteSlot = rp;
+        p_.rouletteWeaponSeed = s_.player.overdrive.rouletteSeed;
+        p_.rouletteWeaponKind = rWc;
+        p_.rouletteWeaponBuild = generateRentalWeaponBuild(*values_, rWc, p_.rouletteWeaponSeed);
+    } else {
+        p_.rouletteActive = false;
+        p_.rouletteSlot = 0;
+        p_.rouletteWeaponSeed = 0;
+        p_.rouletteWeaponBuild = Build{};
+    }
+
     // Rebuild every slot cleanly from its authoritative build (never mutating loadout_), so
     // duplicate weapon classes (e.g. own M4A1 in slot 0 + rental M4A1 in slot 1) or changed
-    // rental slots never retain stale attachment stats.
+    // rental/roulette/temp slots never retain stale attachment stats.
     for (int i = 0; i < n; ++i) {
         const int wcIdx = std::clamp(slots[static_cast<std::size_t>(i)].weaponClass, 0, WEAPON_COUNT - 1);
         const WeaponClass wc = static_cast<WeaponClass>(wcIdx);
-        if (slot1IsDownedBackup && i == 1) {
+        if (hasTempWepSlot && i == act) {
+            weapons_[static_cast<std::size_t>(i)] = buildOverdriveTempWeaponValues(*values_, perk_, tw);
+        } else if (slot1IsDownedBackup && i == 1) {
             weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(Build{}, WeaponClass::Pistol);
+        } else if (hasRoulette && i == rp) {
+            weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(p_.rouletteWeaponBuild, wc);
         } else if (hasLoan && i == lp) {
             weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(p_.loanWeaponBuild, wc);
         } else {
@@ -1696,12 +1738,14 @@ void Game::syncClientRecoil(float yaw, float pitch, bool hardReset) {
     }
 }
 
-void Game::spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float facing, float crouch, int part, Vec3 impulse) {
+void Game::spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float facing, float crouch, int part, Vec3 impulse,
+                             bool mini) {
     Figure f;
     f.pos = pos;
     f.yaw = facing;
     f.crouch = crouch;
     f.bulk = enemyBulk(type);
+    f.scale = mini ? std::clamp(values_->overdrive.miniScale, 0.35f, 0.85f) : 1.0f;
     const int id = physics_.createRagdoll(computePose(f), Vec3{}, part, impulse);
     if (id <= 0) return;
     Corpse b;

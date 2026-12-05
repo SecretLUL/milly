@@ -300,14 +300,16 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         showHit(id, part, pos, impulse, armor, head, kill);
     }
 
+    const bool envKill = environmentalDamage_ || (coopActive_ && activePlayer_ < 0);
+
     HudState& hud = s_.hud;
-    if (!burn || kill) {
+    if (!envKill && (!burn || kill)) {
         hud.hitmarker = 1.0f;
         hud.hitmarkerHead = head;
         hud.hitmarkerKill = false;
         hud.hitmarkerArmor = armor && !burn;
     }
-    if (!burn) {
+    if (!envKill && !burn) {
         int sounds = 0;
         for (const Event& e : events_) {
             sounds += (e.kind == EventKind::HitBody || e.kind == EventKind::HitHead) ? 1 : 0;
@@ -316,7 +318,7 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         else if (sounds < 3) emit(head ? EventKind::HitHead : EventKind::HitBody, pos);
     }
 
-    if (map_.damageNumbers || damageNumbersOn_) {
+    if (!envKill && (map_.damageNumbers || damageNumbersOn_)) {
         if (burn) {
             intern.burnSum += damage;
             intern.burnTimer += DT;
@@ -340,7 +342,8 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         }
         if (hud.numbers.size() > 40) hud.numbers.erase(hud.numbers.begin());
     }
-    const bool shouldChainLightning = !soldier.dummy && (hitKind == HitKind::Bullet || hitKind == HitKind::Knife) &&
+    const bool shouldChainLightning = !envKill && !soldier.dummy &&
+                                      (hitKind == HitKind::Bullet || hitKind == HitKind::Knife) &&
                                       chainLightningDepth_ == 0 && upgradeTier(RunUpgrade::ChainLightning) > 0;
     if (!kill) {
         if (shouldChainLightning) {
@@ -366,7 +369,8 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         emit(EventKind::EnemyDied, soldier.figure.pos, soldier.figure.yaw, soldier.figure.crouch);
         events_.back().direction = impulse;
         events_.back().normal = intern.vel;
-        events_.back().value = (static_cast<int>(soldier.type) & 0xF) | ((part & 0xFF) << 4) | (soldier.helmet ? (1 << 12) : 0);
+        events_.back().value = (static_cast<int>(soldier.type) & 0xF) | ((part & 0xFF) << 4) |
+                               (soldier.helmet ? (1 << 12) : 0) | (soldier.mini ? (1 << 13) : 0);
         events_.back().player = -1;
     } else {
         soldier.corpse = true;
@@ -386,120 +390,122 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         s_.waves.left = std::max(s_.waves.left - 1, 0);
     }
 
-    int xp = g.xpKill;
-    if (soldier.type == EnemyType::Rusher) xp = values_->rusher.xpKill;
-    if (soldier.type == EnemyType::Armored) xp = values_->armored.xpKill;
-    if (soldier.type == EnemyType::Juggernaut) xp = values_->juggernaut.xpKill;
-    if (soldier.type == EnemyType::Infiltrator) xp = values_->infiltrator.xpKill;
-    if (soldier.type == EnemyType::Grenadier) xp = values_->grenadier.xpKill;
-    if (soldier.type == EnemyType::Sniper) xp = values_->sniperEnemy.xpKill;
-    if (soldier.type == EnemyType::Bomber) xp = values_->bomber.xpKill;
-    if (soldier.type == EnemyType::Shieldbearer) xp = values_->shieldbearer.xpKill;
-    if (soldier.type == EnemyType::Pyro) xp = values_->pyro.xpKill;
-    if (soldier.type == EnemyType::Phantom) xp = values_->phantom.xpKill;
-    if (soldier.type == EnemyType::Technician) xp = values_->technician.xpKill;
-    if (soldier.type == EnemyType::CommanderVex) xp = values_->commanderVex.xpKill;
-    const int headXp = soldier.type == EnemyType::CommanderVex ? values_->commanderVex.xpHeadshot : g.xpHeadshot;
-    ++hud.kills;
-    if (!soldier.dummy) {
-        if (hitKind == HitKind::Explosion || source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel ||
-            (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::GrenadeLauncher))) {
-            ++hud.explosionKills;
+    if (!envKill) {
+        int xp = g.xpKill;
+        if (soldier.type == EnemyType::Rusher) xp = values_->rusher.xpKill;
+        if (soldier.type == EnemyType::Armored) xp = values_->armored.xpKill;
+        if (soldier.type == EnemyType::Juggernaut) xp = values_->juggernaut.xpKill;
+        if (soldier.type == EnemyType::Infiltrator) xp = values_->infiltrator.xpKill;
+        if (soldier.type == EnemyType::Grenadier) xp = values_->grenadier.xpKill;
+        if (soldier.type == EnemyType::Sniper) xp = values_->sniperEnemy.xpKill;
+        if (soldier.type == EnemyType::Bomber) xp = values_->bomber.xpKill;
+        if (soldier.type == EnemyType::Shieldbearer) xp = values_->shieldbearer.xpKill;
+        if (soldier.type == EnemyType::Pyro) xp = values_->pyro.xpKill;
+        if (soldier.type == EnemyType::Phantom) xp = values_->phantom.xpKill;
+        if (soldier.type == EnemyType::Technician) xp = values_->technician.xpKill;
+        if (soldier.type == EnemyType::CommanderVex) xp = values_->commanderVex.xpKill;
+        const int headXp = soldier.type == EnemyType::CommanderVex ? values_->commanderVex.xpHeadshot : g.xpHeadshot;
+        ++hud.kills;
+        if (!soldier.dummy) {
+            if (hitKind == HitKind::Explosion || source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel ||
+                (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::GrenadeLauncher))) {
+                ++hud.explosionKills;
+            }
+            if (isSpecialistEnemy(soldier.type)) {
+                ++hud.specialistKills;
+            }
         }
-        if (isSpecialistEnemy(soldier.type)) {
-            ++hud.specialistKills;
+        hud.hitmarkerKill = true;
+        hud.xpTotal += xp;
+        const XpKind killXpKind = (soldier.type == EnemyType::CommanderVex && !soldier.dummy)
+                                      ? XpKind::BossKill
+                                      : (hitKind == HitKind::Knife ? XpKind::Knife : XpKind::Kill);
+        hud.xp.push_back({killXpKind, xp, 0.0f});
+        if (head) {
+            ++hud.headshots;
+            hud.xpTotal += headXp;
+            hud.xp.push_back({XpKind::Headshot, headXp, 0.0f});
         }
-    }
-    hud.hitmarkerKill = true;
-    hud.xpTotal += xp;
-    const XpKind killXpKind = (soldier.type == EnemyType::CommanderVex && !soldier.dummy)
-                                  ? XpKind::BossKill
-                                  : (hitKind == HitKind::Knife ? XpKind::Knife : XpKind::Kill);
-    hud.xp.push_back({killXpKind, xp, 0.0f});
-    if (head) {
-        ++hud.headshots;
-        hud.xpTotal += headXp;
-        hud.xp.push_back({XpKind::Headshot, headXp, 0.0f});
-    }
-    int riskExtraXp = 0;
-    const float riskBonus = soldier.dummy ? 0.0f : waveRiskXpBonus();
-    if (riskBonus > 0.0f) {
-        riskExtraXp = static_cast<int>(std::lround(static_cast<float>(xp + (head ? headXp : 0)) * riskBonus));
-        if (riskExtraXp > 0) {
-            hud.xpTotal += riskExtraXp;
-            hud.xp.push_back({XpKind::WaveRisk, riskExtraXp, 0.0f});
+        int riskExtraXp = 0;
+        const float riskBonus = soldier.dummy ? 0.0f : waveRiskXpBonus();
+        if (riskBonus > 0.0f) {
+            riskExtraXp = static_cast<int>(std::lround(static_cast<float>(xp + (head ? headXp : 0)) * riskBonus));
+            if (riskExtraXp > 0) {
+                hud.xpTotal += riskExtraXp;
+                hud.xp.push_back({XpKind::WaveRisk, riskExtraXp, 0.0f});
+            }
         }
-    }
-    int hardcoreExtraXp = 0;
-    if (!soldier.dummy && s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f) {
-        const int baseKillXp = xp + (head ? headXp : 0) + riskExtraXp;
-        hardcoreExtraXp = static_cast<int>(std::lround(static_cast<float>(baseKillXp) * values_->hardcore.xpBonus));
-        if (hardcoreExtraXp > 0) {
-            hud.xpTotal += hardcoreExtraXp;
-            hud.xp.push_back({XpKind::HardcoreBonus, hardcoreExtraXp, 0.0f});
+        int hardcoreExtraXp = 0;
+        if (!soldier.dummy && s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f) {
+            const int baseKillXp = xp + (head ? headXp : 0) + riskExtraXp;
+            hardcoreExtraXp = static_cast<int>(std::lround(static_cast<float>(baseKillXp) * values_->hardcore.xpBonus));
+            if (hardcoreExtraXp > 0) {
+                hud.xpTotal += hardcoreExtraXp;
+                hud.xp.push_back({XpKind::HardcoreBonus, hardcoreExtraXp, 0.0f});
+            }
         }
-    }
-    ProgressEvent pe;
-    pe.kind = ProgressEvent::Kind::Kill;
-    pe.enemy = soldier.type;
-    pe.source = hitKind == HitKind::Knife ? KillSource::Knife : source_.kind;
-    pe.weapon = pe.source == KillSource::Weapon ? source_.weapon : -1;
-    pe.headshot = head || (hitKind == HitKind::Explosion && explosionDirect_);
-    pe.xp = xp + (head ? headXp : 0) + riskExtraXp + hardcoreExtraXp;
-    pe.player = static_cast<std::int8_t>(activePlayer_);
-    pe.hardcore = s_.waves.hardcore;
-    progress_.push_back(pe);
-    emit(EventKind::Kill, pos, 1.0f, 0.025f);
-    events_.back().value = head ? 1 : 0;
+        ProgressEvent pe;
+        pe.kind = ProgressEvent::Kind::Kill;
+        pe.enemy = soldier.type;
+        pe.source = hitKind == HitKind::Knife ? KillSource::Knife : source_.kind;
+        pe.weapon = pe.source == KillSource::Weapon ? source_.weapon : -1;
+        pe.headshot = head || (hitKind == HitKind::Explosion && explosionDirect_);
+        pe.xp = xp + (head ? headXp : 0) + riskExtraXp + hardcoreExtraXp;
+        pe.player = static_cast<std::int8_t>(activePlayer_);
+        pe.hardcore = s_.waves.hardcore;
+        progress_.push_back(pe);
+        emit(EventKind::Kill, pos, 1.0f, 0.025f);
+        events_.back().value = head ? 1 : 0;
 
-    if (coopActive_ && !soldier.dummy && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
-        const CoopValues& kw = values_->coop;
-        const float assistThreshold = std::max(intern.maxHealth * kw.assistMinDamageRatio, 1.0f);
-        const int shooter = activePlayer_;
-        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
-            if (p == shooter) continue;
-            PlayerSlot& helper = slots_[static_cast<std::size_t>(p)];
-            if (!helper.occupied) continue;
-            if (intern.damageFromPlayer[static_cast<std::size_t>(p)] < assistThreshold) continue;
-            ++helper.hud.assists;
-            if (kw.assistXp > 0) {
-                helper.hud.xpTotal += kw.assistXp;
-                helper.hud.xp.push_back({XpKind::Assist, kw.assistXp, 0.0f});
-                ProgressEvent ape;
-                ape.kind = ProgressEvent::Kind::TeamBonus;
-                ape.xp = kw.assistXp;
-                ape.player = static_cast<std::int8_t>(p);
-                progress_.push_back(ape);
+        if (coopActive_ && !soldier.dummy && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            const CoopValues& kw = values_->coop;
+            const float assistThreshold = std::max(intern.maxHealth * kw.assistMinDamageRatio, 1.0f);
+            const int shooter = activePlayer_;
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (p == shooter) continue;
+                PlayerSlot& helper = slots_[static_cast<std::size_t>(p)];
+                if (!helper.occupied) continue;
+                if (intern.damageFromPlayer[static_cast<std::size_t>(p)] < assistThreshold) continue;
+                ++helper.hud.assists;
+                if (kw.assistXp > 0) {
+                    helper.hud.xpTotal += kw.assistXp;
+                    helper.hud.xp.push_back({XpKind::Assist, kw.assistXp, 0.0f});
+                    ProgressEvent ape;
+                    ape.kind = ProgressEvent::Kind::TeamBonus;
+                    ape.xp = kw.assistXp;
+                    ape.player = static_cast<std::int8_t>(p);
+                    progress_.push_back(ape);
+                }
+                activePlayer_ = p;
+                emit(EventKind::Assist, pos, 0.8f, 0.05f);
+                activePlayer_ = shooter;
             }
-            activePlayer_ = p;
-            emit(EventKind::Assist, pos, 0.8f, 0.05f);
-            activePlayer_ = shooter;
-        }
-        bool saved = false;
-        for (int q = 0; q < MAX_COOP_PLAYERS; ++q) {
-            if (q == shooter) continue;
-            if (!slots_[static_cast<std::size_t>(q)].occupied) continue;
-            if (intern.lastThreatened[static_cast<std::size_t>(q)] <= kw.saviorWindow) {
-                saved = true;
-                break;
+            bool saved = false;
+            for (int q = 0; q < MAX_COOP_PLAYERS; ++q) {
+                if (q == shooter) continue;
+                if (!slots_[static_cast<std::size_t>(q)].occupied) continue;
+                if (intern.lastThreatened[static_cast<std::size_t>(q)] <= kw.saviorWindow) {
+                    saved = true;
+                    break;
+                }
+            }
+            if (saved) {
+                ++hud.saviorKills;
+                if (kw.saviorXp > 0) {
+                    hud.xpTotal += kw.saviorXp;
+                    hud.xp.push_back({XpKind::Savior, kw.saviorXp, 0.0f});
+                    ProgressEvent rpe;
+                    rpe.kind = ProgressEvent::Kind::TeamBonus;
+                    rpe.xp = kw.saviorXp;
+                    rpe.player = static_cast<std::int8_t>(shooter);
+                    progress_.push_back(rpe);
+                }
+                emit(EventKind::Savior, pos, 0.9f, 0.08f);
             }
         }
-        if (saved) {
-            ++hud.saviorKills;
-            if (kw.saviorXp > 0) {
-                hud.xpTotal += kw.saviorXp;
-                hud.xp.push_back({XpKind::Savior, kw.saviorXp, 0.0f});
-                ProgressEvent rpe;
-                rpe.kind = ProgressEvent::Kind::TeamBonus;
-                rpe.xp = kw.saviorXp;
-                rpe.player = static_cast<std::int8_t>(shooter);
-                progress_.push_back(rpe);
-            }
-            emit(EventKind::Savior, pos, 0.9f, 0.08f);
-        }
-    }
 
-    evaluateKill(id, head, hitKind);
+        evaluateKill(id, head, hitKind);
+    }
 
     if (isBossEnemy(soldier.type) && !intern.dummy) {
         ProgressEvent bpe;
@@ -528,14 +534,15 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         }
         source_ = prevSource;
         explosionDirect_ = prevDirect;
-        if (s_.hud.kills > killsBefore && (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
-                                            source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel)) {
+        if (!envKill && s_.hud.kills > killsBefore &&
+            (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
+             source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel)) {
             awardMedal(Medal::ChainReaction);
         }
     }
 
     // --- v3.0 Overdrive M3, M4 & M6 Kill Effects ---
-    if (!intern.dummy) {
+    if (!envKill && !intern.dummy) {
         recordDuelKill(activePlayer_, hitKind, head);
         applyKillTaxOnTeammateKill(activePlayer_);
         const OverdriveValues& od = values_->overdrive;

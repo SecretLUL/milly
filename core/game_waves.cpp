@@ -688,16 +688,25 @@ void Game::manageWaves() {
     }
     ws.time += DT;
     ws.paused = wavesPaused_;
+    if (wavesPaused_) return;
     if (ws.phase == WavePhase::Combat && !s_.overdrive.evacActive) {
         toxicFogGraceRem_ = std::max(toxicFogGraceRem_ - DT, 0.0f);
     }
-    if (wavesPaused_) return;
     const WaveValues& w = values_->waves;
 
     if (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) {
         if (ws.phase == WavePhase::Break && s_.overdrive.evacVoteActive) {
             tickOverdriveVote();
             if (s_.overdrive.evacActive) return;
+        }
+        if (ws.phase == WavePhase::Break && !s_.overdrive.evacVoteActive && delayedUpgradeDraftTimer_ > 0.0f) {
+            delayedUpgradeDraftTimer_ = std::max(delayedUpgradeDraftTimer_ - DT, 0.0f);
+            if (delayedUpgradeDraftTimer_ <= 0.0f) {
+                offerRunUpgradeDraftToAll();
+                if (anyPlayerHasUpgradePrompt()) {
+                    ws.remaining = std::max(ws.remaining, std::max(values_->overdrive.upgradePickDuration, 4.5f));
+                }
+            }
         }
         ws.remaining -= DT;
         if (!s_.overdrive.evacVoteActive && ws.remaining <= 0.0f) startWaveInternal(ws.wave + 1);
