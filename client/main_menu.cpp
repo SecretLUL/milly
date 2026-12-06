@@ -667,24 +667,26 @@ MenuAction Menu::drawPause(const PauseData& data) {
 }
 
 // ---------------------------------------------------------------------------
-// Sandbox experiment menu (F4 or from the pause menu)
+// Sandbox experiment menu (F4 or from the pause menu) — 4-tab compact layout
 // ---------------------------------------------------------------------------
+void Menu::setSandboxTab(int tab) { sandboxTab_ = std::clamp(tab, 0, 3); }
+
 SandboxResult Menu::drawSandbox(const SandboxData& data) {
     SandboxResult res;
     if (!ready_) return res;
     const Style& s = style();
     const float m = s.scale;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float windowW = std::round(std::min(430.0f * m, vp->Size.x * 0.42f));
+    const float windowW = std::round(std::min(460.0f * m, vp->Size.x * 0.44f));
     const float margin = std::round(20.0f * m);
     const float padX = std::round(16.0f * m);
-    const float padY = std::round(12.0f * m);
-    const float gap = std::round(5.0f * m);
+    const float padY = std::round(14.0f * m);
+    const float gap = std::round(6.0f * m);
 
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + margin, vp->Pos.y + std::round(22.0f * m)), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(windowW, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, padY));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, std::round(4.0f * m)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, std::round(5.0f * m)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("##sandbox_menu", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -695,12 +697,13 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
     d->ChannelsSetCurrent(1);
 
     const float innerW = windowW - 2.0f * padX;
-    const float buttonH = std::round(29.0f * m);
-    const float smallH = std::round(26.0f * m);
+    const float buttonH = std::round(31.0f * m);
+    const float smallH = std::round(28.0f * m);
+    const float halfW = std::floor(0.5f * (innerW - gap));
     ImFont* fNormal = s.regular ? s.regular : ImGui::GetFont();
     ImFont* fBold = s.bold ? s.bold : ImGui::GetFont();
 
-    // --- Header ---
+    // --- Pinned Header ---
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float iconH = std::round(20.0f * m);
@@ -713,10 +716,10 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         d->AddText(fNormal, hg, ImVec2(p.x + innerW - hm.x, p.y + 4.0f * m), styleColor(s.muted), closeHint);
         const float lineY = p.y + std::round(s.fontSize * 1.30f) + 3.0f * m;
         d->AddRectFilled(ImVec2(p.x, lineY), ImVec2(p.x + 64.0f * m, lineY + std::round(2.5f * m)), styleColor(s.accent));
-        ImGui::Dummy(ImVec2(innerW, std::round(s.fontSize * 1.30f) + 9.0f * m));
+        ImGui::Dummy(ImVec2(innerW, std::round(s.fontSize * 1.30f) + 8.0f * m));
     }
 
-    // Status line: current wave, phase, and active enemies.
+    // --- Pinned Live Status Line ---
     {
         std::string phaseText;
         if (data.wavesPaused) phaseText = T("sandbox.waves_stopped", "Waves stopped");
@@ -729,68 +732,150 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         ImGui::PushFont(fNormal, s.fontSize * 0.84f);
         ImGui::TextColored(data.wavesPaused ? s.warning : s.muted, "%s", status.c_str());
         ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
+        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
     }
 
-    auto section = [&](const char* title) {
+    // --- Pinned 4-Tab Bar (Waves | Enemies | Player | Overdrive) ---
+    sandboxTab_ = std::clamp(sandboxTab_, 0, 3);
+    {
+        static const struct {
+            const char* key;
+            const char* fallback;
+        } TABS[4] = {
+            {"sandbox.tab_waves", "Waves"},
+            {"sandbox.tab_enemies", "Enemies"},
+            {"sandbox.tab_player", "Player"},
+            {"sandbox.tab_overdrive", "Overdrive"},
+        };
+        const float tabGap = std::round(4.0f * m);
+        const float tabH = std::round(32.0f * m);
+        const float tabW = std::floor((innerW - 3.0f * tabGap) / 4.0f);
+        const float tabFont = s.fontSize * 0.86f;
+        for (int tIdx = 0; tIdx < 4; ++tIdx) {
+            if (tIdx > 0) ImGui::SameLine(0.0f, tabGap);
+            const float w = (tIdx == 3) ? (innerW - 3.0f * (tabW + tabGap)) : tabW;
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            const ImVec2 b(a.x + w, a.y + tabH);
+            const std::string id = std::string("##sk_tab_") + std::to_string(tIdx);
+            const bool clicked = ImGui::InvisibleButton(id.c_str(), ImVec2(w, tabH));
+            const bool active = sandboxTab_ == tIdx;
+            const bool hovered = ImGui::IsItemHovered();
+            const float anim = styleSmooth(ImGui::GetItemID(), active ? 1.0f : (hovered ? 0.45f : 0.0f));
+            const ImVec4 bg = active
+                                  ? ImVec4(s.surface.x + (s.accent.x - s.surface.x) * 0.20f,
+                                           s.surface.y + (s.accent.y - s.surface.y) * 0.20f,
+                                           s.surface.z + (s.accent.z - s.surface.z) * 0.20f, 0.96f)
+                                  : ImVec4(s.surface.x, s.surface.y, s.surface.z, 0.62f + 0.28f * anim);
+            d->AddRectFilled(a, b, styleColor(bg));
+            d->AddRect(a, b, styleColor(active ? s.accent : s.line, active ? 0.85f : 0.50f + 0.25f * anim));
+            if (anim > 0.01f) {
+                d->AddRectFilled(ImVec2(a.x, b.y - std::round(3.0f * m)), b,
+                                 styleColor(s.accent, active ? 1.0f : 0.55f * anim));
+            }
+            const char* label = T(TABS[tIdx].key, TABS[tIdx].fallback);
+            ImFont* tf = active ? fBold : fNormal;
+            const ImVec2 tm = tf->CalcTextSizeA(tabFont, 10000.0f, 0.0f, label);
+            d->AddText(tf, tabFont, ImVec2(std::round(a.x + 0.5f * (w - tm.x)), std::round(a.y + 0.5f * (tabH - tm.y) - 1.0f * m)),
+                       styleColor(active ? s.text : (hovered ? s.text : s.muted)), label);
+            if (clicked) sandboxTab_ = tIdx;
+        }
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        d->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + innerW, p.y), styleColor(s.line, 0.7f));
-        ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
-        styleBold(title, 0.82f, &s.muted);
+        d->AddLine(ImVec2(p.x, p.y + 2.0f * m), ImVec2(p.x + innerW, p.y + 2.0f * m), styleColor(s.line, 0.65f));
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+    }
+
+    auto subHeader = [&](const char* title, bool topDivider) {
+        if (topDivider) {
+            ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            d->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + innerW, p.y), styleColor(s.line, 0.55f));
+            ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+        }
+        styleBold(title, 0.80f, &s.muted);
         ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
     };
 
-    // --- 1. Wave control ---
-    section(T("sandbox.wave_control", "WAVE CONTROL"));
-    sandboxWave_ = std::clamp(sandboxWave_, 1, 99);
-    {
-        const float stepW = std::round(42.0f * m);
+    // =========================================================================
+    // Tab 0: WAVES
+    // =========================================================================
+    if (sandboxTab_ == 0) {
+        subHeader(T("sandbox.wave_control", "WAVE CONTROL"), false);
+        sandboxWave_ = std::clamp(sandboxWave_, 1, 99);
+        const float stepW = std::round(44.0f * m);
         const float centerW = innerW - 2.0f * stepW - 2.0f * gap;
-        if (styleButton("-##sk_w_minus", ImVec2(stepW, smallH))) sandboxWave_ = std::max(1, sandboxWave_ - 1);
+        if (styleButton("-##sk_w_minus", ImVec2(stepW, buttonH))) sandboxWave_ = std::max(1, sandboxWave_ - 1);
         ImGui::SameLine(0.0f, gap);
         {
             const ImVec2 a = ImGui::GetCursorScreenPos();
-            const ImVec2 b(a.x + centerW, a.y + smallH);
-            d->AddRectFilled(a, b, styleColor(s.surface, 0.85f));
+            const ImVec2 b(a.x + centerW, a.y + buttonH);
+            d->AddRectFilled(a, b, styleColor(s.surface, 0.88f));
             d->AddRect(a, b, styleColor(s.line, 0.75f));
             const std::string label = Tf("sandbox.wave", "Wave {0}", {std::to_string(sandboxWave_)});
             const float fontSize = s.fontSize * 0.98f;
             const ImVec2 tm = fBold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, label.c_str());
-            d->AddText(fBold, fontSize, ImVec2(std::round(a.x + 0.5f * (centerW - tm.x)), std::round(a.y + 0.5f * (smallH - tm.y))),
+            d->AddText(fBold, fontSize,
+                       ImVec2(std::round(a.x + 0.5f * (centerW - tm.x)), std::round(a.y + 0.5f * (buttonH - tm.y))),
                        styleColor(s.text), label.c_str());
-            ImGui::Dummy(ImVec2(centerW, smallH));
+            ImGui::Dummy(ImVec2(centerW, buttonH));
         }
         ImGui::SameLine(0.0f, gap);
-        if (styleButton("+##sk_w_plus", ImVec2(stepW, smallH))) sandboxWave_ = std::min(99, sandboxWave_ + 1);
+        if (styleButton("+##sk_w_plus", ImVec2(stepW, buttonH))) sandboxWave_ = std::min(99, sandboxWave_ + 1);
 
         // Quick-select waves: 1, 5, 10, 15, 20
         static const int QUICK_WAVES[] = {1, 5, 10, 15, 20};
         const float quickW = std::floor((innerW - 4.0f * gap) / 5.0f);
         for (int i = 0; i < 5; ++i) {
             if (i > 0) ImGui::SameLine(0.0f, gap);
+            const float qw = (i == 4) ? (innerW - 4.0f * (quickW + gap)) : quickW;
             const std::string lbl = std::to_string(QUICK_WAVES[i]) + "##sk_q" + std::to_string(QUICK_WAVES[i]);
-            if (styleButton(lbl.c_str(), ImVec2(quickW, std::round(23.0f * m)), sandboxWave_ == QUICK_WAVES[i])) {
+            if (styleButton(lbl.c_str(), ImVec2(qw, std::round(26.0f * m)), sandboxWave_ == QUICK_WAVES[i])) {
                 sandboxWave_ = QUICK_WAVES[i];
             }
         }
 
-        const float halfW = std::floor(0.5f * (innerW - gap));
+        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
         const std::string startText = Tf("sandbox.start_wave", "Start wave {0}", {std::to_string(sandboxWave_)});
         if (styleButton(startText.c_str(), ImVec2(halfW, buttonH), true)) res.startWave = sandboxWave_;
         ImGui::SameLine(0.0f, gap);
         if (styleButton(T("sandbox.next_wave", "Next Wave"), ImVec2(halfW, buttonH))) res.nextWave = true;
 
-        const char* pauseLabel = data.wavesPaused
-                                     ? T("sandbox.resume_waves", "Resume waves")
-                                     : T("sandbox.stop_waves", "Stop waves");
+        const char* pauseLabel = data.wavesPaused ? T("sandbox.resume_waves", "Resume waves")
+                                                  : T("sandbox.stop_waves", "Stop waves");
         if (styleButton(pauseLabel, ImVec2(innerW, buttonH), data.wavesPaused)) res.toggleWavesPause = true;
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
+    // =========================================================================
+    // Tab 1: ENEMIES (1x / 3x / 5x selector + 2-column grid + Remove All)
+    // =========================================================================
+    else if (sandboxTab_ == 1) {
+        if (sandboxSpawnCount_ != 1 && sandboxSpawnCount_ != 3 && sandboxSpawnCount_ != 5) sandboxSpawnCount_ = 1;
 
-    // --- 2. Spawn enemies (all 13 types incl. phase-1 bosses & final boss Commander VEX) ---
-    section(T("sandbox.spawn_enemies", "SPAWN ENEMIES"));
-    {
+        // Spawn count pill bar at top of tab
+        {
+            const float pillH = std::round(26.0f * m);
+            const float pillW = std::round(50.0f * m);
+            const float pillGap = std::round(4.0f * m);
+            const float pillsTotalW = 3.0f * pillW + 2.0f * pillGap;
+            const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+            const char* countLabel = T("sandbox.spawn_count", "Spawn count");
+            const float lblFont = s.fontSize * 0.84f;
+            d->AddText(fBold, lblFont, ImVec2(rowStart.x, std::round(rowStart.y + 0.5f * (pillH - lblFont))),
+                       styleColor(s.muted), countLabel);
+
+            static const int COUNTS[3] = {1, 3, 5};
+            const float startX = rowStart.x + innerW - pillsTotalW;
+            for (int c = 0; c < 3; ++c) {
+                ImGui::SetCursorScreenPos(ImVec2(startX + static_cast<float>(c) * (pillW + pillGap), rowStart.y));
+                const bool active = sandboxSpawnCount_ == COUNTS[c];
+                const std::string lbl = std::to_string(COUNTS[c]) + "x##sk_cnt_" + std::to_string(COUNTS[c]);
+                if (styleButton(lbl.c_str(), ImVec2(pillW, pillH), active)) {
+                    sandboxSpawnCount_ = COUNTS[c];
+                }
+            }
+            ImGui::SetCursorScreenPos(ImVec2(rowStart.x, rowStart.y + pillH + std::round(5.0f * m)));
+        }
+
+        // Clean EnemyButton table (adding a new enemy type like K9 Dog is a 1-line entry here)
         struct EnemyButton {
             EnemyType type;
             const char* symbol;
@@ -813,16 +898,17 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             {EnemyType::CommanderVex, "enemy_vex", "vex.commander_vex_boss", "Commander VEX (Boss)"},
         };
         static_assert(std::size(TYPES) == ENEMY_TYPE_COUNT, "Sandbox enemy list incomplete");
-        const float halfW = std::floor(0.5f * (innerW - gap));
-        const float rowH = std::round(27.0f * m);
-        const float symH = std::round(16.0f * m);
+
+        const float rowH = std::round(29.0f * m);
+        const float symH = std::round(17.0f * m);
+        int gridCol = 0;
         for (int i = 0; i < ENEMY_TYPE_COUNT; ++i) {
             const EnemyButton& eb = TYPES[i];
             const bool isFinal = isFinalBoss(eb.type);
             const bool isBoss = isBossEnemy(eb.type);
-            if (!isFinal && (i % 2 == 1)) ImGui::SameLine(0.0f, gap);
+            if (!isFinal && gridCol == 1) ImGui::SameLine(0.0f, gap);
             const float btnW = isFinal ? innerW : halfW;
-            const float btnH = isFinal ? std::round(31.0f * m) : rowH;
+            const float btnH = isFinal ? std::round(33.0f * m) : rowH;
             const float iconH = isFinal ? std::round(19.0f * m) : symH;
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const ImVec2 b(a.x + btnW, a.y + btnH);
@@ -839,26 +925,43 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
                            styleColor(hovered ? s.accentLight : vexRed));
                 const char* name = T(eb.key, eb.fallback);
                 const float fontSize = s.fontSize * 0.94f;
-                d->AddText(fBold, fontSize, ImVec2(a.x + 12.0f * m + iconH + 10.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
+                d->AddText(fBold, fontSize,
+                           ImVec2(a.x + 12.0f * m + iconH + 10.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
                            styleColor(hovered ? s.accentLight : ImVec4(1.0f, 0.90f, 0.86f, 1.0f)), name);
+                gridCol = 0;
             } else {
                 d->AddRectFilled(a, b, styleColor(s.surface, 0.85f + 0.15f * t));
                 if (isBoss) {
-                    d->AddRectFilled(a, ImVec2(a.x + std::max(2.5f, 3.0f * m), b.y), styleColor(s.accent, 0.78f + 0.22f * t));
+                    d->AddRectFilled(a, ImVec2(a.x + std::max(2.5f, 3.0f * m), b.y),
+                                     styleColor(s.accent, 0.78f + 0.22f * t));
                 }
-                d->AddRect(a, b, styleColor(hovered ? s.accent : (isBoss ? s.accent : s.line),
-                                            (hovered ? 1.0f : (isBoss ? 0.55f : 0.65f)) + 0.35f * t));
+                d->AddRect(a, b,
+                           styleColor(hovered ? s.accent : (isBoss ? s.accent : s.line),
+                                      (hovered ? 1.0f : (isBoss ? 0.55f : 0.65f)) + 0.35f * t));
                 menuIconAt(d, eb.symbol, a.x + 9.0f * m, a.y + 0.5f * (btnH - iconH), iconH,
                            styleColor(hovered ? s.accentLight : (isBoss ? s.accent : s.text)));
                 const char* name = T(eb.key, eb.fallback);
                 const float fontSize = s.fontSize * 0.88f;
-                d->AddText(fNormal, fontSize, ImVec2(a.x + 9.0f * m + iconH + 7.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
+                d->AddText(fNormal, fontSize,
+                           ImVec2(a.x + 9.0f * m + iconH + 7.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
                            styleColor(hovered ? s.accentLight : s.text), name);
+                if (sandboxSpawnCount_ > 1) {
+                    const std::string badge = std::to_string(sandboxSpawnCount_) + "x";
+                    const float badgeSize = s.fontSize * 0.74f;
+                    const ImVec2 bm = fBold->CalcTextSizeA(badgeSize, 10000.0f, 0.0f, badge.c_str());
+                    d->AddText(fBold, badgeSize,
+                               ImVec2(b.x - bm.x - 8.0f * m, std::round(a.y + 0.5f * (btnH - badgeSize))),
+                               styleColor(hovered ? s.accentLight : s.accent, 0.9f), badge.c_str());
+                }
+                gridCol = 1 - gridCol;
             }
-            if (clicked) res.spawnEnemy = static_cast<int>(eb.type);
+            if (clicked) {
+                res.spawnEnemy = static_cast<int>(eb.type);
+                res.spawnCount = isFinal ? 1 : sandboxSpawnCount_;
+            }
         }
 
-        ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
+        ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
         // Remove all enemies (red tinted)
         {
             const ImVec2 a = ImGui::GetCursorScreenPos();
@@ -871,41 +974,49 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             const char* lbl = T("sandbox.remove_all_enemies", "Remove all enemies");
             const float fontSize = s.fontSize * 0.90f;
             const ImVec2 tm = fBold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, lbl);
-            d->AddText(fBold, fontSize, ImVec2(std::round(a.x + 0.5f * (innerW - tm.x)), std::round(a.y + 0.5f * (buttonH - tm.y))),
+            d->AddText(fBold, fontSize,
+                       ImVec2(std::round(a.x + 0.5f * (innerW - tm.x)), std::round(a.y + 0.5f * (buttonH - tm.y))),
                        styleColor(ImVec4(1.0f, 0.86f, 0.84f, 1.0f)), lbl);
             if (clicked) res.clearAllEnemies = true;
         }
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
-
-    // --- 3. Player & gear ---
-    section(T("sandbox.player_gear", "PLAYER & GEAR"));
-    {
-        const std::string godLabel = data.invulnerable
-                                         ? std::string(T("sandbox.invulnerability_godmode_on", "Invulnerability (Godmode): ON"))
-                                         : std::string(T("sandbox.invulnerability_godmode_off", "Invulnerability (Godmode): OFF"));
+    // =========================================================================
+    // Tab 2: PLAYER (Godmode, Heal & Plates, Ammo & Grenades, Killstreaks, Workbench)
+    // =========================================================================
+    else if (sandboxTab_ == 2) {
+        subHeader(T("sandbox.player_gear", "PLAYER & GEAR"), false);
+        const std::string godLabel =
+            data.invulnerable ? std::string(T("sandbox.invulnerability_godmode_on", "Invulnerability (Godmode): ON"))
+                              : std::string(T("sandbox.invulnerability_godmode_off", "Invulnerability (Godmode): OFF"));
         if (styleButton(godLabel.c_str(), ImVec2(innerW, buttonH), data.invulnerable)) res.toggleInvulnerable = true;
 
-        const float halfW = std::floor(0.5f * (innerW - gap));
         if (styleButton(T("sandbox.heal_plates", "Heal & Plates"), ImVec2(halfW, buttonH))) res.healAndPlates = true;
         ImGui::SameLine(0.0f, gap);
-        if (styleButton(T("sandbox.ammo_grenades", "Ammo & Grenades"), ImVec2(halfW, buttonH))) res.ammoAndGrenades = true;
-        if (styleButton(T("sandbox.all_killstreaks", "All Killstreaks"), ImVec2(innerW, buttonH))) res.allKillstreaks = true;
+        if (styleButton(T("sandbox.ammo_grenades", "Ammo & Grenades"), ImVec2(halfW, buttonH))) {
+            res.ammoAndGrenades = true;
+        }
+        if (styleButton(T("sandbox.all_killstreaks", "All Killstreaks"), ImVec2(innerW, buttonH))) {
+            res.allKillstreaks = true;
+        }
 
-        ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
-        if (styleButton(T("sandbox.open_workbench_b", "Open Workbench (B)"), ImVec2(innerW, buttonH))) res.openWorkbench = true;
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        d->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + innerW, p.y), styleColor(s.line, 0.55f));
+        ImGui::Dummy(ImVec2(0.0f, 5.0f * m));
+        if (styleButton(T("sandbox.open_workbench_b", "Open Workbench (B)"), ImVec2(innerW, buttonH))) {
+            res.openWorkbench = true;
+        }
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
-
-    // --- 4. Overdrive (v3.0 M1 sandbox hooks) ---
-    section(T("sandbox.overdrive_section", "OVERDRIVE (V3)"));
-    {
-        const std::string odLabel = data.overdriveActive
-                                        ? std::string(T("sandbox.overdrive_on", "Overdrive: ON"))
-                                        : std::string(T("sandbox.overdrive_off", "Overdrive: OFF"));
-        const float halfW = std::floor(0.5f * (innerW - gap));
+    // =========================================================================
+    // Tab 3: OVERDRIVE (V3 controls grouped into 3 clean sub-sections)
+    // =========================================================================
+    else {
+        // 1) State & Mutators
+        subHeader(T("sandbox.overdrive_state_mutators", "STATE & MUTATORS"), false);
+        const std::string odLabel = data.overdriveActive ? std::string(T("sandbox.overdrive_on", "Overdrive: ON"))
+                                                         : std::string(T("sandbox.overdrive_off", "Overdrive: OFF"));
         if (styleButton((odLabel + "##sk_od_toggle").c_str(), ImVec2(halfW, smallH), data.overdriveActive)) {
             res.toggleOverdrive = true;
         }
@@ -929,6 +1040,8 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             res.cycleMutator2 = true;
         }
 
+        // 2) Events & Upgrades
+        subHeader(T("sandbox.overdrive_events_upgrades", "EVENTS & UPGRADES"), true);
         const std::string evLabel =
             Tf("sandbox.overdrive_mid_event", "Event: {0}", {midWaveEventName(data.overdriveMidEvent)});
         const std::string upgLabel =
@@ -947,61 +1060,70 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             res.triggerUpgradeDraft = true;
         }
         ImGui::SameLine(0.0f, gap);
+        if (styleButton((std::string(T("sandbox.overdrive_evac_vote", "Trigger Vote (W7)")) + "##sk_od_vote").c_str(),
+                        ImVec2(halfW, smallH))) {
+            res.triggerEvacVote = true;
+        }
+        if (styleButton((std::string(T("sandbox.overdrive_start_evac", "Start Evacuation")) + "##sk_od_evac").c_str(),
+                        ImVec2(innerW, smallH))) {
+            res.startEvac = true;
+        }
+
+        // 3) Crates & Modes
+        subHeader(T("sandbox.overdrive_crates_modes", "CRATES & MODES"), true);
         if (styleButton((std::string(T("sandbox.overdrive_crate_spawn", "Mystery Crate")) + "##sk_od_crate").c_str(),
                         ImVec2(halfW, smallH))) {
             res.spawnMysteryCrate = true;
             res.spawnMysteryForce = 0;
         }
-
+        ImGui::SameLine(0.0f, gap);
         if (styleButton((std::string(T("sandbox.overdrive_crate_treat", "Crate (Treat)")) + "##sk_od_treat").c_str(),
                         ImVec2(halfW, smallH))) {
             res.spawnMysteryCrate = true;
             res.spawnMysteryForce = 1;
         }
-        ImGui::SameLine(0.0f, gap);
+
         if (styleButton((std::string(T("sandbox.overdrive_crate_trick", "Crate (Trick)")) + "##sk_od_trick").c_str(),
                         ImVec2(halfW, smallH))) {
             res.spawnMysteryCrate = true;
             res.spawnMysteryForce = 2;
         }
-
-        if (styleButton((std::string(T("sandbox.overdrive_evac_vote", "Trigger Vote (W7)")) + "##sk_od_vote").c_str(),
-                        ImVec2(halfW, smallH))) {
-            res.triggerEvacVote = true;
-        }
         ImGui::SameLine(0.0f, gap);
-        if (styleButton((std::string(T("sandbox.overdrive_start_evac", "Start Evacuation")) + "##sk_od_evac").c_str(),
-                        ImVec2(halfW, smallH))) {
-            res.startEvac = true;
-        }
-
         if (styleButton((std::string(T("sandbox.overdrive_start_duel", "Start 30s Duel")) + "##sk_od_duel").c_str(),
                         ImVec2(halfW, smallH))) {
             res.startDuel = true;
         }
-        ImGui::SameLine(0.0f, gap);
+
         if (styleButton((std::string(T("sandbox.overdrive_grant_crown", "+1 Crown")) + "##sk_od_crown").c_str(),
                         ImVec2(halfW, smallH))) {
             res.grantCrown = true;
         }
-
+        ImGui::SameLine(0.0f, gap);
         if (styleButton((std::string(T("sandbox.overdrive_arm_nuke", "Arm Tactical Nuke")) + "##sk_od_nuke").c_str(),
                         ImVec2(halfW, smallH))) {
             res.armNuke = true;
         }
-        ImGui::SameLine(0.0f, gap);
+
         if (styleButton((std::string(T("sandbox.overdrive_vex_mode", "VEX Cannon Mode")) + "##sk_od_vex").c_str(),
                         ImVec2(halfW, smallH))) {
             res.triggerVexMode = true;
         }
-
+        ImGui::SameLine(0.0f, gap);
         if (styleButton((std::string(T("sandbox.overdrive_dictator", "Dictator Choice")) + "##sk_od_dict").c_str(),
-                        ImVec2(innerW, smallH))) {
+                        ImVec2(halfW, smallH))) {
             res.triggerDictator = true;
         }
+    }
 
-        ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
-        if (styleButton(T("sandbox.back_to_game_f4_esc", "Back to game (F4 / Esc)"), ImVec2(innerW, smallH))) res.close = true;
+    // --- Pinned Bottom Bar ---
+    {
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        d->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + innerW, p.y), styleColor(s.line, 0.65f));
+        ImGui::Dummy(ImVec2(0.0f, 5.0f * m));
+        if (styleButton(T("sandbox.back_to_game_f4_esc", "Back to game (F4 / Esc)"), ImVec2(innerW, smallH))) {
+            res.close = true;
+        }
     }
 
     // Draw background panel tightly around the content (layer 0).

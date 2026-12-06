@@ -229,6 +229,7 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
                 "pvp_lobby", "pvp_lobby_wait", "pvp_workbench", "pvp_workbench_switcher", "pvp_workbench_modify",
                 "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
                 "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
+                "sandbox_waves", "sandbox_enemies", "sandbox_player", "sandbox_overdrive",
                 "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories",
                 "profile_accessories_face", "profile_accessories_back"};
             bool bekannt = false;
@@ -247,7 +248,11 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
                 o.testResultsCoop = true;
             }
             else if (o.testImage == "alt_tab") o.testUnfocusAfter = 0.8;
-            else if (o.testImage == "sandbox") o.sandbox = true;
+            else if (o.testImage == "sandbox" || o.testImage == "sandbox_waves" ||
+                     o.testImage == "sandbox_enemies" || o.testImage == "sandbox_player" ||
+                     o.testImage == "sandbox_overdrive") {
+                o.sandbox = true;
+            }
             else if (o.testImage != "pause" && o.testImage != "pause_progress") o.mainMenu = true;
             o.scene = "waves";
         } else if (name == "--test-flow") {
