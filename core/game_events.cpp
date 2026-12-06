@@ -442,6 +442,7 @@ void Game::spawnRareLoot(Vec3 pos, bool guaranteed) {
             WeaponClass::Vector,
             WeaponClass::Crossbow,
             WeaponClass::Rpg,
+            WeaponClass::ScarH,
         };
         const WeaponClass wk = LOAN_POOL[lootRng.nextInt(static_cast<std::uint32_t>(std::size(LOAN_POOL)))];
         item.kind = LOOT_RENTAL_WEAPON;

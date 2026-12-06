@@ -1160,7 +1160,7 @@ struct Values {
     PlayerValues player;
     // Base weapons without attachments
     WeaponValues assaultRifle, smg, shotgun, pistol, sniper, lmg, grenadeLauncherWeapon, dmr, assaultRifleSilenced;
-    WeaponValues deagle, revolver, aa12, p90, vector, crossbow, rpg, flamethrower;
+    WeaponValues deagle, revolver, aa12, p90, vector, crossbow, rpg, flamethrower, scarH;
     const WeaponValues& baseWeapon(WeaponClass weaponClass) const;
     WeaponValues& baseWeapon(WeaponClass weaponClass);
     SoldierValues soldier;

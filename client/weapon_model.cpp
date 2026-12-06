@@ -22,6 +22,7 @@ Vec3 slotAnchor(Slot slot, WeaponClass weaponClass) {
     case WeaponClass::Crossbow: return slotAnchorCrossbow(slot);
     case WeaponClass::Rpg: return slotAnchorRpg(slot);
     case WeaponClass::Flamethrower: return slotAnchorFlamethrower(slot);
+    case WeaponClass::ScarH: return slotAnchorScarH(slot);
     }
     return slotAnchorAssaultRifle(slot);
 }
@@ -59,6 +60,7 @@ void buildWeaponModel(const std::vector<const AttachmentValues*>& parts, const W
     case WeaponClass::Crossbow: buildCrossbow(equipped, pose, model); break;
     case WeaponClass::Rpg: buildRpg(parts, pose, model); break;
     case WeaponClass::Flamethrower: buildFlamethrower(equipped, pose, model); break;
+    case WeaponClass::ScarH: buildScarH(equipped, pose, model); break;
     }
 }
 

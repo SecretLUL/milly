@@ -76,7 +76,7 @@ TEST_CASE("Workbench practical stats: computed dynamically for all weapons and r
     CHECK(pShotgun.bodyHitsClose == 1);
 
     // Single-shot projectile weapon (Tactical Crossbow, mag = 1, silent): DPS uses reload cycle, TTK includes flight time.
-    CHECK(WEAPON_COUNT == 17);
+    CHECK(WEAPON_COUNT == 18);
     const WeaponValues crossbow = computeWeapon(values, Build{}, WeaponClass::Crossbow);
     const PracticalStats pCrossbow = computePracticalStats(values, crossbow, 25.0f);
     CHECK(pCrossbow.bodyHitsClose == 1);

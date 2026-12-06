@@ -105,7 +105,7 @@ float swayMagnitude(Game& game, std::uint32_t buttons, int ticks) {
 TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml") {
     const Values& w = *baseVals();
     const WeaponValues& g = w.baseWeapon(SNIPER);
-    CHECK(WEAPON_COUNT == 17);
+    CHECK(WEAPON_COUNT == 18);
     CHECK(weaponId(SNIPER) == std::string("sniper_rifle"));
     CHECK(g.weaponClass == SNIPER);
     CHECK_FALSE(g.name.empty());

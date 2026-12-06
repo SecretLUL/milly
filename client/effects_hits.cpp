@@ -539,7 +539,7 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
     h.type = (k == WeaponClass::Shotgun || k == WeaponClass::Aa12) ? 2
              : k == WeaponClass::Sniper                            ? 3
              : (k == WeaponClass::AssaultRifle || k == WeaponClass::Lmg || k == WeaponClass::Dmr ||
-                k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle)
+                k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH)
                  ? 0
                  : 1;
     // Ejection direction: mostly right, only slightly up (so the casing doesn't rise right in front

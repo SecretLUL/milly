@@ -51,7 +51,8 @@ namespace milly {
 //      (boltEffect + helmetPenetration flag in snapshot grenade block).
 // v20 (06.12.2026): Napalm Tactical Map Tablet: conditional 6-byte strike order (x*16, z*16, angle16) in
 //      PacketClientInput (using unused upper bits of nHist header; 0 extra bytes on normal ticks).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 20;
+// v21 (06.12.2026): FN SCAR-H (18th weapon, WEAPON_COUNT = 18).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 21;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

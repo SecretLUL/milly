@@ -485,6 +485,8 @@ const SoundPlan PLANS[] = {
     /* DuelRoastCue         */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Menu, false},
     /* TacticalNukeBlast    */ {nullptr, 0, "", 2, 0.98f, 65.0f, SoundGroup::Sfx, false},
     /* VexCannonShot        */ {nullptr, 0, "", 4, 0.92f, 45.0f, SoundGroup::Sfx, false},
+    /* ShotScarH            */ {nullptr, 0, "", 5, 0.72f, 9.0f, SoundGroup::Sfx, false},
+    /* ShotScarHSuppressed  */ {nullptr, 0, "", 5, 0.72f, 8.0f, SoundGroup::Sfx, true},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -595,6 +597,7 @@ SoundId suppressedSource(SoundId sound) {
     case SoundId::ShotAa12Suppressed: return SoundId::ShotAa12;
     case SoundId::ShotP90Suppressed: return SoundId::ShotP90;
     case SoundId::ShotVectorSuppressed: return SoundId::ShotVector;
+    case SoundId::ShotScarHSuppressed: return SoundId::ShotScarH;
     default: return SoundId::COUNT;
     }
 }
@@ -939,6 +942,13 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
             for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSmg)].variants) {
                 if (!shot.data.empty()) {
                     data.variants.push_back(shapeShotVariant(shot, 1.24, 0.26, 175.0f, 0.10f, 2550.0f, 0.14f, 1.12f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotScarH) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::Shot)].variants) {
+                if (!shot.data.empty()) {
+                    // Heavy 7.62x51mm NATO battle rifle: lower pitch, punchy 105 Hz chest thump & crisp 1500 Hz crack.
+                    data.variants.push_back(shapeShotVariant(shot, 0.82, 0.62, 105.0f, 0.30f, 1500.0f, 0.18f, 1.28f));
                 }
             }
         } else if (static_cast<SoundId>(k) == SoundId::BomberScream || static_cast<SoundId>(k) == SoundId::BomberCall) {

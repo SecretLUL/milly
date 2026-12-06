@@ -717,7 +717,7 @@ TEST_CASE("Weapon slots: pistol and grenade launcher never go in slot 1, Gunsmit
 
 TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
     const Values& values = *baseValues();
-    REQUIRE(WEAPON_COUNT == 17);
+    REQUIRE(WEAPON_COUNT == 18);
 
     const WeaponClass DEAGLE = WeaponClass::Deagle;
     const WeaponClass REV = WeaponClass::Revolver;
@@ -995,4 +995,50 @@ TEST_CASE("Combat knife slot: key 4 equips/holsters knife, +15% speed, LMB slash
         CHECK(hpAfter2 - hpAfter3 == doctest::Approx(values->knife.heavyDamage));
         CHECK(values->knife.heavyDamage == doctest::Approx(180.0f));
     }
+}
+
+TEST_CASE("SCAR-H: battle rifle stats, unlock level, and 7.62mm SSR Marksman conversion") {
+    const Values& values = *baseValues();
+    const WeaponClass SCAR = WeaponClass::ScarH;
+
+    CHECK(weaponId(SCAR) == std::string("scar_h"));
+    CHECK(weaponFromId("scar_h") == SCAR);
+    CHECK(weaponCategory(SCAR) == WeaponCategory::AssaultRifles);
+    CHECK(isPrimaryWeapon(SCAR));
+    CHECK_FALSE(isPistol(SCAR));
+    CHECK_FALSE(isSpecialWeapon(SCAR));
+    CHECK(values.progress.weaponUnlockLevel[static_cast<int>(SCAR)] == 12);
+
+    const WeaponValues& base = values.baseWeapon(SCAR);
+    CHECK(base.name == "SCAR-H");
+    CHECK(base.automatic);
+    CHECK(base.magazine == 20);
+    CHECK(base.damage > values.assaultRifle.damage);
+    CHECK(base.fireRate < values.assaultRifle.fireRate);
+    CHECK(base.rangeFull > values.assaultRifle.rangeFull);
+    CHECK(base.penetration > 0.0f);
+
+    // 7.62mm SSR Marksman Conversion switches to semi-auto, boosts damage/range/penetration, reduces mag to 10.
+    Build ssrBuild;
+    ssrBuild.in(Slot::ConversionKit) = "ssr_conversion";
+    const WeaponValues ssr = computeWeapon(values, ssrBuild, SCAR);
+    CHECK_FALSE(ssr.automatic);
+    CHECK(ssr.damage > base.damage * 1.4f);
+    CHECK(ssr.rangeFull > base.rangeFull * 1.4f);
+    CHECK(ssr.penetration > base.penetration + 0.15f);
+    CHECK(ssr.magazine == 10);
+
+    // Verify firing in-game: base SCAR-H fires full-auto while holding trigger, SSR fires single shot per press.
+    Loadout loBase;
+    loBase.primary = SCAR;
+    Game gBase(buildEmptyMap(), baseValues(), 42u, loBase);
+    runTicks(gBase, BTN_FIRE, 18);
+    CHECK(gBase.state().weapon.ammo <= 17);
+
+    Loadout loSsr;
+    loSsr.primary = SCAR;
+    loSsr.buildOf(SCAR).in(Slot::ConversionKit) = "ssr_conversion";
+    Game gSsr(buildEmptyMap(), baseValues(), 42u, loSsr);
+    runTicks(gSsr, BTN_FIRE, 18);
+    CHECK(gSsr.state().weapon.ammo == 9);
 }

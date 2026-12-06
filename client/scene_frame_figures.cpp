@@ -1295,7 +1295,7 @@ void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, Ene
 namespace {
 
 constexpr float FIGURE_WEAPON_LENGTH[] = {0.86f, 0.66f, 0.96f, 0.28f, 1.16f, 1.04f, 0.72f, 1.02f, 0.88f,
-                                          0.33f, 0.31f, 0.98f, 0.56f, 0.62f, 0.84f, 1.05f, 0.82f};
+                                          0.33f, 0.31f, 0.98f, 0.56f, 0.62f, 0.84f, 1.05f, 0.82f, 0.85f};
 static_assert(std::size(FIGURE_WEAPON_LENGTH) == WEAPON_COUNT, "Every weapon needs its length in a figure's hand");
 
 const Mat4& fitFigureWeapon(WeaponClass wClass) {

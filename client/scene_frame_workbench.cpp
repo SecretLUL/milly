@@ -177,6 +177,9 @@ void workbenchDimensions(WeaponClass wClass, Vec3* pivotOut, float* sizeOut) {
     } else if (wClass == WeaponClass::Flamethrower) {
         pivot = {0.0f, -0.02f, 0.08f};
         size = 0.94f;
+    } else if (wClass == WeaponClass::ScarH) {
+        pivot = {0.0f, -0.01f, 0.08f};
+        size = 0.96f;
     }
     *pivotOut = pivot;
     *sizeOut = size;

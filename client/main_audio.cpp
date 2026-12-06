@@ -65,6 +65,7 @@ SoundId shotSound(std::uint8_t weapon, bool suppressed) {
     case WeaponClass::Crossbow: return SoundId::ShotCrossbow;
     case WeaponClass::Rpg: return SoundId::ShotRpg;
     case WeaponClass::Flamethrower: return SoundId::ShotFlamethrower;
+    case WeaponClass::ScarH: return suppressed ? SoundId::ShotScarHSuppressed : SoundId::ShotScarH;
     case WeaponClass::AssaultRifle: break;
     }
     return suppressed ? SoundId::ShotSuppressed : SoundId::Shot;

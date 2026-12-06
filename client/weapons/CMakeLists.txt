@@ -21,6 +21,7 @@ add_library(milly_weapon_models STATIC
   crossbow.cpp
   rpg.cpp
   flamethrower.cpp
+  scar_h.cpp
   # Special weapon "minigun" (Juggernaut suit & Juggernaut enemy)
   minigun.cpp)
 target_link_libraries(milly_weapon_models PUBLIC milly_core)

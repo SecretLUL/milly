@@ -935,6 +935,7 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
                   : weaponClass == WeaponClass::Aa12               ? Vec3{0.0f, -0.315f, 0.075f}
                   : weaponClass == WeaponClass::P90                ? Vec3{0.0f, -0.060f, 0.060f}
                   : weaponClass == WeaponClass::Vector             ? Vec3{0.0f, -0.315f, 0.115f}
+                  : weaponClass == WeaponClass::ScarH              ? Vec3{0.0f, -0.310f, 0.070f}
                                                               : Vec3{0.0f, -0.308f, 0.065f};
     }
     const Vec3 local = transformPoint(hand.transform(), inModel);

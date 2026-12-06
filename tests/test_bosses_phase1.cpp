@@ -497,7 +497,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
     CHECK(simulate() == simulate());
 
     // 2. Co-op snapshot roundtrip & MTU check (< 1350 B) with all 4 mini-bosses, 3 sentries, 9 teammates + 20 enemies!
-    CHECK(NET_PROTOCOL_VERSION == 20); // v20: Napalm Tactical Map Tablet strike order in PacketClientInput
+    CHECK(NET_PROTOCOL_VERSION == 21); // v21: FN SCAR-H (18th weapon)
     PacketSnapshot snap;
     snap.serverTick = 555;
     snap.player.stunRemaining = 0.48f;
@@ -681,7 +681,7 @@ TEST_CASE("M2 Flamethrower (Special Weapon): core contract, flame stream, afterb
     using namespace milly;
     const auto w = loadBossValues();
 
-    CHECK(WEAPON_COUNT == 17);
+    CHECK(WEAPON_COUNT == 18);
     CHECK(std::string(weaponId(WeaponClass::Flamethrower)) == "flamethrower");
     CHECK(weaponFromId("flamethrower") == WeaponClass::Flamethrower);
     CHECK(isSpecialWeapon(WeaponClass::Flamethrower));

@@ -443,7 +443,7 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
     checkSections(file, f,
                   {"assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr",
                    "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
-                   "flamethrower",
+                   "flamethrower", "scar_h",
                    "weight", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
                    "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim"},
                   errors);
@@ -658,6 +658,7 @@ void readPart(Section& s, AttachmentValues& w) {
     w.projectileSpeed = s.optNumber("projectile_speed", REL_MIN, REL_MAX);
     w.projectileFuse = s.optNumber("projectile_fuse", 0, 10);
     w.noSingleReload = s.optBool("no_single_reload");
+    w.semiAuto = s.optBool("semi_auto");
     const std::string pEffect = s.optText("projectile_effect");
     if (!pEffect.empty()) {
         w.hasProjectileEffect = true;

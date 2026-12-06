@@ -284,6 +284,8 @@ enum class SoundId {
     DuelRoastCue,
     TacticalNukeBlast,
     VexCannonShot,
+    ShotScarH,            // FN SCAR-H: deep, punchy 7.62x51mm NATO battle rifle shot
+    ShotScarHSuppressed,  // derived from ShotScarH
     COUNT,
 };
 

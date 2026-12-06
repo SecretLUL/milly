@@ -18,7 +18,7 @@ using namespace game_helpers;
 
 namespace {
 
-constexpr std::array<WeaponClass, 11> PVP_MIRROR_PRIMARIES = {
+constexpr std::array<WeaponClass, 12> PVP_MIRROR_PRIMARIES = {
     WeaponClass::AssaultRifle,
     WeaponClass::Smg,
     WeaponClass::Shotgun,
@@ -30,6 +30,7 @@ constexpr std::array<WeaponClass, 11> PVP_MIRROR_PRIMARIES = {
     WeaponClass::P90,
     WeaponClass::Vector,
     WeaponClass::Crossbow,
+    WeaponClass::ScarH,
 };
 
 constexpr std::array<WeaponClass, 3> PVP_MIRROR_SECONDARIES = {

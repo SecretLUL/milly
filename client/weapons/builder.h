@@ -394,4 +394,7 @@ Vec3 slotAnchorCrossbow(Slot slot);
 void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
 Vec3 slotAnchorFlamethrower(Slot slot);
 
+void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorScarH(Slot slot);
+
 } // namespace milly

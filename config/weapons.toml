@@ -846,6 +846,62 @@ no_chamber         = true
 explosion_radius   = 1.8
 self_damage_factor = 0.30
 
+[scar_h]
+name = "SCAR-H"
+
+# --- Damage (heavy 7.62x51mm NATO battle rifle) ---
+damage            = 44
+head_factor        = 3.1
+body_factor     = 1.0
+limb_factor     = 0.8
+range_full    = 42.0
+range_min     = 90.0
+damage_min_factor = 0.70
+
+# --- Firing & Reloading ---
+fire_rate    = 600
+magazine      = 20
+reload_time = 2.25
+reload_empty = 0.52
+
+# --- Handling ---
+ads_time            = 0.23
+sprint_to_fire    = 0.20
+move_speed_factor   = 0.97
+ads_fov      = 0.76
+ads_sensitivity = 0.78
+
+# --- Spread (degrees) ---
+hip_spread   = 2.3
+ads_spread     = 0.04
+move_spread = 1.8
+air_spread     = 3.4
+
+# --- Recoil ---
+recoil_up        = 1.55
+recoil_side       = 0.92
+recoil_ads_factor = 0.72
+recoil_recovery    = 5.6
+recoil_speed       = 30.0
+camera_kick            = 2.25
+
+recoil_pattern = [
+  [ 0.0, 1.0], [ 0.15, 1.0], [-0.15, 0.95], [ 0.25, 0.95], [ 0.45, 0.9],
+  [ 0.3, 0.85], [-0.2, 0.8], [-0.55, 0.75], [-0.7, 0.65], [-0.35, 0.6],
+  [ 0.25, 0.55], [ 0.65, 0.55], [ 0.75, 0.5], [ 0.25, 0.45], [-0.45, 0.45],
+  [-0.75, 0.45],
+]
+
+# ---
+weight_kg                 = 3.58
+loudness                = 1.15
+penetration                = 0.12
+penetration_damage_factor = 0.68
+
+# ---
+draw_time           = 0.54
+reserve_magazines = 6
+
 [weight]
 ads_time_per_kg         = 0.06
 sprint_to_fire_per_kg = 0.06

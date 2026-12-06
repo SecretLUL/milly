@@ -18,6 +18,7 @@ dmr               = 3
 smoke_grenade      = 11
 perk_slot_2      = 8
 lmg               = 10
+scar_h            = 12
 assault_rifle_silenced = 16
 shotgun      = 23
 sniper_rifle    = 1
@@ -73,6 +74,28 @@ level_17 = ["underbarrel_shotgun", "no_stock"]
 level_18 = ["thermal", "camo_urban"]
 level_19 = ["grenade_launcher", "barrel_carbon"]
 level_20 = ["caliber_conversion"]
+
+[unlocks.scar_h]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip", "flash_hider"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["muzzle_brake", "hollow_point", "handstop"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["angled_grip", "flashlight", "tactical_laser"]
+level_8  = ["compensator", "barrel_short"]
+level_9  = ["silencer", "grip_ergonomic", "mag_compact"]
+level_10 = ["scope_4x", "armor_piercing"]
+level_11 = ["barrel_long", "match_trigger", "quickscope_optic"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["subsonic", "dual_mag"]
+level_14 = ["bipod", "fire_mode_conversion", "stock_assault"]
+level_15 = ["barrel_heavy", "mag_drum"]
+level_16 = ["scope_8x", "incendiary"]
+level_17 = ["underbarrel_shotgun", "no_stock"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["grenade_launcher", "barrel_carbon"]
+level_20 = ["ssr_conversion"]
 
 [unlocks.smg]
 level_1  = ["red_dot", "grip_tape"]
@@ -1268,6 +1291,11 @@ weapon   = "flamethrower"
 count  = 20
 
 [[daily]]
+challenge = "kills_weapon"
+weapon   = "scar_h"
+count  = 40
+
+[[daily]]
 challenge = "kills"
 count  = 60
 
@@ -1391,6 +1419,11 @@ count  = 60
 challenge = "kills_weapon"
 weapon   = "flamethrower"
 count  = 80
+
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "scar_h"
+count  = 200
 
 [[weekly]]
 challenge = "headshots"

@@ -207,9 +207,10 @@ enum class WeaponClass : std::uint8_t {
     Vector,
     Crossbow,
     Rpg,
-    Flamethrower
+    Flamethrower,
+    ScarH
 };
-inline constexpr int WEAPON_COUNT = 17;
+inline constexpr int WEAPON_COUNT = 18;
 inline constexpr int MAX_WEAPON_SLOTS = 3; // Primary + Secondary (+ Special weapon with Gunsmith perk)
 
 // Class identifier in config/save files, e.g. "smg".
@@ -309,6 +310,7 @@ struct AttachmentValues {
     float explosionRadius = 0;  // relative: explosion radius for projectile weapons
     float projectileSpeed = 0;  // relative: projectile velocity
     bool noSingleReload = false; // speedloader cylinder: loads all chambers at once
+    bool semiAuto = false;       // conversion kit: forces semi-auto fire mode (e.g. SCAR-H SSR)
 
     bool hasProjectileEffect = false;
     ProjectileEffect projectileEffect = ProjectileEffect::Explosion;

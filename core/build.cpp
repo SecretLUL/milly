@@ -151,6 +151,7 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         w.helmetPenetration = w.helmetPenetration || a->helmetPenetration;
         if (a->noPump) w.pumpAction = false;
         if (a->noSingleReload) w.singleReload = false;
+        if (a->semiAuto) w.automatic = false;
         if (a->hasProjectileEffect) w.projectileEffect = a->projectileEffect;
         if (a->fixedExplosionRadius > 0.0f) w.explosionRadius += a->fixedExplosionRadius;
         w.explosionRadius *= 1.0f + a->explosionRadius;
@@ -306,7 +307,8 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
         add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 11.0f : 10.0f, true, 1);
         add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 160.0f, true, 0);
     } else {
-        add("Range", "m", w.rangeFull, 0.0f, sniper ? 150.0f : (dmr ? 100.0f : 60.0f), true, 0);
+        const bool longRange = dmr || w.weaponClass == WeaponClass::ScarH;
+        add("Range", "m", w.rangeFull, 0.0f, sniper ? 150.0f : (longRange ? 100.0f : 60.0f), true, 0);
     }
     add("Vertical Recoil", "deg", w.recoilUp, 0.0f,
         rpg ? 18.0f : ((shotgun || sniper || launcher || heavyPistol) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f))), false, 2);
