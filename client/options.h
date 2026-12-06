@@ -117,6 +117,8 @@ struct Options {
     bool testEnemiesNew = false;
     // Phase-1 bosses (Pyro, Phantom, Technician incl. shield drone & 2 active sentry guns) in front of player.
     bool testBosses = false;
+    // Showcase both Enemy K9 dogs (red harness) and Friendly K9 Unit killstreak dogs (cyan harness) in front of player.
+    bool testK9 = false;
     // Optional boss HUD effect for hidden test screenshots: "emp", "stunned", "sentry", or "all".
     std::string testBossEffect;
     // Phase-2 BIG BOSS Commander VEX: test mode, start phase (1..3), and optional effect showcase.

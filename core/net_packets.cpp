@@ -1114,6 +1114,7 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         const std::uint8_t typeRaw = static_cast<std::uint8_t>((idxType >> 12) & 0x0Fu);
         g.type = static_cast<EnemyType>(typeRaw < ENEMY_TYPE_COUNT ? typeRaw : 0u);
         g.figure.bulk = enemyBulk(g.type); // bulk follows from type (not in packet)
+        g.figure.quadruped = isQuadrupedEnemy(g.type);
         g.helmet = (gFlags & 1u) != 0;
         g.armored = (gFlags & 2u) != 0;
         g.dummy = (gFlags & 4u) != 0;
@@ -1744,11 +1745,14 @@ std::vector<std::uint8_t> packFieldKsWorld(const PacketFieldKsWorld& p) {
     const bool air = hasKsAirstrikeWorld(p.world.airstrike);
     const bool tur = hasKsTurretWorld(p.world.turret);
     const bool jugg = hasKsJuggernautWorld(p.world.juggernaut);
-    w.u8(static_cast<std::uint8_t>((field ? 1u : 0u) | (air ? 2u : 0u) | (tur ? 4u : 0u) | (jugg ? 8u : 0u)));
+    const bool k9 = hasKsK9World(p.world.k9);
+    w.u8(static_cast<std::uint8_t>((field ? 1u : 0u) | (air ? 2u : 0u) | (tur ? 4u : 0u) | (jugg ? 8u : 0u) |
+                                   (k9 ? 16u : 0u)));
     if (field) writeFieldExtraWorld(w, p.world.field);
     if (air) writeKsAirstrikeWorld(w, p.world.airstrike);
     if (tur) writeKsTurretWorld(w, p.world.turret);
     if (jugg) writeKsJuggernautWorld(w, p.world.juggernaut);
+    if (k9) writeKsK9World(w, p.world.k9);
     return w.buf;
 }
 
@@ -1761,6 +1765,7 @@ bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldK
     if ((mask & 2u) != 0u && !readKsAirstrikeWorld(r, p.world.airstrike)) return false;
     if ((mask & 4u) != 0u && !readKsTurretWorld(r, p.world.turret)) return false;
     if ((mask & 8u) != 0u && !readKsJuggernautWorld(r, p.world.juggernaut)) return false;
+    if ((mask & 16u) != 0u && !readKsK9World(r, p.world.k9)) return false;
     return r.ok;
 }
 

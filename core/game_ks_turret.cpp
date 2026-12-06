@@ -1011,6 +1011,13 @@ struct KsTurretLogic {
             intern.aiTimer = 0.3f;
             return;
         }
+        case EnemyType::K9: {
+            const float hold = g.values_->k9.biteRange * 0.75f;
+            if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, true);
+            else g.stopEnemy(id);
+            intern.aiTimer = 0.22f;
+            return;
+        }
         case EnemyType::Pyro: {
             const float hold = e.tankIntact ? g.values_->pyro.flameRange * 0.78f : 16.0f;
             if (!seesSentry || flatDist > hold || diffHeight) g.setMoveTarget(id, se.pos, flatDist > hold + 4.0f);
@@ -1091,6 +1098,20 @@ struct KsTurretLogic {
         }
 
         // 1. Bomber: charges the sentry and detonates next to it.
+        if (e.type == EnemyType::K9) {
+            const K9Values& kv = wv.k9;
+            f.aim = approach(f.aim, 1.0f, 8.0f * DT);
+            g.turnEnemyToward(id, se.pos, kv.turnSpeed);
+            if (sameHeight && nearDist <= kv.biteRange + 0.5f && intern.knifeCooldown <= 0.0f) {
+                intern.knifeCooldown = kv.biteCooldown;
+                e.throwRatio = 1.0f;
+                g.emit(EventKind::K9Bite, f.pos + Vec3{0.0f, 0.65f, 0.0f});
+                g.events_.back().value = 0;
+                g.events_.back().player = -1;
+                damageSentry(g, sentryIdx, kv.biteDamage * hcFactor, center, normalized(center - f.pos), 0.0f, true);
+            }
+            return;
+        }
         if (e.type == EnemyType::Bomber) {
             const BomberValues& b = wv.bomber;
             f.aim = approach(f.aim, 1.0f, 6.0f * DT);

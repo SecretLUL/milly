@@ -264,3 +264,19 @@ range_full = 35.0
 range_min  = 80.0
 damage_min_factor = 0.6
 tracer_every = 3
+
+[ks_k9]
+kills          = 12
+count          = 3
+duration       = 30.0
+hp             = 140.0
+speed          = 9.6
+lunge_speed    = 14.5
+bite_damage    = 135.0
+bite_range     = 2.2
+lunge_range    = 4.8
+bite_cooldown  = 0.85
+search_radius  = 65.0
+enemy_hit_near = 0.42
+enemy_hit_far  = 0.16
+enemy_range    = 30.0

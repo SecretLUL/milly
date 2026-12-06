@@ -733,7 +733,10 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::TacticalNukeDetonate:
         case EventKind::CrownLost:
         case EventKind::DictatorChosen:
-        case EventKind::VexCannonShot: {
+        case EventKind::VexCannonShot:
+        case EventKind::K9Bark:
+        case EventKind::K9Bite:
+        case EventKind::K9Whine: {
             const SoundEventContext ctx{
                 audio,
                 world,
@@ -746,7 +749,8 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             if (!playTrackEventEquipment(e, ctx) && !playTrackEventEvents(e, ctx) &&
                 !playTrackEventCoopPing(e, ctx)) {
                 (void)(playTrackEventFieldNew(e, ctx) || playTrackEventKsAirstrike(e, ctx) ||
-                       playTrackEventKsTurret(e, ctx) || playTrackEventKsJuggernaut(e, ctx));
+                       playTrackEventKsTurret(e, ctx) || playTrackEventKsJuggernaut(e, ctx) ||
+                       playTrackEventKsK9(e, ctx));
             }
             break;
         }

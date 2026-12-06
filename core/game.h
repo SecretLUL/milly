@@ -887,6 +887,8 @@ private:
 
     void thinkPhantom(std::size_t id);
     void fightPhantom(std::size_t id, float dist);
+    void thinkK9(std::size_t id);
+    void fightK9(std::size_t id, float dist);
     bool phantomThrowsShuriken(std::size_t id);
     bool phantomThrowsShurikenAt(std::size_t id, Vec3 target);
     bool triggerPhantomTeleportCounter(std::size_t id, int shooterSlot);
@@ -1028,6 +1030,7 @@ private:
     friend struct KsAirstrikeLogic;
     friend struct KsTurretLogic;
     friend struct KsJuggernautLogic;
+    friend struct KsK9Logic;
 
     bool activateNewKillstreak(KillstreakKind kind, int slot);
 
@@ -1071,6 +1074,12 @@ private:
     float ksJuggernautDamage(float damage);
     float ksJuggernautSpeedFactor() const;
     bool ksJuggernautClientPrediction(const Input& e);
+
+    // --- Group "k9": core/game_ks_k9.cpp ---
+    bool ksK9Activate(KillstreakKind kind, int slot);
+    void ksK9WorldTick();
+    bool ksK9EnemyStep(std::size_t enemy, bool seesPlayer, float playerDist);
+    void ksK9DamageInExplosion(Vec3 pos, float radius, float damage);
 
     // --- game_ping.cpp ---
     void pushPlayerDownedFeed(int victimSlot, bool lethalDeath, const PlayerDamageContext& ctx);
@@ -1155,6 +1164,7 @@ private:
     FieldExtraWorldInternal fieldNewWorld_;
     KsAirstrikeWorldInternal ksAirstrikeWorld_;
     KsTurretWorldInternal ksTurretWorld_;
+    KsK9WorldInternal ksK9World_;
     // --- Boss Phase 1: Sentry internals & stable IDs ---
     std::vector<SentryInternal> sentryInternal_;
     std::uint16_t nextSentryId_ = 1;

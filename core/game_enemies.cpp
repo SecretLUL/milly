@@ -137,6 +137,10 @@ void Game::computeSniperPoints() {
 
 Vec3 Game::enemyEye(std::size_t index) const {
     const Figure& f = s_.soldiers[index].figure;
+    if (f.quadruped) {
+        const float scale = std::clamp(f.scale, 0.25f, 4.0f);
+        return f.pos + Vec3{0.0f, 0.62f * scale, 0.0f};
+    }
     const float baseScale = f.bulk > 1.0f ? std::clamp(f.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
     const float scale = baseScale * std::clamp(f.scale, 0.25f, 4.0f);
     const float standing = (SOLDIER_EYE_HEIGHT + 0.22f * std::clamp(f.bulk, 0.0f, 1.0f)) * scale;
@@ -479,6 +483,7 @@ void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
     if (g.type == EnemyType::Pyro) speed = urgent ? values_->pyro.runSpeed : values_->pyro.walkSpeed;
     if (g.type == EnemyType::Phantom) speed = urgent ? values_->phantom.runSpeed : values_->phantom.walkSpeed;
     if (g.type == EnemyType::Technician) speed = urgent ? values_->technician.runSpeed : values_->technician.walkSpeed;
+    if (g.type == EnemyType::K9) speed = urgent ? values_->k9.runSpeed : values_->k9.walkSpeed;
     if (g.type == EnemyType::CommanderVex) {
         const std::uint8_t ph = (s_.vex.active && s_.vex.soldierIndex == static_cast<int>(index)) ? s_.vex.phase : 1;
         speed = vexMoveSpeedForPhase(ph);
@@ -519,7 +524,7 @@ void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
         // before spreading across the map for truly unreachable targets (e.g. 9m hall roof).
         const bool canClimb = g.type == EnemyType::Rusher || g.type == EnemyType::Soldier ||
                               g.type == EnemyType::Infiltrator || g.type == EnemyType::Bomber ||
-                              g.type == EnemyType::Phantom;
+                              g.type == EnemyType::Phantom || g.type == EnemyType::K9;
         bool set = false;
         if (canClimb) {
             if (const auto nearPt = n.nearestPoint(target, 4.0f, true)) {
@@ -1042,6 +1047,10 @@ void Game::thinkEnemy(std::size_t index) {
             thinkVex(index);
             return;
         }
+        if (g.type == EnemyType::K9) {
+            thinkK9(index);
+            return;
+        }
         // Soldier: throw grenade if player hides for a long time.
         if (enemyThrowsGrenade(index)) return;
         const float curDist = horizontalDistance(g.figure.pos, s_.player.pos);
@@ -1127,6 +1136,7 @@ void Game::enemyCombat(std::size_t index, float distance) {
     case EnemyType::Phantom: fightPhantom(index, distance); return;
     case EnemyType::Technician: fightEngineer(index, distance); return;
     case EnemyType::CommanderVex: (void)distance; moveVex(index); return;
+    case EnemyType::K9: fightK9(index, distance); return;
     default: break;
     }
     f.aim = approach(f.aim, 1.0f, 5.0f * DT);
@@ -1663,6 +1673,7 @@ bool Game::stepEnemySightAndCombat(std::size_t index, bool sees, float distance,
 
     resolveJam(index, distance);
     if (ksTurretEnemyStep(index, sees, distance)) return sees;
+    if (ksK9EnemyStep(index, sees, distance)) return sees;
     intern.aiTimer -= DT;
     if (intern.aiTimer <= 0.0f) thinkEnemy(index);
     if (intern.ai == Ai::Combat) {

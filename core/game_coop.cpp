@@ -1092,6 +1092,7 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
         fieldNewWorldTick();
         ksAirstrikeWorldTick();
         ksTurretWorldTick();
+        ksK9WorldTick();
         moveMortar();
         manageWaves();
         if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
@@ -1752,6 +1753,7 @@ void Game::spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float facing
     f.yaw = facing;
     f.crouch = crouch;
     f.bulk = enemyBulk(type);
+    f.quadruped = isQuadrupedEnemy(type);
     f.scale = mini ? std::clamp(values_->overdrive.miniScale, 0.35f, 0.85f) : 1.0f;
     const int id = physics_.createRagdoll(computePose(f), Vec3{}, part, impulse);
     if (id <= 0) return;

@@ -270,7 +270,7 @@ TEST_CASE("Co-op protocol: all packets pack and unpack exactly") {
     }
 
     {
-        CHECK(NET_PROTOCOL_VERSION == 21); // v21: FN SCAR-H (18th weapon)
+        CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
         PacketSnapshot three = snap;
         three.waves.riskOffer = WaveRisk::MoreSpecialists;
         three.waves.riskActive = WaveRisk::Aggressive;
@@ -2069,7 +2069,7 @@ TEST_CASE("Co-op spectating: input, snapshot protocol, MTU, and 1st-person view 
 TEST_CASE("Co-op up to 10 players (protocol v13): spawns, scaling, 16-bit masks, snapshot & 10-client server") {
     using namespace milly;
     CHECK(MAX_COOP_PLAYERS == 10);
-    CHECK(NET_PROTOCOL_VERSION == 21); // v21: FN SCAR-H (18th weapon)
+    CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
 
     auto values = testValues();
     Loadout lo;

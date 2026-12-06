@@ -274,7 +274,7 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
     const bool checkSingleInstance =
         !o.hidden && !o.fast && o.playback.empty() && o.testImage.empty() && o.testFlow.empty() &&
         !o.testMenu && !o.testWorkbench && !o.testWeaponBench && !o.testResults && !o.testSoundTest && !o.testEnemies &&
-        !o.testEnemiesNew && !o.testBosses && o.testBossEffect.empty() && !o.testVex && o.testVexEffect.empty() &&
+        !o.testEnemiesNew && !o.testBosses && !o.testK9 && o.testBossEffect.empty() && !o.testVex && o.testVexEffect.empty() &&
         !o.testLastEnemies && !o.testBlackout && !o.testScoreboard && !o.testShapes && !o.testCamera &&
         !o.testCrash && !o.testFreeze && !o.benchmark && o.screenshotTick < 0 && o.endTick < 0 && o.duration <= 0.0 && !o.escQuits;
     if (o.waitPid != 0) {
@@ -349,7 +349,7 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
     testSwitches = o.testWorkbench || o.testWeaponBench || o.testMenu || o.testResults || o.testResultsCoop ||
                    o.testWaveRisk > 0 || !o.testOverdrive.empty() || o.testBlackout || o.testKillstreaksReady ||
                    o.testWorkbenchCoords || o.testCamera ||
-                   o.testEnemies || o.testEnemiesNew || o.testBosses || !o.testBossEffect.empty() || o.testVex ||
+                   o.testEnemies || o.testEnemiesNew || o.testBosses || o.testK9 || !o.testBossEffect.empty() || o.testVex ||
                    !o.testVexEffect.empty() || o.testLastEnemies || o.testShapes || !o.testImage.empty() || o.testPosSet ||
                    o.testLook || o.testKeys != 0 || o.testKeysAfter != 0 || o.testCrash || o.testFreeze ||
                    o.duration > 0.0 || o.endTick >= 0 || o.screenshotTick >= 0 || o.benchmark;

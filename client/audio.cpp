@@ -490,6 +490,12 @@ const SoundPlan PLANS[] = {
     /* CryoBurst            */ {nullptr, 0, "", 3, 0.90f, 18.0f, SoundGroup::Sfx, true},
     /* ThrowingKnifeThrow   */ {nullptr, 0, "", 3, 0.62f, 4.0f, SoundGroup::Sfx, false},
     /* ThrowingKnifeStick   */ {nullptr, 0, "", 4, 0.76f, 8.0f, SoundGroup::Sfx, true},
+    /* K9BarkEnemy          */ {nullptr, 0, "", 4, 0.94f, 22.0f, SoundGroup::Sfx, true},
+    /* K9Growl              */ {nullptr, 0, "", 4, 0.90f, 16.0f, SoundGroup::Sfx, true},
+    /* K9Bite               */ {nullptr, 0, "", 4, 0.92f, 12.0f, SoundGroup::Sfx, true},
+    /* K9DeployWhistle      */ {nullptr, 0, "", 2, 0.95f, 16.0f, SoundGroup::Sfx, false},
+    /* K9BarkFriendly       */ {nullptr, 0, "", 4, 0.80f, 18.0f, SoundGroup::Sfx, true},
+    /* K9Whine              */ {nullptr, 0, "", 3, 0.84f, 16.0f, SoundGroup::Sfx, true},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");

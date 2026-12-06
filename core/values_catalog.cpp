@@ -165,7 +165,8 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
                                static_cast<int>(s.optNumber("sentry", 1, 1000, 10.0f) + 0.5f),
                                static_cast<int>(s.optNumber("drones", 1, 1000, 13.0f) + 0.5f),
                                static_cast<int>(s.optNumber("napalm", 1, 1000, 17.0f) + 0.5f),
-                               static_cast<int>(s.optNumber("juggernaut", 1, 1000, 20.0f) + 0.5f)};
+                               static_cast<int>(s.optNumber("juggernaut", 1, 1000, 20.0f) + 0.5f),
+                               static_cast<int>(s.optNumber("k9", 1, 1000, 28.0f) + 0.5f)};
     p.perkSlotUnlockLevel = {1, s.integer("perk_slot_2", 1, 1000), s.integer("perk_slot_3", 1, 1000)};
     s.checkUnknown();
 }
@@ -878,6 +879,7 @@ const char* killstreakId(KillstreakKind kind) {
     case KillstreakKind::HunterDrones: return "drones";
     case KillstreakKind::Napalm: return "napalm";
     case KillstreakKind::JuggernautSuit: return "juggernaut";
+    case KillstreakKind::K9Unit: return "k9";
     }
     return "uav";
 }
@@ -925,6 +927,10 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
         return {kind, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
                 "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 20, "Juggernaut Suit", "Juggernaut",
                 "Minigun (450 shots) + heavy bonus armor", 0xE23A3A};
+    case KillstreakKind::K9Unit:
+        return {kind, "k9", "events.k9_unit", "events.k9",
+                "workbench.k9_unit_desc", "streak_k9", 12, "K9 Unit", "K9 Unit",
+                "Deploys 3 tactical K9 dogs for 30 s", 0x38D4FF};
     }
     return killstreakInfo(KillstreakKind::Uav);
 }
@@ -939,6 +945,7 @@ int killstreakKills(const KillstreakValues& ks, KillstreakKind kind) {
     case KillstreakKind::HunterDrones: return ks.drones.kills;
     case KillstreakKind::Napalm: return ks.napalm.kills;
     case KillstreakKind::JuggernautSuit: return ks.juggernaut.kills;
+    case KillstreakKind::K9Unit: return ks.k9.kills;
     }
     return ks.uavKills;
 }

@@ -657,6 +657,21 @@ TEST_CASE("ENet MTU budget: PacketFieldKsWorld absolute hard-cap worst case stay
         d.age = 2.5f;
         w.turret.drones.push_back(d);
     }
+    for (std::size_t i = 0; i < MAX_FRIENDLY_K9; ++i) {
+        FriendlyK9 dog;
+        dog.id = static_cast<std::uint16_t>(800 + i);
+        dog.owner = static_cast<std::int8_t>(i % MAX_COOP_PLAYERS);
+        dog.pos = {-2.0f, 0.0f, static_cast<float>(i)};
+        dog.yaw = 1.2f;
+        dog.walkPhase = 2.0f;
+        dog.stride = 1.0f;
+        dog.biteRatio = 0.5f;
+        dog.health = 120.0f;
+        dog.healthMax = 140.0f;
+        dog.remaining = 25.0f;
+        dog.targetEnemy = static_cast<std::int16_t>(i);
+        w.k9.dogs.push_back(dog);
+    }
 
     const auto raw = packFieldKsWorld(pkt);
     checkUnderMtu("PacketFieldKsWorld (all MAX_* lists full)", raw);
@@ -667,6 +682,7 @@ TEST_CASE("ENet MTU budget: PacketFieldKsWorld absolute hard-cap worst case stay
     CHECK(out.world.airstrike.napalm.size() == MAX_NAPALM_ZONES);
     CHECK(out.world.turret.sentries.size() == MAX_PLAYER_SENTRIES);
     CHECK(out.world.turret.drones.size() == MAX_HUNTER_DRONES);
+    CHECK(out.world.k9.dogs.size() == MAX_FRIENDLY_K9);
 }
 
 TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p Overdrive snapshot < 1350 B") {

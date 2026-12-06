@@ -181,6 +181,14 @@ bool drawTeammateWeaponKsJuggernaut(std::vector<Instance>& instances, const Team
 void drawEnemyMinigun(std::vector<Instance>& instances, const Values* values, const Mat4& frame, float fade,
                       float spinAngle, float heat);
 
+// --- Group "k9": client/scene_ks_k9.cpp (shared quadruped 3D model for Enemy K9 & Friendly K9 Unit) ---
+void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw, float walkPhase,
+               float stride, float lunge, float biteRatio, float hitFlash, float burning, float blinded, float scale,
+               bool friendly, float hpRatio, float gameTime);
+void appendSceneKsK9(const World& world, const GameState& s, const CameraData& camera, double gameTime,
+                     SceneFrame& frame, std::vector<Instance>& shadowless);
+void appendKsK9Lights(const GameState& s, SceneFrame& frame, double visualTime);
+
 // Dispatchers (scene_frame.cpp / main.cpp call only these three)
 void appendSceneFieldKs(const World& world, const GameState& s, const CameraData& camera, double gameTime,
                         SceneFrame& frame, std::vector<Instance>& shadowless);

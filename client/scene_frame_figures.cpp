@@ -51,6 +51,7 @@ static_assert(static_cast<int>(EnemyType::Pyro) == 9);
 static_assert(static_cast<int>(EnemyType::Phantom) == 10);
 static_assert(static_cast<int>(EnemyType::Technician) == 11);
 static_assert(static_cast<int>(EnemyType::CommanderVex) == 12);
+static_assert(static_cast<int>(EnemyType::K9) == 13);
 
 constexpr std::array<FigurePalette, ENEMY_TYPE_COUNT> ENEMY_PALETTES = {{
     // 0: Soldier -- dark clothing with brown vest
@@ -79,6 +80,8 @@ constexpr std::array<FigurePalette, ENEMY_TYPE_COUNT> ENEMY_PALETTES = {{
     {0xC49674, 0x2B343E, 0x3D4952, 0x2B3036, 0x47524A, 0x343B42, 0x30363C, 0x262B31, 0x15171A, 0x1A1E24},
     // 12: CommanderVex -- dark titanium/obsidian exo armor
     {0x161A22, 0x1D232D, 0x222934, 0x1B212A, 0x262E3A, 0x1E2530, 0x232A35, 0x1B212A, 0x12151B, 0x181C24},
+    // 13: K9 -- dark tactical charcoal dog coat with aggressive crimson harness accents
+    {0x1D2024, 0x5A1614, 0x22181A, 0x1A1D21, 0x25282D, 0x353940, 0x22252A, 0x353940, 0x121417, 0x141414},
 }};
 static_assert(ENEMY_PALETTES.size() == ENEMY_TYPE_COUNT, "Every enemy type needs a color palette");
 
@@ -1160,7 +1163,7 @@ namespace {
 
 constexpr const char* MG_BUILD = "barrel=barrel_heavy,magazine=mag_drum,underbarrel=bipod";
 constexpr float ENEMY_WEAPON_LENGTH[ENEMY_TYPE_COUNT] = {0.80f, 0.86f, 0.95f, 1.04f, 0.74f, 0.68f, 1.16f,
-                                                    0.0f,  0.28f, 0.92f, 0.0f,  0.68f, 1.12f};
+                                                    0.0f,  0.28f, 0.92f, 0.0f,  0.68f, 1.12f, 0.0f};
 static_assert(std::size(ENEMY_WEAPON_LENGTH) == ENEMY_TYPE_COUNT, "Every enemy type needs a weapon length");
 constexpr const char* MP_BUILD = "muzzle=silencer";
 constexpr const char* ENGINEER_MP_BUILD = "optic=red_dot";
@@ -1176,7 +1179,8 @@ const std::vector<WeaponPart>& enemyWeapon(const Values* values, EnemyType type)
         WeaponPose pose;
         pose.hands = false;
         for (int i = 0; i < ENEMY_TYPE_COUNT; ++i) {
-            if (i == static_cast<int>(EnemyType::Bomber) || i == static_cast<int>(EnemyType::Phantom)) {
+            if (i == static_cast<int>(EnemyType::Bomber) || i == static_cast<int>(EnemyType::Phantom) ||
+                i == static_cast<int>(EnemyType::K9)) {
                 models[i].clear();
                 continue;
             }

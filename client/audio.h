@@ -289,6 +289,12 @@ enum class SoundId {
     CryoBurst,            // Cryo grenade: crystalline frost shatter + concussion thump
     ThrowingKnifeThrow,   // Silent tactical blade whoosh
     ThrowingKnifeStick,   // Crisp metallic/solid blade embed thud
+    K9BarkEnemy,          // Enemy K9 aggressive double-bark warning
+    K9Growl,              // Enemy K9 close snarl / lunge warning
+    K9Bite,               // K9 jaw snap / bite impact
+    K9DeployWhistle,      // Friendly K9 Unit deployment handler whistle + pack bark
+    K9BarkFriendly,       // Friendly K9 tactical bark
+    K9Whine,              // K9 defeated yelp
     COUNT,
 };
 

@@ -382,6 +382,27 @@ void readCommanderVex(const toml::table& file, const std::string& f, CommanderVe
     }
 }
 
+void readK9(const toml::table& file, const std::string& f, K9Values& k, std::vector<std::string>& errors) {
+    if (!file.contains("k9")) return;
+    Section s(file, f, "k9", errors);
+    k.health = s.number("health", 1, 100000);
+    k.walkSpeed = s.number("walk_speed", 0, 25);
+    k.runSpeed = s.number("run_speed", 0, 25);
+    k.turnSpeed = s.number("turn_speed", 10, 3600);
+    k.biteDamage = s.number("bite_damage", 0, 10000);
+    k.biteRange = s.number("bite_range", 0.5, 10);
+    k.lungeRange = s.number("lunge_range", 0.5, 20);
+    k.lungeSpeed = s.number("lunge_speed", 0, 40);
+    k.lungeDuration = s.number("lunge_duration", 0.05, 5);
+    k.biteCooldown = s.number("bite_cooldown", 0.1, 30);
+    k.zigzagWidth = s.number("zig_width", 0, 15);
+    k.zigzagInterval = s.number("zig_interval", 0.1, 10);
+    k.barkRange = s.number("bark_range", 1, 200);
+    k.barkInterval = s.number("bark_interval", 0.3, 60);
+    k.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
+}
+
 void readPerception(const toml::table& file, const std::string& f, PerceptionValues& w,
                     std::vector<std::string>& errors) {
     Section s(file, f, "perception", errors);
@@ -489,7 +510,7 @@ void readEnemies(const toml::table& file, Values& values, std::vector<std::strin
     const std::string f = FILES[2];
     checkSections(file, f,
                   {"soldier", "dummy", "rusher", "heavy", "juggernaut", "infiltrator", "grenadier", "sniper",
-                   "bomber", "shieldbearer", "pyro", "phantom", "technician", "commander_vex",
+                   "bomber", "shieldbearer", "pyro", "phantom", "technician", "commander_vex", "k9",
                    "perception", "behavior", "enemy_grenade", "loot"},
                   errors);
     readRusher(file, f, values.rusher, errors);
@@ -504,6 +525,7 @@ void readEnemies(const toml::table& file, Values& values, std::vector<std::strin
     readPhantom(file, f, values.phantom, errors);
     readTechnician(file, f, values.technician, errors);
     readCommanderVex(file, f, values.commanderVex, errors);
+    readK9(file, f, values.k9, errors);
     readPerception(file, f, values.perception, errors);
     readBehavior(file, f, values.behavior, errors);
     readEnemyGrenade(file, f, values.enemyGrenade, errors);

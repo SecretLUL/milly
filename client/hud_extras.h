@@ -97,11 +97,13 @@ void drawHudFieldNew(const HudContext& ctx);     // client/scene_field_new.cpp
 void drawHudKsAirstrike(const HudContext& ctx);  // client/scene_ks_airstrike.cpp
 void drawHudKsTurret(const HudContext& ctx);     // client/scene_ks_turret.cpp
 void drawHudKsJuggernaut(const HudContext& ctx); // client/scene_ks_juggernaut.cpp
+void drawHudKsK9(const HudContext& ctx);         // client/scene_ks_k9.cpp
 // Killstreak bar: is the player's new killstreak currently "ACTIVE"? (dispatcher; one ...HudActive per group)
 bool killstreakHudActive(KillstreakKind kind, const HudContext& ctx);
 bool ksAirstrikeHudActive(KillstreakKind kind, const HudContext& ctx);
 bool ksTurretHudActive(KillstreakKind kind, const HudContext& ctx);
 bool ksJuggernautHudActive(KillstreakKind kind, const HudContext& ctx);
+bool ksK9HudActive(KillstreakKind kind, const HudContext& ctx);
 // Dispatcher (hud.cpp calls only this)
 void drawHudFieldKs(const HudContext& ctx);
 

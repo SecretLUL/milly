@@ -52,7 +52,9 @@ namespace milly {
 // v20 (06.12.2026): Napalm Tactical Map Tablet: conditional 6-byte strike order (x*16, z*16, angle16) in
 //      PacketClientInput (using unused upper bits of nHist header; 0 extra bytes on normal ticks).
 // v21 (06.12.2026): FN SCAR-H (18th weapon, WEAPON_COUNT = 18).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 21;
+// v22 (06.12.2026): K9 Dogs (EnemyType::K9, ENEMY_TYPE_COUNT = 14) & K9 Unit killstreak (KillstreakKind::K9Unit,
+//      KILLSTREAK_COUNT = 9, Friendly K9 pack in PacketFieldKsWorld bit 4).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 22;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

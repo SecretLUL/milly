@@ -27,7 +27,7 @@ namespace milly::main_internal {
 void setupTestEnemies(AppState& a) {
     const Options& o = a.o;
     if (a.world->game() && *a.scene == Scene::Waves &&
-        (o.testEnemies || o.testEnemiesNew || o.testBosses || !o.testBossEffect.empty() || o.testVex || o.testLastEnemies || o.testSmokeSet)) {
+        (o.testEnemies || o.testEnemiesNew || o.testBosses || o.testK9 || !o.testBossEffect.empty() || o.testVex || o.testLastEnemies || o.testSmokeSet)) {
         // Test screenshots in wave mode: inspect enemy types, place smoke.
         Game& game = *a.world->game();
         if (o.testEnemies) {
@@ -92,6 +92,63 @@ void setupTestEnemies(AppState& a) {
             if (game.spawnSentryForTest(techIdx, s.pos + forward * 5.2f + right * 3.45f, towardPlayer) >= 0) ++sentries;
             a.log.line("Test Phase-1 bosses: Pyro #%d, Phantom #%d, Technician #%d + %d Sentry Guns",
                        pyroIdx, phantomIdx, techIdx, sentries);
+        }
+        if (o.testK9) {
+            // Deterministic showcase of both Enemy K9 dogs (dark coat, red harness, glowing red eyes)
+            // and Friendly K9 Unit killstreak dogs (shepherd coat, cyan harness, tactical goggles, cyan diamond).
+            game.stopWaves();
+            game.removeAllEnemies();
+            game.setEnemiesStandStill(true);
+            game.setInvulnerable(true);
+            Loadout lo = game.loadout();
+            lo.killstreaks = {KillstreakKind::Uav, KillstreakKind::K9Unit, KillstreakKind::Overdrive};
+            game.setLoadout(lo);
+            const PlayerState& s = game.state().player;
+            const Vec3 forward{std::sin(s.yaw), 0.0f, std::cos(s.yaw)};
+            const Vec3 right{-std::cos(s.yaw), 0.0f, std::sin(s.yaw)};
+            const float towardPlayer = s.yaw + PI;
+
+            // Left side: 2 Enemy K9 dogs on open asphalt (angled 3/4 to show quadruped silhouette, snout, ears, red harness & eyes)
+            const int ek0 = game.spawnEnemy(EnemyType::K9, s.pos + forward * 3.10f - right * 2.15f, towardPlayer + 0.72f);
+            const int ek1 = game.spawnEnemy(EnemyType::K9, s.pos + forward * 3.45f - right * 1.15f, towardPlayer - 0.58f);
+            if (ek0 >= 0) {
+                SoldierState& es = game.mutableState().soldiers[static_cast<std::size_t>(ek0)];
+                es.figure.stride = 0.85f;
+                es.figure.walkPhase = 0.8f;
+                es.figure.aim = 0.75f; // lunging with open jaws & fangs visible
+                es.throwRatio = 0.6f;
+            }
+            if (ek1 >= 0) {
+                SoldierState& es = game.mutableState().soldiers[static_cast<std::size_t>(ek1)];
+                es.figure.stride = 0.65f;
+                es.figure.walkPhase = 2.4f;
+            }
+
+            // Right side: 3 Friendly K9 Unit killstreak dogs (> 2.4 m from Enemy K9s so all 5 pose alive at tick 1)
+            KsK9World& k9w = game.mutableState().fieldKs.k9;
+            k9w.dogs.clear();
+            const Vec3 fPos[3] = {
+                s.pos + forward * 3.10f + right * 1.30f,
+                s.pos + forward * 3.45f + right * 2.25f,
+                s.pos + forward * 3.75f + right * 1.65f,
+            };
+            const float fYaw[3] = {towardPlayer - 0.72f, towardPlayer + 0.55f, towardPlayer - 0.12f};
+            for (int i = 0; i < 3; ++i) {
+                FriendlyK9 dog;
+                dog.id = static_cast<std::uint16_t>(100 + i);
+                dog.owner = 0;
+                dog.pos = fPos[i];
+                dog.yaw = fYaw[i];
+                dog.walkPhase = 0.7f + 1.4f * static_cast<float>(i);
+                dog.stride = i == 0 ? 0.80f : 0.45f;
+                dog.biteRatio = i == 0 ? 0.55f : 0.0f;
+                dog.health = i == 1 ? 105.0f : 140.0f; // dog 1 shows world HP bar
+                dog.healthMax = 140.0f;
+                dog.remaining = 26.0f;
+                dog.targetEnemy = -1;
+                k9w.dogs.push_back(dog);
+            }
+            a.log.line("Test K9 showcase: 2 Enemy K9 (#%d, #%d) + 3 Friendly K9 Unit dogs", ek0, ek1);
         }
         if (!o.testBossEffect.empty()) {
             const bool emp = (o.testBossEffect == "emp" || o.testBossEffect == "all");

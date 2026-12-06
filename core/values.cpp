@@ -265,6 +265,25 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         }
         s.checkUnknown();
     }
+    if (file.contains("ks_k9")) {
+        Section s(file, f, "ks_k9", errors);
+        K9KillstreakValues& k9 = w.killstreaks.k9;
+        k9.kills = s.integer("kills", 1, 100);
+        k9.count = s.integer("count", 1, 6);
+        k9.duration = s.number("duration", 1, 180);
+        k9.hp = s.number("hp", 10, 10000);
+        k9.speed = s.number("speed", 1, 25);
+        k9.lungeSpeed = s.number("lunge_speed", 1, 40);
+        k9.biteDamage = s.number("bite_damage", 1, 10000);
+        k9.biteRange = s.number("bite_range", 0.5, 10);
+        k9.lungeRange = s.number("lunge_range", 0.5, 20);
+        k9.biteCooldown = s.number("bite_cooldown", 0.1, 30);
+        k9.searchRadius = s.number("search_radius", 5, 200);
+        k9.enemyHitClose = s.number("enemy_hit_near", 0, 1);
+        k9.enemyHitDistant = s.number("enemy_hit_far", 0, 1);
+        k9.enemyRange = s.number("enemy_range", 1, 150);
+        s.checkUnknown();
+    }
     // Equal kill counts make two slots ready at the same time; allowed, but never intended.
     {
         std::array<int, KILLSTREAK_COUNT> kills{};
@@ -287,7 +306,7 @@ void readPlayer(const toml::table& file, PlayerValues& p, std::vector<std::strin
                   {"movement", "slide", "mantle", "body", "health", "armor", "knife", "ammo", "streaks",
                    "medals", "coop", "field_equipment", "killstreaks",
                    "field_medic", "field_special_mag", "field_adrenaline", "ks_jammer_pulse", "ks_napalm",
-                   "ks_sentry", "ks_drones", "ks_juggernaut"},
+                   "ks_sentry", "ks_drones", "ks_juggernaut", "ks_k9"},
                   errors);
     {
         Section s(file, f, "movement", errors);
@@ -948,6 +967,9 @@ void readWaves(const toml::table& file, Values& values, std::vector<std::string>
         w.technicianFromWave = static_cast<int>(s.optNumber("technician_from_wave", 1, 10000, 9999.0f) + 0.5f);
         w.technicianEvery = static_cast<int>(s.optNumber("technician_every", 1, 10000, 5.0f) + 0.5f);
         w.technicianMax = static_cast<int>(s.optNumber("technician_max", 0, 64, 0.0f) + 0.5f);
+        w.k9FromWave = static_cast<int>(s.optNumber("k9_from_wave", 1, 10000, 9999.0f) + 0.5f);
+        w.k9Every = static_cast<int>(s.optNumber("k9_every", 1, 10000, 2.0f) + 0.5f);
+        w.k9Max = static_cast<int>(s.optNumber("k9_max", 0, 64, 0.0f) + 0.5f);
         w.spawnInterval = s.number("spawn_distance", 0, 60);
         w.minSpawnDistance = s.number("min_distance", 0, 200);
         w.checkpointEvery = s.integer("checkpoint_every", 1, 10000);

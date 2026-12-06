@@ -198,6 +198,9 @@ enum class EventKind : std::uint8_t {
     CryoBurst,            // Cryo grenade frost/concussion detonation (pos = center, strength = radius)
     ThrowingKnifeThrow,   // Silent throwing knife release (pos = eye)
     ThrowingKnifeStick,   // Throwing knife sticks into surface or hits target (pos = impact, normal = surface normal)
+    K9Bark,               // K9 dog bark/growl warning (value: 0=enemy bark, 1=friendly deploy whistle+bark, 2=friendly bark, 3=enemy growl)
+    K9Bite,               // K9 lunge/bite impact (value: 0=enemy bite, 1=friendly bite)
+    K9Whine,              // K9 defeated/expired yelp (value: 0=enemy, 1=friendly)
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).

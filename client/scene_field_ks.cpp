@@ -12,6 +12,7 @@ void appendSceneFieldKs(const World& world, const GameState& s, const CameraData
     appendSceneKsAirstrike(world, s, camera, gameTime, frame, shadowless);
     appendSceneKsTurret(world, s, camera, gameTime, frame, shadowless);
     appendSceneKsJuggernaut(world, s, camera, gameTime, frame, shadowless);
+    appendSceneKsK9(world, s, camera, gameTime, frame, shadowless);
 }
 
 void appendFieldKsLights(const GameState& s, SceneFrame& frame, double visualTime) {
@@ -19,6 +20,7 @@ void appendFieldKsLights(const GameState& s, SceneFrame& frame, double visualTim
     appendKsAirstrikeLights(s, frame, visualTime);
     appendKsTurretLights(s, frame, visualTime);
     appendKsJuggernautLights(s, frame, visualTime);
+    appendKsK9Lights(s, frame, visualTime);
 }
 
 bool drawFirstPersonFieldKs(const World& world, const GameState& sView, const GameState& sWorld,
@@ -33,6 +35,7 @@ void drawHudFieldKs(const HudContext& ctx) {
     drawHudFieldNew(ctx);
     drawHudKsTurret(ctx);
     drawHudKsJuggernaut(ctx);
+    drawHudKsK9(ctx);
     // Drawn last so the Napalm Tactical Map Tablet overlay renders cleanly above Juggernaut visor & turret markers.
     drawHudKsAirstrike(ctx);
 }
@@ -47,6 +50,8 @@ bool killstreakHudActive(KillstreakKind kind, const HudContext& ctx) {
         return ksTurretHudActive(kind, ctx);
     case KillstreakKind::JuggernautSuit:
         return ksJuggernautHudActive(kind, ctx);
+    case KillstreakKind::K9Unit:
+        return ksK9HudActive(kind, ctx);
     default:
         return false;
     }

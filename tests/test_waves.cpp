@@ -951,7 +951,7 @@ TEST_CASE("Sandbox: pause/resume waves, switch wave, spawn and clear enemies") {
         EnemyType::Soldier,       EnemyType::Rusher,       EnemyType::Armored,     EnemyType::Juggernaut,
         EnemyType::Infiltrator,   EnemyType::Grenadier,    EnemyType::Sniper,      EnemyType::Bomber,
         EnemyType::Shieldbearer,  EnemyType::Pyro,         EnemyType::Phantom,     EnemyType::Technician,
-        EnemyType::CommanderVex,
+        EnemyType::CommanderVex,  EnemyType::K9,
     };
     for (EnemyType type : types) {
         const int idx = game.spawnEnemyInSandbox(type);

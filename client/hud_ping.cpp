@@ -36,6 +36,7 @@ const char* pingEnemyIcon(EnemyType type, bool dummy) {
     case EnemyType::Phantom: return "enemy_phantom";
     case EnemyType::Technician: return "enemy_technician";
     case EnemyType::CommanderVex: return "enemy_vex";
+    case EnemyType::K9: return "enemy_k9";
     case EnemyType::Soldier:
     default: return "enemy_soldier";
     }
@@ -56,6 +57,7 @@ std::string pingEnemyName(EnemyType type, bool dummy) {
     case EnemyType::Phantom: return T("bosses.phantom", "Phantom");
     case EnemyType::Technician: return T("bosses.technician", "Technician");
     case EnemyType::CommanderVex: return T("bosses.commander_vex", "Commander VEX");
+    case EnemyType::K9: return T("ping.enemy_k9", "K9 Dog");
     case EnemyType::Soldier:
     default: return T("ping.enemy_soldier", "Mercenary");
     }

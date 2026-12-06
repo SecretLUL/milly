@@ -1057,4 +1057,154 @@ void Game::fightShield(std::size_t index, float distance) {
     }
 }
 
+void Game::thinkK9(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const K9Values& kv = values_->k9;
+    const Vec3 pos = g.figure.pos;
+    const float d = horizontalDistance(pos, intern.lastPos);
+    const bool diffHeight = std::fabs(pos.y - intern.lastPos.y) > 1.0f;
+
+    // Close range or height difference: sprint straight at the target to pounce/bite.
+    if (d <= kv.lungeRange + 1.0f || diffHeight || kv.zigzagWidth <= 0.0f) {
+        if (d > kv.biteRange * 0.65f || diffHeight || !intern.sees) {
+            setMoveTarget(index, intern.lastPos, true);
+        } else {
+            stopEnemy(index);
+        }
+        intern.aiTimer = 0.18f;
+        return;
+    }
+
+    // Subtle evasive zigzag approach on navmesh when charging from mid-range (3.5..26 m).
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+    auto pointClearOfDowned = [&](Vec3 pt) {
+        return !state.hasIsolated() || state.nearIsolatedDowned(pt, DOWNED_ANTI_CAMP_RADIUS) < 0;
+    };
+    if (d > kv.lungeRange && d < 26.0f) {
+        const Vec3 toTarget = horizontal(intern.lastPos - pos);
+        const float dist = length(toTarget);
+        if (dist > 2.5f) {
+            const Vec3 fwd = toTarget * (1.0f / dist);
+            const Vec3 side{-fwd.z, 0.0f, fwd.x};
+            const float step = std::min(dist * 0.65f, 5.5f);
+            auto tryJuke = [&](float s) -> std::optional<Vec3> {
+                const Vec3 leg = pos + fwd * step + side * (s * kv.zigzagWidth);
+                const auto pt = nav_.nearestPoint(leg, 2.0f);
+                if (pt && pointClearOfDowned(*pt) && nav_.isLineClear(pos, *pt)) return pt;
+                return std::nullopt;
+            };
+            if (const auto juke = tryJuke(intern.jukeSide)) {
+                setMoveTarget(index, *juke, true);
+                intern.aiTimer = 0.24f;
+                return;
+            }
+            if (const auto opp = tryJuke(-intern.jukeSide)) {
+                intern.jukeSide = -intern.jukeSide;
+                setMoveTarget(index, *opp, true);
+                intern.aiTimer = 0.24f;
+                return;
+            }
+        }
+    }
+
+    setMoveTarget(index, intern.lastPos, true);
+    intern.aiTimer = 0.25f;
+}
+
+void Game::fightK9(std::size_t index, float distance) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    const K9Values& kv = values_->k9;
+    const PlayerState& p = s_.player;
+
+    f.crouch = approach(f.crouch, 0.0f, 6.0f * DT);
+    intern.knifeCooldown = std::max(intern.knifeCooldown - DT, 0.0f);
+    intern.shoutTimer = std::max(intern.shoutTimer - DT, 0.0f);
+
+    if (p.dead || p.downed || p.bledOut || enemyBlinded(index) || intern.staggerTimer > 0.0f) {
+        intern.knifeTimer = -1.0f;
+        f.aim = approach(f.aim, 0.0f, 5.0f * DT);
+        return;
+    }
+
+    // Zigzag side toggle while chasing.
+    intern.jukeTimer -= DT;
+    if (intern.jukeTimer <= 0.0f) {
+        intern.jukeSide = -intern.jukeSide;
+        intern.jukeTimer = kv.zigzagInterval * rng_.range(0.82f, 1.22f);
+        intern.aiTimer = std::min(intern.aiTimer, 0.05f);
+    }
+
+    const float nearDist = length(f.pos - p.pos);
+    const bool sameHeight = std::fabs(f.pos.y - p.pos.y) < 1.65f;
+
+    // Periodic bark / growl audio warning so players hear K9s closing in!
+    if (intern.shoutTimer <= 0.0f && distance <= kv.barkRange) {
+        const bool closeGrowl = distance <= kv.lungeRange * 1.6f;
+        intern.shoutTimer = kv.barkInterval * (closeGrowl ? rng_.range(0.55f, 0.85f) : rng_.range(0.85f, 1.25f));
+        emit(EventKind::K9Bark, f.pos + Vec3{0.0f, 0.65f, 0.0f});
+        events_.back().value = closeGrowl ? 3 : 0; // 0 = aggressive bark, 3 = close snarl/growl
+        events_.back().player = -1;
+    }
+
+    // Active lunge/pounce toward the player.
+    if (intern.knifeTimer >= 0.0f) {
+        intern.knifeTimer += DT;
+        f.aim = approach(f.aim, 1.0f, 12.0f * DT);
+        turnEnemyToward(index, p.pos, kv.turnSpeed);
+        if (!enemiesStandStill_ && intern.agent >= 0) {
+            float lungeSpd = kv.lungeSpeed;
+            if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+                lungeSpd *= values_->waveRisk.aggressiveSpeedFactor;
+            }
+            lungeSpd *= ksJamPulseSpeedFactor(index) * overdriveEnemySpeedFactor(g);
+            navForSoldier(index).setSpeed(intern.agent, lungeSpd);
+            navForSoldier(index).setTarget(intern.agent, p.pos);
+        }
+        const bool reachedBite = sameHeight && nearDist <= kv.biteRange;
+        if (reachedBite || intern.knifeTimer >= kv.lungeDuration) {
+            intern.knifeTimer = -1.0f;
+            intern.knifeCooldown = kv.biteCooldown;
+            g.throwRatio = 1.0f; // jaw-snap / bite animation
+            const bool hits = !p.dead && !p.downed && !p.bledOut && sameHeight && nearDist <= kv.biteRange + 0.55f;
+            emit(EventKind::K9Bite, f.pos + Vec3{0.0f, 0.65f, 0.0f});
+            events_.back().value = 0; // enemy bite
+            events_.back().strength = hits ? 1.0f : 0.45f;
+            events_.back().player = -1;
+            if (hits) {
+                float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                               ? values_->waveRisk.noRegenDamageFactor
+                               : 1.0f;
+                if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyK9, EnemyType::K9});
+                damagePlayer(kv.biteDamage * sf, f.pos);
+                if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+                    intern.lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
+                    if (s_.player.downed) {
+                        intern.sees = false;
+                        intern.aiTimer = 0.0f;
+                    }
+                }
+            }
+            // Restore regular sprint speed on next move update.
+            setMoveTarget(index, intern.lastPos, true);
+        }
+        return;
+    }
+
+    f.aim = approach(f.aim, 0.0f, 5.0f * DT);
+    if (!intern.sees) return;
+    if (!turnEnemyToward(index, p.pos, kv.turnSpeed)) return;
+
+    // Trigger lunge/pounce when closing inside lungeRange and off cooldown.
+    if (sameHeight && nearDist <= kv.lungeRange && intern.knifeCooldown <= 0.0f) {
+        intern.knifeTimer = 0.0f;
+        emit(EventKind::K9Bark, f.pos + Vec3{0.0f, 0.65f, 0.0f});
+        events_.back().value = 3; // lunge snarl
+        events_.back().player = -1;
+    }
+}
+
 } // namespace milly

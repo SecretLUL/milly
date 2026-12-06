@@ -394,6 +394,11 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         s_.waves.left = std::max(s_.waves.left - 1, 0);
     }
 
+    if (soldier.type == EnemyType::K9 && !soldier.dummy) {
+        emit(EventKind::K9Whine, soldier.figure.pos + Vec3{0.0f, 0.55f, 0.0f});
+        events_.back().value = 0;
+        events_.back().player = -1;
+    }
     if (!envKill) {
         int xp = g.xpKill;
         if (soldier.type == EnemyType::Rusher) xp = values_->rusher.xpKill;
@@ -408,6 +413,7 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         if (soldier.type == EnemyType::Phantom) xp = values_->phantom.xpKill;
         if (soldier.type == EnemyType::Technician) xp = values_->technician.xpKill;
         if (soldier.type == EnemyType::CommanderVex) xp = values_->commanderVex.xpKill;
+        if (soldier.type == EnemyType::K9) xp = values_->k9.xpKill;
         const int headXp = soldier.type == EnemyType::CommanderVex ? values_->commanderVex.xpHeadshot : g.xpHeadshot;
         ++hud.kills;
         if (!soldier.dummy) {

@@ -335,6 +335,22 @@ struct JuggernautSuitValues {         // [ks_juggernaut]
     float minDamageFactor = 0.6f;
     int tracerEvery = 3;              // every n-th shot spawns a tracer
 };
+struct K9KillstreakValues {           // [ks_k9]
+    int kills = 12;
+    int count = 3;                    // friendly dogs spawned on activation
+    float duration = 30.0f;           // active seconds
+    float hp = 140.0f;                // HP per friendly K9
+    float speed = 9.6f;               // sprint speed (m/s)
+    float lungeSpeed = 14.5f;         // pounce speed (m/s)
+    float biteDamage = 135.0f;        // lethal bite damage (strong vs bosses too)
+    float biteRange = 2.2f;           // bite contact distance (m)
+    float lungeRange = 4.8f;          // pounce trigger distance (m)
+    float biteCooldown = 0.85f;       // seconds between bites
+    float searchRadius = 65.0f;       // target acquisition range (m)
+    float enemyHitClose = 0.42f;      // enemy gunfire hit chance at close range
+    float enemyHitDistant = 0.16f;    // enemy gunfire hit chance at max range
+    float enemyRange = 30.0f;         // max range at which enemies shoot friendly K9s
+};
 struct KillstreakValues {
     int uavKills = 5;
     float uavDuration = 25.0f;
@@ -349,6 +365,7 @@ struct KillstreakValues {
     HunterDroneValues drones;
     NapalmValues napalm;
     JuggernautSuitValues juggernaut;
+    K9KillstreakValues k9;
 };
 
 // --- Enemies ----------------------------------------------------------------
@@ -655,6 +672,25 @@ struct CommanderVexValues {
     float buffReloadFactor = 0.78f;
 };
 
+// Enemy K9 Dog: fast agile quadruped, low compact hitbox, zigzag approach & lethal melee lunge/bite.
+struct K9Values {
+    float health = 60.0f;
+    float walkSpeed = 4.2f;
+    float runSpeed = 9.0f;
+    float turnSpeed = 540.0f;
+    float biteDamage = 40.0f;
+    float biteRange = 2.1f;
+    float lungeRange = 4.6f;
+    float lungeSpeed = 13.5f;
+    float lungeDuration = 0.28f;
+    float biteCooldown = 1.15f;
+    float zigzagWidth = 1.8f;
+    float zigzagInterval = 0.52f;
+    float barkRange = 28.0f;
+    float barkInterval = 2.8f;
+    int xpKill = 160;
+};
+
 // How enemies notice you (sight and hearing).
 struct PerceptionValues {
     float detectClose = 0, detectDistant = 0;    // seconds to spot (10 m / sight range)
@@ -702,6 +738,7 @@ struct WaveValues {
     int pyroFromWave = 6, pyroEvery = 5, pyroMax = 2;
     int phantomFromWave = 7, phantomEvery = 5, phantomMax = 2;
     int technicianFromWave = 6, technicianEvery = 5, technicianMax = 2;
+    int k9FromWave = 3, k9Every = 2, k9Max = 4;
     float spawnInterval = 0, minSpawnDistance = 0;
     int checkpointEvery = 0, bonusXp = 0;
 };
@@ -1158,7 +1195,7 @@ struct ProgressValues {
     std::array<int, LETHAL_COUNT> lethalUnlockLevel{1, 6, 21, 31, 14};
     std::array<int, TACTICAL_COUNT> tacticalUnlockLevel{1, 11, 15, 19, 24};
     std::array<int, FIELD_COUNT> fieldUnlockLevel{1, 17, 25, 38, 48};
-    std::array<int, KILLSTREAK_COUNT> killstreakUnlockLevel{1, 1, 1, 9, 22, 34, 44, 55};
+    std::array<int, KILLSTREAK_COUNT> killstreakUnlockLevel{1, 1, 1, 9, 22, 34, 44, 55, 28};
     std::array<int, PERK_SLOTS> perkSlotUnlockLevel{1, 1, 1};
     // Per weapon: part -> weapon level. Parts missing here are unlocked from the start.
     std::array<std::vector<std::pair<std::string, int>>, WEAPON_COUNT> partUnlockLevel;
@@ -1217,6 +1254,7 @@ struct Values {
     PhantomValues phantom;
     TechnicianValues technician;
     CommanderVexValues commanderVex;
+    K9Values k9;
     PerceptionValues perception;
     BehaviorValues behavior;
     EnemyGrenadeValues enemyGrenade;

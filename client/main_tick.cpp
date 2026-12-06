@@ -693,14 +693,16 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 } else if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
                            (ev.kind == EventKind::JammerPulseIncoming || ev.kind == EventKind::NapalmCall ||
                             ev.kind == EventKind::PlayerSentryDeploy || ev.kind == EventKind::HunterDroneLaunch ||
-                            ev.kind == EventKind::SuitOn)) {
-                    // Team notification "X activated ..." for the 5 new killstreaks.
+                            ev.kind == EventKind::SuitOn ||
+                            (ev.kind == EventKind::K9Bark && ev.value == 1))) {
+                    // Team notification "X activated ..." for the new killstreaks.
                     a.banner.lastTeamStreakTime = tickTime;
                     a.banner.lastTeamStreakKind = static_cast<int>(
                         ev.kind == EventKind::JammerPulseIncoming  ? KillstreakKind::JammerPulse
                         : ev.kind == EventKind::NapalmCall      ? KillstreakKind::Napalm
                         : ev.kind == EventKind::PlayerSentryDeploy ? KillstreakKind::PlayerSentry
                         : ev.kind == EventKind::HunterDroneLaunch  ? KillstreakKind::HunterDrones
+                        : ev.kind == EventKind::K9Bark             ? KillstreakKind::K9Unit
                                                                    : KillstreakKind::JuggernautSuit);
                     std::string caller;
                     if (ev.player < MAX_COOP_PLAYERS) {

@@ -847,7 +847,8 @@ Vec3 Game::traceBullet(Vec3 start, Vec3 dir, const BulletValues& k, float offset
             if (along < -broadRadius || length(center - (from + dir * along)) > broadRadius) continue;
 
             const FigurePose pose = computePose(soldier.figure);
-            const bool helmetGone = soldier.type == EnemyType::Juggernaut && !soldier.helmet;
+            const bool helmetGone =
+                (soldier.type == EnemyType::Juggernaut && !soldier.helmet) || soldier.type == EnemyType::K9;
             for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
                 if (pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Weapon) continue;
                 if (helmetGone && pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Helmet) continue;

@@ -131,7 +131,88 @@ TorsoFrame computeTorsoFrame(const Figure& figure) {
 
 } // namespace
 
+FigurePose computeK9Pose(const Figure& figure) {
+    const float p = figure.walkPhase;
+    const float stride = std::clamp(figure.stride, 0.0f, 1.0f);
+    const float lunge = std::clamp(figure.aim, 0.0f, 1.0f);
+    const float flinch = std::clamp(figure.flinch, 0.0f, 1.0f);
+    const float scale = std::clamp(figure.scale, 0.25f, 4.0f);
+
+    // Canine gallop bob & spine pitch: low compact silhouette (~0.62 m shoulder, ~0.77 m head top).
+    const float bob = (0.045f * std::sin(2.0f * p) * stride + 0.08f * lunge) * scale;
+    const float spinePitch = (-0.10f * std::cos(p) * stride - 0.14f * lunge + 0.18f * flinch);
+    const float hipY = 0.45f;
+
+    const Mat4 root = translation({figure.pos.x, figure.pos.y + bob, figure.pos.z}) * rotationY(figure.yaw) *
+                      scaling({scale, scale, scale});
+    const Mat4 spine = root * translation({0.0f, hipY, 0.0f}) * rotationX(spinePitch);
+    const Mat4 chestJoint = spine * translation({0.0f, 0.04f, 0.16f});
+    const Mat4 hipJoint = spine * translation({0.0f, 0.01f, -0.22f});
+    const Mat4 headJoint =
+        chestJoint * translation({0.0f, 0.17f - 0.03f * lunge, 0.26f + 0.05f * lunge}) *
+        rotationX(-0.08f + 0.14f * lunge + 0.22f * flinch);
+
+    auto k9Leg = [&](const Mat4& anchor, float sideX, float zOff, float phase, bool front) {
+        const float s = std::sin(phase) * stride;
+        const float upperSwing = (front ? 0.62f : 0.68f) * s + (front ? 0.28f : -0.22f) * lunge;
+        const float kneeBend =
+            (front ? -0.35f : 0.42f) + (front ? -0.45f : 0.50f) * std::max(0.0f, std::cos(phase)) * stride;
+        const float upperL = 0.23f;
+        const float lowerL = 0.23f;
+        const Mat4 top = anchor * translation({sideX, -0.02f, zOff}) * rotationX(-upperSwing);
+        const Mat4 mid = top * translation({0.0f, -upperL, 0.0f}) * rotationX(kneeBend);
+        const Mat4 paw = mid * translation({0.0f, -lowerL, 0.03f});
+        struct Parts {
+            Mat4 upper;
+            Mat4 lower;
+            Mat4 paw;
+        };
+        return Parts{
+            hangingBox(top, upperL + 0.02f, 0.085f, 0.105f),
+            hangingBox(mid, lowerL, 0.070f, 0.080f),
+            paw * scaling({0.075f, 0.055f, 0.11f}),
+        };
+    };
+
+    // Galloping phase offsets: front pair slightly offset, hind pair opposing.
+    const auto frontL = k9Leg(chestJoint, +0.115f, 0.10f, p, true);
+    const auto frontR = k9Leg(chestJoint, -0.115f, 0.10f, p + 0.65f, true);
+    const auto rearL = k9Leg(hipJoint, +0.115f, -0.06f, p + PI, false);
+    const auto rearR = k9Leg(hipJoint, -0.115f, -0.06f, p + PI + 0.65f, false);
+
+    FigurePose pose;
+    int i = 0;
+    auto part = [&](BodyPartKind kind, const Mat4& world) {
+        pose[static_cast<std::size_t>(i++)] = FigurePart{kind, world};
+    };
+
+    // Head + snout combined into a crisp low headshot box (top ~0.77 m at scale 1).
+    part(BodyPartKind::Head, headJoint * translation({0.0f, 0.02f, 0.06f}) * scaling({0.19f, 0.19f, 0.28f}));
+    // Nested positive-size Helmet box (ignored by hitscan for K9; safe for ragdoll).
+    part(BodyPartKind::Helmet, headJoint * translation({0.0f, 0.02f, 0.02f}) * scaling({0.04f, 0.04f, 0.04f}));
+    // Compact horizontal canine torso (ribcage + harness).
+    part(BodyPartKind::Chest, chestJoint * translation({0.0f, 0.03f, 0.0f}) * scaling({0.28f, 0.28f, 0.42f}));
+    // Hindquarters / pelvis.
+    part(BodyPartKind::Hips, hipJoint * translation({0.0f, 0.02f, 0.0f}) * scaling({0.25f, 0.24f, 0.34f}));
+    // Front legs mapped to Arm slots.
+    part(BodyPartKind::UpperArmLeft, frontL.upper);
+    part(BodyPartKind::LowerArmLeft, frontL.lower);
+    part(BodyPartKind::UpperArmRight, frontR.upper);
+    part(BodyPartKind::LowerArmRight, frontR.lower);
+    // Hind legs mapped to Leg slots.
+    part(BodyPartKind::ThighLeft, rearL.upper);
+    part(BodyPartKind::ShinLeft, rearL.lower);
+    part(BodyPartKind::FootLeft, rearL.paw);
+    part(BodyPartKind::ThighRight, rearR.upper);
+    part(BodyPartKind::ShinRight, rearR.lower);
+    part(BodyPartKind::FootRight, rearR.paw);
+    // Nested positive-size Weapon box inside chest (always skipped in hitscan, valid Jolt box for ragdoll).
+    part(BodyPartKind::Weapon, chestJoint * scaling({0.05f, 0.05f, 0.05f}));
+    return pose;
+}
+
 FigurePose computePose(const Figure& figure) {
+    if (figure.quadruped) return computeK9Pose(figure);
     const float p = figure.walkPhase;
     const float stride = std::clamp(figure.stride, 0.0f, 1.0f);
     const float aim = std::clamp(figure.aim, 0.0f, 1.0f);
@@ -281,6 +362,7 @@ Figure lerp(const Figure& a, const Figure& b, float t) {
     f.bulk = b.bulk;   // bulk does not interpolate
     f.scale = b.scale; // scale does not interpolate
     f.climb = lerp(a.climb, b.climb, t);
+    f.quadruped = b.quadruped;
     return f;
 }
 

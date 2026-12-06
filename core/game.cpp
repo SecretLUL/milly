@@ -274,6 +274,7 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         case EnemyType::Phantom: return v.phantom.health;
         case EnemyType::Technician: return v.technician.health;
         case EnemyType::CommanderVex: return v.commanderVex.health;
+        case EnemyType::K9: return v.k9.health;
         }
         return 0.0f;
     };
@@ -440,6 +441,7 @@ void Game::step(const Input& input) {
         fieldNewWorldTick();
         ksAirstrikeWorldTick();
         ksTurretWorldTick();
+        ksK9WorldTick();
         moveMortar();
         manageWaves();
         if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
@@ -1473,6 +1475,7 @@ std::uint64_t Game::checksum() const {
         writeKsAirstrikeWorld(fk, s_.fieldKs.airstrike);
         writeKsTurretWorld(fk, s_.fieldKs.turret);
         writeKsJuggernautWorld(fk, s_.fieldKs.juggernaut);
+        writeKsK9World(fk, s_.fieldKs.k9);
         bytes(fk.buf.data(), fk.buf.size());
     }
     if (!s_.overdrive.empty() || hasOverdrivePlayer(p.overdrive)) {

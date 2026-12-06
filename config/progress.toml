@@ -48,6 +48,7 @@ sentry            = 22
 drones    = 34
 napalm            = 44
 juggernaut  = 55
+k9                = 28
 
 [weapon_level]
 xp = [
