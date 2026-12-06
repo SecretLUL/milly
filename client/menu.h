@@ -225,6 +225,7 @@ struct SandboxResult {
     bool nextWave = false;
     bool toggleWavesPause = false;
     int spawnEnemy = -1;      // >= 0: EnemyType as int
+    int spawnCount = 1;       // 1, 3, or 5 (Enemies tab spawn multiplier)
     bool clearAllEnemies = false;
     bool toggleInvulnerable = false;
     bool healAndPlates = false;
@@ -408,6 +409,8 @@ public:
     MenuAction drawMainMenu(const MainMenuData& data);
     MenuAction drawPause(const PauseData& data);
     SandboxResult drawSandbox(const SandboxData& data);
+    void setSandboxTab(int tab);
+    int sandboxTab() const { return sandboxTab_; }
     FirstRunResult drawFirstRun(Settings& s);
     AccountMenuResult drawAccount(const AccountMenuData& data);
     void clearAccountPasswords();
@@ -544,6 +547,8 @@ private:
     std::string settingsAccountNameLast_;
     std::string settingsAccountError_;
     int sandboxWave_ = 1;
+    int sandboxTab_ = 0;        // 0 = Waves, 1 = Enemies, 2 = Player, 3 = Overdrive
+    int sandboxSpawnCount_ = 1; // 1, 3, or 5
     // Player profile
     int profileTab_ = 0; // 0 = Picture, 1 = Banner, 2 = Skin, 3 = Accessories
     int profileSlot_ = 0; // Accessories: 0 = Head, 1 = Face, 2 = Back

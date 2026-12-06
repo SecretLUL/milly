@@ -347,16 +347,34 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
     }
     if (sr.spawnEnemy >= 0 && sr.spawnEnemy < ENEMY_TYPE_COUNT) {
         const auto type = static_cast<EnemyType>(sr.spawnEnemy);
-        const int idx = (type == EnemyType::CommanderVex)
-                            ? game.spawnVexInSandbox(1, false)
-                            : game.spawnEnemyInSandbox(type);
         worldUpdated = true;
-        if (idx < 0) {
-            a.ui.message = (type == EnemyType::CommanderVex)
-                               ? Tw("Commander VEX is already active")
-                               : Tw("No free space for another enemy");
-            a.ui.messageColor = Color{255, 140, 130, 255};
-            a.ui.messageUntil = f.runtime + 2.5;
+        if (type == EnemyType::CommanderVex) {
+            if (game.spawnVexInSandbox(1, false) < 0) {
+                a.ui.message = Tw("Commander VEX is already active");
+                a.ui.messageColor = Color{255, 140, 130, 255};
+                a.ui.messageUntil = f.runtime + 2.5;
+            }
+        } else {
+            const int targetCount = std::clamp(sr.spawnCount, 1, 5);
+            int spawned = 0;
+            for (int n = 0; n < targetCount; ++n) {
+                if (game.spawnEnemyInSandbox(type) < 0) break;
+                ++spawned;
+            }
+            if (spawned == 0) {
+                a.ui.message = Tw("No free space for another enemy");
+                a.ui.messageColor = Color{255, 140, 130, 255};
+                a.ui.messageUntil = f.runtime + 2.5;
+            } else if (spawned < targetCount) {
+                a.ui.message = Tf("sandbox.spawned_partial", "Sandbox: {0}/{1} enemies spawned (limit reached)",
+                                  {std::to_string(spawned), std::to_string(targetCount)});
+                a.ui.messageColor = Color{255, 222, 110, 255};
+                a.ui.messageUntil = f.runtime + 2.5;
+            } else if (spawned > 1) {
+                a.ui.message = Tf("sandbox.spawned_multi", "Sandbox: {0}x enemies spawned", {std::to_string(spawned)});
+                a.ui.messageColor = Color{150, 255, 150, 255};
+                a.ui.messageUntil = f.runtime + 2.0;
+            }
         }
     }
     if (sr.clearAllEnemies) {

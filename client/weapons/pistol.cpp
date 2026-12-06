@@ -35,7 +35,8 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     const unsigned int slideDark = camoed ? b.tone(slide, 0.86f) : 0x1E2126;
     const unsigned int frameTexture = camoed ? b.tone(frame, 0.78f) : 0x15171A;
     const unsigned int seam = 0x0B0C0E;
-    const bool carbine = t.model(Slot::ConversionKit) == "carbine_kit";
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool carbine = conv == "carbine_kit";
     const float scale = pistol_parts::SCALE;
 
     // --- 1) Blocky Glock 17 Gen 4 slide (recoils backward on shot) ----------
@@ -247,30 +248,201 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.cylinderZ({0.0f, pistol_parts::BARREL_Y, pistol_parts::BARREL_START + 0.0015f}, 0.0100f, 0.0025f, seam, InstanceKind::Normal);
     }
 
-    // --- 7) Carbine kit ------------------------------------------------------
+    // --- 7) Carbine kit (CAA Micro Roni / MCK compact tactical PDW chassis) --
     float railY = 0.0322f, sightZ = -0.031f, frontSightZ = 0.1375f;
+    const float FOREGRIP_ANGLE = -0.25f; // ~14.3 deg forward-canted MCK spare-mag foregrip
+    const Mat4 foregripTilt = rotationX(FOREGRIP_ANGLE);
+    const float chargeZ = 0.018f - 0.034f * pose.chargingHandle;
     if (carbine) {
-        const unsigned int carbineColor = camoed ? frame : POLYMER;
-        b.polymer({0.0f, 0.007f, 0.058f}, {0.048f, 0.080f, 0.300f}, carbineColor);
-        b.polymer({0.0f, 0.010f, 0.288f}, {0.044f, 0.048f, 0.160f}, carbineColor);
-        for (int i = 0; i < 3; ++i) {
-            b.part({-0.0225f, 0.010f, 0.243f + 0.042f * static_cast<float>(i)}, {0.002f, 0.010f, 0.024f}, seam, Mat4{},
-                   InstanceKind::Normal);
-            b.part({0.0225f, 0.010f, 0.243f + 0.042f * static_cast<float>(i)}, {0.002f, 0.010f, 0.024f}, seam, Mat4{},
+        const unsigned int carbineMain = camoed ? frame : 0x25282E;
+        const unsigned int carbineAccent = camoed ? b.tone(frame, 0.80f) : 0x1C1E23;
+        const unsigned int carbineLight = camoed ? b.tone(frame, 0.90f) : 0x2F333A;
+
+        // 7a) Main upper PDW chassis cleanly enclosing the Glock slide & upper frame
+        //     (leaves Glock trigger guard & pistol grip cleanly exposed below)
+        b.polymer({0.0f, 0.0215f, 0.045f}, {0.0405f, 0.0390f, 0.222f}, carbineMain);
+        // Rear locking heel behind Glock beavertail
+        b.polymer({0.0f, 0.0010f, -0.058f}, {0.0365f, 0.0140f, 0.016f}, carbineAccent);
+        // Sculpted upper tapered crown spine under full-length Picatinny rail
+        b.polymer({0.0f, 0.0430f, 0.108f}, {0.0295f, 0.0068f, 0.344f}, carbineMain);
+        // 45-deg chamfered upper shoulders along receiver & shroud
+        for (float side : {-1.0f, 1.0f}) {
+            b.polymer({side * 0.0168f, 0.0402f, 0.108f}, {0.0072f, 0.0072f, 0.336f}, carbineLight,
+                      rotationZ(side * 0.25f * PI), Shape::Box);
+            // Recessed contour side relief panels & structural ribs on mid chassis
+            b.polymer({side * 0.0205f, 0.0125f, 0.034f}, {0.0016f, 0.0130f, 0.140f}, carbineAccent, Mat4{}, Shape::Box);
+            b.polymer({side * 0.0209f, 0.0225f, 0.118f}, {0.0014f, 0.0055f, 0.046f}, carbineLight, Mat4{}, Shape::Box);
+        }
+        // Chassis takedown pins (bare steel bushings across upper housing, cleanly proud of side relief panels)
+        for (float pinZ : {-0.054f, 0.098f, 0.144f}) {
+            b.cylinderX({0.0f, 0.012f, pinZ}, 0.0054f, 0.0434f, seam, InstanceKind::Normal);
+            b.cylinderX({0.0f, 0.012f, pinZ}, 0.0036f, 0.0444f, PIN, InstanceKind::WeaponBare);
+        }
+
+        // Right-side (+X) contoured ejection port window aligned with Glock port
+        b.steel({0.0206f, 0.0250f, 0.068f}, {0.0018f, 0.0175f, 0.048f}, DARK, Mat4{}, Shape::Box);
+        b.part({0.0212f, 0.0250f, 0.068f}, {0.0014f, 0.0135f, 0.042f}, seam, Mat4{}, InstanceKind::Normal);
+        b.steel({0.0218f, 0.0250f, 0.070f - 0.022f * pose.bolt}, {0.0010f, 0.0095f, 0.024f}, 0x2D3138, Mat4{},
+                Shape::Box);
+        model.ejectionPort = {0.024f, 0.025f, 0.068f};
+
+        // Ambidextrous MCK forward twin-wing charging handle in upper guide tracks
+        for (float side : {-1.0f, 1.0f}) {
+            b.part({side * 0.0205f, 0.0320f, 0.004f}, {0.0014f, 0.0058f, 0.064f}, seam, Mat4{}, InstanceKind::Normal);
+            b.steel({side * 0.0240f, 0.0320f, chargeZ}, {0.0095f, 0.0054f, 0.012f}, DARK);
+            b.polymer({side * 0.0290f, 0.0320f, chargeZ - 0.004f}, {0.0090f, 0.0072f, 0.016f}, carbineAccent,
+                      rotationY(side * 0.28f));
+        }
+
+        // 7b) Lower front chassis transition & vented angular barrel shroud
+        // Smooth angled step-down ahead of the Glock trigger guard (clear of Z=0.074)
+        b.polymer({0.0f, -0.0055f, 0.121f}, {0.0365f, 0.0185f, 0.066f}, carbineMain);
+        b.wedge({0.0f, -0.0055f, 0.083f}, {0.0362f, 0.0180f, 0.012f}, carbineMain, rotationY(PI),
+                InstanceKind::WeaponPolymer);
+        // Main angular octagonal front barrel shroud (1 mm slimmer per side than rear upper)
+        b.polymer({0.0f, 0.0125f, 0.218f}, {0.0385f, 0.0560f, 0.136f}, carbineMain);
+        // Tapered lower belly keel running under front shroud
+        b.polymer({0.0f, -0.0175f, 0.183f}, {0.0265f, 0.0080f, 0.178f}, carbineAccent);
+        // Lower 45-deg front shroud chamfers
+        for (float side : {-1.0f, 1.0f}) {
+            b.polymer({side * 0.0155f, -0.0145f, 0.215f}, {0.0070f, 0.0070f, 0.126f}, carbineAccent,
+                      rotationZ(side * 0.25f * PI), Shape::Box);
+        }
+        // Aggressive angular MCK front snout bevels (chin + upper forehead taper)
+        b.wedge({0.0f, -0.0070f, 0.281f}, {0.0345f, 0.0230f, 0.018f}, carbineMain, rotationX(PI),
+                InstanceKind::WeaponPolymer);
+        b.polymer({0.0f, 0.0210f, 0.285f}, {0.0355f, 0.0360f, 0.014f}, carbineAccent);
+        b.wedge({0.0f, 0.0410f, 0.286f}, {0.0265f, 0.0075f, 0.012f}, carbineMain, rotationY(PI),
+                InstanceKind::WeaponPolymer);
+
+        // 4 crisp angled cooling vents on left & right sides of front barrel shroud
+        for (int i = 0; i < 4; ++i) {
+            const float vz = 0.170f + 0.0245f * static_cast<float>(i);
+            for (float side : {-1.0f, 1.0f}) {
+                b.steel({side * 0.0194f, 0.0245f, vz}, {0.0014f, 0.0145f, 0.0135f}, DARK, rotationX(0.32f), Shape::Box);
+                b.part({side * 0.0198f, 0.0245f, vz}, {0.0010f, 0.0105f, 0.0085f}, seam, rotationX(0.32f),
+                       InstanceKind::Normal);
+            }
+        }
+
+        // Side accessory Picatinny mini-rails & ergonomic thumb-rest ledges on front shroud
+        for (float side : {-1.0f, 1.0f}) {
+            // Tactical side Picatinny mini-rail (docked into front shroud)
+            b.steel({side * 0.0210f, 0.0060f, 0.244f}, {0.0046f, 0.0115f, 0.056f}, DARK);
+            for (int r = 0; r < 4; ++r) {
+                b.steel({side * 0.0232f, 0.0060f, 0.223f + 0.0135f * static_cast<float>(r)},
+                        {0.0018f, 0.0095f, 0.0062f}, 0x2B2F36, Mat4{}, Shape::Box);
+            }
+            // Angled MCK ergonomic thumb-rest ledge directly above the front foregrip
+            b.polymer({side * 0.0212f, -0.0065f, 0.184f}, {0.0068f, 0.0055f, 0.044f}, carbineAccent,
+                      rotationZ(side * -0.22f));
+        }
+
+        // Recessed angular muzzle opening & internal shroud flash bezel
+        b.cylinderZ({0.0f, pistol_parts::BARREL_Y, 0.289f}, 0.0315f, 0.015f, DARK);
+        b.cylinderZ({0.0f, pistol_parts::BARREL_Y, 0.2955f}, 0.0235f, 0.004f, seam, InstanceKind::Normal);
+        float extraBarrel = 0.0f;
+        unsigned int extBarrelColor = STEEL;
+        if (barrel == "barrel_long") {
+            extraBarrel = 0.028f;
+            extBarrelColor = 0x262930;
+        } else if (barrel == "barrel_heavy") {
+            extraBarrel = 0.018f;
+            extBarrelColor = STEEL;
+        } else if (barrel == "barrel_carbon") {
+            extraBarrel = 0.012f;
+            extBarrelColor = 0x22252A;
+        }
+        const float barrelTipLen = 0.020f + extraBarrel;
+        const float barrelDiam = barrel == "barrel_heavy" ? 0.0185f : 0.0155f;
+        b.cylinderZ({0.0f, pistol_parts::BARREL_Y, 0.288f + 0.5f * barrelTipLen}, barrelDiam, barrelTipLen,
+                    extBarrelColor);
+        barrelEnd = 0.288f + barrelTipLen;
+        if (barrel == "barrel_carbon") {
+            b.cylinderZ({0.0f, pistol_parts::BARREL_Y, barrelEnd - 0.004f}, barrelDiam + 0.0014f, 0.004f, PIN,
+                        InstanceKind::WeaponBare);
+        }
+        if (muzzle.empty()) {
+            b.cylinderZ({0.0f, pistol_parts::BARREL_Y, barrelEnd + 0.0008f}, 0.0102f, 0.0025f, seam,
+                        InstanceKind::Normal);
+        }
+
+        // 7c) Integrated ergonomic angled foregrip / spare-magazine holder (signature MCK)
+        b.polymer({0.0f, -0.050f, 0.160f}, {0.0335f, 0.076f, 0.043f}, carbineMain, foregripTilt);
+        // Textured side grip panels + horizontal grip ribs on foregrip
+        b.polymer({0.0f, -0.050f, 0.160f}, {0.0352f, 0.050f, 0.026f}, carbineAccent, foregripTilt);
+        for (int i = 0; i < 4; ++i) {
+            const float f = static_cast<float>(i);
+            b.part({0.0f, -0.034f - 0.0105f * f, 0.156f + 0.0027f * f}, {0.0358f, 0.0016f, 0.022f}, seam, foregripTilt,
                    InstanceKind::Normal);
         }
-        b.steel({0.0f, 0.052f, 0.120f}, {0.022f, 0.010f, 0.400f}, DARK);
-        drawRailNotches(b, 0.0575f, -0.06f, 0.30f, 0.018f);
-        b.cylinderZ({0.0f, pistol_parts::BARREL_Y, 0.388f}, 0.015f, 0.044f, STEEL);
-        barrelEnd = 0.408f;
-        railY = 0.059f;
-        sightZ = -0.070f;
-        frontSightZ = 0.310f;
+        // Subtle front finger grooves & lower handstop lip on foregrip front face
+        b.cylinderX({0.0f, -0.044f, 0.180f}, 0.0075f, 0.028f, carbineMain, InstanceKind::WeaponPolymer);
+        b.cylinderX({0.0f, -0.064f, 0.185f}, 0.0075f, 0.028f, carbineMain, InstanceKind::WeaponPolymer);
+        b.polymer({0.0f, -0.079f, 0.189f}, {0.028f, 0.012f, 0.013f}, carbineAccent, rotationX(0.32f));
+        // Flared bottom spare-magwell collar + seated spare Glock magazine baseplate
+        b.polymer({0.0f, -0.084f, 0.169f}, {0.0365f, 0.010f, 0.047f}, carbineAccent, foregripTilt);
+        b.polymer({0.0f, -0.091f, 0.171f}, {0.0280f, 0.009f, 0.044f}, 0x181A1E, foregripTilt);
+        // Left-side spare-magazine release button
+        b.steel({-0.0172f, -0.030f, 0.155f}, {0.0032f, 0.0085f, 0.0085f}, DARK, foregripTilt);
+        // Smooth reinforcing web between foregrip upper rear and front chassis
+        b.strut({0.0f, -0.032f, 0.136f}, {0.0f, -0.012f, 0.104f}, 0.022f, 0.011f, carbineMain,
+                InstanceKind::WeaponPolymer);
+
+        // 7d) Full-length crisp anodized aluminum Picatinny top rail
+        b.steel({0.0f, 0.0480f, 0.109f}, {0.0212f, 0.0056f, 0.346f}, DARK);
+        for (float z = -0.058f; z <= 0.277f; z += 0.0125f) {
+            b.steel({0.0f, 0.0514f, z}, {0.0196f, 0.0026f, 0.0062f}, 0x2B2F36, Mat4{}, Shape::Box);
+        }
+        railY = 0.0522f;
+        sightZ = -0.050f;
+        frontSightZ = 0.266f;
+
+        // 7e) Sleek side-folding PDW stabilizer brace / stock (zero clipping)
         if (pose.stockVisible) {
-            b.cylinderZ({0.0f, -0.010f, -0.17f}, 0.016f, 0.16f, DARK);
-            b.polymer({0.0f, -0.030f, -0.26f}, {0.032f, 0.100f, 0.022f}, RUBBER);
+            // Rear end-plate cap & side-folding hinge block
+            b.polymer({0.0f, 0.0215f, -0.072f}, {0.0375f, 0.0365f, 0.016f}, carbineAccent);
+            b.steel({0.0f, 0.0215f, -0.083f}, {0.0320f, 0.0320f, 0.014f}, DARK);
+            // Right-side (+X) vertical folding hinge knuckle & bare steel pin + left release button
+            b.cylinderY({0.0165f, 0.0215f, -0.086f}, 0.0115f, 0.033f, STEEL);
+            b.cylinderY({0.0165f, 0.0215f, -0.086f}, 0.0052f, 0.036f, PIN, InstanceKind::WeaponBare);
+            b.steel({-0.0165f, 0.0215f, -0.083f}, {0.0044f, 0.012f, 0.009f}, PIN);
+
+            // Open triangular PDW skeleton arm (upper cheek beam + diagonal lower strut + rear spine)
+            b.strut({0.0f, 0.028f, -0.084f}, {0.0f, 0.022f, -0.242f}, 0.021f, 0.0145f, carbineMain,
+                    InstanceKind::WeaponPolymer);
+            b.strut({0.0f, 0.035f, -0.100f}, {0.0f, 0.030f, -0.232f}, 0.0155f, 0.0050f, carbineAccent,
+                    InstanceKind::WeaponPolymer);
+            b.strut({0.0f, 0.008f, -0.084f}, {0.0f, -0.058f, -0.242f}, 0.017f, 0.011f, carbineMain,
+                    InstanceKind::WeaponPolymer);
+            b.strut({0.0f, 0.023f, -0.178f}, {0.0f, -0.048f, -0.228f}, 0.014f, 0.0085f, carbineAccent,
+                    InstanceKind::WeaponPolymer);
+            b.strut({0.0f, 0.022f, -0.240f}, {0.0f, -0.058f, -0.244f}, 0.024f, 0.014f, carbineMain,
+                    InstanceKind::WeaponPolymer);
+            // Bare metal QD sling socket bushing in upper rear corner
+            b.cylinderX({0.0f, 0.008f, -0.232f}, 0.0092f, 0.0256f, PIN, InstanceKind::WeaponBare);
+            b.cylinderX({0.0f, 0.008f, -0.232f}, 0.0048f, 0.0262f, BLACK, InstanceKind::Normal);
+
+            // Ergonomic ribbed rubber buttpad
+            const Mat4 padTilt = rotationX(0.06f);
+            const bool enhancedStock = t.model(Slot::Stock) == "shoulder_stock";
+            const float padThick = enhancedStock ? 0.022f : 0.015f;
+            const Vec3 padCenter{0.0f, -0.018f, -0.250f};
+            b.polymer(padCenter, {0.030f, 0.096f, padThick}, RUBBER, padTilt);
+            for (int i = 0; i < 5; ++i) {
+                const float dy = -0.036f + 0.018f * static_cast<float>(i);
+                const Vec3 ribPos = padCenter + transformDirection(padTilt, {0.0f, dy, -0.5f * padThick - 0.0010f});
+                b.polymer(ribPos, {0.026f, 0.0052f, 0.0040f}, BLACK, padTilt, Shape::Box);
+            }
+            if (enhancedStock) {
+                // Adjustable tactical cheek riser when shoulder_stock is combined with carbine_kit
+                b.polymer({0.0f, 0.037f, -0.172f}, {0.0255f, 0.015f, 0.094f}, carbineAccent);
+                b.cylinderX({0.0f, 0.034f, -0.145f}, 0.0048f, 0.0272f, PIN, InstanceKind::WeaponBare);
+                b.cylinderX({0.0f, 0.034f, -0.198f}, 0.0048f, 0.0272f, PIN, InstanceKind::WeaponBare);
+            }
         }
     }
+    // (Room reserved here for additional conversion kits such as conv_g17_race)
 
     // --- 8) Muzzle (2 mm thread overlap -> 0 gap!) ----------------------------
     if (!muzzle.empty()) {
@@ -281,88 +453,157 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         model.muzzle = {0.0f, pistol_parts::BARREL_Y, barrelEnd + 0.004f};
     }
 
-    // --- 9) Shoulder stock (adapter block directly in lower backstrap) -------
-    if (t.model(Slot::Stock) == "shoulder_stock" && pose.stockVisible) {
+    // --- 9) Shoulder stock (base pistol adapter in lower backstrap) ----------
+    if (!carbine && t.model(Slot::Stock) == "shoulder_stock" && pose.stockVisible) {
         b.steel({0.0f, -0.068f, -0.049f}, {0.022f, 0.026f, 0.024f}, DARK);
         b.cylinderZ({0.011f, -0.068f, -0.148f}, 0.0075f, 0.190f, STEEL);
         b.cylinderZ({-0.011f, -0.068f, -0.148f}, 0.0075f, 0.190f, STEEL);
         b.polymer({0.0f, -0.072f, -0.244f}, {0.034f, 0.088f, 0.020f}, RUBBER);
     }
 
-    // --- 10) Optic (MOS) or low Glock sight with white U-outline -------------
+    // --- 10) Optic (MOS / MCK rail) or iron sights ---------------------------
     const std::string& optic = t.model(Slot::Optic);
     if (slideMoves) b.setBasis(slideOffset);
     if (optic.empty()) {
-        b.steel({0.0f, railY - 0.0002f, sightZ}, {0.0185f, 0.0026f, 0.0075f}, DARK, Mat4{}, Shape::Box);
-        b.steel({-0.0062f, railY + 0.0022f, sightZ}, {0.0052f, 0.0052f, 0.0068f}, DARK, Mat4{}, Shape::Bevel);
-        b.steel({0.0062f, railY + 0.0022f, sightZ}, {0.0052f, 0.0052f, 0.0068f}, DARK, Mat4{}, Shape::Bevel);
-        // White U-outline on rear face of rear sight
-        b.part({-0.0052f, railY + 0.0028f, sightZ - 0.0035f}, {0.0014f, 0.0032f, 0.0009f}, 0xE8ECEF, Mat4{},
-               InstanceKind::Emissive);
-        b.part({0.0052f, railY + 0.0028f, sightZ - 0.0035f}, {0.0014f, 0.0032f, 0.0009f}, 0xE8ECEF, Mat4{},
-               InstanceKind::Emissive);
-        b.part({0.0f, railY + 0.0013f, sightZ - 0.0035f}, {0.0118f, 0.0011f, 0.0009f}, 0xE8ECEF, Mat4{},
-               InstanceKind::Emissive);
-        // Low Glock front sight with front ramp & white dot
-        b.steel({0.0f, railY + 0.0014f, frontSightZ}, {0.0036f, 0.0060f, 0.0066f}, DARK, Mat4{}, Shape::Box);
-        b.wedge({0.0f, railY + 0.0014f, frontSightZ + 0.0044f}, {0.0035f, 0.0058f, 0.0030f}, DARK, rotationY(PI));
-        b.part({0.0f, railY + 0.0031f, frontSightZ - 0.0035f}, {0.0020f, 0.0020f, 0.0010f}, 0xE8ECEF, Mat4{},
-               InstanceKind::Emissive);
-        model.sightHeight = railY + 0.0032f;
+        if (carbine) {
+            // Crisp low-profile MCK flip-up BUIS iron sights on full-length top rail
+            b.steel({0.0f, railY + 0.0022f, sightZ}, {0.0225f, 0.0062f, 0.022f}, DARK);
+            b.cylinderX({0.0f, railY + 0.0026f, sightZ - 0.005f}, 0.0052f, 0.0245f, PIN, InstanceKind::WeaponBare);
+            b.steel({-0.0078f, railY + 0.0112f, sightZ + 0.003f}, {0.0040f, 0.0135f, 0.0085f}, DARK, Mat4{}, Shape::Box);
+            b.steel({0.0078f, railY + 0.0112f, sightZ + 0.003f}, {0.0040f, 0.0135f, 0.0085f}, DARK, Mat4{}, Shape::Box);
+            b.part({-0.0078f, railY + 0.0132f, sightZ - 0.0016f}, {0.0018f, 0.0018f, 0.0012f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            b.part({0.0078f, railY + 0.0132f, sightZ - 0.0016f}, {0.0018f, 0.0018f, 0.0012f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            // Front flip-up sight with angled protective wings & green tritium post
+            b.steel({0.0f, railY + 0.0022f, frontSightZ}, {0.0225f, 0.0062f, 0.022f}, DARK);
+            b.cylinderX({0.0f, railY + 0.0026f, frontSightZ + 0.005f}, 0.0052f, 0.0245f, PIN, InstanceKind::WeaponBare);
+            b.steel({-0.0075f, railY + 0.0105f, frontSightZ - 0.002f}, {0.0030f, 0.0125f, 0.0068f}, DARK,
+                    rotationZ(-0.12f), Shape::Box);
+            b.steel({0.0075f, railY + 0.0105f, frontSightZ - 0.002f}, {0.0030f, 0.0125f, 0.0068f}, DARK,
+                    rotationZ(0.12f), Shape::Box);
+            b.steel({0.0f, railY + 0.0100f, frontSightZ - 0.002f}, {0.0026f, 0.0115f, 0.0048f}, DARK, Mat4{}, Shape::Box);
+            b.part({0.0f, railY + 0.0145f, frontSightZ - 0.0048f}, {0.0022f, 0.0022f, 0.0015f}, 0x52FF84, Mat4{},
+                   InstanceKind::Emissive);
+            model.sightHeight = railY + 0.0145f;
+        } else {
+            b.steel({0.0f, railY - 0.0002f, sightZ}, {0.0185f, 0.0026f, 0.0075f}, DARK, Mat4{}, Shape::Box);
+            b.steel({-0.0062f, railY + 0.0022f, sightZ}, {0.0052f, 0.0052f, 0.0068f}, DARK, Mat4{}, Shape::Bevel);
+            b.steel({0.0062f, railY + 0.0022f, sightZ}, {0.0052f, 0.0052f, 0.0068f}, DARK, Mat4{}, Shape::Bevel);
+            // White U-outline on rear face of rear sight
+            b.part({-0.0052f, railY + 0.0028f, sightZ - 0.0035f}, {0.0014f, 0.0032f, 0.0009f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            b.part({0.0052f, railY + 0.0028f, sightZ - 0.0035f}, {0.0014f, 0.0032f, 0.0009f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            b.part({0.0f, railY + 0.0013f, sightZ - 0.0035f}, {0.0118f, 0.0011f, 0.0009f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            // Low Glock front sight with front ramp & white dot
+            b.steel({0.0f, railY + 0.0014f, frontSightZ}, {0.0036f, 0.0060f, 0.0066f}, DARK, Mat4{}, Shape::Box);
+            b.wedge({0.0f, railY + 0.0014f, frontSightZ + 0.0044f}, {0.0035f, 0.0058f, 0.0030f}, DARK, rotationY(PI));
+            b.part({0.0f, railY + 0.0031f, frontSightZ - 0.0035f}, {0.0020f, 0.0020f, 0.0010f}, 0xE8ECEF, Mat4{},
+                   InstanceKind::Emissive);
+            model.sightHeight = railY + 0.0032f;
+        }
         b.resetBasis();
     } else {
         if (!carbine) {
             b.steel({0.0f, 0.0320f, pistol_parts::OPTIC.z - 0.002f}, {0.0235f, 0.0024f, 0.042f}, DARK, Mat4{},
                     Shape::Box);
         }
+        const float opticScale =
+            (optic == "red_dot_mini" || optic == "optic_micro" || !carbine) ? 1.0f : 0.92f;
         b.setBasis((slideMoves ? slideOffset : Mat4{}) *
-                   offsetBox(M4_OPTIC, {0.0f, railY, carbine ? 0.0f : pistol_parts::OPTIC.z},
-                             optic == "red_dot_mini" || optic == "optic_micro" || !carbine ? 1.0f : 0.9f));
+                   offsetBox(M4_OPTIC, {0.0f, railY, carbine ? 0.042f : pistol_parts::OPTIC.z}, opticScale));
         model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
         b.resetBasis();
     }
 
-    // --- 11) Ammo tag, side rail (flush on rail clamp bridge), charm --------
+    // --- 11) Ammo tag, side rail, charm --------------------------------------
     if (t.has(Slot::Ammo)) {
-        b.setBasis(offsetBox(M4_AMMO_TAG, pistol_parts::AMMO_TAG, scale));
+        const Vec3 tagPos = carbine ? Vec3{-0.0206f, 0.018f, 0.078f} : pistol_parts::AMMO_TAG;
+        b.setBasis(offsetBox(M4_AMMO_TAG, tagPos, carbine ? 0.78f : scale));
         drawAmmoTag(b, t.colorOf(Slot::Ammo, 0xC8A23C));
         b.resetBasis();
     }
     const std::string& side = t.model(Slot::SideRail);
     model.hasSideRail = !side.empty();
-    if (model.hasSideRail) {
-        b.steel({0.0f, carbine ? -0.0155f : -0.0110f, carbine ? 0.290f : 0.112f}, {0.0195f, 0.0065f, 0.034f},
-                DARK);
+    if (carbine) {
+        // Mount directly onto the MCK left-side Picatinny accessory mini-rail
+        b.setBasis(offsetBox(M4_SIDE, {-0.034f, 0.0060f, 0.244f}, 0.85f));
+        model.sideRail = b.point(drawSideRail(b, side));
+        b.resetBasis();
+    } else {
+        if (model.hasSideRail) {
+            b.steel({0.0f, -0.0110f, 0.112f}, {0.0195f, 0.0065f, 0.034f}, DARK);
+        }
+        b.setBasis(offsetBox(M4_SIDE, pistol_parts::SIDE, 0.8f, rotationZ(-0.5f * PI)));
+        model.sideRail = b.point(drawSideRail(b, side));
+        b.resetBasis();
     }
-    b.setBasis(offsetBox(M4_SIDE, carbine ? Vec3{0.0f, -0.0205f, 0.29f} : pistol_parts::SIDE, 0.8f, rotationZ(-0.5f * PI)));
-    model.sideRail = b.point(drawSideRail(b, side));
-    b.resetBasis();
     if (t.has(Slot::Charm)) {
-        const Vec3 charmWall = carbine ? Vec3{-0.024f, 0.000f, -0.072f} : pistol_parts::CHARM;
-        const float charmScale = carbine ? 0.90f : 0.85f;
+        const Vec3 charmWall = carbine ? Vec3{-0.0205f, 0.022f, -0.048f} : pistol_parts::CHARM;
+        const float charmScale = carbine ? 0.88f : 0.85f;
         drawCharmAt(b, charmWall, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
                     pose.charmTilt, charmScale);
     }
 
-    // --- 12) Hands: two-handed on 19.5-deg Glock grip ------------------------
+    // --- 12) Hands: PDW two-point grip (carbine) or two-handed Glock grip ----
     if (pose.hands) {
         const Mat4 pRot = gripTilt;
-        b.polymer({0.004f, -0.049f, -0.026f}, {0.044f, 0.068f, 0.052f}, GLOVE, pRot);
-        b.polymer({0.025f, -0.047f, -0.018f}, {0.007f, 0.048f, 0.022f}, KNUCKLE, pRot);
-        const float handDrop = pose.handDrop >= 0.0f ? pose.handDrop : drop;
-        Vec3 handOff = Vec3{0.010f, -0.142f * std::cos(GRIP_ANGLE), -0.142f * std::sin(GRIP_ANGLE)} * handDrop;
-        if (pose.handCharging > 0.0f) {
-            const Vec3 onSlide = Vec3{0.020f, 0.098f, -0.024f - slideStroke};
-            handOff = lerp(handOff, onSlide, pose.handCharging);
+        if (carbine) {
+            // Right hand firmly on Glock 17 grip (thumb over tang, forearm clear of stock)
+            b.polymer({0.004f, -0.049f, -0.026f}, {0.044f, 0.068f, 0.052f}, GLOVE, pRot);
+            b.polymer({0.025f, -0.047f, -0.018f}, {0.007f, 0.048f, 0.022f}, KNUCKLE, pRot);
+            b.polymer({-0.016f, -0.021f, -0.036f}, {0.015f, 0.016f, 0.036f}, GLOVE, rotationY(0.22f));
+            drawPlayerForearm(b, {0.054f, -0.138f, -0.190f}, rotationY(-0.28f) * rotationX(-0.46f), 0.32f, 0.060f,
+                              false);
+
+            // Left hand properly gripping the MCK integrated front angled foregrip / spare-mag holder
+            const float handDrop = pose.handDrop >= 0.0f ? pose.handDrop : drop;
+            Vec3 lHand{-0.005f, -0.053f, 0.160f};
+            if (handDrop > 0.001f) {
+                const Vec3 onMag = Vec3{-0.010f, -0.095f, -0.036f} + magOffset;
+                lHand = lerp(lHand, onMag, std::clamp(handDrop, 0.0f, 1.0f));
+            }
+            if (pose.handCharging > 0.0f) {
+                const Vec3 onCharge{-0.032f, 0.032f, chargeZ - 0.004f};
+                lHand = lerp(lHand, onCharge, pose.handCharging);
+            }
+            const Mat4 lHandRot = foregripTilt;
+            b.polymer(lHand, {0.050f, 0.056f, 0.056f}, GLOVE, lHandRot);
+            b.polymer(lHand + Vec3{-0.025f, 0.002f, 0.007f}, {0.008f, 0.038f, 0.026f}, KNUCKLE, lHandRot);
+            // Thumb resting forward along the left shroud thumb-rest ledge
+            b.polymer(lHand + Vec3{-0.019f, 0.034f, 0.014f}, {0.016f, 0.016f, 0.044f}, GLOVE, rotationX(0.18f));
+
+            // Seamless left forearm aimed straight into the left wrist cuff
+            const Vec3 lWrist = lHand + Vec3{-0.018f, -0.012f, -0.016f};
+            const Vec3 lElbow = lHand + Vec3{-0.128f, -0.150f, -0.225f};
+            const Vec3 fDir = normalized(lWrist - lElbow);
+            const Vec3 fRight = normalized(cross({0.0f, 1.0f, 0.0f}, fDir));
+            const Vec3 fUp = cross(fDir, fRight);
+            Mat4 fRot{};
+            fRot.m[0] = fRight.x; fRot.m[1] = fRight.y; fRot.m[2] = fRight.z;
+            fRot.m[4] = fUp.x;    fRot.m[5] = fUp.y;    fRot.m[6] = fUp.z;
+            fRot.m[8] = fDir.x;   fRot.m[9] = fDir.y;   fRot.m[10] = fDir.z;
+            drawPlayerForearm(b, lWrist - fDir * 0.148f, fRot, 0.34f, 0.060f, true);
+        } else {
+            b.polymer({0.004f, -0.049f, -0.026f}, {0.044f, 0.068f, 0.052f}, GLOVE, pRot);
+            b.polymer({0.025f, -0.047f, -0.018f}, {0.007f, 0.048f, 0.022f}, KNUCKLE, pRot);
+            const float handDrop = pose.handDrop >= 0.0f ? pose.handDrop : drop;
+            Vec3 handOff = Vec3{0.010f, -0.142f * std::cos(GRIP_ANGLE), -0.142f * std::sin(GRIP_ANGLE)} * handDrop;
+            if (pose.handCharging > 0.0f) {
+                const Vec3 onSlide = Vec3{0.020f, 0.098f, -0.024f - slideStroke};
+                handOff = lerp(handOff, onSlide, pose.handCharging);
+            }
+            b.polymer(Vec3{-0.026f, -0.052f, -0.004f} + handOff, {0.030f, 0.064f, 0.056f}, GLOVE, pRot);
+            b.polymer(Vec3{-0.041f, -0.050f, 0.004f} + handOff, {0.006f, 0.044f, 0.024f}, KNUCKLE, pRot);
+            const Vec3 left =
+                Vec3{-0.020f, -0.060f, -0.008f} + Vec3{0.02f, -0.095f, -0.042f} * drop + handOff;
+            drawPlayerForearm(b, left + Vec3{-0.060f, -0.080f, -0.180f}, rotationY(0.35f) * rotationX(-0.45f), 0.32f,
+                              0.058f, true);
+            drawPlayerForearm(b, {0.060f, -0.135f, -0.195f}, rotationY(-0.32f) * rotationX(-0.45f), 0.32f, 0.058f,
+                              false);
         }
-        b.polymer(Vec3{-0.026f, -0.052f, -0.004f} + handOff, {0.030f, 0.064f, 0.056f}, GLOVE, pRot);
-        b.polymer(Vec3{-0.041f, -0.050f, 0.004f} + handOff, {0.006f, 0.044f, 0.024f}, KNUCKLE, pRot);
-        const Vec3 left =
-            Vec3{-0.020f, -0.060f, -0.008f} + Vec3{0.02f, -0.095f, -0.042f} * drop + handOff;
-        drawPlayerForearm(b, left + Vec3{-0.060f, -0.080f, -0.180f}, rotationY(0.35f) * rotationX(-0.45f), 0.32f,
-                          0.058f, true);
-        drawPlayerForearm(b, {0.060f, -0.135f, -0.195f}, rotationY(-0.32f) * rotationX(-0.45f), 0.32f, 0.058f,
-                          false);
     }
 }
 

@@ -311,8 +311,12 @@ void setupMenuTest(AppState& a) {
                          : (o.testImage == "profile_accessories_back" ? 2 : 0);
         menu.openProfile(tab, slot);
     }
-    if (o.testImage == "sandbox") {
+    if (o.testImage == "sandbox" || o.testImage == "sandbox_waves" || o.testImage == "sandbox_enemies" ||
+        o.testImage == "sandbox_player" || o.testImage == "sandbox_overdrive") {
         a.ui.sandboxMenuOpen = true;
+        const int tab = o.testImage == "sandbox_enemies" ? 1
+                        : (o.testImage == "sandbox_player" ? 2 : (o.testImage == "sandbox_overdrive" ? 3 : 0));
+        menu.setSandboxTab(tab);
         if (a.world->game()) {
             a.world->game()->jumpToWave(3);
             a.world->game()->setWavesPaused(true);
