@@ -150,6 +150,9 @@ bool isEventForPlayer(const Event& e, int slot) {
     case EventKind::CrownLost:
     case EventKind::DictatorChosen:
     case EventKind::VexCannonShot:
+    case EventKind::K9Bark:
+    case EventKind::K9Bite:
+    case EventKind::K9Whine:
         return true;
     default:
         return e.player == slot;
