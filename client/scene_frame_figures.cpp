@@ -632,11 +632,14 @@ struct EnemyPartHelper {
     float flash = 0.0f;
     bool alive = true;
     float fade = 0.0f;
+    float frost = 0.0f;
 
     void push(const Mat4& m, unsigned int color, Shape shape = Shape::Bevel, bool glass = false) const {
         if (alive) {
             const InstanceKind ik = glass ? InstanceKind::Glass : InstanceKind::Warm;
-            world.push_back(makeInstance(m, glass ? color : brighten(color, 0.55f * flash), ik, shape));
+            unsigned int c = color;
+            if (!glass && frost > 0.01f) c = blendColor(c, 0x98ECFF, frost * 0.72f);
+            world.push_back(makeInstance(m, glass ? c : brighten(c, 0.55f * flash), ik, shape));
         } else {
             world.push_back(makeFadedInstance(m, color, fade, shape));
         }
@@ -1057,8 +1060,8 @@ namespace scene_internal {
 
 void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
                   bool armoredDummy, bool hasHelmet, unsigned int baseColor, float flash, bool alive,
-                  float fade, float time, bool gasMask) {
-    const EnemyPartHelper h{world, flash, alive, fade};
+                  float fade, float time, bool gasMask, float frost) {
+    const EnemyPartHelper h{world, flash, alive, fade, frost};
 
     h.push(transform, baseColor, Shape::Bevel);
 

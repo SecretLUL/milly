@@ -487,6 +487,9 @@ const SoundPlan PLANS[] = {
     /* VexCannonShot        */ {nullptr, 0, "", 4, 0.92f, 45.0f, SoundGroup::Sfx, false},
     /* ShotScarH            */ {nullptr, 0, "", 5, 0.72f, 9.0f, SoundGroup::Sfx, false},
     /* ShotScarHSuppressed  */ {nullptr, 0, "", 5, 0.72f, 8.0f, SoundGroup::Sfx, true},
+    /* CryoBurst            */ {nullptr, 0, "", 3, 0.90f, 18.0f, SoundGroup::Sfx, true},
+    /* ThrowingKnifeThrow   */ {nullptr, 0, "", 3, 0.62f, 4.0f, SoundGroup::Sfx, false},
+    /* ThrowingKnifeStick   */ {nullptr, 0, "", 4, 0.76f, 8.0f, SoundGroup::Sfx, true},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");

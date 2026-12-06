@@ -439,6 +439,50 @@ void Game::moveWorldObjects() {
             continue;
         }
 
+        if (obj.kind == WorldObjectKind::ThrowingKnife) {
+            bool pickedUp = false;
+            if (obj.age > 0.20f) {
+                const float pickupR = std::max(values_->throwingKnife.pickupRadius, 0.8f);
+                auto tryRetrieve = [&](int slot, PlayerState& ps, const PerkEffect& pk) -> bool {
+                    if (ps.dead || ps.downed || ps.bledOut) return false;
+                    if (static_cast<LethalKind>(ps.lethalKind) != LethalKind::ThrowingKnife) return false;
+                    const int maxKnives =
+                        (pvpActive_ ? values_->pvp.lethalCount : values_->handGrenade.fragCount) + pk.fragGrenades;
+                    if (ps.fragGrenades >= maxKnives) return false;
+                    if (horizontalDistance(obj.pos, ps.pos) > pickupR ||
+                        std::fabs(obj.pos.y - (ps.pos.y + 0.7f)) > 1.8f) {
+                        return false;
+                    }
+                    ++ps.fragGrenades;
+                    const int prev = activePlayer_;
+                    activePlayer_ = slot;
+                    emit(EventKind::Pickup, obj.pos);
+                    activePlayer_ = prev;
+                    return true;
+                };
+                if (!coopActive_) {
+                    pickedUp = tryRetrieve(0, s_.player, perk_);
+                } else {
+                    if (obj.owner >= 0 && obj.owner < MAX_COOP_PLAYERS &&
+                        slots_[static_cast<std::size_t>(obj.owner)].occupied) {
+                        PlayerSlot& sl = slots_[static_cast<std::size_t>(obj.owner)];
+                        pickedUp = tryRetrieve(obj.owner, sl.player, sl.perk);
+                    }
+                    for (int p = 0; p < MAX_COOP_PLAYERS && !pickedUp; ++p) {
+                        if (p == obj.owner || !slots_[static_cast<std::size_t>(p)].occupied) continue;
+                        PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+                        pickedUp = tryRetrieve(p, sl.player, sl.perk);
+                    }
+                }
+            }
+            if (pickedUp) {
+                s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+            ++i;
+            continue;
+        }
+
         if (obj.kind == WorldObjectKind::Claymore) {
             if (obj.armRem > 0.0f) {
                 obj.armRem = std::max(obj.armRem - DT, 0.0f);

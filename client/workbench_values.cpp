@@ -41,7 +41,8 @@ const char* barDescription(const CoreBar& b) {
         return b.projectileSpeed ? T("workbench.how_fast_the_projectile_travels", "How fast the projectile travels.")
                            : T("workbench.the_weapon_deals_full_damage", "The weapon deals full damage up to this distance.");
     case CoreBarKind::Control:
-        return T("workbench.how_steady_the_weapon_stays", "How steady the weapon stays: recoil, spread and sway when aiming.");
+        return T("workbench.how_steady_the_weapon_stays",
+                 "How steady the weapon stays: recoil, spread, sway and scope camera kick.");
     case CoreBarKind::Mobility:
         return T("workbench.how_fast_you_move_with", "How fast you move with the weapon: running, moving while aiming, sliding.");
     case CoreBarKind::Handling:

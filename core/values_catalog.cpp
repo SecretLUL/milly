@@ -150,8 +150,12 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
     p.lethalUnlockLevel = {1,
                            static_cast<int>(s.optNumber("molotov", 1, 1000, 4.0f) + 0.5f),
                            static_cast<int>(s.optNumber("c4", 1, 1000, 8.0f) + 0.5f),
-                           static_cast<int>(s.optNumber("claymore", 1, 1000, 12.0f) + 0.5f)};
-    p.tacticalUnlockLevel = {1, p.smokeUnlockLevel, static_cast<int>(s.optNumber("stim", 1, 1000, 7.0f) + 0.5f)};
+                           static_cast<int>(s.optNumber("claymore", 1, 1000, 12.0f) + 0.5f),
+                           static_cast<int>(s.optNumber("throwing_knife", 1, 1000, 14.0f) + 0.5f)};
+    p.tacticalUnlockLevel = {1, p.smokeUnlockLevel,
+                             static_cast<int>(s.optNumber("stim", 1, 1000, 7.0f) + 0.5f),
+                             static_cast<int>(s.optNumber("emp_grenade", 1, 1000, 19.0f) + 0.5f),
+                             static_cast<int>(s.optNumber("cryo_grenade", 1, 1000, 24.0f) + 0.5f)};
     p.fieldUnlockLevel = {1, static_cast<int>(s.optNumber("plates", 1, 1000, 9.0f) + 0.5f),
                           static_cast<int>(s.optNumber("medic", 1, 1000, 11.0f) + 0.5f),
                           static_cast<int>(s.optNumber("special_mag", 1, 1000, 15.0f) + 0.5f),
@@ -766,6 +770,7 @@ const char* lethalId(LethalKind kind) {
     case LethalKind::Molotov: return "molotov";
     case LethalKind::C4: return "c4";
     case LethalKind::Claymore: return "claymore";
+    case LethalKind::ThrowingKnife: return "throwing_knife";
     }
     return "splinter";
 }
@@ -783,6 +788,8 @@ const char* tacticalId(TacticalKind kind) {
     case TacticalKind::Flash: return "flash";
     case TacticalKind::Smoke: return "smoke";
     case TacticalKind::Stim: return "stim";
+    case TacticalKind::Emp: return "emp";
+    case TacticalKind::Cryo: return "cryo";
     }
     return "flash";
 }
@@ -793,6 +800,27 @@ std::optional<TacticalKind> tacticalFromId(const std::string& id) {
         if (id == tacticalId(k)) return k;
     }
     return std::nullopt;
+}
+
+int tacticalToGrenadeKind(TacticalKind kind) {
+    switch (kind) {
+    case TacticalKind::Flash: return 2; // GRENADE_FLASH
+    case TacticalKind::Smoke: return 3; // GRENADE_SMOKE
+    case TacticalKind::Stim: return 8;  // GRENADE_STIM
+    case TacticalKind::Emp: return 10;  // GRENADE_EMP
+    case TacticalKind::Cryo: return 12; // GRENADE_CRYO
+    }
+    return 2;
+}
+
+TacticalKind tacticalFromGrenadeKind(int grenadeKind) {
+    switch (grenadeKind) {
+    case 3: return TacticalKind::Smoke;
+    case 8: return TacticalKind::Stim;
+    case 10: return TacticalKind::Emp;
+    case 12: return TacticalKind::Cryo;
+    default: return TacticalKind::Flash;
+    }
 }
 
 const char* fieldUpgradeId(FieldUpgradeKind kind) {

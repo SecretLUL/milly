@@ -818,10 +818,18 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 if (noHelmet && part.kind == BodyPartKind::Helmet) continue;
                 unsigned int col = color(part.kind);
                 if (soldier.burning > 0.0f) col = blendColor(col, 0xFF6A14, 0.45f);
+                // Cryo slow: crisp icy frost coating on the enemy model.
+                const float frostAmt = soldier.cryoSlow > 0.01f ? std::clamp(soldier.cryoSlow / 1.0f, 0.35f, 0.65f) : 0.0f;
+                if (frostAmt > 0.0f) col = blendColor(col, 0x8CE8FF, frostAmt);
+                // EMP disrupted: electric cyan highlight (especially revealing Infiltrators & Phantoms).
+                if (soldier.empDisrupted > 0.01f) {
+                    const float pulse = 0.25f + 0.25f * std::sin(sceneGameTimeF * 22.0f);
+                    col = blendColor(col, 0x3CE4FF, pulse);
+                }
                 // Blinded: briefly brighter (flashbang) -- clearly shows who cannot see.
                 if (soldier.blinded > 0.5f) col = blendColor(col, 0xE8E8C8, 0.25f);
                 addEnemyPart(frame.world, part.world, part.kind, soldier.type, soldier.dummy, soldier.armored, soldier.helmet, col,
-                             soldier.hitFlash, true, 0.0f, sceneGameTimeF, toxicGasMasks);
+                             soldier.hitFlash, true, 0.0f, sceneGameTimeF, toxicGasMasks, frostAmt);
                 // Bomber has no firearm -> bright tactical headlamp on head during blackout!
                 if (blackoutLights && !soldier.dummy && soldier.type == EnemyType::Bomber && part.kind == BodyPartKind::Head) {
                     const Vec3 kx{part.world.m[0], part.world.m[1], part.world.m[2]};
@@ -1131,7 +1139,8 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
             continue;
         }
         if (grenade.kind == GRENADE_ROCKET || grenade.kind == GRENADE_MOLOTOV || grenade.kind == GRENADE_C4 ||
-            grenade.kind == GRENADE_EMP || grenade.kind == GRENADE_SHURIKEN) {
+            grenade.kind == GRENADE_EMP || grenade.kind == GRENADE_SHURIKEN || grenade.kind == GRENADE_CRYO ||
+            grenade.kind == GRENADE_THROWING_KNIFE) {
             continue;
         }
         if (grenade.kind != GRENADE_LAUNCHER) {

@@ -988,3 +988,32 @@ heal         = 75.0
 speed_factor    = 1.20
 speed_duration     = 5.0
 use_duration = 0.45
+
+[emp_grenade]
+radius           = 8.0
+stun_duration    = 1.6
+disrupt_duration = 5.0
+turret_damage    = 260.0
+drone_damage     = 180.0
+shield_open_time = 2.6
+fuse             = 1.4
+
+[cryo_grenade]
+radius           = 7.0
+slow_duration    = 5.0
+speed_factor     = 0.45
+accuracy_factor  = 0.55
+fire_rate_factor = 0.65
+impact_damage    = 15.0
+fuse             = 1.5
+
+[throwing_knife]
+damage           = 210.0
+head_factor      = 2.2
+unarmored_factor = 1.2
+armored_factor   = 0.85
+speed            = 34.0
+gravity          = 13.5
+max_stuck        = 4
+lifetime         = 45.0
+pickup_radius    = 1.6

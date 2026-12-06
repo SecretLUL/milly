@@ -445,7 +445,8 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
                    "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
                    "flamethrower", "scar_h",
                    "weight", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
-                   "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim"},
+                   "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim",
+                   "emp_grenade", "cryo_grenade", "throwing_knife"},
                   errors);
     {
         Section g(file, f, "hand_grenade", errors);
@@ -518,6 +519,41 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
         values.stim.speedFactor = g.number("speed_factor", 1, 3);
         values.stim.speedDuration = g.number("speed_duration", 0.5, 60);
         values.stim.useDuration = g.number("use_duration", 0.05, 5);
+        g.checkUnknown();
+    }
+    if (file.contains("emp_grenade")) {
+        Section g(file, f, "emp_grenade", errors);
+        values.empGrenade.radius = g.number("radius", 1.0, 50.0);
+        values.empGrenade.stunDuration = g.number("stun_duration", 0.1, 15.0);
+        values.empGrenade.disruptDuration = g.number("disrupt_duration", 0.5, 30.0);
+        values.empGrenade.turretDamage = g.number("turret_damage", 0.0, 10000.0);
+        values.empGrenade.droneDamage = g.number("drone_damage", 0.0, 10000.0);
+        values.empGrenade.shieldOpenTime = g.number("shield_open_time", 0.2, 15.0);
+        values.empGrenade.fuse = g.number("fuse", 0.2, 10.0);
+        g.checkUnknown();
+    }
+    if (file.contains("cryo_grenade")) {
+        Section g(file, f, "cryo_grenade", errors);
+        values.cryoGrenade.radius = g.number("radius", 1.0, 50.0);
+        values.cryoGrenade.slowDuration = g.number("slow_duration", 0.5, 30.0);
+        values.cryoGrenade.speedFactor = g.number("speed_factor", 0.1, 1.0);
+        values.cryoGrenade.accuracyFactor = g.number("accuracy_factor", 0.1, 1.0);
+        values.cryoGrenade.fireRateFactor = g.number("fire_rate_factor", 0.1, 1.0);
+        values.cryoGrenade.impactDamage = g.number("impact_damage", 0.0, 500.0);
+        values.cryoGrenade.fuse = g.number("fuse", 0.2, 10.0);
+        g.checkUnknown();
+    }
+    if (file.contains("throwing_knife")) {
+        Section g(file, f, "throwing_knife", errors);
+        values.throwingKnife.damage = g.number("damage", 10.0, 10000.0);
+        values.throwingKnife.headFactor = g.number("head_factor", 1.0, 10.0);
+        values.throwingKnife.unarmoredFactor = g.number("unarmored_factor", 0.1, 5.0);
+        values.throwingKnife.armoredFactor = g.number("armored_factor", 0.1, 5.0);
+        values.throwingKnife.speed = g.number("speed", 5.0, 120.0);
+        values.throwingKnife.gravity = g.number("gravity", 0.0, 60.0);
+        values.throwingKnife.maxStuck = g.integer("max_stuck", 1, 12);
+        values.throwingKnife.lifetime = g.number("lifetime", 5.0, 300.0);
+        values.throwingKnife.pickupRadius = g.number("pickup_radius", 0.5, 6.0);
         g.checkUnknown();
     }
     {

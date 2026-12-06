@@ -32,9 +32,7 @@ Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, co
     physics_.buildMap(map_.blocks);
     s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
     s_.player.fieldKind = static_cast<std::uint8_t>(loadout_.field);
-    s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
-                                 ? GRENADE_STIM
-                                 : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE : GRENADE_FLASH);
+    s_.player.tacticalKind = tacticalToGrenadeKind(loadout_.effectiveTactical());
 
     const PlayerValues& pv = values_->player;
     physics_.createCharacter({pv.radius, pv.standHeight, pv.crouchHeight}, map_.playerSpawn);
@@ -430,11 +428,11 @@ void Game::step(const Input& input) {
     p_.prevButtons = input.buttons;
     moveGrenades();
     moveFireZones();
+    moveSmoke();
     moveWorldObjects();
     movePings();
     if (map_.waves) {
         moveBarrels();
-        moveSmoke();
         moveLoot();
         moveHelmets();
         // Skeleton 29.11.2026: world ticks for new field equipment & killstreaks (before moveMortars so

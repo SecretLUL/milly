@@ -54,11 +54,9 @@ void Game::setSmoke(Vec3 pos) {
 }
 
 void Game::setTacticalGrenade(int type) {
-    loadout_.tactical = type == GRENADE_STIM ? TacticalKind::Stim
-                                             : (type == GRENADE_SMOKE ? TacticalKind::Smoke : TacticalKind::Flash);
+    loadout_.tactical = tacticalFromGrenadeKind(type);
     loadout_.smoke = loadout_.tactical == TacticalKind::Smoke;
-    s_.player.tacticalKind = type == GRENADE_STIM ? GRENADE_STIM
-                                                  : (type == GRENADE_SMOKE ? GRENADE_SMOKE : GRENADE_FLASH);
+    s_.player.tacticalKind = tacticalToGrenadeKind(loadout_.tactical);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +188,10 @@ void Game::handleEquipment(const Input& in) {
     if (p.grenadeInHand != 0) {
         p.grenadeCook += DT;
         const std::uint32_t btn = p.grenadeInHand == GRENADE_FRAG ? BTN_GRENADE : BTN_TACTICAL;
-        if (p.grenadeCook >= hg.fuse) {
+        const float fuseMax = p.grenadeInHand == GRENADE_EMP
+                                  ? values_->empGrenade.fuse
+                                  : (p.grenadeInHand == GRENADE_CRYO ? values_->cryoGrenade.fuse : hg.fuse);
+        if (p.grenadeCook >= fuseMax) {
             // Held too long: grenade detonates in hand.
             Grenade g;
             g.pos = eye() + Vec3{0.0f, -0.3f, 0.0f};
@@ -287,6 +288,13 @@ void Game::handleEquipment(const Input& in) {
                     ws.reloadRatio = 0.0f;
                     emit(EventKind::ClaymorePlace, cm.pos);
                 }
+            } else if (lethal == LethalKind::ThrowingKnife) {
+                if (infGrenades || p.fragGrenades > 0) {
+                    if (!infGrenades) --p.fragGrenades;
+                    ws.reloading = false;
+                    ws.reloadRatio = 0.0f;
+                    throwGrenade(GRENADE_THROWING_KNIFE, 0.0f);
+                }
             }
         } else if (p.tacticalKind != GRENADE_STIM && newlyPressed(in.buttons, p_.prevButtons, BTN_TACTICAL) &&
                    (infGrenades || p.tacticalGrenades > 0)) {
@@ -306,18 +314,39 @@ void Game::handleEquipment(const Input& in) {
 void Game::throwGrenade(int type, float cooked) {
     const PlayerState& p = s_.player;
     const HandGrenadeValues& hg = values_->handGrenade;
-    const float pitch = std::clamp(p.pitch + p.recoilPitch + degToRad(hg.throwLift), -1.4f, 1.4f);
+    const bool isKnife = type == GRENADE_THROWING_KNIFE;
+    const float lift = isKnife ? 2.5f : hg.throwLift;
+    const float pitch = std::clamp(p.pitch + p.recoilPitch + degToRad(lift), -1.4f, 1.4f);
     const Vec3 dir = lookDirection(p.yaw + p.recoilYaw, pitch);
     const Vec3 right{-std::cos(p.yaw), 0.0f, std::sin(p.yaw)};
     Grenade g;
-    g.pos = eye() + dir * 0.3f + right * 0.15f;
+    g.pos = eye() + dir * 0.3f + right * (isKnife ? 0.10f : 0.15f);
     // If a wall is directly in front of the face, start the grenade in front of the wall.
     const RayHit wall = physics_.raycast(eye(), normalized(g.pos - eye()), length(g.pos - eye()) + 0.1f);
     if (wall.hit) g.pos = eye();
+    if (isKnife) {
+        const ThrowingKnifeValues& tk = values_->throwingKnife;
+        g.vel = dir * tk.speed + horizontal(p.vel) * 0.35f;
+        g.kind = GRENADE_THROWING_KNIFE;
+        g.damage = tk.damage;
+        g.gravity = tk.gravity;
+        g.headFactor = tk.headFactor;
+        g.unarmoredDamageFactor = tk.unarmoredFactor;
+        g.armoredDamageFactor = tk.armoredFactor;
+        g.fuse = 0.0f;
+        g.owner = static_cast<std::int8_t>(activePlayer_);
+        s_.grenades.push_back(g);
+        s_.player.throwRatio = 1.0f;
+        p_.equipmentCooldown = 0.25f;
+        emit(EventKind::ThrowingKnifeThrow, eye());
+        return;
+    }
     const float throwSpeed = type == GRENADE_C4 ? values_->c4.throwSpeed : hg.throwSpeed;
+    const float fuseBase = type == GRENADE_EMP ? values_->empGrenade.fuse
+                                               : (type == GRENADE_CRYO ? values_->cryoGrenade.fuse : hg.fuse);
     g.vel = dir * throwSpeed + horizontal(p.vel);
     g.kind = type;
-    g.fuse = (type == GRENADE_MOLOTOV || type == GRENADE_C4) ? 0.0f : std::max(hg.fuse - cooked, 0.05f);
+    g.fuse = (type == GRENADE_MOLOTOV || type == GRENADE_C4) ? 0.0f : std::max(fuseBase - cooked, 0.05f);
     g.owner = static_cast<std::int8_t>(activePlayer_);
     s_.grenades.push_back(g);
     s_.player.throwRatio = 1.0f;
@@ -350,6 +379,8 @@ void Game::moveGrenades() {
             moveC4(g, hg, removeWithoutDetonation);
         } else if (g.kind == GRENADE_SHURIKEN) {
             moveShuriken(g, removeWithoutDetonation);
+        } else if (g.kind == GRENADE_THROWING_KNIFE) {
+            moveThrowingKnife(g, removeWithoutDetonation);
         } else if (g.kind == GRENADE_BOLT) {
             moveBolt(g, detonate);
         } else if (g.kind == GRENADE_LAUNCHER) {
@@ -693,6 +724,216 @@ void Game::moveShuriken(Grenade& g, bool& removeWithoutDetonation) {
         }
     }
     if (!removeWithoutDetonation && g.age > 3.5f) removeWithoutDetonation = true;
+}
+
+void Game::spawnStuckThrowingKnife(Vec3 pos, float yaw, float pitch, int ownerSlot) {
+    const int maxStuck = std::max(values_->throwingKnife.maxStuck, 1);
+    int ownCount = 0;
+    int oldestIdx = -1;
+    for (std::size_t idx = 0; idx < s_.worldObjects.size(); ++idx) {
+        if (s_.worldObjects[idx].kind == WorldObjectKind::ThrowingKnife &&
+            static_cast<int>(s_.worldObjects[idx].owner) == ownerSlot) {
+            if (oldestIdx < 0) oldestIdx = static_cast<int>(idx);
+            ++ownCount;
+        }
+    }
+    if (ownCount >= maxStuck && oldestIdx >= 0) {
+        s_.worldObjects.erase(s_.worldObjects.begin() + oldestIdx);
+    }
+    if (s_.worldObjects.size() >= 20) {
+        auto it = std::find_if(s_.worldObjects.begin(), s_.worldObjects.end(),
+                               [](const WorldObject& o) { return o.kind != WorldObjectKind::SupplyCrate; });
+        if (it != s_.worldObjects.end()) s_.worldObjects.erase(it);
+        else s_.worldObjects.erase(s_.worldObjects.begin());
+    }
+    WorldObject kn;
+    kn.kind = WorldObjectKind::ThrowingKnife;
+    kn.owner = static_cast<std::int8_t>(ownerSlot);
+    kn.pos = pos;
+    kn.yaw = yaw;
+    kn.age = 0.0f;
+    kn.duration = values_->throwingKnife.lifetime;
+    kn.charges = 1;
+    // Pack pitch [-1.6..1.6] into unsigned armRem [0.4..3.6] so co-op snapshots preserve blade angle cleanly.
+    kn.armRem = std::clamp(pitch + 2.0f, 0.2f, 3.8f);
+    kn.triggerRem = -1.0f;
+    s_.worldObjects.push_back(kn);
+}
+
+// Throwing Knife: fast, silent high-arc lethal projectile; 1-hit kills regular enemies and drops retrievable knife.
+void Game::moveThrowingKnife(Grenade& g, bool& removeWithoutDetonation) {
+    const ThrowingKnifeValues& tk = values_->throwingKnife;
+    const float grav = g.gravity > 0.0f ? g.gravity : tk.gravity;
+    g.vel.y -= grav * DT;
+    g.spin += 22.0f * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    if (dist <= 1.0e-5f) {
+        if (g.age > 6.0f) removeWithoutDetonation = true;
+        return;
+    }
+    const Vec3 dir = step * (1.0f / dist);
+    float nearest = dist;
+    bool hit = false;
+    Vec3 wallNormal{0.0f, 1.0f, 0.0f};
+    int bestSoldier = -1, bestPart = -1;
+    int bestTeammate = -1, bestTeammatePart = -1;
+    int barrelHit = -1;
+    int sentryHit = -1;
+
+    const RayHit wall = physics_.raycast(g.pos, dir, dist);
+    if (wall.hit) {
+        nearest = wall.distance;
+        wallNormal = wall.normal;
+        hit = true;
+    }
+    for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+        const SoldierState& soldier = s_.soldiers[si];
+        if (!soldier.alive || g.fromEnemy) continue;
+        const bool isVex = soldier.type == EnemyType::CommanderVex;
+        const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
+        const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+        if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
+        const FigurePose pose = computePose(soldier.figure);
+        const bool helmetOff = soldier.type == EnemyType::Juggernaut && !soldier.helmet;
+        for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+            if (pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Weapon) continue;
+            if (helmetOff && pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Helmet) continue;
+            const float d = rayHitsBox(g.pos, dir, pose[static_cast<std::size_t>(t)].world);
+            if (d >= 0.0f && d < nearest) {
+                nearest = d;
+                hit = true;
+                bestSoldier = static_cast<int>(si);
+                bestPart = t;
+            }
+        }
+        if (soldier.type == EnemyType::Shieldbearer) {
+            const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+            const Mat4 plates[4] = {sg.plateBottom, sg.plateTop, sg.plateLeft, sg.plateRight};
+            for (const Mat4& p : plates) {
+                const float d = rayHitsBox(g.pos, dir, p);
+                if (d >= 0.0f && d < nearest) {
+                    nearest = d;
+                    hit = true;
+                    bestSoldier = static_cast<int>(si);
+                    bestPart = PART_SHIELD_PLATE;
+                }
+            }
+            if (soldier.shieldWindow) {
+                const float d = rayHitsBox(g.pos, dir, sg.window);
+                if (d >= 0.0f && d < nearest) {
+                    nearest = d;
+                    hit = true;
+                    bestSoldier = static_cast<int>(si);
+                    bestPart = PART_SHIELD_WINDOW;
+                }
+            }
+        }
+    }
+    if (!s_.barrels.empty()) {
+        int barrel = -1;
+        const float d = rayHitsBarrel(g.pos, dir, dist, &barrel);
+        if (barrel >= 0 && d < nearest) {
+            nearest = d;
+            hit = true;
+            barrelHit = barrel;
+            bestSoldier = -1;
+        }
+    }
+    if (!s_.sentries.empty() && !g.fromEnemy) {
+        int sentry = -1;
+        const float d = rayHitsSentry(g.pos, dir, dist, &sentry);
+        if (sentry >= 0 && d < nearest) {
+            nearest = d;
+            hit = true;
+            sentryHit = sentry;
+            barrelHit = -1;
+            bestSoldier = -1;
+        }
+    }
+    if (!g.fromEnemy && canPlayerHitOtherPlayers()) {
+        int ffSlot = -1, ffPart = -1;
+        const float d = rayHitsTeammate(g.pos, dir, nearest, g.owner, &ffSlot, &ffPart);
+        if (ffSlot >= 0 && d >= 0.0f && d < nearest) {
+            nearest = d;
+            hit = true;
+            bestTeammate = ffSlot;
+            bestTeammatePart = ffPart;
+            bestSoldier = -1;
+            barrelHit = -1;
+            sentryHit = -1;
+        }
+    }
+
+    if (!hit) {
+        g.pos = g.pos + step;
+        if (g.age > 6.0f) removeWithoutDetonation = true;
+        return;
+    }
+
+    const Vec3 hitPos = g.pos + dir * nearest;
+    const float yawK = std::atan2(dir.x, dir.z);
+    const float pitchK = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
+    const PlayerContextScope ctx(*this, g.fromEnemy ? -1 : g.owner);
+    const SourceScope src(source_, {KillSource::Grenade, -1});
+
+    if (bestSoldier >= 0) {
+        const std::size_t idx = static_cast<std::size_t>(bestSoldier);
+        const SoldierState& soldier = s_.soldiers[idx];
+        const float baseDmg = g.damage > 0.0f ? g.damage : tk.damage;
+        if (bestPart == PART_SHIELD_PLATE) {
+            emit(EventKind::ShieldHit, hitPos);
+            showHit(idx, static_cast<int>(BodyPartKind::Chest), hitPos, dir * (BULLET_IMPULSE * 0.4f), true, false);
+        } else {
+            const BodyPartKind partKind = bestPart == PART_SHIELD_WINDOW ? BodyPartKind::Head
+                                                                         : static_cast<BodyPartKind>(bestPart);
+            const bool isHead = partKind == BodyPartKind::Head || partKind == BodyPartKind::Helmet;
+            const bool isArmored = isHeavyArmored(soldier.type) || soldier.type == EnemyType::CommanderVex || soldier.armored;
+            const float zoneFactor = isHead ? tk.headFactor : 1.0f;
+            const float armorFac = isArmored ? tk.armoredFactor : tk.unarmoredFactor;
+            damageSoldier(idx, baseDmg * zoneFactor * armorFac, static_cast<int>(partKind), hitPos,
+                          dir * (BULLET_IMPULSE * 0.9f), HitKind::Knife, isArmored);
+        }
+        emitImpact(EventKind::ThrowingKnifeStick, hitPos, dir * -1.0f, dir, 1.0f, 0.0f);
+        // Drop retrievable knife at the floor beneath the impact point so player can reclaim it.
+        Vec3 dropPos = hitPos;
+        const RayHit floorHit = physics_.raycast(hitPos + Vec3{0.0f, 0.35f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.0f);
+        if (floorHit.hit) dropPos = floorHit.pos + Vec3{0.0f, 0.04f, 0.0f};
+        spawnStuckThrowingKnife(dropPos, yawK, 0.95f, g.owner);
+    } else if (bestTeammate >= 0) {
+        const BodyPartKind pt = static_cast<BodyPartKind>(bestTeammatePart);
+        const bool isHead = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
+        const float baseDmg = g.damage > 0.0f ? g.damage : tk.damage;
+        if (pvpActive_) {
+            const float pvpDmg = isHead ? (baseDmg * tk.headFactor) : baseDmg;
+            damagePvpOpponent(bestTeammate, pvpDmg * values_->pvp.globalFactor, g.pos, hitPos, bestTeammatePart,
+                              HitKind::Knife, false);
+        } else {
+            damageTeammateFriendlyFire(bestTeammate, baseDmg * (isHead ? tk.headFactor : 1.0f), g.pos, hitPos, isHead);
+        }
+        emitImpact(EventKind::ThrowingKnifeStick, hitPos, dir * -1.0f, dir, 1.0f, 0.0f);
+        Vec3 dropPos = hitPos;
+        const RayHit floorHit = physics_.raycast(hitPos + Vec3{0.0f, 0.35f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.0f);
+        if (floorHit.hit) dropPos = floorHit.pos + Vec3{0.0f, 0.04f, 0.0f};
+        spawnStuckThrowingKnife(dropPos, yawK, 0.95f, g.owner);
+    } else if (sentryHit >= 0) {
+        damageSentry(static_cast<std::size_t>(sentryHit), (g.damage > 0.0f ? g.damage : tk.damage) * tk.armoredFactor,
+                     hitPos, dir);
+        emitImpact(EventKind::ThrowingKnifeStick, hitPos, dir * -1.0f, dir, 0.85f, 0.0f);
+        Vec3 dropPos = hitPos;
+        const RayHit floorHit = physics_.raycast(hitPos + Vec3{0.0f, 0.35f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.0f);
+        if (floorHit.hit) dropPos = floorHit.pos + Vec3{0.0f, 0.04f, 0.0f};
+        spawnStuckThrowingKnife(dropPos, yawK, 0.95f, g.owner);
+    } else if (barrelHit >= 0) {
+        damageBarrel(static_cast<std::size_t>(barrelHit), g.damage > 0.0f ? g.damage : tk.damage);
+        emitImpact(EventKind::ThrowingKnifeStick, hitPos, dir * -1.0f, dir, 0.8f, 0.0f);
+    } else {
+        // Missed enemy: stick cleanly into wall/ground for retrieval!
+        const Vec3 stuckPos = hitPos - dir * 0.03f;
+        emitImpact(EventKind::ThrowingKnifeStick, stuckPos, wallNormal, dir, 0.7f, 0.0f);
+        spawnStuckThrowingKnife(stuckPos, yawK, pitchK, g.owner);
+    }
+    removeWithoutDetonation = true;
 }
 
 // Crossbow bolt: one tick of flight/sticking including hit effect; detonate = bolt triggers.
@@ -1277,8 +1518,13 @@ void Game::detonateGrenade(const Grenade& g) {
         break;
     }
     case GRENADE_EMP:
-        detonateEmpGrenade(g.pos + Vec3{0.0f, 0.15f, 0.0f});
+        if (g.fromEnemy) detonateEmpGrenade(g.pos + Vec3{0.0f, 0.15f, 0.0f});
+        else detonatePlayerEmpGrenade(g.pos + Vec3{0.0f, 0.15f, 0.0f}, g.owner);
         break;
+    case GRENADE_CRYO:
+        detonateCryoGrenade(g.pos + Vec3{0.0f, 0.15f, 0.0f}, g.owner);
+        break;
+    case GRENADE_THROWING_KNIFE:
     case GRENADE_SHURIKEN:
         break;
     case GRENADE_BOLT: {
@@ -1294,6 +1540,7 @@ void Game::detonateGrenade(const Grenade& g) {
             cloud.pos = g.pos;
             cloud.duration = values_->smoke.duration;
             cloud.radius = values_->smoke.radius;
+            cloud.age = std::min(values_->smoke.buildup * 0.25f, values_->smoke.duration * 0.1f);
             s_.smoke.push_back(cloud);
             emit(EventKind::SmokeStart, g.pos);
         }
@@ -1364,6 +1611,155 @@ void Game::detonateGrenade(const Grenade& g) {
     }
     default:
         break;
+    }
+}
+
+// Player EMP Grenade (TacticalKind::Emp): electromagnetic pulse that stuns nearby enemies,
+// reveals/disrupts Infiltrators & Phantoms, disables Technician drones & sentry turrets,
+// and forces Shieldbearers' shields open.
+void Game::detonatePlayerEmpGrenade(Vec3 pos, int ownerSlot) {
+    const EmpGrenadeValues& ev = values_->empGrenade;
+    emit(EventKind::EmpExplosion, pos, ev.radius);
+    events_.back().player = static_cast<std::int8_t>(ownerSlot);
+    sound(pos, values_->perception.hearRangeExplosion * 0.45f, false);
+
+    auto inRange = [&](Vec3 target) -> bool {
+        const float d = length(target - pos);
+        if (d > ev.radius) return false;
+        if (d > 2.5f) {
+            const RayHit wall = physics_.raycast(pos, normalized(target - pos), d);
+            if (wall.hit && wall.distance < d - 0.3f) return false;
+        }
+        return true;
+    };
+
+    bool hitAny = false;
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        const Vec3 center = g.figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+        if (!inRange(center)) continue;
+        hitAny = true;
+        SoldierInternal& intern = soldiers_[i];
+        const bool isBoss = isBossEnemy(g.type);
+        const float bossScale = isBoss ? 0.60f : 1.0f;
+
+        // 1. Brief electromagnetic stun + disruption across all nearby enemies.
+        const float stun = ev.stunDuration * bossScale;
+        intern.staggerTimer = std::max(intern.staggerTimer, stun);
+        g.staggered = true;
+        intern.empDisruptTimer = std::max(intern.empDisruptTimer, ev.disruptDuration * bossScale);
+        g.empDisrupted = intern.empDisruptTimer;
+        intern.alert = std::max(intern.alert, 3.0f);
+        g.hitFlash = std::max(g.hitFlash, 0.85f);
+        if (map_.waves) {
+            startCombat(i, false);
+            navForSoldier(i).stopAgent(intern.agent);
+        }
+
+        // 2. Reveal & disrupt stealth specialists (Infiltrator / Phantom): cancel stealth smoke & teleport counter.
+        if (g.type == EnemyType::Infiltrator || g.type == EnemyType::Phantom) {
+            intern.empDisruptTimer = std::max(intern.empDisruptTimer, ev.disruptDuration);
+            g.empDisrupted = intern.empDisruptTimer;
+            intern.smokeRetreatRem = 0.0f;
+            if (g.type == EnemyType::Phantom) {
+                intern.teleportCooldown = std::max(intern.teleportCooldown, ev.disruptDuration);
+            }
+        }
+
+        // 3. Disrupt Shieldbearer: pop ballistic shield wide open!
+        if (g.type == EnemyType::Shieldbearer) {
+            g.shieldOpen = 1.0f;
+            intern.staggerTimer = std::max(intern.staggerTimer, ev.shieldOpenTime);
+        }
+
+        // 4. Disable Technician shield drone!
+        if (g.type == EnemyType::Technician && g.droneActive) {
+            const Vec3 dronePos = g.figure.pos + Vec3{0.0f, 1.85f, 0.0f};
+            hitEngineerDrone(i, ev.droneDamage, dronePos, normalized(dronePos - pos));
+        }
+    }
+
+    // 5. Disable/destroy nearby enemy Technician Sentry turrets.
+    for (std::size_t si = s_.sentries.size(); si-- > 0;) {
+        const Vec3 sPos = s_.sentries[si].pos + Vec3{0.0f, 0.5f, 0.0f};
+        if (!inRange(sPos)) continue;
+        hitAny = true;
+        damageSentry(si, ev.turretDamage, sPos, normalized(sPos - pos));
+    }
+
+    // 6. 1v1 PvP: apply brief EMP HUD disruption to opponent in radius.
+    if (pvpActive_) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == ownerSlot || !isPlayerTargetable(p)) continue;
+            PlayerState& opp = slots_[static_cast<std::size_t>(p)].player;
+            if (!inRange(opp.pos + Vec3{0.0f, 0.9f, 0.0f})) continue;
+            hitAny = true;
+            opp.empRemaining = std::max(opp.empRemaining, 2.5f);
+            slots_[static_cast<std::size_t>(p)].internal.empShockRem =
+                std::max(slots_[static_cast<std::size_t>(p)].internal.empShockRem, 1.0f);
+        }
+    }
+
+    if (hitAny) {
+        s_.hud.hitmarker = 1.0f;
+        s_.hud.hitmarkerHead = false;
+        s_.hud.hitmarkerKill = false;
+        s_.hud.hitmarkerArmor = false;
+    }
+}
+
+// Cryo / Concussion Grenade (TacticalKind::Cryo): frost blast that heavily slows enemies
+// (~45% speed for ~5s) and lowers their accuracy & fire rate.
+void Game::detonateCryoGrenade(Vec3 pos, int ownerSlot) {
+    const CryoGrenadeValues& cv = values_->cryoGrenade;
+    emit(EventKind::CryoBurst, pos, cv.radius);
+    events_.back().player = static_cast<std::int8_t>(ownerSlot);
+    sound(pos, values_->perception.hearRangeExplosion * 0.45f, false);
+
+    bool hitAny = false;
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        const Vec3 center = g.figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+        const float d = length(center - pos);
+        if (d > cv.radius) continue;
+        if (d > 2.0f) {
+            const RayHit wall = physics_.raycast(pos, normalized(center - pos), d);
+            if (wall.hit && wall.distance < d - 0.3f) continue;
+        }
+        hitAny = true;
+        SoldierInternal& intern = soldiers_[i];
+        const float frac = 1.0f - d / std::max(cv.radius, 0.5f);
+        const float bossScale = isBossEnemy(g.type) ? 0.65f : 1.0f;
+        const float dur = cv.slowDuration * (0.60f + 0.40f * frac) * bossScale;
+        intern.cryoTimer = std::max(intern.cryoTimer, dur);
+        g.cryoSlow = intern.cryoTimer;
+        intern.aiTimer = 0.0f; // apply slowed nav speed immediately
+        g.hitFlash = std::max(g.hitFlash, 0.7f);
+        if (map_.waves) startCombat(i, false);
+        if (cv.impactDamage > 0.0f) {
+            const float dmg = cv.impactDamage * (0.45f + 0.55f * frac);
+            damageSoldier(i, dmg, static_cast<int>(BodyPartKind::Chest), center, {}, HitKind::Explosion, false);
+        }
+    }
+
+    if (pvpActive_) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == ownerSlot || !isPlayerTargetable(p)) continue;
+            PlayerState& opp = slots_[static_cast<std::size_t>(p)].player;
+            const float d = length(opp.pos + Vec3{0.0f, 0.9f, 0.0f} - pos);
+            if (d > cv.radius) continue;
+            hitAny = true;
+            opp.stunRemaining = std::max(opp.stunRemaining, 2.2f);
+        }
+    }
+
+    if (hitAny && s_.hud.hitmarker < 0.8f) {
+        s_.hud.hitmarker = 1.0f;
+        s_.hud.hitmarkerHead = false;
+        s_.hud.hitmarkerKill = false;
+        s_.hud.hitmarkerArmor = false;
     }
 }
 

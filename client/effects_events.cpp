@@ -110,6 +110,97 @@ void Effects::process(const World& world, const Settings& settings, float aspect
         case EventKind::EmpExplosion:
             processBossEvent(world, e, time, remotePlayer);
             break;
+        case EventKind::CryoBurst: {
+            // Cryo / Concussion frost blast: icy cyan shockwave + cold flash light + crystalline shards & mist!
+            const float rad = std::clamp(e.strength > 0.5f ? e.strength : 7.0f, 3.0f, 12.0f);
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.45f;
+            fl.pos = e.pos + Vec3{0.0f, 0.5f, 0.0f};
+            fl.color[0] = 0.45f;
+            fl.color[1] = 0.90f;
+            fl.color[2] = 1.0f;
+            fl.strength = 5.4f;
+            fl.radius = std::max(rad * 2.2f, 12.0f);
+            lights_.push_back(fl);
+
+            {
+                Plume& k = newFire(time);
+                k.duration = 0.42f;
+                k.pos = e.pos + Vec3{0.0f, 0.35f, 0.0f};
+                k.r0 = 0.45f;
+                k.r1 = rad * 0.88f;
+                k.growth = 2.8f;
+                k.shape = {1.0f, 0.50f, 1.0f};
+                linearFrom(0xDFFAFF, k.color0);
+                linearFrom(0x52D6FF, k.color1);
+                k.density = 1.5f;
+                k.emissive0 = 0.95f;
+                k.emissive1 = 0.55f;
+                k.additive = 0.72f;
+                k.noise = 0.50f;
+                k.fadeIn = 0.02f;
+                k.fadeOut = 0.78f;
+            }
+            // Lingering cold frost mist puffs
+            for (int i = 0; i < 10; ++i) {
+                const float ang = static_cast<float>(i) * (2.0f * PI / 10.0f) + randRange(-0.2f, 0.2f);
+                const float dist = randRange(0.25f, 0.72f) * rad;
+                Plume& w = newSmoke(time + static_cast<double>(randRange(0.0f, 0.06f)));
+                w.duration = randRange(1.6f, 2.5f);
+                w.pos = e.pos + Vec3{std::cos(ang) * dist * 0.4f, randRange(0.2f, 0.65f), std::sin(ang) * dist * 0.4f};
+                w.vel = {std::cos(ang) * randRange(1.4f, 3.2f), randRange(0.2f, 0.9f), std::sin(ang) * randRange(1.4f, 3.2f)};
+                w.drag = 2.2f;
+                w.buoyancy = -0.25f;
+                w.r0 = 0.35f;
+                w.r1 = randRange(1.3f, 2.0f);
+                w.growth = 1.5f;
+                linearFrom(0xC6F2FF, w.color0);
+                linearFrom(0x7CCEF0, w.color1);
+                w.density = 0.75f;
+                w.emissive0 = 0.28f;
+                w.emissive1 = 0.05f;
+                w.noise = 0.75f;
+                w.fadeIn = 0.08f;
+                w.fadeOut = 0.65f;
+                w.spin = randRange(0.0f, 6.28f);
+            }
+            // Crystalline ice shards radiating outward
+            for (int i = 0; i < 32; ++i) {
+                const float w = static_cast<float>(i) * (2.0f * PI / 32.0f) + randRange(-0.1f, 0.1f);
+                const Vec3 rDir{std::cos(w), randRange(0.08f, 0.55f), std::sin(w)};
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.35f, 0.75f);
+                t.pos = e.pos + Vec3{0.0f, 0.30f, 0.0f};
+                t.vel = normalized(rDir) * (rad * randRange(1.4f, 2.5f));
+                t.drag = 2.0f;
+                t.gravity = GRAVITY * 0.55f;
+                t.shape = {0.024f, 0.024f, 0.075f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(i % 2 == 0 ? 0xE6FCFFu : 0x60DCFFu, t.color);
+            }
+            break;
+        }
+        case EventKind::ThrowingKnifeStick: {
+            // Crisp metallic spark / impact dust when throwing knife embeds in surface or hits target.
+            for (int i = 0; i < 8; ++i) {
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.18f, 0.36f);
+                t.pos = e.pos;
+                t.vel = e.normal * randRange(1.2f, 3.2f) +
+                        Vec3{randRange(-1.8f, 1.8f), randRange(0.4f, 2.2f), randRange(-1.8f, 1.8f)};
+                t.drag = 2.4f;
+                t.gravity = GRAVITY * 0.7f;
+                t.shape = {0.010f, 0.010f, 0.045f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(i % 2 == 0 ? 0xFFE8B0u : 0xDCE8F4u, t.color);
+            }
+            break;
+        }
         // --- Phase 2 BIG BOSS: Commander VEX ---
         case EventKind::VexLanding:
         case EventKind::VexPhaseChange:

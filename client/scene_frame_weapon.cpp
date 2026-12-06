@@ -503,9 +503,21 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         const Vec3 gp = lerp(Vec3{0.17f, -0.30f, 0.36f}, Vec3{0.165f + jitter, -0.085f, 0.31f}, up);
         const Mat4 rot = rotationX(-0.3f - 0.5f * up);
         const Mat4 gm = camera0 * translation(gp + Vec3{0.0f, 0.045f, 0.012f}) * rot;
-        const Shape gShape = (p.grenadeInHand == GRENADE_SMOKE || p.grenadeInHand == GRENADE_FLASH) ? Shape::Cylinder : Shape::Bevel;
-        const float gHeight = p.grenadeInHand == GRENADE_SMOKE ? 0.115f : (p.grenadeInHand == GRENADE_FLASH ? 0.100f : 0.082f);
+        const bool isCyl = p.grenadeInHand == GRENADE_SMOKE || p.grenadeInHand == GRENADE_FLASH ||
+                           p.grenadeInHand == GRENADE_EMP || p.grenadeInHand == GRENADE_CRYO;
+        const Shape gShape = isCyl ? Shape::Cylinder : Shape::Bevel;
+        const float gHeight = p.grenadeInHand == GRENADE_SMOKE
+                                  ? 0.115f
+                                  : (p.grenadeInHand == GRENADE_FLASH || p.grenadeInHand == GRENADE_EMP ||
+                                             p.grenadeInHand == GRENADE_CRYO
+                                         ? 0.105f
+                                         : 0.082f);
         nearInstances.push_back(makeInstance(gm * scaling({0.062f, gHeight, 0.062f}), grenadeColor(p.grenadeInHand), InstanceKind::Normal, gShape));
+        if (p.grenadeInHand == GRENADE_EMP || p.grenadeInHand == GRENADE_CRYO) {
+            const unsigned int glowCol = p.grenadeInHand == GRENADE_EMP ? 0x38D8FF : 0x90F4FF;
+            nearInstances.push_back(makeInstance(gm * scaling({0.068f, 0.028f, 0.068f}), glowCol, InstanceKind::Emissive,
+                                                 Shape::Cylinder));
+        }
         nearInstances.push_back(makeInstance(gm * translation({0.0f, 0.5f * gHeight + 0.012f, 0.0f}) * scaling({0.026f, 0.024f, 0.026f}),
                                              0x8C9298, InstanceKind::Normal, Shape::Cylinder));
         nearInstances.push_back(makeInstance(gm * translation({0.034f, 0.010f, 0.0f}) * rotationZ(-0.12f) * scaling({0.008f, 0.068f, 0.018f}),
@@ -860,9 +872,21 @@ void buildKnifeView(const GameState& s, const CameraData& camera, std::vector<In
             const Vec3 gp = lerp(Vec3{0.17f, -0.30f, 0.36f}, Vec3{0.165f + jitter, -0.085f, 0.31f}, up);
             const Mat4 rot = rotationX(-0.3f - 0.5f * up);
             const Mat4 gm = camera0 * translation(gp + Vec3{0.0f, 0.045f, 0.012f}) * rot;
-            const Shape gShape = (p.grenadeInHand == GRENADE_SMOKE || p.grenadeInHand == GRENADE_FLASH) ? Shape::Cylinder : Shape::Bevel;
-            const float gHeight = p.grenadeInHand == GRENADE_SMOKE ? 0.115f : (p.grenadeInHand == GRENADE_FLASH ? 0.100f : 0.082f);
+            const bool isCyl = p.grenadeInHand == GRENADE_SMOKE || p.grenadeInHand == GRENADE_FLASH ||
+                               p.grenadeInHand == GRENADE_EMP || p.grenadeInHand == GRENADE_CRYO;
+            const Shape gShape = isCyl ? Shape::Cylinder : Shape::Bevel;
+            const float gHeight = p.grenadeInHand == GRENADE_SMOKE
+                                      ? 0.115f
+                                      : (p.grenadeInHand == GRENADE_FLASH || p.grenadeInHand == GRENADE_EMP ||
+                                                 p.grenadeInHand == GRENADE_CRYO
+                                             ? 0.105f
+                                             : 0.082f);
             nearInstances.push_back(makeInstance(gm * scaling({0.062f, gHeight, 0.062f}), grenadeColor(p.grenadeInHand), InstanceKind::Normal, gShape));
+            if (p.grenadeInHand == GRENADE_EMP || p.grenadeInHand == GRENADE_CRYO) {
+                const unsigned int glowCol = p.grenadeInHand == GRENADE_EMP ? 0x38D8FF : 0x90F4FF;
+                nearInstances.push_back(makeInstance(gm * scaling({0.068f, 0.028f, 0.068f}), glowCol,
+                                                     InstanceKind::Emissive, Shape::Cylinder));
+            }
             nearInstances.push_back(makeInstance(gm * translation({0.0f, 0.5f * gHeight + 0.012f, 0.0f}) * scaling({0.026f, 0.024f, 0.026f}),
                                                  0x8C9298, InstanceKind::Normal, Shape::Cylinder));
             arm(shoulderRight, gp, rot, false);

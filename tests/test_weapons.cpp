@@ -870,16 +870,34 @@ TEST_CASE("Tactical Crossbow: silent, fast projectile bolt and bolt conversions"
         CHECK(explosions == 1);
     }
 
-    // 3. Smoke bolt: spawns a smoke cloud at the impact point.
-    {
+    // 3. Smoke bolt: spawns a visible, expanding smoke cloud at impact and emits SmokeStart
+    //    on BOTH non-wave maps (Shooting Range) and wave maps.
+    for (bool waveMode : {false, true}) {
+        CAPTURE(waveMode);
         Loadout l;
         l.secondary = ARM;
         l.buildOf(ARM).in(Slot::Ammo) = "bolt_smoke";
-        Game game(buildEmptyMap(), baseValues(), 1, l);
+        Map m = buildEmptyMap();
+        m.waves = waveMode;
+        Game game(m, baseValues(), 1, l);
+        if (waveMode) game.stopWaves();
         measureSwap(game, BTN_WEAPON_2);
+        REQUIRE(game.weapon().projectileEffect == ProjectileEffect::SmokeBolt);
         game.step({BTN_FIRE, 0.0f, -0.35f}); // angled toward the ground
-        runTicks(game, 0, 40, 0.0f, -0.35f);
-        CHECK(game.state().smoke.size() == 1);
+        int smokeStarts = 0;
+        for (int t = 0; t < 40; ++t) {
+            game.step({0, 0.0f, -0.35f});
+            smokeStarts += countEvents(game, EventKind::SmokeStart);
+        }
+        CHECK(smokeStarts == 1);
+        REQUIRE(game.state().smoke.size() == 1);
+        const SmokeCloud& cloud = game.state().smoke[0];
+        CHECK(cloud.pos.z > 1.0f);
+        CHECK(cloud.age > 0.3f); // must advance even on non-wave maps (Shooting Range)
+        CHECK(cloud.sightRadius(values.smoke.buildup) > 0.5f);
+        // After full smoke duration elapses, the cloud dissipates cleanly.
+        runTicks(game, 0, seconds(values.smoke.duration + 0.5f), 0.0f, -0.35f);
+        CHECK(game.state().smoke.empty());
     }
 
     // 4. Flash bolt: triggers FlashBang.

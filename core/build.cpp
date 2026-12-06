@@ -354,10 +354,11 @@ std::array<CoreBar, CORE_BAR_COUNT> coreBars(const WeaponValues& w) {
     if (w.isProjectile) b[2] = {CoreBarKind::Range, saturate(w.projectileSpeed, 70.0f), w.projectileSpeed, 1, true};
     else b[2] = {CoreBarKind::Range, saturate(w.rangeFull, 35.0f), w.rangeFull, 1, false};
 
-    // Control: everything that pulls shots off target (recoil, spread, sway). Lower is better.
+    // Control: everything that pulls shots off target (recoil, spread, sway, scope camera kick). Lower is better.
     const float instability = w.recoilUp + 0.7f * w.recoilSide + 0.35f * w.hipSpread + w.adsSpread +
-                              0.8f * w.sway + 0.1f * w.pelletSpread;
-    const float control = 1.0f / (1.0f + std::max(instability, 0.0f) / 4.9f);
+                              0.8f * w.sway + 0.1f * w.pelletSpread +
+                              0.55f * w.cameraKick * w.adsCameraKickFactor;
+    const float control = 1.0f / (1.0f + std::max(instability, 0.0f) / 6.0f);
     b[3] = {CoreBarKind::Control, control, 100.0f * control, 1, false};
 
     // Mobility: movement speed (walk, ADS, slide).

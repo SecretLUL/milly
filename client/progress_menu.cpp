@@ -108,6 +108,15 @@ std::vector<UnlockItem> unlocksAtLevel(const Values& values, int level) {
         if (fw.weaponUnlockLevel[static_cast<std::size_t>(k)] == level) unlocked.push_back({weaponIconName(cls), Tw(values.baseWeapon(cls).name)});
     }
     if (fw.smokeUnlockLevel == level) unlocked.push_back({"grenade_smoke", T("workbench.smoke_grenade", "Smoke Grenade")});
+    if (fw.lethalUnlockLevel[static_cast<std::size_t>(LethalKind::ThrowingKnife)] == level) {
+        unlocked.push_back({"grenade_throwing_knife", T("equipment.throwing_knife_long", "Throwing Knife")});
+    }
+    if (fw.tacticalUnlockLevel[static_cast<std::size_t>(TacticalKind::Emp)] == level) {
+        unlocked.push_back({"grenade_emp", T("equipment.emp_grenade", "EMP Grenade")});
+    }
+    if (fw.tacticalUnlockLevel[static_cast<std::size_t>(TacticalKind::Cryo)] == level) {
+        unlocked.push_back({"grenade_cryo", T("equipment.cryo_grenade", "Cryo Grenade")});
+    }
     for (int i = 1; i < PERK_SLOTS; ++i) {
         if (fw.perkSlotUnlockLevel[static_cast<std::size_t>(i)] == level) {
             unlocked.push_back({"menu_loadout", Tf("progress.perk_slot", "Perk slot “{0}”", {Tw(perkSlotName(i))})});

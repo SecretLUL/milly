@@ -530,6 +530,9 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
             {LethalKind::Claymore, "claymore", "grenade_claymore", "equipment.claymore", "Claymore",
              "equipment.claymore_mine", "Claymore Mine", "equipment.directional_mine_with_laser_trigger",
              "Directional mine with laser trigger for flank protection."},
+            {LethalKind::ThrowingKnife, "throwing_knife", "grenade_throwing_knife", "equipment.throwing_knife", "Knife",
+             "equipment.throwing_knife_long", "Throwing Knife", "equipment.throwing_knife_desc",
+             "Fast, silent lethal blade. 1-hit kills regular enemies and can be retrieved after impact."},
         };
         std::vector<const LethalEntry*> visible;
         visible.reserve(LETHAL_COUNT);
@@ -597,6 +600,12 @@ void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, flo
             {TacticalKind::Stim, "stim", "tactical_stim", "equipment.stim", "Stim",
              "equipment.stim_shot", "Stim Shot", "equipment.heals_instantly_and_grants_a",
              "Heals instantly and grants a brief speed boost."},
+            {TacticalKind::Emp, "emp", "grenade_emp", "equipment.emp", "EMP",
+             "equipment.emp_grenade", "EMP Grenade", "equipment.emp_grenade_desc",
+             "Electromagnetic pulse that stuns enemies, reveals stealth units, opens shields, and disables turrets & drones."},
+            {TacticalKind::Cryo, "cryo", "grenade_cryo", "equipment.cryo", "Cryo",
+             "equipment.cryo_grenade", "Cryo Grenade", "equipment.cryo_grenade_desc",
+             "Frost blast that heavily slows enemies and reduces their accuracy and fire rate."},
         };
         std::vector<const TacticalEntry*> visible;
         visible.reserve(TACTICAL_COUNT);

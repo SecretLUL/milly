@@ -112,7 +112,7 @@ void writePlayerCompact(Writer& w, const PlayerState& p) {
     w.u8(packTenths8(p.reviveShieldRemaining));
     const bool stimAnim = p.stimRatio > 0.01f;
     const std::uint8_t flags2 =
-        (p.lethalKind & 0x03u) | (p.hasC4Active ? 16u : 0u) | // v14: fieldKind is in flags3 (3 bits)
+        (p.lethalKind & 0x0Fu) | (p.hasC4Active ? 16u : 0u) | // bits 0..3: lethalKind (0..15); fieldKind is in flags3
         (p.canInteract ? 32u : 0u) | (p.hasRentalWeapon ? 64u : 0u) | (stimAnim ? 128u : 0u);
     w.u8(flags2);
     w.u8(static_cast<std::uint8_t>((p.interactKind & 0x07u) | ((p.buffMask & 0x07u) << 3) |
@@ -256,7 +256,7 @@ bool readPlayerCompact(Reader& r, PlayerState& p) {
     p.tacticalKind = tType;
     p.grenadeInHand = gHand;
     p.revivingTarget = revTarget;
-    p.lethalKind = flags2 & 0x03u;
+    p.lethalKind = flags2 & 0x0Fu;
     p.hasC4Active = (flags2 & 16u) != 0;
     p.canInteract = (flags2 & 32u) != 0;
     p.interactKind = interBuff & 0x07u;
@@ -1038,11 +1038,14 @@ void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntr
         const std::uint16_t idxType = static_cast<std::uint16_t>((e.index & 0x0FFFu) |
                                                                  ((static_cast<std::uint16_t>(g.type) & 0x0Fu) << 12));
         w.u16(idxType);
-        const std::uint8_t open2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.shieldOpen, 0.0f, 1.0f) * 3.0f), 0l, 3l));
+        const std::uint8_t hi2 =
+            (g.type == EnemyType::Shieldbearer)
+                ? static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.shieldOpen, 0.0f, 1.0f) * 3.0f), 0l, 3l))
+                : static_cast<std::uint8_t>((g.cryoSlow > 0.01f ? 1u : 0u) | (g.empDisrupted > 0.01f ? 2u : 0u));
         const bool bit5Flag = (g.type == EnemyType::Shieldbearer) ? g.shieldWindow : g.mini;
         const std::uint8_t gFlags = (g.helmet ? 1u : 0u) | (g.armored ? 2u : 0u) | (g.dummy ? 4u : 0u) |
                                     (g.burning > 0.01f ? 8u : 0u) | (g.blinded > 0.01f ? 16u : 0u) |
-                                    (bit5Flag ? 32u : 0u) | static_cast<std::uint8_t>(open2 << 6);
+                                    (bit5Flag ? 32u : 0u) | static_cast<std::uint8_t>(hi2 << 6);
         w.u8(gFlags);
         w.vec3(g.figure.pos);
         w.i16(packAngle16(g.figure.yaw));
@@ -1119,7 +1122,13 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         g.shieldWindow = (g.type == EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
         g.mini = (g.type != EnemyType::Shieldbearer) && ((gFlags & 32u) != 0);
         g.figure.scale = g.mini ? 0.62f : 1.0f;
-        g.shieldOpen = static_cast<float>((gFlags >> 6) & 0x03u) / 3.0f;
+        const std::uint8_t hi2 = static_cast<std::uint8_t>((gFlags >> 6) & 0x03u);
+        if (g.type == EnemyType::Shieldbearer) {
+            g.shieldOpen = static_cast<float>(hi2) / 3.0f;
+        } else {
+            g.cryoSlow = (hi2 & 1u) != 0u ? 1.0f : 0.0f;
+            g.empDisrupted = (hi2 & 2u) != 0u ? 1.0f : 0.0f;
+        }
         g.figure.yaw = unpackAngle16(facing);
         g.figure.walkPhase = unpackPhase8(walk);
         g.figure.stride = unpackNorm8(stride);

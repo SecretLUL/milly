@@ -487,6 +487,7 @@ void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
     }
     speed *= ksJamPulseSpeedFactor(index); // Skeleton 29.11.2026 (group "airstrike"): jammer pulse
     speed *= overdriveEnemySpeedFactor(g);
+    if (intern.cryoTimer > 0.0f) speed *= std::clamp(values_->cryoGrenade.speedFactor, 0.1f, 1.0f);
     intern.urgent = urgent;
     intern.hasVantage = false; // Sniper: every new move target replaces the position (findSniperVantage sets it again)
     Navigation& n = navForSoldier(index);
@@ -1222,9 +1223,11 @@ void Game::enemyShoots(std::size_t index, float offset) {
     const bool sprinting = speedRatio > 1.15f;
     // Blinded by flashlight: worse accuracy.
     const PerceptionValues& pv = values_->perception;
-    // Skeleton 29.11.2026 (group "airstrike"): jammer pulse also reduces enemy accuracy.
+    // Skeleton 29.11.2026 (group "airstrike"): jammer pulse, cryo slow & EMP disruption also reduce enemy accuracy.
+    const float cryoAcc = intern.cryoTimer > 0.0f ? std::clamp(values_->cryoGrenade.accuracyFactor, 0.1f, 1.0f) : 1.0f;
+    const float empAcc = intern.empDisruptTimer > 0.0f ? 0.65f : 1.0f;
     const float lamp = (intern.flashlightTime > 0.0f && intern.flashlightTime < pv.flashlightMax ? pv.flashlightHitFactor : 1.0f) *
-                       ksJamPulseHitFactor(index);
+                       ksJamPulseHitFactor(index) * cryoAcc * empAcc;
 
     // Fair movement, strafe, slide, jump, crouch, and run spread (for non-Snipers):
     // rewards dodging, lateral strafing, sliding, and cover instead of laser accuracy.
@@ -1569,6 +1572,18 @@ void Game::tickEnemyStatus(std::size_t index) {
     g.throwRatio = std::max(g.throwRatio - DT / 0.55f, 0.0f);
     intern.staggerTimer = std::max(intern.staggerTimer - DT, 0.0f);
     g.staggered = intern.staggerTimer > 0.0f;
+    const bool wasCryo = intern.cryoTimer > 0.0f;
+    intern.cryoTimer = std::max(intern.cryoTimer - DT, 0.0f);
+    g.cryoSlow = intern.cryoTimer;
+    if (wasCryo && intern.cryoTimer <= 0.0f) intern.aiTimer = 0.0f; // immediately restore normal move speed
+    if (intern.cryoTimer > 0.0f) {
+        // Cryo chill slows weapon cycling and burst cadence across all enemy types.
+        const float slowFrac = 1.0f - std::clamp(values_->cryoGrenade.fireRateFactor, 0.1f, 1.0f);
+        if (intern.shotTimer > 0.0f) intern.shotTimer += DT * slowFrac;
+        if (intern.pause > 0.0f) intern.pause += DT * slowFrac;
+    }
+    intern.empDisruptTimer = std::max(intern.empDisruptTimer - DT, 0.0f);
+    g.empDisrupted = intern.empDisruptTimer;
     if (s_.overdrive.midWaveEvent == MidWaveEvent::TurboFever && g.type != EnemyType::CommanderVex) {
         const float extraDt = DT * std::max(values_->overdrive.turboSpeedFactor - 1.0f, 0.0f);
         intern.shotTimer -= extraDt;

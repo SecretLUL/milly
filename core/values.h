@@ -211,6 +211,19 @@ struct ClaymoreValues {
 struct StimValues {
     float heal = 75.0f, speedFactor = 1.20f, speedDuration = 5.0f, useDuration = 0.45f;
 };
+struct EmpGrenadeValues {
+    float radius = 8.0f, stunDuration = 1.6f, disruptDuration = 5.0f;
+    float turretDamage = 260.0f, droneDamage = 180.0f, shieldOpenTime = 2.6f, fuse = 1.4f;
+};
+struct CryoGrenadeValues {
+    float radius = 7.0f, slowDuration = 5.0f, speedFactor = 0.45f;
+    float accuracyFactor = 0.55f, fireRateFactor = 0.65f, impactDamage = 15.0f, fuse = 1.5f;
+};
+struct ThrowingKnifeValues {
+    float damage = 210.0f, headFactor = 2.2f, unarmoredFactor = 1.2f, armoredFactor = 0.85f;
+    float speed = 34.0f, gravity = 13.5f, lifetime = 45.0f, pickupRadius = 1.6f;
+    int maxStuck = 4;
+};
 struct FieldUpgradeValues {
     float cooldownAmmo = 60.0f, cooldownPlates = 75.0f;
     float cooldownMedic = 80.0f, cooldownSpecialMag = 60.0f, cooldownAdrenaline = 150.0f;
@@ -1139,8 +1152,8 @@ struct ProgressValues {
     std::vector<int> weaponXp; // same for weapon level
     std::array<int, WEAPON_COUNT> weaponUnlockLevel{};
     int smokeUnlockLevel = 1;
-    std::array<int, LETHAL_COUNT> lethalUnlockLevel{1, 6, 21, 31};
-    std::array<int, TACTICAL_COUNT> tacticalUnlockLevel{1, 11, 15};
+    std::array<int, LETHAL_COUNT> lethalUnlockLevel{1, 6, 21, 31, 14};
+    std::array<int, TACTICAL_COUNT> tacticalUnlockLevel{1, 11, 15, 19, 24};
     std::array<int, FIELD_COUNT> fieldUnlockLevel{1, 17, 25, 38, 48};
     std::array<int, KILLSTREAK_COUNT> killstreakUnlockLevel{1, 1, 1, 9, 22, 34, 44, 55};
     std::array<int, PERK_SLOTS> perkSlotUnlockLevel{1, 1, 1};
@@ -1181,6 +1194,9 @@ struct Values {
     C4Values c4;
     ClaymoreValues claymore;
     StimValues stim;
+    EmpGrenadeValues empGrenade;
+    CryoGrenadeValues cryoGrenade;
+    ThrowingKnifeValues throwingKnife;
     FieldUpgradeValues field;
     MedicStationValues medicStation;
     SpecialMagazineValues specialMagazine;

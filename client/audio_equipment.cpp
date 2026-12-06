@@ -281,6 +281,73 @@ bool generateTrackSoundEquipment(SoundId sound, SoundPcm& out) {
         normalizePcm(out.data, 0.90f);
         return true;
     }
+    case SoundId::CryoBurst: {
+        // Cryo / Concussion blast: deep sub-thump + crystalline ice shatter + pressurized frost hiss.
+        constexpr double DURATION = 0.88;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        Noise rng(0x4352594Full);
+        Bandpass bpIce(5200.0, 1.6);
+        Bandpass bpHiss(2600.0, 0.8);
+        double subPhase = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double fadeIn = t < 0.002 ? t / 0.002 : 1.0;
+            const double fadeOut = (DURATION - t) < 0.14 ? (DURATION - t) / 0.14 : 1.0;
+            const double n0 = rng.next();
+            const double subHz = 42.0 + 110.0 * std::exp(-t * 20.0);
+            subPhase += subHz / RATE;
+            const double thump = 1.15 * std::exp(-t * 14.0) * std::sin(TWO_PI * subPhase);
+            const double crystals =
+                std::exp(-t * 20.0) * (0.36 * sineWave(2840.0, t) + 0.32 * sineWave(4280.0, t) + 0.28 * sineWave(5960.0, t)) +
+                (t > 0.03 ? std::exp(-(t - 0.03) * 24.0) * (0.26 * sineWave(4920.0, t) + 0.22 * sineWave(6840.0, t)) : 0.0);
+            const double shatter = 0.95 * std::exp(-t * 28.0) * bpIce.process(n0);
+            const double frostHiss = 0.85 * (1.0 - std::exp(-t * 32.0)) * std::exp(-t * 3.4) * bpHiss.process(n0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.35 * (thump + crystals + shatter + frostHiss)) * fadeIn * fadeOut);
+        }
+        normalizePcm(out.data, 0.92f);
+        return true;
+    }
+    case SoundId::ThrowingKnifeThrow: {
+        // Fast, quiet tactical blade whoosh.
+        constexpr double DURATION = 0.20;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        Noise rng(0x4B4E4946ull);
+        Bandpass bpAir(1350.0, 1.3);
+        Bandpass bpSteel(3800.0, 2.8);
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double env = std::sin(std::clamp(t / DURATION, 0.0, 1.0) * 3.14159265358979323846);
+            const double n0 = rng.next();
+            const double whoosh = 1.05 * env * env * bpAir.process(n0);
+            const double ring = 0.18 * std::exp(-t * 34.0) * bpSteel.process(n0);
+            out.data[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.25 * (whoosh + ring)));
+        }
+        normalizePcm(out.data, 0.72f);
+        return true;
+    }
+    case SoundId::ThrowingKnifeStick: {
+        // Crisp low thud + brief steel twang when blade embeds into wood/stone/target.
+        constexpr double DURATION = 0.22;
+        const int n = static_cast<int>(DURATION * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        Noise rng(0x53544943ull);
+        Bandpass bpThud(290.0, 1.1);
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double fadeIn = t < 0.001 ? t / 0.001 : 1.0;
+            const double fadeOut = (DURATION - t) < 0.03 ? (DURATION - t) / 0.03 : 1.0;
+            const double thud = 1.15 * std::exp(-t * 48.0) * bpThud.process(rng.next()) +
+                                0.60 * std::exp(-t * 38.0) * sineWave(145.0, t);
+            const double twang = 0.34 * std::exp(-t * 28.0) * (sineWave(1680.0, t) + 0.55 * sineWave(2540.0, t));
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.30 * (thud + twang)) * fadeIn * fadeOut);
+        }
+        normalizePcm(out.data, 0.85f);
+        return true;
+    }
     default:
         return false;
     }
@@ -320,6 +387,16 @@ bool playTrackEventEquipment(const Event& e, const SoundEventContext& ctx) {
         return true;
     case EventKind::RocketLaunch:
         // ShotRpg is already triggered for own/teammate shots via EventKind::Shot (WeaponClass::Rpg).
+        return true;
+    case EventKind::CryoBurst:
+        ctx.audio.play(SoundId::CryoBurst, &e.pos, 0.96f, ctx.pitch(0.05f), e.delay, ctx.occluded(e.pos));
+        return true;
+    case EventKind::ThrowingKnifeThrow:
+        ctx.audio.play(SoundId::ThrowingKnifeThrow, isOwn ? nullptr : &e.pos, 0.85f, ctx.pitch(0.06f), e.delay,
+                       !isOwn && ctx.occluded(e.pos));
+        return true;
+    case EventKind::ThrowingKnifeStick:
+        ctx.audio.play(SoundId::ThrowingKnifeStick, &e.pos, 0.92f, ctx.pitch(0.06f), e.delay, ctx.occluded(e.pos));
         return true;
     default:
         return false;

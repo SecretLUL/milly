@@ -370,6 +370,8 @@ struct SoldierState {
     float helmetHpFraction = 0.0f; // Juggernaut/Armored: 0..1 remaining helmet HP
     bool shieldFieldActive = false; // Engineer: shield/regeneration field active (while drone alive)
     bool mini = false;            // v3.0 Overdrive: Mini-Invasion 0.5x scale & hitbox
+    float cryoSlow = 0.0f;        // > 0: chilled by Cryo Grenade (slowed movement, accuracy & fire rate)
+    float empDisrupted = 0.0f;    // > 0: disrupted/revealed by player EMP Grenade
 };
 
 // Corpses remain for 30 s after death, fading out smoothly over the last 1.5 s.
@@ -392,7 +394,7 @@ struct Corpse {
 
 inline constexpr int GRENADE_LAUNCHER = 0, GRENADE_FRAG = 1, GRENADE_FLASH = 2, GRENADE_SMOKE = 3, GRENADE_BOLT = 4,
                      GRENADE_MOLOTOV = 5, GRENADE_C4 = 6, GRENADE_CLAYMORE = 7, GRENADE_STIM = 8, GRENADE_ROCKET = 9,
-                     GRENADE_EMP = 10, GRENADE_SHURIKEN = 11;
+                     GRENADE_EMP = 10, GRENADE_SHURIKEN = 11, GRENADE_CRYO = 12, GRENADE_THROWING_KNIFE = 13;
 
 // Projectile/grenade in flight: from underbarrel/standalone grenade launcher (explodes on impact),
 // crossbow bolt (GRENADE_BOLT), or hand grenade (bounces, explodes after fuse).
@@ -479,8 +481,15 @@ struct FireField {
     bool noSelfDamage = false;              // server/core-only: Fire Trail never hurts runner/teammates
 };
 
-// Placeable world objects: C4, Claymore, Ammo Crate, Plate Crate, Supply Crate.
-enum class WorldObjectKind : std::uint8_t { C4 = 0, Claymore = 1, AmmoCrate = 2, PlateCrate = 3, SupplyCrate = 4 };
+// Placeable world objects: C4, Claymore, Ammo Crate, Plate Crate, Supply Crate, Throwing Knife.
+enum class WorldObjectKind : std::uint8_t {
+    C4 = 0,
+    Claymore = 1,
+    AmmoCrate = 2,
+    PlateCrate = 3,
+    SupplyCrate = 4,
+    ThrowingKnife = 5,
+};
 struct WorldObject {
     WorldObjectKind kind = WorldObjectKind::AmmoCrate;
     std::int8_t owner = 0; // player slot (0..9), -1 = world (Supply)

@@ -471,7 +471,9 @@ private:
         float fuseTimer = -1.0f; // >= 0: fuse counting down to detonation
         // --- Shield (Breacher) ---
         float windowRem = 0.0f;  // remaining durability of glass viewport in shield
-        float staggerTimer = 0.0f; // > 0: staggered by explosion/flashbang/tank/drone
+        float staggerTimer = 0.0f; // > 0: staggered by explosion/flashbang/tank/drone/EMP
+        float cryoTimer = 0.0f;    // > 0: chilled by Cryo Grenade (slowed speed, accuracy, fire rate)
+        float empDisruptTimer = 0.0f; // > 0: disrupted & revealed by player EMP Grenade
         // --- Boss Phase 1 (Pyromaniac, Phantom, Engineer) ---
         float tankRem = 0.0f;         // Pyromaniac: remaining HP of back fuel tank
         float flameTimer = 0.0f;      // Pyromaniac: duration of current flame burst
@@ -773,11 +775,15 @@ private:
     void moveMolotov(Grenade& g, const HandGrenadeValues& h, bool& detonate);
     void moveC4(Grenade& g, const HandGrenadeValues& h, bool& removeWithoutDetonation);
     void moveShuriken(Grenade& g, bool& removeWithoutDetonation);
+    void moveThrowingKnife(Grenade& g, bool& removeWithoutDetonation);
     void moveBolt(Grenade& g, bool& detonate);
     void boltHitsSoldier(Grenade& g, int bestSoldier, int bestPart, Vec3 hitPos, Vec3 dir);
     void moveLauncherGrenade(Grenade& g, const GrenadeLauncherValues& gl, bool& detonate);
     void moveHandGrenade(Grenade& g, const HandGrenadeValues& h, bool& detonate);
     void detonateGrenade(const Grenade& g);
+    void detonatePlayerEmpGrenade(Vec3 pos, int ownerSlot);
+    void detonateCryoGrenade(Vec3 pos, int ownerSlot);
+    void spawnStuckThrowingKnife(Vec3 pos, float yaw, float pitch, int ownerSlot);
     void explode(Vec3 pos, float radius, float damage, float selfDamageFactor, bool spareEnemies = false,
                  float burnDamage = 0.0f, float burnDuration = 0.0f, float damageArmored = 1.0f,
                  float damageUnarmored = 1.0f, bool directHit = false);

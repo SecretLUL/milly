@@ -179,6 +179,28 @@ void appendSceneEquipment(const World& world, const GameState& s, const CameraDa
                                               glowColor, InstanceKind::Emissive, Shape::Box));
             break;
         }
+        case WorldObjectKind::ThrowingKnife: {
+            // Retrievable stuck throwing knife: sleek steel blade + tactical grip + subtle retrieval glint.
+            const float pitch = std::clamp(obj.armRem - 2.0f, -1.55f, 1.55f);
+            const Mat4 km = translation(obj.pos) * rotationY(obj.yaw) * rotationX(pitch);
+            // Embedded steel blade extending forward (+Z)
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, 0.055f}) * scaling({0.008f, 0.026f, 0.145f}),
+                                               0xCBD4DE, InstanceKind::WeaponBare, Shape::Bevel));
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, 0.145f}) * rotationX(0.5f * PI) *
+                                                   scaling({0.010f, 0.045f, 0.024f}),
+                                               0xDCE4EC, InstanceKind::WeaponBare, Shape::Cone));
+            // Crossguard & cord-wrapped tactical handle (-Z)
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, -0.020f}) * scaling({0.018f, 0.046f, 0.014f}),
+                                               0x2B3038, InstanceKind::WeaponSteel, Shape::Bevel));
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, -0.088f}) * scaling({0.016f, 0.024f, 0.120f}),
+                                               0x1E2228, InstanceKind::WeaponPolymer, Shape::Bevel));
+            // Subtle pulsing retrieval glint on pommel so the player can spot & reclaim the knife
+            const float glint = 0.55f + 0.45f * std::sin(t * 5.5f + obj.pos.x * 3.0f);
+            shadowless.push_back(makeInstance(km * translation({0.0f, 0.0f, -0.152f}) * scaling({0.022f, 0.022f, 0.022f}),
+                                              0x88E4FF, InstanceKind::Emissive, Shape::Bevel));
+            (void)glint;
+            break;
+        }
         default:
             break;
         }
@@ -265,6 +287,49 @@ void appendSceneEquipment(const World& world, const GameState& s, const CameraDa
                                                Shape::Bevel));
             shadowless.push_back(makeInstance(cm * translation({0.0f, 0.045f, 0.0f}) * scaling({0.03f, 0.02f, 0.03f}),
                                               0xFF2818, InstanceKind::Emissive, Shape::Cylinder));
+        } else if (g.kind == GRENADE_CRYO) {
+            // Frosted cryogenic canister with icy-cyan glowing core band & frost shimmer.
+            const Mat4 cr = translation(g.pos) * rotationY(g.spin) * rotationX(g.resting ? 1.5708f : g.spin * 1.4f);
+            frame.world.push_back(makeInstance(cr * scaling({0.070f, 0.122f, 0.070f}), 0x354A5C, InstanceKind::WeaponSteel,
+                                               Shape::Cylinder));
+            frame.world.push_back(makeInstance(cr * translation({0.0f, 0.066f, 0.0f}) * scaling({0.056f, 0.022f, 0.056f}),
+                                               0xB4D8EA, InstanceKind::WeaponBare, Shape::Cylinder));
+            frame.world.push_back(makeInstance(cr * translation({0.0f, -0.066f, 0.0f}) * scaling({0.056f, 0.022f, 0.056f}),
+                                               0xB4D8EA, InstanceKind::WeaponBare, Shape::Cylinder));
+            const float pulse = 0.65f + 0.35f * std::sin(t * 16.0f + g.pos.x * 5.0f);
+            shadowless.push_back(makeInstance(cr * scaling({0.080f, 0.044f, 0.080f}),
+                                              pulse > 0.8f ? 0xCCF8FF : 0x5CE6FF, InstanceKind::Emissive, Shape::Cylinder));
+            if (!g.resting && length(g.vel) > 0.5f) {
+                const Vec3 back = normalized(g.vel) * -1.0f;
+                const Vec3 mid = g.pos + back * 0.45f;
+                const float yawT = std::atan2(back.x, back.z);
+                const float pitchT = -std::asin(std::clamp(back.y, -1.0f, 1.0f));
+                shadowless.push_back(makeInstance(translation(mid) * rotationY(yawT) * rotationX(pitchT) *
+                                                      scaling({0.024f, 0.024f, 0.85f}),
+                                                  0x8AF0FF, InstanceKind::Emissive, Shape::Box));
+            }
+        } else if (g.kind == GRENADE_THROWING_KNIFE) {
+            // Fast end-over-end spinning tactical throwing knife with crisp silver glint.
+            const Vec3 dir = length(g.vel) > 0.1f ? normalized(g.vel) : Vec3{0.0f, 0.0f, 1.0f};
+            const float yawK = std::atan2(dir.x, dir.z);
+            const float pitchK = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
+            const Mat4 km = translation(g.pos) * rotationY(yawK) * rotationX(pitchK + g.spin);
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, 0.055f}) * scaling({0.009f, 0.028f, 0.155f}),
+                                               0xD2DCE6, InstanceKind::WeaponBare, Shape::Bevel));
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, 0.150f}) * rotationX(0.5f * PI) *
+                                                   scaling({0.011f, 0.048f, 0.026f}),
+                                               0xE6EEF6, InstanceKind::WeaponBare, Shape::Cone));
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, -0.020f}) * scaling({0.018f, 0.048f, 0.014f}),
+                                               0x2B3038, InstanceKind::WeaponSteel, Shape::Bevel));
+            frame.world.push_back(makeInstance(km * translation({0.0f, 0.0f, -0.088f}) * scaling({0.016f, 0.024f, 0.120f}),
+                                               0x1E2228, InstanceKind::WeaponPolymer, Shape::Bevel));
+            if (length(g.vel) > 2.0f) {
+                const Vec3 back = dir * -1.0f;
+                const Vec3 mid = g.pos + back * 0.35f;
+                shadowless.push_back(makeInstance(translation(mid) * rotationY(yawK) * rotationX(pitchK) *
+                                                      scaling({0.012f, 0.012f, 0.65f}),
+                                                  0xD4E4F2, InstanceKind::Emissive, Shape::Box));
+            }
         }
     }
 
