@@ -300,13 +300,17 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
 
     // --- 6) Box magazine (5 / 8 / 12) or iconic 20-round AA-12 drum -----------
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.011f * drop};
+    const Vec3 magPivot{0.0f, -0.026f, 0.068f};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.016f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     const std::string& mag = t.model(Slot::Magazine);
     if (!pose.magRemoved) {
+        if (magMoving) b.setBasis(magMat);
         if (mag == "drum") {
             // Iconic large 20-round AA-12 drum with feed tower, ribbed face & stainless winding key
-            const Vec3 tm = Vec3{0.0f, -0.128f, 0.074f} + offset;
-            b.steel(Vec3{0.0f, -0.052f, 0.069f} + offset, {0.035f, 0.054f, 0.070f}, aa12::MAG_GRAY);
+            const Vec3 tm{0.0f, -0.128f, 0.074f};
+            b.steel({0.0f, -0.052f, 0.069f}, {0.035f, 0.054f, 0.070f}, aa12::MAG_GRAY);
             b.cylinderZ(tm, 0.168f, 0.074f, aa12::MAG_GRAY);
             b.cylinderZ(tm + Vec3{0.0f, 0.0f, 0.034f}, 0.172f, 0.008f, DARK);  // front guard ring
             b.cylinderZ(tm + Vec3{0.0f, 0.0f, -0.034f}, 0.172f, 0.008f, DARK); // rear guard ring
@@ -332,21 +336,22 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
             const Vec3 center = top + down * (0.5f * h);
             const Vec3 bottom = top + down * h;
 
-            b.steel(center + offset, {0.035f, h, 0.072f}, aa12::MAG_GRAY, magTilt);
+            b.steel(center, {0.035f, h, 0.072f}, aa12::MAG_GRAY, magTilt);
             // Subtle vertical center rib & upper reinforcement collar
-            b.steel(center + offset, {0.0366f, h - 0.024f, 0.016f}, 0x25282E, magTilt, Shape::Box);
+            b.steel(center, {0.0366f, h - 0.024f, 0.016f}, 0x25282E, magTilt, Shape::Box);
             if (extended) {
                 for (float f : {0.38f, 0.66f}) {
-                    b.steel(top + down * (h * f) + offset, {0.0372f, 0.008f, 0.068f}, DARK, magTilt, Shape::Box);
+                    b.steel(top + down * (h * f), {0.0372f, 0.008f, 0.068f}, DARK, magTilt, Shape::Box);
                 }
             }
             // Flush steel floorplate
-            b.steel(bottom + offset, {0.0385f, 0.010f, 0.077f}, DARK, magTilt);
+            b.steel(bottom, {0.0385f, 0.010f, 0.077f}, DARK, magTilt);
             if (t.has(Slot::Ammo)) {
-                b.polymer(bottom + down * 0.008f + offset, {0.032f, 0.007f, 0.062f},
+                b.polymer(bottom + down * 0.008f, {0.032f, 0.007f, 0.062f},
                           t.colorOf(Slot::Ammo, 0xC8A23C), magTilt);
             }
         }
+        if (magMoving) b.resetBasis();
     }
     if (t.has(Slot::Ammo)) {
         b.setBasis(offsetBox(M4_AMMO_TAG, aa12::AMMO_TAG));
@@ -377,8 +382,17 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
     }
 
     if (pose.hands) {
-        Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.13f * drop};
-        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{-0.014f, 0.008f, -0.015f}, pose.handCharging);
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magLocal = (mag == "drum") ? Vec3{-0.042f, -0.145f, 0.074f} : Vec3{-0.016f, -0.145f, 0.074f};
+            const Vec3 magGrip = transformPoint(magMat, magLocal) + Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            const Vec3 chTarget = chargingHandle + Vec3{-0.022f, 0.012f, -0.014f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, leftHand, 0.0f, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
+            hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.13f * drop};
+        }
         drawLongGunHands(b, aa12::GRIP + Vec3{0.004f, 0.006f, 0.006f}, hand);
     }
 }

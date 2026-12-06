@@ -42,37 +42,872 @@ Mat4 boxBetween(Vec3 a, Vec3 b, float thickness) {
     return r;
 }
 
+// --- Smooth reload easing & impulse helpers (C2-continuous quintic & damped settle) ---
+
+float smootherstep(float x) {
+    x = std::clamp(x, 0.0f, 1.0f);
+    return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f);
+}
+
+float ramp(float t, float t0, float t1) {
+    if (t1 <= t0 + 1.0e-5f) return t >= t1 ? 1.0f : 0.0f;
+    return smootherstep((t - t0) / (t1 - t0));
+}
+
+float trapezoid(float t, float in0, float in1, float out0, float out1) {
+    return ramp(t, in0, in1) * (1.0f - ramp(t, out0, out1));
+}
+
+float bell(float t, float t0, float peak, float t1) {
+    if (t <= t0 || t >= t1) return 0.0f;
+    return t <= peak ? ramp(t, t0, peak) : (1.0f - ramp(t, peak, t1));
+}
+
+// Crisp tactile mechanical bump (mag seat, bolt release, HK slap, top-cover slam):
+// fast C2 attack peaking at 1.0, slight elastic counter-rebound, smooth zero tail.
+float dampedBump(float t, float t0, float dur) {
+    if (t <= t0 || t >= t0 + dur || dur <= 1.0e-5f) return 0.0f;
+    const float u = (t - t0) / dur;
+    if (u < 0.20f) return smootherstep(u / 0.20f);
+    const float w = (u - 0.20f) / 0.80f;
+    const float env = 1.0f - smootherstep((u - 0.72f) / 0.28f);
+    return std::exp(-3.4f * w) * std::cos(2.15f * PI * w) * env;
+}
+
+bool isPrimaryReloadWeapon(WeaponClass wc) {
+    switch (wc) {
+    case WeaponClass::AssaultRifle:
+    case WeaponClass::ScarH:
+    case WeaponClass::AssaultRifleSilenced:
+    case WeaponClass::Smg:
+    case WeaponClass::P90:
+    case WeaponClass::Vector:
+    case WeaponClass::Shotgun:
+    case WeaponClass::Aa12:
+    case WeaponClass::Dmr:
+    case WeaponClass::Sniper:
+    case WeaponClass::Lmg:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // --- The weapon in hand ---------------------------------------------------
 
-// Reloading: weapon tilts away, magazine is swapped (only on main weapon).
-// Shotgun (M4): weapon tilts only slightly, hand pushes shell by shell.
-// M5a: old magazine drops out (`magOut`, effects then let it fall to the ground), pistol
-// has its own sequence, and on shotgun the shell is visible in the hand.
+// Reloading: per-weapon multi-phase tactical/empty choreography for all 11 primary weapons,
+// plus dedicated sequences for pistols, RPG, and underbarrel reloads.
 struct ReloadPose {
     float tilt = 0.0f;
     float magDrop = 0.0f;
     bool magOut = false;
-    float handDrop = -1.0f;    // Pistol: left hand (-1 = same as magazine)
-    float slide = -1.0f;       // Pistol: slide (-1 = not driven by reload)
-    float shell = -1.0f;       // Shotgun: shell progress (-1 = not loading)
-    float shotgunLoad = 0.0f;  // Shotgun: how far rotated for loading (0..1)
-    float chargingHandle = 0.0f; // Chambering: charging handle / slide pulled back by hand
-    float handCharge = 0.0f;   // Chambering: left hand on charging handle / slide
-    float pump = -1.0f;        // Shotgun, chambering: pump (-1 = as in core)
+    float handDrop = -1.0f;      // Left hand mag/pouch reach (-1 = legacy follow magDrop; 0 = forend, 1 = mag, >1 = pouch)
+    float slide = -1.0f;         // Bolt / slide override (-1 = not driven by reload)
+    float shell = -1.0f;         // Shotgun: shell progress (-1 = not loading)
+    float shotgunLoad = 0.0f;    // Legacy shotgun tilt (0 for customTransform weapons)
+    float chargingHandle = 0.0f; // Chambering: charging handle / bolt pulled back (0..1)
+    float handCharge = 0.0f;     // Chambering: acting hand on charging handle / bolt knob (0..1)
+    float pump = -1.0f;          // Shotgun chambering: pump (-1 = as in core)
+    // Articulated part channels for the 11 primary weapons (all 0 at rest).
+    float magTilt = 0.0f;        // Magazine rock pitch in radians (negative = bottom rocks forward)
+    float magLift = 0.0f;        // P90 top-magazine vertical lift height (0..1)
+    float topCover = 0.0f;       // M249 hinged feed-tray cover open ratio (0..1)
+    float beltFeed = 0.0f;       // M249 brass ammo belt unseat ratio (0 = seated, 1 = off tray)
+    float boltLift = 0.0f;       // L115A3 bolt-handle rotation lift (0..1)
+    float handAux = 0.0f;        // Auxiliary hand/part channel (bolt catch, HK lock, P90 slap, Vector unfold, LMG cover, shotgun loop)
+    float handAuxAlt = 0.0f;     // Secondary auxiliary depth/phase (bolt-catch press, HK slap windup, LMG belt hand, shotgun exit)
+    // Multi-axis first-person weapon transform delta (camera space: x right, y up, z forward).
+    Vec3 weaponPos{};
+    float weaponPitch = 0.0f;    // positive = muzzle down, negative = muzzle up
+    float weaponYaw = 0.0f;      // positive = muzzle right, negative = muzzle left
+    float weaponRoll = 0.0f;     // positive = top left, negative = top right
+    bool customTransform = false;
 };
 
-// Chambering (M5a): At the end of an empty reload, the left hand pulls the charging handle / slide back
-// and releases it forward. c runs from 0 to 1.
+// Chambering (legacy fallback for pistols / non-primary weapons).
 void chamberingMotion(float c, ReloadPose& n) {
     n.handCharge = smoothstep(c / 0.22f) * (1.0f - smoothstep((c - 0.62f) / 0.30f));
     n.chargingHandle = c < 0.55f ? smoothstep((c - 0.22f) / 0.28f) : 1.0f - smoothstep((c - 0.55f) / 0.06f);
     n.slide = c < 0.55f ? 1.0f : 1.0f - smoothstep((c - 0.55f) / 0.06f);
 }
 
-ReloadPose reloadMotion(const WeaponState& w, bool shells, bool pistol, bool openBolt = false,
+// Detailed multi-phase reload choreography for all 11 primary weapons.
+// Driven 100% by core WeaponState::reloadRatio / chamberRatio / reloadTime.
+void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool openBolt, ReloadPose& n) {
+    n.customTransform = true;
+    const float t = std::clamp(w.reloadRatio, 0.0f, 1.0f);
+    const float a = std::clamp(w.chamberRatio, 0.0f, 0.9f);
+    const bool empty = a > 0.0f;
+    const float tb = empty ? std::min(t / (1.0f - a), 1.0f) : t;
+    const float c = empty ? std::clamp((t - (1.0f - a)) / a, 0.0f, 1.0f) : 0.0f;
+
+    // Align visual mag disappearance with Effects::checkMagazineDrop (MAG_DROP_LONG_GUN = 0.36).
+    const float tbDrop = empty ? std::min(MAG_DROP_LONG_GUN / (1.0f - a), 0.48f) : MAG_DROP_LONG_GUN;
+
+    // --- 7. Shotgun (Remington 870): smooth tactical tilt + rhythmic thumb-insertion + crisp pump rack ---
+    if (wc == WeaponClass::Shotgun && shells) {
+        const bool last = w.ammo + 1 >= w.magazine + (openBolt ? 0 : 1) || w.reserve == 1;
+        const bool firstShell = w.reloadTime < 0.34f;
+        const float entry = ramp(w.reloadTime, 0.0f, 0.24f);
+
+        if (empty) {
+            // Empty first shell: load shell #1 into port (tb 0..1), then level & rack pump (c 0..1).
+            const float loadCant = entry * (1.0f - ramp(c, 0.0f, 0.26f)) +
+                                   (!last ? ramp(c, 0.72f, 1.0f) : 0.0f);
+            const float pumpActive = trapezoid(c, 0.16f, 0.32f, 0.68f, 0.86f);
+            const float pumpPull = bell(c, 0.24f, 0.48f, 0.72f);
+            const float shellSeat = dampedBump(tb, 0.62f, 0.26f);
+            const float pumpBackKick = dampedBump(c, 0.42f, 0.20f);
+            const float pumpFwdKick = dampedBump(c, 0.66f, 0.22f);
+
+            n.weaponPos = Vec3{-0.042f, 0.036f, -0.012f} * loadCant +
+                          Vec3{-0.016f, 0.012f, -0.008f} * pumpActive +
+                          Vec3{0.003f, 0.011f, -0.004f} * shellSeat +
+                          Vec3{0.0f, -0.006f, -0.022f} * pumpBackKick +
+                          Vec3{0.0f, 0.008f, 0.014f} * pumpFwdKick;
+            n.weaponYaw = -0.14f * loadCant - 0.06f * pumpActive;
+            n.weaponPitch = -0.16f * loadCant - 0.08f * pumpActive - 0.045f * shellSeat +
+                            0.055f * pumpBackKick - 0.042f * pumpFwdKick;
+            n.weaponRoll = -0.68f * loadCant - 0.14f * pumpActive - 0.07f * shellSeat + 0.06f * pumpFwdKick;
+
+            n.pump = pumpPull;
+            // Hand motion: tb 0..1 loads shell #1; during pump hand is on pump forend;
+            // if more shells follow (!last), hand glides smoothly from pump to pouch at c 0.76..1.00.
+            if (c <= 0.001f) {
+                n.shell = tb;
+                n.handAux = 0.0f;    // start from pump on shell #1
+                n.handAuxAlt = 1.0f; // return to pump at tb=1 for the pump rack
+            } else if (!last && c > 0.76f) {
+                n.shell = -2.0f; // special glide back to pouch
+                n.handAuxAlt = ramp(c, 0.76f, 1.0f);
+            } else {
+                n.shell = -1.0f; // firmly on ribbed pump forend
+            }
+            return;
+        }
+
+        // Tactical / continuation shells (a == 0): continuous silky loading rhythm without snapping back to pump!
+        const float exitCant = last ? (1.0f - ramp(t, 0.68f, 1.0f)) : 1.0f;
+        const float cant = entry * exitCant;
+        const float thumbBounce = dampedBump(t, 0.56f, 0.28f);
+        const float wristRhythm = std::sin(t * PI) * 0.006f * cant;
+
+        n.weaponPos = Vec3{-0.042f, 0.036f + wristRhythm, -0.012f} * cant +
+                      Vec3{0.004f, 0.012f, -0.004f} * thumbBounce;
+        n.weaponYaw = -0.14f * cant + 0.025f * thumbBounce;
+        n.weaponPitch = -0.16f * cant - 0.048f * thumbBounce;
+        n.weaponRoll = -0.68f * cant - 0.075f * thumbBounce;
+
+        n.shell = t;
+        n.handAux = firstShell ? 0.0f : 1.0f; // 0 = start from pump, 1 = start smoothly from pouch!
+        n.handAuxAlt = last ? 1.0f : 0.0f;    // 1 = return to pump at end, 0 = loop back to pouch!
+        return;
+    }
+
+    // Common smooth stance envelope (C2 continuous across the entire 0..1 reload).
+    const float stanceIn = ramp(t, 0.0f, 0.13f);
+    const float stanceOutStart = empty ? (1.0f - 0.36f * a) : 0.83f;
+    const float stanceOut = 1.0f - ramp(t, stanceOutStart, 1.0f);
+    const float stance = stanceIn * stanceOut;
+
+    switch (wc) {
+    // --- 1. M4A1: mag release, smooth drop/pull, crisp mag insertion bump, bolt-catch slap on empty ---
+    case WeaponClass::AssaultRifle: {
+        const float tbIns0 = 0.53f, tbIns1 = 0.76f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        const float pullOut = ramp(tb, 0.14f, tbDrop);
+        const float pushIn = 1.0f - ramp(tb, tbIns0, tbIns1);
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? pullOut : pushIn);
+        n.magTilt = magOut ? -0.07f : (tb < tbDrop ? -0.08f * ramp(tb, 0.12f, 0.28f)
+                                                   : -0.07f * (1.0f - ramp(tb, tbIns0, tbIns1 - 0.03f)));
+
+        // Left hand: forend(0) -> mag(1) -> pouch(1.46) -> mag seat(1) -> (forend if tactical, bolt-catch if empty)
+        if (tb < 0.14f) {
+            n.handDrop = ramp(tb, 0.0f, 0.14f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.14f * ramp(tb, 0.14f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.14f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.80f, 0.98f));
+        }
+
+        // Tactile micro-bumps: release click + crisp upward mag-seat bump.
+        const float relNudge = dampedBump(tb, 0.14f, 0.12f);
+        const float seatBump = dampedBump(tb, tbIns1, 0.18f);
+
+        Vec3 pos = Vec3{-0.048f, 0.034f, 0.030f} * stance +
+                   Vec3{0.002f, -0.005f, 0.0f} * relNudge +
+                   Vec3{0.003f, 0.016f, 0.004f} * seatBump;
+        float yaw = 0.26f * stance;
+        float pitch = -0.18f * stance + 0.020f * relNudge - 0.056f * seatBump;
+        float roll = 0.24f * stance - 0.035f * relNudge + 0.055f * seatBump;
+
+        if (empty) {
+            // Empty: bolt locked back until crisp palm slap on left-side bolt-catch paddle!
+            const float toPaddle = ramp(c, 0.0f, 0.30f);
+            const float fromPaddle = 1.0f - ramp(c, 0.62f, 0.96f);
+            n.handDrop = 1.0f - toPaddle;
+            n.handAux = toPaddle * fromPaddle;
+            n.handAuxAlt = bell(c, 0.28f, 0.44f, 0.60f); // crisp inward slap press
+            n.slide = c < 0.43f ? 1.0f : (1.0f - ramp(c, 0.43f, 0.52f));
+
+            const float slapCant = trapezoid(c, 0.0f, 0.28f, 0.66f, 0.98f);
+            const float slapBump = dampedBump(c, 0.43f, 0.32f);
+            pos = pos + Vec3{0.010f, 0.006f, 0.006f} * slapCant +
+                  Vec3{0.015f, -0.006f, 0.009f} * slapBump;
+            yaw += -0.16f * slapCant + 0.05f * slapBump;
+            pitch += -0.04f * slapCant + 0.042f * slapBump;
+            roll += -0.46f * slapCant + 0.12f * slapBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 2. FN SCAR-H: heavy 7.62 mag rock/pull, clean insert, left-side charging handle rack on empty ---
+    case WeaponClass::ScarH: {
+        const float tbIns0 = 0.55f, tbIns1 = 0.78f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        const float rockOut = ramp(tb, 0.13f, 0.27f);
+        const float pullOut = ramp(tb, 0.18f, tbDrop);
+        const float pushIn = 1.0f - ramp(tb, tbIns0, tbIns1);
+        const float rockIn = 1.0f - ramp(tb, tbIns1 - 0.12f, tbIns1);
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? pullOut : pushIn);
+        n.magTilt = magOut ? -0.16f : (tb < tbDrop ? -0.19f * rockOut : -0.16f * rockIn);
+
+        if (tb < 0.14f) {
+            n.handDrop = ramp(tb, 0.0f, 0.14f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.16f * ramp(tb, 0.16f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.16f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.08f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.82f, 0.99f));
+        }
+
+        const float rockNudge = dampedBump(tb, 0.16f, 0.14f);
+        const float seatBump = dampedBump(tb, tbIns1, 0.20f);
+        const float weightDrop = bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0);
+
+        Vec3 pos = Vec3{-0.052f, 0.036f, 0.026f} * stance +
+                   Vec3{0.0f, -0.008f, 0.0f} * weightDrop +
+                   Vec3{0.004f, 0.020f, 0.005f} * seatBump;
+        float yaw = 0.28f * stance;
+        float pitch = -0.20f * stance + 0.025f * rockNudge + 0.030f * weightDrop - 0.070f * seatBump;
+        float roll = 0.26f * stance - 0.04f * rockNudge + 0.070f * seatBump;
+
+        if (empty) {
+            const float toHandle = ramp(c, 0.0f, 0.24f);
+            const float fromHandle = 1.0f - ramp(c, 0.60f, 0.96f);
+            n.handDrop = 1.0f - toHandle;
+            n.handCharge = toHandle * fromHandle;
+            // Bolt locked partially back until left hand racks the left-side charging handle all the way & releases.
+            const float pull = ramp(c, 0.22f, 0.46f);
+            const float release = ramp(c, 0.48f, 0.57f);
+            n.chargingHandle = (0.55f + 0.45f * pull) * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackCant = trapezoid(c, 0.0f, 0.24f, 0.64f, 0.98f);
+            const float pullBack = bell(c, 0.22f, 0.46f, 0.58f);
+            const float slamBump = dampedBump(c, 0.52f, 0.34f);
+            pos = pos + Vec3{0.014f, 0.004f, -0.004f} * rackCant +
+                  Vec3{0.0f, -0.005f, -0.024f} * pullBack +
+                  Vec3{0.004f, 0.006f, 0.016f} * slamBump;
+            yaw += -0.14f * rackCant;
+            pitch += 0.055f * pullBack - 0.048f * slamBump;
+            roll += -0.48f * rackCant + 0.08f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 3. AS VAL: authentic AK-style rock-out / rock-in mag swap, right-side charging handle rack on empty ---
+    case WeaponClass::AssaultRifleSilenced: {
+        const float tbIns0 = 0.53f, tbIns1 = 0.79f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        const float rockOut = ramp(tb, 0.13f, 0.28f);
+        const float pullOut = ramp(tb, 0.22f, tbDrop);
+        const float insertUp = 1.0f - ramp(tb, tbIns0, 0.70f);
+        const float rockLock = 1.0f - ramp(tb, 0.67f, tbIns1);
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? pullOut : (insertUp * 0.92f + rockLock * 0.08f));
+        n.magTilt = magOut ? -0.44f : (tb < tbDrop ? -0.46f * rockOut : -0.44f * rockLock);
+
+        if (tb < 0.14f) {
+            n.handDrop = ramp(tb, 0.0f, 0.14f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.14f * ramp(tb, 0.22f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.14f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.08f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.06f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.82f, 0.99f));
+        }
+
+        const float rockClick = dampedBump(tb, 0.16f, 0.12f);
+        const float lockBump = dampedBump(tb, tbIns1, 0.18f);
+
+        Vec3 pos = Vec3{-0.044f, 0.036f, 0.022f} * stance +
+                   Vec3{0.003f, 0.017f, -0.006f} * lockBump;
+        float yaw = 0.30f * stance;
+        float pitch = -0.22f * stance + 0.028f * rockClick - 0.062f * lockBump;
+        float roll = 0.28f * stance - 0.04f * rockClick + 0.065f * lockBump;
+
+        if (empty) {
+            // Classic AK action: roll strongly left to present right-side charging handle, crisp pull & snap forward!
+            const float toHandle = ramp(c, 0.0f, 0.26f);
+            const float fromHandle = 1.0f - ramp(c, 0.58f, 0.96f);
+            n.handDrop = 1.0f - toHandle;
+            n.handCharge = toHandle * fromHandle;
+            const float pull = ramp(c, 0.24f, 0.48f);
+            const float release = ramp(c, 0.49f, 0.57f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackRoll = trapezoid(c, 0.0f, 0.26f, 0.62f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.48f, 0.58f);
+            const float slamBump = dampedBump(c, 0.52f, 0.34f);
+            pos = pos + Vec3{-0.012f, 0.014f, 0.008f} * rackRoll +
+                  Vec3{0.0f, -0.005f, -0.022f} * pullBack +
+                  Vec3{-0.004f, 0.006f, 0.015f} * slamBump;
+            yaw += 0.12f * rackRoll;
+            pitch += 0.06f * rackRoll + 0.048f * pullBack - 0.044f * slamBump;
+            roll += 0.34f * rackRoll - 0.08f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 4. MP5 (SMG): classic HK slap on empty (lock handle back -> swap curved mag -> crisp palm slap!) ---
+    case WeaponClass::Smg: {
+        if (!empty) {
+            // Tactical reload: slick fast curved-mag swap (round already in chamber).
+            const float tbIns0 = 0.53f, tbIns1 = 0.76f;
+            const float magOut = tb >= tbDrop && tb < tbIns0;
+            n.magOut = magOut;
+            n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.14f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+            n.magTilt = magOut ? -0.15f : (tb < tbDrop ? -0.16f * ramp(tb, 0.12f, 0.26f)
+                                                       : -0.15f * (1.0f - ramp(tb, tbIns0, tbIns1)));
+
+            if (tb < 0.14f) n.handDrop = ramp(tb, 0.0f, 0.14f);
+            else if (tb < tbDrop) n.handDrop = 1.0f + 0.14f * ramp(tb, 0.14f, tbDrop);
+            else if (tb < tbIns0)
+                n.handDrop = 1.14f + 0.32f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                             0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+            else if (tb < tbIns1) n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+            else n.handDrop = 1.0f - ramp(tb, 0.79f, 0.98f);
+
+            const float seatBump = dampedBump(tb, tbIns1, 0.18f);
+            n.weaponPos = Vec3{-0.042f, 0.032f, 0.030f} * stance + Vec3{0.002f, 0.015f, 0.004f} * seatBump;
+            n.weaponYaw = 0.22f * stance;
+            n.weaponPitch = -0.15f * stance - 0.050f * seatBump;
+            n.weaponRoll = 0.22f * stance + 0.050f * seatBump;
+            break;
+        }
+
+        // Empty MP5 reload: Phase 1 lock charging handle into HK notch (tb 0..0.24),
+        // Phase 2 swap curved mag (tb 0.24..0.92), Phase 3 iconic palm HK SLAP (c 0..1)!
+        const float lockPull = ramp(tb, 0.06f, 0.18f);
+        const float lockHook = ramp(tb, 0.15f, 0.23f);
+        const float slapHit = ramp(c, 0.39f, 0.49f);
+        const float slapUnhook = ramp(c, 0.36f, 0.43f);
+
+        n.chargingHandle = lockPull * (1.0f - slapHit);
+        n.handAux = lockHook * (1.0f - slapUnhook); // 1 = hooked up into HK lock notch!
+        n.slide = n.chargingHandle;
+
+        const float tbIns0 = 0.60f, tbIns1 = 0.84f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.27f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+        n.magTilt = magOut ? -0.15f : (tb < tbDrop ? -0.16f * ramp(tb, 0.25f, 0.36f)
+                                                   : -0.15f * (1.0f - ramp(tb, tbIns0, tbIns1)));
+
+        // Left hand smoothly flows: forend -> cocking handle -> curved mag -> pouch -> curved mag -> HK slap windup -> slap -> forend!
+        const float hLock = trapezoid(tb, 0.0f, 0.07f, 0.21f, 0.29f);
+        const float hSlap = trapezoid(c, 0.0f, 0.24f, 0.58f, 0.96f);
+        n.handCharge = std::max(hLock, hSlap);
+        // Windup palm high above locked handle (c 0.10..0.34), then snap DOWN through handle (c 0.34..0.46)!
+        const float windup = ramp(c, 0.10f, 0.32f) * (1.0f - ramp(c, 0.33f, 0.44f));
+        const float followThrough = bell(c, 0.40f, 0.47f, 0.62f);
+        n.handAuxAlt = windup - 0.35f * followThrough;
+
+        if (tb < 0.22f) {
+            n.handDrop = 0.0f;
+        } else if (tb < 0.31f) {
+            n.handDrop = ramp(tb, 0.22f, 0.31f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.14f * ramp(tb, 0.31f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.14f + 0.30f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            n.handDrop = 1.0f - ramp(c, 0.0f, 0.24f);
+        }
+
+        const float lockCant = trapezoid(tb, 0.0f, 0.08f, 0.22f, 0.32f);
+        const float magCant = trapezoid(tb, 0.22f, 0.32f, 0.88f, 1.0f) * (1.0f - ramp(c, 0.0f, 0.24f));
+        const float slapCant = trapezoid(c, 0.0f, 0.24f, 0.62f, 0.98f);
+        const float lockClick = dampedBump(tb, 0.18f, 0.10f);
+        const float seatBump = dampedBump(tb, tbIns1, 0.16f);
+        const float slapBump = dampedBump(c, 0.41f, 0.38f);
+
+        n.weaponPos = Vec3{-0.032f, 0.028f, 0.024f} * lockCant +
+                      Vec3{-0.044f, 0.034f, 0.030f} * magCant +
+                      Vec3{-0.032f, 0.026f, 0.014f} * slapCant +
+                      Vec3{0.0f, 0.005f, -0.012f} * lockClick +
+                      Vec3{0.002f, 0.016f, 0.004f} * seatBump +
+                      Vec3{0.014f, -0.022f, 0.014f} * slapBump;
+        n.weaponYaw = 0.16f * lockCant + 0.24f * magCant + 0.14f * slapCant + 0.05f * slapBump;
+        n.weaponPitch = -0.16f * lockCant - 0.16f * magCant - 0.22f * slapCant - 0.052f * seatBump + 0.075f * slapBump;
+        n.weaponRoll = -0.24f * lockCant + 0.22f * magCant - 0.36f * slapCant + 0.05f * seatBump + 0.18f * slapBump;
+        break;
+    }
+
+    // --- 5. P90: canted left/up, top translucent mag lifted/slid off, fresh mag seated + slap down, side handle on empty ---
+    case WeaponClass::P90: {
+        const float tbIns0 = 0.52f, tbIns1 = 0.72f, tbSlap = 0.80f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+
+        if (tb < tbDrop) {
+            // Unlatch rear -> lift rear up -> slide horizontally back & off!
+            const float unlatch = ramp(tb, 0.13f, 0.24f);
+            const float slideOff = ramp(tb, 0.20f, tbDrop);
+            n.magLift = 0.45f * unlatch + 0.55f * slideOff;
+            n.magTilt = 0.24f * unlatch;
+            n.magDrop = slideOff;
+        } else if (magOut) {
+            n.magLift = 1.0f;
+            n.magTilt = 0.22f;
+            n.magDrop = 1.0f;
+        } else {
+            // Slide fresh top mag forward into optic bridge, then SLAP rear flush down!
+            const float slideIn = 1.0f - ramp(tb, tbIns0, tbIns1);
+            const float slapDown = 1.0f - ramp(tb, tbSlap - 0.02f, tbSlap + 0.06f);
+            n.magDrop = slideIn;
+            n.magLift = 0.76f * slideIn + 0.24f * slapDown;
+            n.magTilt = 0.10f * slideIn + 0.13f * slapDown;
+        }
+
+        // Left hand: front grip -> top mag rear -> pouch -> top mag rear -> slap windup & palm slap -> (grip or charging handle)
+        if (tb < 0.14f) {
+            n.handDrop = ramp(tb, 0.0f, 0.14f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.12f * ramp(tb, 0.18f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.12f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.06f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            // Transition smoothly from holding mag rear (handDrop) to top slap pose (handAux)!
+            n.handDrop = 1.0f - ramp(tb, tbIns1, tbSlap - 0.02f);
+        }
+        const float slapHandIn = ramp(tb, tbIns1, tbSlap - 0.02f);
+        const float slapHandOut = empty ? (1.0f - ramp(c, 0.0f, 0.22f)) : (1.0f - ramp(tb, 0.87f, 0.99f));
+        n.handAux = slapHandIn * slapHandOut;
+        // Windup palm slightly above top mag before crisp downward slap at tbSlap!
+        n.handAuxAlt = bell(tb, tbIns1, tbSlap - 0.03f, tbSlap + 0.02f);
+
+        const float unlatchNudge = dampedBump(tb, 0.15f, 0.12f);
+        const float slapBump = dampedBump(tb, tbSlap, 0.18f);
+
+        // Strong left cant (+roll) so top translucent magazine & brass rounds face the camera!
+        const float topCant = stance * (empty ? (1.0f - ramp(c, 0.0f, 0.24f)) : 1.0f);
+        Vec3 pos = Vec3{-0.044f, 0.024f, 0.028f} * topCant +
+                   Vec3{0.0f, 0.005f, 0.0f} * unlatchNudge +
+                   Vec3{0.006f, -0.020f, 0.006f} * slapBump;
+        float yaw = 0.24f * topCant;
+        float pitch = -0.22f * topCant - 0.025f * unlatchNudge + 0.060f * slapBump;
+        float roll = 0.54f * topCant - 0.03f * unlatchNudge - 0.11f * slapBump;
+
+        if (empty) {
+            // Cycle low left-side charging handle on empty!
+            const float toHandle = ramp(c, 0.0f, 0.24f);
+            const float fromHandle = 1.0f - ramp(c, 0.60f, 0.96f);
+            n.handCharge = toHandle * fromHandle;
+            const float pull = ramp(c, 0.24f, 0.48f);
+            const float release = ramp(c, 0.49f, 0.58f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackCant = trapezoid(c, 0.0f, 0.24f, 0.64f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.48f, 0.58f);
+            const float slamBump = dampedBump(c, 0.52f, 0.32f);
+            pos = pos + Vec3{-0.034f, 0.024f, 0.022f} * rackCant +
+                  Vec3{0.0f, -0.004f, -0.018f} * pullBack +
+                  Vec3{0.003f, 0.005f, 0.013f} * slamBump;
+            yaw += 0.12f * rackCant;
+            pitch += -0.14f * rackCant + 0.040f * pullBack - 0.038f * slamBump;
+            roll += -0.26f * rackCant + 0.06f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 6. KRISS Vector: fast angled magwell drop/insert, side folding charging handle rack on empty ---
+    case WeaponClass::Vector: {
+        const float tbIns0 = 0.51f, tbIns1 = 0.74f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.12f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+
+        if (tb < 0.12f) n.handDrop = ramp(tb, 0.0f, 0.12f);
+        else if (tb < tbDrop) n.handDrop = 1.0f + 0.14f * ramp(tb, 0.12f, tbDrop);
+        else if (tb < tbIns0)
+            n.handDrop = 1.14f + 0.30f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        else if (tb < tbIns1) n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        else n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.77f, 0.97f));
+
+        const float relNudge = dampedBump(tb, 0.12f, 0.10f);
+        const float seatBump = dampedBump(tb, tbIns1, 0.16f);
+
+        Vec3 pos = Vec3{-0.044f, 0.032f, 0.025f} * stance +
+                   Vec3{0.002f, 0.015f, 0.005f} * seatBump;
+        float yaw = 0.22f * stance;
+        float pitch = -0.15f * stance + 0.018f * relNudge - 0.052f * seatBump;
+        float roll = 0.26f * stance + 0.048f * seatBump;
+
+        if (empty) {
+            // Left-side folding charging handle unfolds outward, brisk pull & snap forward!
+            const float toHandle = ramp(c, 0.0f, 0.24f);
+            const float fromHandle = 1.0f - ramp(c, 0.60f, 0.96f);
+            n.handDrop = 1.0f - toHandle;
+            n.handCharge = toHandle * fromHandle;
+            n.handAux = trapezoid(c, 0.08f, 0.22f, 0.52f, 0.66f); // folding handle unfolds & folds flush!
+            const float pull = ramp(c, 0.24f, 0.47f);
+            const float release = ramp(c, 0.48f, 0.57f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = c < 0.48f ? 1.0f : (1.0f - release);
+
+            const float rackCant = trapezoid(c, 0.0f, 0.24f, 0.64f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.47f, 0.58f);
+            const float slamBump = dampedBump(c, 0.51f, 0.32f);
+            pos = pos + Vec3{0.012f, 0.004f, -0.004f} * rackCant +
+                  Vec3{0.0f, -0.004f, -0.020f} * pullBack +
+                  Vec3{0.003f, 0.005f, 0.013f} * slamBump;
+            yaw += -0.10f * rackCant;
+            pitch += 0.044f * pullBack - 0.040f * slamBump;
+            roll += -0.52f * rackCant + 0.07f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 8. AA-12: heavy drum/box unlatch, tilt & pull out, firm seat-in bump, charging hook rack on empty ---
+    case WeaponClass::Aa12: {
+        const float tbIns0 = 0.55f, tbIns1 = 0.79f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        const float rockOut = ramp(tb, 0.14f, 0.28f);
+        const float pullOut = ramp(tb, 0.20f, tbDrop);
+        const float pushIn = 1.0f - ramp(tb, tbIns0, tbIns1);
+        const float rockIn = 1.0f - ramp(tb, tbIns1 - 0.12f, tbIns1);
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? pullOut : pushIn);
+        n.magTilt = magOut ? -0.20f : (tb < tbDrop ? -0.22f * rockOut : -0.20f * rockIn);
+
+        if (tb < 0.15f) n.handDrop = ramp(tb, 0.0f, 0.15f);
+        else if (tb < tbDrop) n.handDrop = 1.0f + 0.16f * ramp(tb, 0.18f, tbDrop);
+        else if (tb < tbIns0)
+            n.handDrop = 1.16f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.08f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        else if (tb < tbIns1) n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        else n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.83f, 0.99f));
+
+        const float unlatchNudge = dampedBump(tb, 0.16f, 0.14f);
+        const float seatBump = dampedBump(tb, tbIns1, 0.20f);
+        const float heave = bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0);
+
+        Vec3 pos = Vec3{-0.056f, 0.042f, 0.028f} * stance +
+                   Vec3{0.0f, -0.010f, 0.0f} * heave +
+                   Vec3{0.005f, 0.022f, 0.005f} * seatBump;
+        float yaw = 0.30f * stance;
+        float pitch = -0.22f * stance + 0.030f * unlatchNudge + 0.032f * heave - 0.076f * seatBump;
+        float roll = 0.30f * stance - 0.04f * unlatchNudge + 0.080f * seatBump;
+
+        if (empty) {
+            // Left hand rises cleanly to rack the brushed stainless charging hook!
+            const float toHandle = ramp(c, 0.0f, 0.25f);
+            const float fromHandle = 1.0f - ramp(c, 0.60f, 0.96f);
+            n.handDrop = 1.0f - toHandle;
+            n.handCharge = toHandle * fromHandle;
+            const float pull = ramp(c, 0.24f, 0.48f);
+            const float release = ramp(c, 0.49f, 0.58f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackCant = trapezoid(c, 0.0f, 0.25f, 0.64f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.48f, 0.58f);
+            const float slamBump = dampedBump(c, 0.52f, 0.34f);
+            pos = pos + Vec3{0.016f, 0.004f, -0.004f} * rackCant +
+                  Vec3{0.0f, -0.006f, -0.025f} * pullBack +
+                  Vec3{0.004f, 0.007f, 0.017f} * slamBump;
+            yaw += -0.16f * rackCant;
+            pitch += 0.058f * pullBack - 0.050f * slamBump;
+            roll += -0.54f * rackCant + 0.09f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 9. SKS (DMR): tactical tilt + curved duckbill rock-out/rock-in mag, exposed bolt carrier pull-back on empty ---
+    case WeaponClass::Dmr: {
+        const float tbIns0 = 0.53f, tbIns1 = 0.79f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        const float rockOut = ramp(tb, 0.13f, 0.28f);
+        const float pullOut = ramp(tb, 0.22f, tbDrop);
+        const float insertUp = 1.0f - ramp(tb, tbIns0, 0.70f);
+        const float rockLock = 1.0f - ramp(tb, 0.67f, tbIns1);
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? pullOut : (insertUp * 0.92f + rockLock * 0.08f));
+        n.magTilt = magOut ? -0.42f : (tb < tbDrop ? -0.44f * rockOut : -0.42f * rockLock);
+
+        if (tb < 0.14f) n.handDrop = ramp(tb, 0.0f, 0.14f);
+        else if (tb < tbDrop) n.handDrop = 1.0f + 0.14f * ramp(tb, 0.22f, tbDrop);
+        else if (tb < tbIns0)
+            n.handDrop = 1.14f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.08f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        else if (tb < tbIns1) n.handDrop = lerp(1.06f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        else n.handDrop = empty ? 1.0f : (1.0f - ramp(tb, 0.82f, 0.99f));
+
+        const float latchClick = dampedBump(tb, 0.16f, 0.12f);
+        const float lockBump = dampedBump(tb, tbIns1, 0.18f);
+
+        Vec3 pos = Vec3{-0.048f, 0.036f, 0.024f} * stance +
+                   Vec3{0.003f, 0.017f, -0.005f} * lockBump;
+        float yaw = 0.28f * stance;
+        float pitch = -0.20f * stance + 0.026f * latchClick - 0.058f * lockBump;
+        float roll = 0.28f * stance - 0.04f * latchClick + 0.060f * lockBump;
+
+        if (empty) {
+            // Exposed brushed steel SKS bolt locked open until pulled back off bolt-stop & released forward!
+            const float toBolt = ramp(c, 0.0f, 0.26f);
+            const float fromBolt = 1.0f - ramp(c, 0.58f, 0.96f);
+            n.handDrop = 1.0f - toBolt;
+            n.handCharge = toBolt * fromBolt;
+            const float pull = ramp(c, 0.24f, 0.46f);
+            const float release = ramp(c, 0.47f, 0.56f);
+            n.chargingHandle = (0.72f + 0.28f * pull) * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackRoll = trapezoid(c, 0.0f, 0.26f, 0.62f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.46f, 0.56f);
+            const float slamBump = dampedBump(c, 0.50f, 0.34f);
+            pos = pos + Vec3{-0.010f, 0.014f, 0.008f} * rackRoll +
+                  Vec3{0.0f, -0.005f, -0.020f} * pullBack +
+                  Vec3{-0.004f, 0.006f, 0.015f} * slamBump;
+            yaw += 0.10f * rackRoll;
+            pitch += 0.05f * rackRoll + 0.045f * pullBack - 0.042f * slamBump;
+            roll += 0.30f * rackRoll - 0.08f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 10. L115A3 (Sniper): deliberate precision box mag swap + 4-stage bolt lift/pull/push/lock on empty ---
+    case WeaponClass::Sniper: {
+        const float tbIns0 = 0.55f, tbIns1 = 0.78f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.16f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+        n.magTilt = magOut ? -0.05f : (tb < tbDrop ? -0.06f * ramp(tb, 0.15f, 0.30f)
+                                                   : -0.05f * (1.0f - ramp(tb, tbIns0, tbIns1)));
+
+        // Left hand smoothly swaps box mag and ALWAYS returns cleanly to support the AICS forend before bolt cycle!
+        if (tb < 0.16f) n.handDrop = ramp(tb, 0.0f, 0.16f);
+        else if (tb < tbDrop) n.handDrop = 1.0f + 0.12f * ramp(tb, 0.16f, tbDrop);
+        else if (tb < tbIns0)
+            n.handDrop = 1.12f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        else if (tb < tbIns1) n.handDrop = lerp(1.06f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        else n.handDrop = 1.0f - ramp(tb, 0.81f, 0.98f);
+
+        const float seatBump = dampedBump(tb, tbIns1, 0.18f);
+
+        Vec3 pos = Vec3{-0.040f, 0.028f, 0.016f} * stance +
+                   Vec3{0.002f, 0.015f, 0.004f} * seatBump;
+        float yaw = 0.20f * stance;
+        float pitch = -0.14f * stance - 0.048f * seatBump;
+        float roll = 0.20f * stance + 0.045f * seatBump;
+
+        if (empty) {
+            // 4-stage precision bolt cycle by RIGHT hand: grasp -> lift -> pull back -> push forward -> lock down!
+            n.handCharge = trapezoid(c, 0.0f, 0.14f, 0.78f, 0.96f);
+            n.boltLift = trapezoid(c, 0.11f, 0.25f, 0.64f, 0.77f);
+            n.chargingHandle = trapezoid(c, 0.23f, 0.43f, 0.47f, 0.65f);
+
+            const float boltCant = trapezoid(c, 0.0f, 0.16f, 0.78f, 0.98f);
+            const float liftKick = dampedBump(c, 0.16f, 0.16f);
+            const float pullShift = bell(c, 0.23f, 0.44f, 0.65f);
+            const float lockSnap = dampedBump(c, 0.70f, 0.24f);
+            pos = pos + Vec3{-0.008f, 0.006f, 0.008f} * boltCant +
+                  Vec3{0.0f, -0.003f, -0.018f} * pullShift +
+                  Vec3{0.004f, -0.005f, 0.008f} * lockSnap;
+            yaw += -0.06f * boltCant;
+            pitch += 0.04f * boltCant + 0.032f * pullShift + 0.028f * lockSnap;
+            roll += 0.08f * boltCant - 0.055f * liftKick + 0.075f * lockSnap;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 11. M249 (LMG): lift top cover -> swap belt box -> seat brass belt -> slam cover -> charging handle on empty ---
+    case WeaponClass::Lmg: {
+        // Phase timing across tb (0..1, ~4.4s):
+        //   0.00..0.22: left hand latches & lifts feed tray top cover open (0 -> 1)
+        //   0.22..tbDrop: lift spent belt off tray & unlatch/pull heavy belt box down
+        //   tbDrop..0.50: fetch fresh belt box (magOut = true)
+        //   0.50..0.66: insert & lock fresh belt box onto bottom hanger (beltFeed stays 1.0)
+        //   0.66..0.79: drape & seat brass ammo belt cleanly across exposed feed tray (beltFeed 1 -> 0)
+        //   0.79..0.92: left hand lifts onto cover & slams top cover shut with heavy bump (topCover 1 -> 0)
+        //   0.92..1.00: left hand returns cleanly to forend
+        const float tbIns0 = 0.50f, tbIns1 = 0.66f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+
+        // Hinged feed-tray top cover (+ optic) stays smoothly open from tb 0.21 to 0.84, slams shut 0.84..0.91!
+        n.topCover = trapezoid(tb, 0.09f, 0.21f, 0.84f, 0.91f);
+
+        // Ammo belt unseats as old box comes out, stays off tray until box is locked, then drapes onto tray 0.68..0.78!
+        n.beltFeed = trapezoid(tb, 0.22f, 0.30f, 0.68f, 0.78f);
+
+        // Belt box drop & slight tilt
+        if (tb < 0.26f) {
+            n.magDrop = 0.0f;
+            n.magTilt = 0.0f;
+        } else if (tb < tbDrop) {
+            const float u = ramp(tb, 0.26f, tbDrop);
+            n.magDrop = u;
+            n.magTilt = -0.14f * ramp(tb, 0.26f, 0.34f);
+        } else if (magOut) {
+            n.magDrop = 1.0f;
+            n.magTilt = -0.13f;
+        } else if (tb < tbIns1) {
+            const float u = 1.0f - ramp(tb, tbIns0, tbIns1);
+            n.magDrop = u;
+            n.magTilt = -0.12f * (1.0f - ramp(tb, tbIns0 + 0.04f, tbIns1));
+        } else {
+            n.magDrop = 0.0f;
+            n.magTilt = 0.0f;
+        }
+
+        // Left hand seamlessly visits: forend -> top cover open (handAux) -> belt box (handDrop) ->
+        // pouch -> belt box seat -> feed tray belt (handAuxAlt) -> top cover slam (handAux) -> forend!
+        const float coverOpenHand = trapezoid(tb, 0.0f, 0.09f, 0.20f, 0.27f);
+        const float coverCloseHand = trapezoid(tb, 0.78f, 0.84f, 0.91f, 0.99f);
+        n.handAux = std::max(coverOpenHand, coverCloseHand);
+        n.handAuxAlt = trapezoid(tb, 0.65f, 0.71f, 0.77f, 0.82f); // guiding brass belt onto feed tray
+
+        if (tb < 0.21f) {
+            n.handDrop = 0.0f;
+        } else if (tb < 0.28f) {
+            n.handDrop = ramp(tb, 0.21f, 0.28f);
+        } else if (tb < tbDrop) {
+            n.handDrop = 1.0f + 0.14f * ramp(tb, 0.28f, tbDrop);
+        } else if (tb < tbIns0) {
+            n.handDrop = 1.14f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.06f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        } else if (tb < tbIns1) {
+            n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        } else {
+            n.handDrop = 1.0f - ramp(tb, tbIns1, 0.71f);
+        }
+
+        const float coverOpenBump = dampedBump(tb, 0.19f, 0.10f);
+        const float boxLockBump = dampedBump(tb, tbIns1, 0.12f);
+        const float beltSeatNudge = dampedBump(tb, 0.77f, 0.10f);
+        const float coverSlamBump = dampedBump(tb, 0.90f, 0.14f);
+        const float boxShift = trapezoid(tb, 0.24f, 0.32f, 0.62f, 0.72f);
+
+        Vec3 pos = Vec3{-0.044f, 0.022f, 0.026f} * stance +
+                   Vec3{-0.008f, 0.010f, 0.0f} * boxShift +
+                   Vec3{0.0f, 0.008f, 0.0f} * coverOpenBump +
+                   Vec3{0.004f, 0.015f, 0.003f} * boxLockBump +
+                   Vec3{0.002f, -0.005f, 0.0f} * beltSeatNudge +
+                   Vec3{0.008f, -0.024f, 0.008f} * coverSlamBump;
+        float yaw = 0.24f * stance;
+        float pitch = -0.14f * stance - 0.03f * coverOpenBump - 0.044f * boxLockBump +
+                      0.022f * beltSeatNudge + 0.078f * coverSlamBump;
+        float roll = 0.34f * stance + 0.08f * boxShift - 0.035f * coverOpenBump +
+                     0.045f * boxLockBump - 0.11f * coverSlamBump;
+
+        if (empty) {
+            // Right hand leaves grip to rack the heavy right-side M249 charging handle!
+            n.handCharge = trapezoid(c, 0.0f, 0.24f, 0.60f, 0.96f);
+            const float pull = ramp(c, 0.24f, 0.48f);
+            const float release = ramp(c, 0.49f, 0.58f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = n.chargingHandle;
+
+            const float rackCant = trapezoid(c, 0.0f, 0.24f, 0.64f, 0.98f);
+            const float pullBack = bell(c, 0.24f, 0.48f, 0.58f);
+            const float slamBump = dampedBump(c, 0.52f, 0.34f);
+            pos = pos + Vec3{-0.012f, 0.008f, 0.004f} * rackCant +
+                  Vec3{0.0f, -0.006f, -0.024f} * pullBack +
+                  Vec3{-0.004f, 0.007f, 0.016f} * slamBump;
+            yaw += 0.06f * rackCant;
+            pitch += 0.055f * pullBack - 0.048f * slamBump;
+            roll += 0.14f * rackCant - 0.08f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    default:
+        n.customTransform = false;
+        break;
+    }
+}
+
+ReloadPose reloadMotion(const WeaponState& w, WeaponClass weaponClass, bool shells, bool pistol, bool openBolt = false,
                         bool rpg = false) {
     ReloadPose n;
     if (!w.reloading) return n;
+    if (!w.underbarrelActive && isPrimaryReloadWeapon(weaponClass)) {
+        primaryReloadMotion(w, weaponClass, shells, openBolt, n);
+        return n;
+    }
     const float t = std::clamp(w.reloadRatio, 0.0f, 1.0f);
     // Chambering (M5a): the end fraction belongs to chambering; before that the usual sequence runs (tb 0..1).
     const float a = w.underbarrelActive ? 0.0f : std::clamp(w.chamberRatio, 0.0f, 0.9f);
@@ -148,13 +983,15 @@ struct HandTransform {
     Mat4 transform() const { return translation(pos) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll); }
 };
 
-HandTransform weaponHandTransform(const GameState& s, bool pistol, float tilt, float sightHeight, float shotgunLoad = 0.0f,
+HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadPose& reload, float sightHeight,
                                   bool sniper = false, bool rpg = false) {
     const PlayerState& p = s.player;
     const ViewState& v = s.view;
     const WeaponState& w = s.weapon;
     const float aim = smoothstep(p.adsRatio);
     const float sprint = smoothstep(p.sprintRatio);
+    const float tilt = reload.tilt;
+    const float shotgunLoad = reload.shotgunLoad;
 
     const Vec3 hip = pistol ? Vec3{0.120f, -0.100f, 0.55f}
                      : sniper ? Vec3{0.135f, -0.140f, 0.58f}
@@ -187,31 +1024,38 @@ HandTransform weaponHandTransform(const GameState& s, bool pistol, float tilt, f
     const float aimPitchDamp = 1.0f - smoothstep(std::clamp(aim / 0.80f, 0.0f, 1.0f));
     pitch -= 0.030f * v.weaponKick * aimPitchDamp;
 
-    if (shotgunLoad > 0.0f) {
-        pos = pos + Vec3{-0.035f, 0.040f, -0.010f} * shotgunLoad;
-        yaw -= 0.10f * shotgunLoad;
-        pitch -= 0.10f * shotgunLoad;
-        roll -= 0.62f * shotgunLoad;
-    }
-    if (pistol) {
-        pos = pos + Vec3{-0.070f, 0.050f, -0.030f} * tilt;
-        yaw -= 0.60f * tilt;
-        pitch -= 0.22f * tilt;
-        roll += 0.35f * tilt;
-    } else if (w.underbarrelActive) {
-        pos = pos + Vec3{-0.015f, -0.07f, 0.0f} * tilt;
-        pitch -= 0.38f * tilt;
-        roll += 0.50f * tilt;
-    } else if (rpg) {
-        pos = pos + Vec3{-0.030f, -0.025f, -0.140f} * tilt;
-        yaw -= 0.46f * tilt;
-        pitch -= 0.16f * tilt;
-        roll -= 0.16f * tilt;
+    if (reload.customTransform) {
+        pos = pos + reload.weaponPos;
+        yaw += reload.weaponYaw;
+        pitch += reload.weaponPitch;
+        roll += reload.weaponRoll;
     } else {
-        pos = pos + Vec3{-0.060f, 0.050f, 0.045f} * tilt;
-        yaw += 0.34f * tilt;
-        pitch -= 0.18f * tilt;
-        roll += 0.30f * tilt;
+        if (shotgunLoad > 0.0f) {
+            pos = pos + Vec3{-0.035f, 0.040f, -0.010f} * shotgunLoad;
+            yaw -= 0.10f * shotgunLoad;
+            pitch -= 0.10f * shotgunLoad;
+            roll -= 0.62f * shotgunLoad;
+        }
+        if (pistol) {
+            pos = pos + Vec3{-0.070f, 0.050f, -0.030f} * tilt;
+            yaw -= 0.60f * tilt;
+            pitch -= 0.22f * tilt;
+            roll += 0.35f * tilt;
+        } else if (w.underbarrelActive) {
+            pos = pos + Vec3{-0.015f, -0.07f, 0.0f} * tilt;
+            pitch -= 0.38f * tilt;
+            roll += 0.50f * tilt;
+        } else if (rpg) {
+            pos = pos + Vec3{-0.030f, -0.025f, -0.140f} * tilt;
+            yaw -= 0.46f * tilt;
+            pitch -= 0.16f * tilt;
+            roll -= 0.16f * tilt;
+        } else {
+            pos = pos + Vec3{-0.060f, 0.050f, 0.045f} * tilt;
+            yaw += 0.34f * tilt;
+            pitch -= 0.18f * tilt;
+            roll += 0.30f * tilt;
+        }
     }
 
     if (w.underbarrelActive) {
@@ -282,8 +1126,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     const bool isPeaShooter = (tempWep == OverdriveTempWeapon::PeaShooter && weaponClass == WeaponClass::Pistol);
     const bool isQuadRpg = (tempWep == OverdriveTempWeapon::ForbiddenRpg && weaponClass == WeaponClass::Rpg);
 
-    const ReloadPose reload = reloadMotion(w, shells, pistol, openBolt, rpg);
-    const float tilt = reload.tilt;
+    const ReloadPose reload = reloadMotion(w, weaponClass, shells, pistol, openBolt, rpg);
 
     WeaponPose pose;
     pose.magDrop = reload.magDrop;
@@ -292,6 +1135,13 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     pose.shell = reload.shell;
     pose.chargingHandle = reload.chargingHandle;
     pose.handCharging = reload.handCharge;
+    pose.magTilt = reload.magTilt;
+    pose.magLift = reload.magLift;
+    pose.topCover = reload.topCover;
+    pose.beltFeed = reload.beltFeed;
+    pose.boltLift = reload.boltLift;
+    pose.handAux = reload.handAux;
+    pose.handAuxAlt = reload.handAuxAlt;
     const bool boltAction = sniper && weaponValues && weaponValues->pumpAction;
     if (weaponClass != WeaponClass::Shotgun && weaponClass != WeaponClass::GrenadeLauncher &&
         weaponClass != WeaponClass::Revolver && weaponClass != WeaponClass::Crossbow &&
@@ -334,7 +1184,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         cachedQuadRpg = isQuadRpg;
     }
 
-    HandTransform hand = weaponHandTransform(s, pistol, tilt, model.sightHeight, reload.shotgunLoad, sniper, rpg);
+    HandTransform hand = weaponHandTransform(s, pistol, reload, model.sightHeight, sniper, rpg);
     if (isQuadRpg) {
         hand.pos = hand.pos + Vec3{0.026f, -0.016f, -0.025f} * (1.0f - aim);
     }
@@ -921,9 +1771,9 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
     const CameraData c = gameCameraInternal(world, s, settings, aspectRatio, LiveLook{});
     const bool pistol = isPistol(weaponClass);
     const bool rpg = weaponClass == WeaponClass::Rpg;
-    const ReloadPose reload = reloadMotion(s.weapon, shells, pistol, world.weapon()->openBolt, rpg);
-    const HandTransform hand = weaponHandTransform(s, pistol, reload.tilt, model.sightHeight,
-                                                   reload.shotgunLoad, weaponClass == WeaponClass::Sniper, rpg);
+    const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
+    const HandTransform hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
+                                                   weaponClass == WeaponClass::Sniper, rpg);
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
     if (mag) {
         inModel = pistol                                      ? Vec3{0.0f, -0.235f, -0.051f}

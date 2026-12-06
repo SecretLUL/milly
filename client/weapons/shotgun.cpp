@@ -62,9 +62,13 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     b.cylinderX({0.0f, -0.011f, -0.048f}, 0.0062f, 0.0394f, PIN, InstanceKind::WeaponBare);
     b.cylinderX({0.0f, -0.011f, 0.018f}, 0.0062f, 0.0394f, PIN, InstanceKind::WeaponBare);
 
-    // Bottom loading port with bare carrier lifter & small action-bar release lever
+    // Bottom loading port with bare carrier lifter (depresses cleanly when thumbing a shell in) & action-bar release
     b.part({0.0f, -0.0255f, 0.044f}, {0.026f, 0.004f, 0.092f}, BLACK, Mat4{}, InstanceKind::Normal);
-    b.bare({0.0f, -0.0242f, 0.040f}, {0.020f, 0.003f, 0.076f}, BOLT_METAL, Mat4{}, Shape::Box);
+    const float lifterPush = (pose.shell >= 0.40f && pose.shell <= 0.72f)
+                                 ? std::sin(PI * std::clamp((pose.shell - 0.40f) / 0.32f, 0.0f, 1.0f))
+                                 : 0.0f;
+    b.bare({0.0f, -0.0242f + 0.0065f * lifterPush, 0.040f}, {0.020f, 0.003f, 0.076f}, BOLT_METAL,
+           rotationX(0.14f * lifterPush), Shape::Box);
     b.steel({0.0f, -0.0285f, -0.014f}, {0.008f, 0.006f, 0.022f}, DARK, rotationX(-0.22f));
 
     // Flush trigger guard & trigger directly under rear receiver (zero air gap!)
@@ -280,19 +284,33 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
 
     if (pose.hands) {
         Vec3 hand = leftHand;
-        if (pose.shell >= 0.0f) {
-            const float p = pose.shell;
-            const Vec3 bottom{-0.030f, -0.200f, -0.010f}, atPort{-0.004f, -0.078f, 0.040f};
-            const Vec3 seated{-0.004f, -0.052f, 0.046f};
-            if (p < 0.22f) hand = lerp(leftHand, bottom, smoothstep(p / 0.22f));
-            else if (p < 0.45f) hand = lerp(bottom, atPort, smoothstep((p - 0.22f) / 0.23f));
-            else if (p < 0.65f) hand = lerp(atPort, seated, smoothstep((p - 0.45f) / 0.20f));
-            else hand = lerp(seated, leftHand, smoothstep((p - 0.65f) / 0.35f));
-            if (p >= 0.18f && p < 0.65f) {
-                const float pushIn = p > 0.45f ? smoothstep((p - 0.45f) / 0.20f) : 0.0f;
-                const Vec3 m = hand + Vec3{0.004f, 0.030f, 0.010f} + Vec3{0.0f, 0.006f, 0.030f} * pushIn;
+        const Vec3 pouchPos{-0.036f, -0.195f, -0.012f};
+        const Vec3 atPort{-0.008f, -0.076f, 0.034f};
+        const Vec3 seated{-0.004f, -0.044f, 0.050f};
+        if (pose.shell < -1.5f) {
+            // Post-pump transition down to belt caddy for continuation shells.
+            hand = lerp(leftHand, pouchPos, std::clamp(pose.handAuxAlt, 0.0f, 1.0f));
+        } else if (pose.shell >= 0.0f) {
+            const float p = std::clamp(pose.shell, 0.0f, 1.0f);
+            const Vec3 startPos = (pose.handAux > 0.5f) ? pouchPos : leftHand;
+            const Vec3 endPos = (pose.handAuxAlt > 0.5f) ? leftHand : pouchPos;
+            if (p < 0.18f) {
+                hand = lerp(startPos, pouchPos, smoothstep(p / 0.18f));
+            } else if (p < 0.44f) {
+                hand = lerp(pouchPos, atPort, smoothstep((p - 0.18f) / 0.26f));
+            } else if (p < 0.68f) {
+                hand = lerp(atPort, seated, smoothstep((p - 0.44f) / 0.24f));
+            } else {
+                hand = lerp(seated, endPos, smoothstep((p - 0.68f) / 0.32f));
+            }
+            if (p >= 0.16f && p < 0.66f) {
+                const float pushIn = p > 0.44f ? smoothstep((p - 0.44f) / 0.22f) : 0.0f;
+                const float pitchShell = lerp(-0.22f, 0.06f, pushIn);
+                const Vec3 m = hand + Vec3{0.006f, 0.028f, 0.012f} + Vec3{0.0f, 0.008f, 0.034f} * pushIn;
+                b.setBasis(translation(m) * rotationX(pitchShell) * translation(-m));
                 b.cylinderZ(m, 0.018f, 0.052f, shellColor, InstanceKind::WeaponPolymer);
                 b.cylinderZ(m + Vec3{0.0f, 0.0f, -0.030f}, 0.019f, 0.010f, 0xC9A243, InstanceKind::WeaponBare);
+                b.resetBasis();
             }
         }
         drawLongGunHands(b, rightHand, hand);

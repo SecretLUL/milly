@@ -131,7 +131,9 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         lift = smoothstep((p - 0.15f) / 0.25f);
         back = smoothstep((p - 0.35f) / 0.65f);
         handKnob = std::max(handKnob, pose.handCharging);
-        lift = std::max(lift, pose.handCharging);
+        // Decoupled bolt lift/pull/push/lock during empty reload (fallback to chargingHandle when boltLift unset).
+        const float reloadLift = (pose.boltLift > 0.0f || pose.handCharging > 0.0f) ? pose.boltLift : pose.chargingHandle;
+        lift = std::max(lift, reloadLift);
         back = std::max(back, pose.chargingHandle);
         if (straightPull) lift = 0.0f;
     }
@@ -267,20 +269,25 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
 
     // --- Magazine (5 rounds, extended 10, compact 3): bare steel box mag ---
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.03f * drop};
     const bool extended = t.model(Slot::Magazine) == "mag_extended";
     const bool compact = t.model(Slot::Magazine) == "mag_compact";
     const float height = extended ? 0.116f : (compact ? 0.044f : 0.070f);
     const float top = sniper_parts::MAGAZINE.y + 0.030f, bottom = top - height;
+    const Vec3 magPivot{0.0f, top, sniper_parts::MAGAZINE.z};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.03f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     if (!pose.magRemoved) {
-        b.bare(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z} + offset, {0.029f, height, 0.084f}, 0x767C84);
-        b.steel(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z} + offset, {0.031f, height - 0.018f, 0.014f}, STEEL,
+        if (magMoving) b.setBasis(magMat);
+        b.bare(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z}, {0.029f, height, 0.084f}, 0x767C84);
+        b.steel(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z}, {0.031f, height - 0.018f, 0.014f}, STEEL,
                 Mat4{}, Shape::Box);
-        b.steel(Vec3{0.0f, bottom - 0.004f, sniper_parts::MAGAZINE.z} + offset, {0.033f, 0.009f, 0.088f}, DARK);
+        b.steel(Vec3{0.0f, bottom - 0.004f, sniper_parts::MAGAZINE.z}, {0.033f, 0.009f, 0.088f}, DARK);
         if (t.has(Slot::Ammo)) {
-            b.polymer(Vec3{0.0f, bottom - 0.010f, sniper_parts::MAGAZINE.z} + offset, {0.026f, 0.006f, 0.060f},
+            b.polymer(Vec3{0.0f, bottom - 0.010f, sniper_parts::MAGAZINE.z}, {0.026f, 0.006f, 0.060f},
                       t.colorOf(Slot::Ammo, 0xC8A23C));
         }
+        if (magMoving) b.resetBasis();
     }
     if (t.has(Slot::Ammo)) {
         b.setBasis(offsetBox(M4_AMMO_TAG, sniper_parts::AMMO_TAG));
@@ -309,9 +316,15 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         Vec3 rightHand = sniper_parts::GRIP + Vec3{0.004f, 0.006f, 0.007f};
         if (handKnob > 0.0f) rightHand = lerp(rightHand, knob + Vec3{0.012f, -0.014f, -0.012f}, handKnob);
         Vec3 leftHand{-0.004f, -0.050f, 0.30f};
-        const float toMag = smoothstep(drop * 2.5f);
-        if (toMag > 0.0f) {
-            leftHand = lerp(leftHand, Vec3{-0.004f, bottom - 0.022f, sniper_parts::MAGAZINE.z} + offset, toMag);
+        if (pose.handDrop >= 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magMat, {-0.010f, bottom - 0.016f, sniper_parts::MAGAZINE.z}) +
+                                 Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            leftHand = lerp(leftHand, magGrip, hMag);
+        } else if (drop > 0.0f) {
+            const float toMag = smoothstep(drop * 2.5f);
+            leftHand = lerp(leftHand, transformPoint(magMat, {-0.004f, bottom - 0.022f, sniper_parts::MAGAZINE.z}), toMag);
         }
         drawLongGunHands(b, rightHand, leftHand);
     }

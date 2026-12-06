@@ -254,15 +254,19 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
 
     // --- 20-round waffle polymer magazine (30 extended, 10 on VSS conversion) --
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.03f * drop};
+    const Vec3 magPivot{0.0f, -0.032f, 0.076f};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.035f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     const std::string& mag = t.model(Slot::Magazine);
     float magBottom = -0.155f;
     if (!pose.magRemoved) {
+        if (magMoving) b.setBasis(magMat);
         if (mag == "dual_mag") {
             const Mat4 tilt = rotationX(-0.14f);
-            b.polymer(Vec3{-0.015f, -0.095f, 0.048f} + offset, {0.025f, 0.125f, 0.056f}, DARK, tilt);
-            b.polymer(Vec3{0.016f, -0.108f, 0.050f} + offset, {0.025f, 0.125f, 0.056f}, STEEL, tilt);
-            b.polymer(Vec3{0.001f, -0.110f, 0.049f} + offset, {0.064f, 0.020f, 0.062f}, 0x5A5C45, tilt);
+            b.polymer(Vec3{-0.015f, -0.095f, 0.048f}, {0.025f, 0.125f, 0.056f}, DARK, tilt);
+            b.polymer(Vec3{0.016f, -0.108f, 0.050f}, {0.025f, 0.125f, 0.056f}, STEEL, tilt);
+            b.polymer(Vec3{0.001f, -0.110f, 0.049f}, {0.064f, 0.020f, 0.062f}, 0x5A5C45, tilt);
             magBottom = -0.172f;
         } else {
             const bool extended = mag == "mag_extended";
@@ -270,21 +274,22 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
             const float height = compact ? 0.076f : (extended ? 0.168f : 0.118f);
             const Mat4 tilt = rotationX(extended ? -0.18f : -0.12f);
             const float centerY = -0.036f - 0.5f * height;
-            b.polymer(Vec3{0.0f, centerY, 0.048f + (extended ? 0.008f : 0.0f)} + offset, {0.026f, height, 0.056f}, DARK, tilt);
+            b.polymer(Vec3{0.0f, centerY, 0.048f + (extended ? 0.008f : 0.0f)}, {0.026f, height, 0.056f}, DARK, tilt);
             // Cross ribs (waffle look of real AS-VAL & VSS magazines!)
             const int ribs = compact ? 3 : (extended ? 7 : 5);
             for (int i = 0; i < ribs; ++i) {
                 const float f = static_cast<float>(i);
-                b.polymer(Vec3{0.0f, -0.055f - 0.018f * f, 0.048f + 0.0028f * f} + offset, {0.029f, 0.005f, 0.040f}, STEEL,
+                b.polymer(Vec3{0.0f, -0.055f - 0.018f * f, 0.048f + 0.0028f * f}, {0.029f, 0.005f, 0.040f}, STEEL,
                           tilt, Shape::Box);
             }
             magBottom = -0.036f - height;
-            b.polymer(Vec3{0.0f, magBottom, 0.055f + (extended ? 0.014f : 0.0f)} + offset, {0.030f, 0.009f, 0.060f}, RUBBER, tilt);
+            b.polymer(Vec3{0.0f, magBottom, 0.055f + (extended ? 0.014f : 0.0f)}, {0.030f, 0.009f, 0.060f}, RUBBER, tilt);
         }
         if (t.has(Slot::Ammo)) {
-            b.polymer(Vec3{0.0f, magBottom - 0.006f, 0.056f} + offset, {0.026f, 0.007f, 0.050f},
+            b.polymer(Vec3{0.0f, magBottom - 0.006f, 0.056f}, {0.026f, 0.007f, 0.050f},
                       t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(-0.14f));
         }
+        if (magMoving) b.resetBasis();
     }
     if (t.has(Slot::Ammo)) {
         b.setBasis(offsetBox(M4_AMMO_TAG, asval_parts::AMMO_TAG));
@@ -319,8 +324,18 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
-        Vec3 hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.10f * drop};
-        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{0.008f, -0.014f, -0.018f}, pose.handCharging);
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magMat, {-0.012f, std::max(magBottom + 0.038f, -0.145f), 0.052f}) +
+                                 Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            // Under-reach right-side AK rack keeps left forearm clear below the receiver.
+            const Vec3 chTarget = chargingHandle + Vec3{0.014f, -0.020f, -0.012f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, leftHand, 0.0f, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
+            hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.10f * drop};
+        }
         drawLongGunHands(b, asval_parts::GRIP + Vec3{0.004f, 0.004f, 0.008f}, hand);
     }
 }
