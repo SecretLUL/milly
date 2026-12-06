@@ -686,12 +686,12 @@ TEST_CASE("Skins: 39 skins in 5 categories, player-level skins, new challenges a
             CHECK(findAttachment(v, a->id, static_cast<WeaponClass>(k)) != nullptr);
         }
     }
-    CHECK(skinsOnAssault == 41);
-    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Tactical)] == 12);
-    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Design)] == 8);
-    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Metallic)] == 9);
-    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Animated)] == 10);
-    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Reactive)] == 2);
+    CHECK(skinsOnAssault == 53);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Tactical)] == 14);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Design)] == 11);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Metallic)] == 12);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Animated)] == 12);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Reactive)] == 4);
     const AttachmentValues* leo = findAttachment(v, "camo_leopard", ASSAULT);
     const AttachmentValues* leoPink = findAttachment(v, "camo_leopard_pink", ASSAULT);
     REQUIRE(leo != nullptr);
@@ -701,9 +701,39 @@ TEST_CASE("Skins: 39 skins in 5 categories, player-level skins, new challenges a
     CHECK(leoPink->pattern == CamoPattern::LeopardPink);
     CHECK(leoPink->skinCategory == SkinCategory::Design);
 
-    // 3. [skins_player_level]: 8 skins, partUnlockPlayerLevel, partUnlockWeaponLevel, lockReason, notice & NEW.
-    CHECK(pv.skinUnlockLevel.size() == 8);
+    struct NewSkinSpec {
+        const char* id;
+        CamoPattern pattern;
+        SkinCategory category;
+    };
+    const NewSkinSpec newSkins[] = {
+        {"camo_multicam_arid", CamoPattern::MulticamArid, SkinCategory::Tactical},
+        {"camo_night_ops", CamoPattern::NightOps, SkinCategory::Tactical},
+        {"camo_sakura", CamoPattern::Sakura, SkinCategory::Design},
+        {"camo_synthwave", CamoPattern::Synthwave, SkinCategory::Design},
+        {"camo_crimson_carbon", CamoPattern::CrimsonCarbon, SkinCategory::Design},
+        {"camo_sapphire", CamoPattern::Sapphire, SkinCategory::Metallic},
+        {"camo_platinum", CamoPattern::Platinum, SkinCategory::Metallic},
+        {"camo_cobalt", CamoPattern::Cobalt, SkinCategory::Metallic},
+        {"camo_aurora", CamoPattern::Aurora, SkinCategory::Animated},
+        {"camo_void_rift", CamoPattern::VoidRift, SkinCategory::Animated},
+        {"camo_frostbite", CamoPattern::Frostbite, SkinCategory::Reactive},
+        {"camo_bloodlust", CamoPattern::Bloodlust, SkinCategory::Reactive},
+    };
+    for (const NewSkinSpec& spec : newSkins) {
+        CAPTURE(spec.id);
+        const AttachmentValues* att = findAttachment(v, spec.id, ASSAULT);
+        REQUIRE(att != nullptr);
+        CHECK(att->pattern == spec.pattern);
+        CHECK(att->skinCategory == spec.category);
+    }
+
+    // 3. [skins_player_level]: 11 skins, partUnlockPlayerLevel, partUnlockWeaponLevel, lockReason, notice & NEW.
+    CHECK(pv.skinUnlockLevel.size() == 11);
     CHECK(partUnlockPlayerLevel(v, "camo_arctic") == 2);
+    CHECK(partUnlockPlayerLevel(v, "camo_multicam_arid") == 19);
+    CHECK(partUnlockPlayerLevel(v, "camo_night_ops") == 45);
+    CHECK(partUnlockPlayerLevel(v, "camo_platinum") == 88);
     CHECK(partUnlockPlayerLevel(v, "camo_mercury") == 95);
     CHECK(partUnlockPlayerLevel(v, "charm_crosshair") == 10);
     CHECK(partUnlockPlayerLevel(v, "camo_woodland") == 0);

@@ -929,7 +929,7 @@ void wendeTaktikDesignSkinAn(float art, inout vec3 grundfarbe, inout vec3 normal
         glanzExp = 18.0;
         metallSpiegel = 0.03;
     }
-    else
+    else if (art < 53.5)
     {
         vec2 leo = leopardMuster(uv, 0.032, 0.015, 0.42);
         vec3 pastell = vec3(0.84, 0.41, 0.55);
@@ -941,6 +941,178 @@ void wendeTaktikDesignSkinAn(float art, inout vec3 grundfarbe, inout vec3 normal
         glanzStaerke = 0.24;
         glanzExp = 32.0;
         metallSpiegel = 0.07;
+    }
+    else if (art < 54.5)
+    {
+        // 54: Multicam Arid - multi-tone arid desert/tan/brown organic tactical patches.
+        vec2 q = vec2(uv.x*0.72, uv.y*1.12)/0.044;
+        vec2 warp = vec2(fbm(q*0.85 + vec2(1.7, 4.3)), fbm(q*0.85 + vec2(6.9, 2.1))) - 0.5;
+        vec2 qw = q + warp*1.35;
+        float baseGrad = fbm(qw*0.58 + vec2(0.8, 3.1));
+        float midPatch = fbm(qw*1.05 + vec2(9.2, 5.4));
+        float darkPatch = fbm(qw*1.65 + vec2(3.4, 11.7));
+        float lightChip = fbm(vec2(qw.x*1.55, qw.y*2.35) + vec2(14.1, 2.8));
+
+        vec3 paleSand  = vec3(0.60, 0.50, 0.34);
+        vec3 aridKhaki = vec3(0.41, 0.32, 0.19);
+        vec3 desertTan = vec3(0.29, 0.21, 0.12);
+        vec3 earthBrown = vec3(0.115, 0.074, 0.042);
+        vec3 boneFleck = vec3(0.75, 0.67, 0.51);
+
+        vec3 c = mix(aridKhaki, paleSand, smoothstep(0.32, 0.70, baseGrad));
+        c = mix(c, desertTan, smoothstep(0.49, 0.56, midPatch)*0.92);
+        c = mix(c, earthBrown, smoothstep(0.61, 0.67, darkPatch));
+        c = mix(c, boneFleck, smoothstep(0.68, 0.74, lightChip)*0.88);
+        // Subtle matte tactical cerakote micro-grain.
+        grundfarbe = c*(0.93 + 0.12*rauschen(uv*220.0));
+        glanzStaerke = 0.13;
+        glanzExp = 20.0;
+        metallSpiegel = 0.04;
+    }
+    else if (art < 55.5)
+    {
+        // 55: Night Ops Digital - stealth charcoal/slate/midnight micro-digital tactical grid.
+        vec2 microCell = floor(uv/0.0048);
+        vec2 macroCell = floor(uv/0.0155);
+        vec2 cellF = fract(uv/0.0048);
+        float macroVal = 0.68*rauschen(macroCell*0.36 + vec2(2.1, 7.4)) + 0.32*hash12(macroCell);
+        float microVal = 0.55*rauschen(microCell*0.24 + vec2(9.3, 1.8)) + 0.45*hash12(microCell);
+        float v = mix(macroVal, microVal, 0.52);
+
+        vec3 stealthBlack  = vec3(0.012, 0.014, 0.019);
+        vec3 charcoal      = vec3(0.036, 0.042, 0.052);
+        vec3 midnightNavy  = vec3(0.016, 0.028, 0.060);
+        vec3 tacticalSlate = vec3(0.092, 0.112, 0.145);
+        vec3 c = charcoal;
+        if (v < 0.34) c = stealthBlack;
+        else if (v < 0.54) c = midnightNavy;
+        else if (v < 0.78) c = charcoal;
+        else c = tacticalSlate;
+
+        // Subtle tactical micro-grid hairline.
+        float gridEdge = min(min(cellF.x, 1.0 - cellF.x), min(cellF.y, 1.0 - cellF.y));
+        float gridLine = 1.0 - smoothstep(0.03, 0.10, gridEdge);
+        c *= 1.0 - 0.14*gridLine;
+        grundfarbe = c*(0.94 + 0.10*rauschen(uv*240.0));
+        glanzStaerke = 0.24;
+        glanzExp = 34.0;
+        metallSpiegel = 0.12;
+    }
+    else if (art < 56.5)
+    {
+        // 56: Sakura Blossom - deep indigo/navy base with crisp white branches and pink cherry blossoms.
+        float bgWave = fbm(uv*12.0 + vec2(2.3, 5.1));
+        vec3 deepIndigo = mix(vec3(0.014, 0.022, 0.072), vec3(0.038, 0.056, 0.155), bgWave);
+        vec3 c = deepIndigo;
+
+        // Sweeping curved primary and secondary branches repeating smoothly along weapon length.
+        float bx = uv.x*16.0;
+        float mainY = 0.010*sin(bx*0.85 + 0.6) + 0.008*cos(bx*1.55 - 0.4) + 0.006*(fbm(uv*14.0) - 0.5);
+        float dMain = abs(uv.y - mainY);
+        float mainWidth = 0.0042 + 0.0020*sin(bx*0.6 + 1.2);
+        float branchMask = 1.0 - smoothstep(mainWidth*0.65, mainWidth*1.15, dMain);
+
+        // Forked upper and lower twigs branching off the main bough.
+        float twigPhase = fract(uv.x/0.078 + 0.35) - 0.5;
+        float twigIdx = floor(uv.x/0.078 + 0.35);
+        float twigDir = (mod(twigIdx, 2.0) < 0.5) ? 1.0 : -1.0;
+        float twigTargetY = mainY + twigDir*(0.004 + max(0.0, twigPhase + 0.32)*0.072);
+        float dTwig = abs(uv.y - twigTargetY);
+        float twigSpan = step(-0.32, twigPhase)*step(twigPhase, 0.34);
+        float twigWidth = mix(0.0028, 0.0010, clamp((twigPhase + 0.32)/0.66, 0.0, 1.0));
+        float twigMask = (1.0 - smoothstep(twigWidth*0.6, twigWidth*1.2, dTwig))*twigSpan;
+        float wood = clamp(max(branchMask, twigMask), 0.0, 1.0);
+        vec3 branchWhite = vec3(0.84, 0.86, 0.90)*(0.92 + 0.10*rauschen(uv*260.0));
+        c = mix(c, branchWhite, wood);
+
+        // 5-petal cherry blossoms clustered on jittered cells near branches + drifting petals.
+        vec2 fp = uv/0.032;
+        vec2 fn = floor(fp);
+        vec2 ff = fract(fp);
+        float bestPetal = 0.0;
+        float bestCore = 0.0;
+        float bestShade = 0.5;
+        for (int j = -1; j <= 1; j++)
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                vec2 g = vec2(float(i), float(j));
+                vec2 cid = fn + g;
+                vec3 h = hash32(cid + vec2(4.7, 9.2));
+                if (h.x < 0.24) continue;
+                vec2 center = g + 0.5 + (h.yz - 0.5)*0.68;
+                vec2 rel = ff - center;
+                float ang = atan(rel.y, rel.x) + h.x*6.2832;
+                float r = length(rel);
+                float scale = 0.28 + 0.18*hash12(cid + vec2(17.3, 3.1));
+                // 5-petal blossom silhouette with crisp notched petal tips.
+                float pWave = 0.64 + 0.36*cos(ang*5.0) - 0.08*cos(ang*10.0);
+                float flowerR = scale*pWave;
+                float petal = 1.0 - smoothstep(flowerR - 0.035, flowerR + 0.025, r);
+                float core = 1.0 - smoothstep(scale*0.18, scale*0.30, r);
+                if (petal > bestPetal)
+                {
+                    bestPetal = petal;
+                    bestShade = clamp(r/max(flowerR, 0.001), 0.0, 1.0);
+                }
+                bestCore = max(bestCore, core);
+            }
+        }
+        // Small drifting loose petals in the deep indigo background.
+        vec2 dp = (uv + vec2(0.015, 0.009))/0.019;
+        vec2 dn = floor(dp);
+        vec2 df = fract(dp);
+        vec3 dh = hash32(dn + vec2(23.1, 7.4));
+        if (dh.x > 0.55)
+        {
+            vec2 dRel = dreh2(dh.y*6.2832)*(df - (0.5 + (dh.yz - 0.5)*0.55));
+            float drift = 1.0 - smoothstep(0.14, 0.20, length(vec2(dRel.x*1.1, dRel.y*2.1)));
+            bestPetal = max(bestPetal, drift*0.92);
+        }
+
+        vec3 sakuraPink = mix(vec3(0.94, 0.36, 0.58), vec3(0.98, 0.78, 0.86), smoothstep(0.25, 0.92, bestShade));
+        vec3 stamenCol = vec3(0.76, 0.10, 0.28);
+        c = mix(c, sakuraPink, bestPetal);
+        c = mix(c, stamenCol, bestCore*0.92);
+        grundfarbe = c*(0.96 + 0.06*rauschen(uv*220.0));
+        glanzStaerke = mix(0.46, 0.32, bestPetal);
+        glanzExp = 52.0;
+        metallSpiegel = mix(0.20, 0.08, max(wood, bestPetal));
+    }
+    else
+    {
+        // 57: Crimson Carbon - woven carbon-fiber diagonals laced with deep crimson-red racing accents.
+        vec2 cw = uv*260.0;
+        vec2 cid = floor(cw);
+        vec2 cf = fract(cw);
+        float diag = mod(cid.x + cid.y, 4.0);
+        bool kett = diag < 2.0;
+        float quer = kett ? cf.y : cf.x;
+        float laengs = kett ? cf.x : cf.y;
+        float bogen = sin(quer*3.14159);
+        float schattenFuge = 0.76 + 0.24*sin(laengs*3.14159);
+        float dQuer = cos(quer*3.14159);
+        float pixelBreite = max(fwidth(cw.x), fwidth(cw.y));
+        float kontrast = 1.0 - smoothstep(0.45, 1.4, pixelBreite);
+        vec3 kipp = kett ? (t2*dQuer*0.28 + t1*0.14) : (t1*dQuer*0.28 - t2*0.14);
+        normale = normalize(normale + kipp*kontrast);
+        float faserHell = mix(0.5, bogen*schattenFuge, kontrast);
+        float tonUnterschied = kett ? 1.18 : 0.74;
+
+        // Sleek diagonal crimson racing stripe + crisp twin pinstripes + subtle crimson weave thread.
+        float stripeCoord = fract((uv.x*0.78 - uv.y*0.62)/0.145 + 0.5);
+        float mainStripe = smoothstep(0.43, 0.445, stripeCoord)*(1.0 - smoothstep(0.555, 0.57, stripeCoord));
+        float pin1 = smoothstep(0.395, 0.405, stripeCoord)*(1.0 - smoothstep(0.415, 0.425, stripeCoord));
+        float pin2 = smoothstep(0.575, 0.585, stripeCoord)*(1.0 - smoothstep(0.595, 0.605, stripeCoord));
+        float crimsonAccent = clamp(mainStripe + pin1 + pin2, 0.0, 1.0);
+        float crimsonThread = (mod(cid.x + cid.y, 12.0) < 1.0 && kett) ? 0.35 : 0.0;
+
+        vec3 carbonCol = mix(vec3(0.012, 0.013, 0.017), vec3(0.078, 0.082, 0.094)*tonUnterschied, faserHell);
+        vec3 crimsonCarbon = mix(vec3(0.24, 0.008, 0.014), vec3(0.72, 0.022, 0.036)*tonUnterschied, 0.35 + 0.65*faserHell);
+        grundfarbe = mix(carbonCol, crimsonCarbon, clamp(crimsonAccent + crimsonThread*(1.0 - crimsonAccent), 0.0, 1.0));
+        glanzStaerke = mix(0.84, 1.05, crimsonAccent);
+        glanzExp = 68.0;
+        metallSpiegel = mix(0.38, 0.52, crimsonAccent);
     }
 }
 
@@ -1361,31 +1533,288 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         return basisLit + glut*(glutAnteil*zielDaempf);
     }
 
+    if (art < 51.5)
+    {
+        float st = clamp(skinLevel, 0.0, 1.0);
+        float zu2 = smoothstep(0.28, 0.42, st);
+        float zu3 = smoothstep(0.63, 0.77, st);
+        vec4 wb = wabenGitter(uv/0.022);
+        float hexLinie = 1.0 - smoothstep(0.022, 0.065, wb.x);
+        float hauptKanal = 1.0 - smoothstep(0.003, 0.009, abs(uv.y - 0.004 + 0.012*sin(uv.x*18.0)));
+        float energieMuster = max(hexLinie*0.75, hauptKanal);
+        float tempo = mix(mix(1.6, 3.2, zu2), 5.4, zu3);
+        float welle = 0.55 + 0.45*sin(fragLocal.z*18.0 - skinTime*tempo);
+        vec3 blau = vec3(0.08, 0.78, 1.65);
+        vec3 violett = vec3(1.28, 0.16, 1.92);
+        vec3 goldRot = vec3(2.15, 0.52, 0.06);
+        vec3 energieTon = mix(mix(blau, violett, zu2), goldRot, zu3);
+        vec3 vr = voronoiZelle(uv/0.030, 0.94);
+        float riss3 = (1.0 - smoothstep(0.008, 0.09, vr.y))*zu3;
+        float rissPuls = 0.65 + 0.45*sin(skinTime*5.8 + vr.z*6.2832);
+        vec3 panzer = vec3(0.022, 0.026, 0.036)*(0.92 + 0.12*rauschen(uv*200.0));
+        vec3 basisLit = panzer*(umgebung + lightColor*nl*(1.0 - shadow))
+                      + energieTon*(0.10 + 0.35*fresnel)*(0.35 + 0.45*st);
+        float strength = mix(mix(0.75, 1.05, zu2), 1.35, zu3);
+        vec3 emit = energieTon*(energieMuster*welle*strength)
+                  + mix(vec3(2.2, 0.32, 0.04), vec3(2.5, 1.75, 0.28), welle)*(riss3*rissPuls*1.15);
+        grundfarbe = panzer;
+        glanzStaerke = 0.65;
+        glanzExp = 52.0;
+        return basisLit + emit*zielDaempf;
+    }
+
+    // --- Additional Skins (58..65) ---
+    if (art < 58.5)
+    {
+        // 58: Synthwave Grid (Design) - dark retrowave violet/navy base with crisp neon magenta & cyan perspective grid.
+        float horizon = 0.006;
+        float below = step(uv.y, horizon);
+        float yDist = max(0.012, abs(uv.y - horizon));
+
+        // Perspective-foreshortened outrun grid below horizon, mirrored angled grid accents above.
+        vec2 persp = vec2(uv.x/(yDist*1.35), 0.11/yDist);
+        vec2 gw = max(fwidth(persp), vec2(0.025));
+        vec2 gridDist = abs(fract(persp - 0.5) - 0.5)/gw;
+        float lineX = 1.0 - smoothstep(0.65, 1.55, gridDist.x);
+        float lineZ = 1.0 - smoothstep(0.65, 1.55, gridDist.y);
+        float distFade = smoothstep(0.010, 0.026, yDist);
+        float perspGrid = max(lineX, lineZ)*below*distFade;
+
+        // Crisp neon horizon line + outrun sunset scan-bars above horizon.
+        float horLine = exp(-abs(uv.y - horizon)*260.0);
+        float horGlow = exp(-abs(uv.y - horizon)*34.0);
+        vec2 sunPos = vec2(fract(uv.x/0.22 + 0.5) - 0.5, (uv.y - horizon - 0.026)/0.070);
+        float sunR = length(vec2(sunPos.x*2.4, sunPos.y));
+        float sunDisc = (1.0 - smoothstep(0.42, 0.46, sunR))*(1.0 - below);
+        float scanGap = smoothstep(0.18, 0.36, fract(uv.y*125.0));
+        float sunMask = sunDisc*mix(1.0, scanGap, 1.0 - smoothstep(0.008, 0.042, uv.y));
+
+        // Subtle diagonal cyan accent grid in the upper sky.
+        vec2 skyG = vec2(uv.x*28.0 + uv.y*16.0, uv.y*36.0);
+        float skyLine = (1.0 - smoothstep(0.02, 0.06, abs(fract(skyG.x) - 0.5)))*(1.0 - below)*0.32;
+
+        vec3 baseNavy = mix(vec3(0.012, 0.008, 0.045), vec3(0.042, 0.010, 0.092), smoothstep(-0.07, 0.07, uv.y));
+        vec3 basisLit = baseNavy*(umgebung + lightColor*nl*(1.0 - shadow))
+                      + vec3(0.10, 0.04, 0.22)*(0.20 + 0.45*fresnel);
+        vec3 neonCyan    = vec3(0.04, 1.15, 1.55);
+        vec3 neonMagenta = vec3(1.38, 0.06, 0.96);
+        vec3 sunColor    = mix(vec3(1.35, 0.09, 0.68), vec3(1.50, 0.44, 0.12), clamp((uv.y - horizon)/0.055, 0.0, 1.0));
+        vec3 gridCol = mix(neonMagenta, neonCyan, clamp(lineX*0.75 + (1.0 - lineZ)*0.25, 0.0, 1.0));
+        vec3 emit = gridCol*perspGrid*0.85
+                  + mix(neonMagenta, neonCyan, 0.45)*horLine*1.05
+                  + vec3(0.58, 0.06, 0.55)*horGlow*0.32
+                  + sunColor*sunMask*0.75
+                  + neonCyan*skyLine*0.85;
+        grundfarbe = baseNavy;
+        glanzStaerke = 0.72;
+        glanzExp = 58.0;
+        return basisLit + emit*zielDaempf;
+    }
+    if (art < 59.5)
+    {
+        // 59: Sapphire (Metallic) - deep royal-blue faceted gemstone finish matching Ruby & Emerald.
+        vec2 p = uv/0.011;
+        vec2 zelle = floor(p + vec2(0.5*floor(mod(floor(p.y), 2.0)), 0.0));
+        vec3 zufall = hash32(zelle);
+        vec3 facette = normalize(normale + (zufall - 0.5)*0.82);
+        normale = facette;
+        float fnl = max(dot(facette, zumLicht), 0.0);
+        float glanz = pow(max(dot(reflect(-zumLicht, facette), zumAuge), 0.0), 42.0);
+        float funkeln = smoothstep(0.91, 0.992, dot(facette, zumAuge));
+        vec3 r = reflect(-zumAuge, facette);
+        float depth = 0.55 + 0.65*zufall.y;
+        vec3 sapphireCore = mix(vec3(0.012, 0.042, 0.34), vec3(0.06, 0.28, 0.92), smoothstep(-0.3, 0.7, r.y));
+        grundfarbe = vec3(0.018, 0.055, 0.26);
+        glanzStaerke = 1.4;
+        glanzExp = 54.0;
+        return sapphireCore*(0.35*umgebung + 0.55*fnl*(1.0 - shadow) + 0.52)*depth
+             + vec3(0.35, 0.62, 1.0)*(glanz*2.4*(1.0 - 0.55*shadow))
+             + vec3(0.84, 1.12, 1.50)*(funkeln*1.05*zielDaempf);
+    }
+    if (art < 60.5)
+    {
+        // 60: Brushed Platinum (Metallic) - ultra-clean bright brushed platinum with fine horizontal grain.
+        float grain1 = rauschen(vec2(uv.x*32.0, uv.y*460.0));
+        float grain2 = rauschen(vec2(uv.x*88.0, uv.y*860.0));
+        float streak = rauschen(vec2(uv.x*14.0, uv.y*190.0));
+        float brush = 0.76 + 0.14*grain1 + 0.08*grain2 + 0.08*streak;
+        normale = normalize(normale + t2*((grain1 - 0.5)*0.16 + (grain2 - 0.5)*0.08));
+        vec3 r = reflect(-zumAuge, normale);
+        float horizon = exp(-pow((r.y - 0.05)/0.16, 2.0));
+        float studio = exp(-pow((r.y - 0.52)/0.24, 2.0));
+        vec3 envRefl = mix(vec3(0.14, 0.16, 0.19), vec3(0.76, 0.79, 0.84), smoothstep(-0.28, 0.62, r.y))
+                     + vec3(0.88, 0.90, 0.94)*(0.45*horizon + 0.28*studio);
+        vec3 halfV = normalize(zumLicht + zumAuge);
+        float spec = pow(max(dot(normale, halfV), 0.0), 64.0);
+        float pFresnel = pow(max(1.0 - max(dot(normale, zumAuge), 0.0), 0.0), 3.0);
+        vec3 platinum = vec3(0.74, 0.76, 0.80)*brush;
+        grundfarbe = vec3(0.24, 0.25, 0.27);
+        glanzStaerke = 1.35;
+        glanzExp = 64.0;
+        return platinum*(0.20*umgebung + 0.28*max(dot(normale, zumLicht), 0.0)*(1.0 - shadow))
+             + platinum*envRefl*(0.78 + 0.34*pFresnel)
+             + vec3(0.95, 0.97, 1.0)*(spec*1.65*(1.0 - 0.60*shadow));
+    }
+    if (art < 61.5)
+    {
+        // 61: Anodized Cobalt (Metallic) - rich anodized cobalt-blue sheen with electric cyan edge highlights.
+        float bead = 0.84 + 0.14*rauschen(uv*260.0) + 0.08*(rauschen(vec2(uv.x*220.0, uv.y*36.0)) - 0.5);
+        vec3 r = reflect(-zumAuge, normale);
+        float horizon = exp(-pow((r.y - 0.06)/0.18, 2.0));
+        vec3 envRefl = mix(vec3(0.015, 0.045, 0.16), vec3(0.16, 0.44, 0.82), smoothstep(-0.26, 0.66, r.y))
+                     + vec3(0.10, 0.58, 0.88)*0.52*horizon;
+        vec3 halfV = normalize(zumLicht + zumAuge);
+        float spec = pow(max(dot(normale, halfV), 0.0), 66.0);
+        float edgeRim = pow(max(1.0 - max(dot(normale, zumAuge), 0.0), 0.0), 2.8);
+        vec3 cobalt = vec3(0.032, 0.145, 0.58)*bead;
+        grundfarbe = vec3(0.022, 0.08, 0.28);
+        glanzStaerke = 1.30;
+        glanzExp = 66.0;
+        return cobalt*(0.20*umgebung + 0.34*nl*(1.0 - shadow))
+             + cobalt*envRefl*(0.88 + 0.48*edgeRim)
+             + vec3(0.06, 0.68, 0.92)*(edgeRim*0.30)
+             + vec3(0.32, 0.78, 1.0)*(spec*1.75*(1.0 - 0.60*shadow));
+    }
+    if (art < 62.5)
+    {
+        // 62: Aurora Borealis (Animated) - flowing northern lights ribbons shifting between emerald, teal, and violet.
+        float t = skinTime*0.55;
+        vec2 q = uv*10.5;
+        float sway1 = fbm(vec2(q.x*0.75 - t*0.35, q.y*0.45 + t*0.18));
+        float sway2 = fbm(vec2(q.x*1.10 + t*0.28, q.y*0.65 - t*0.22) + sway1*1.8);
+        // Flowing ribbon curtains with fine vertical aurora rays.
+        float cur1 = exp(-pow((uv.y - 0.008 + 0.036*sin(q.x*0.95 + sway1*3.8 - t*0.9))/0.022, 2.0));
+        float cur2 = exp(-pow((uv.y + 0.016 + 0.032*cos(q.x*1.25 - sway2*3.4 + t*0.75))/0.024, 2.0));
+        float cur3 = exp(-pow((uv.y - 0.028 + 0.028*sin(q.x*0.70 + sway2*4.2 + t*0.55))/0.026, 2.0));
+        float rays = 0.62 + 0.38*fbm(vec2(uv.x*78.0 - t*1.1, uv.y*9.0 + sway1*2.0));
+
+        vec3 emeraldCol = vec3(0.06, 1.55, 0.62);
+        vec3 tealCol    = vec3(0.04, 1.25, 1.50);
+        vec3 violetCol  = vec3(0.92, 0.18, 1.72);
+        float shift = 0.5 + 0.5*sin(t*0.65 + q.x*0.55);
+        vec3 ribbon1 = mix(emeraldCol, tealCol, shift)*cur1;
+        vec3 ribbon2 = mix(tealCol, violetCol, 0.45 + 0.55*sway2)*cur2;
+        vec3 ribbon3 = mix(violetCol, emeraldCol, 0.35 + 0.45*(1.0 - shift))*cur3*0.78;
+        vec3 aurora = (ribbon1 + ribbon2 + ribbon3)*rays;
+
+        vec3 nightSky = vec3(0.008, 0.015, 0.035);
+        vec3 stars = sternEbene(uv + vec2(t*0.002, 0.0), 75.0, 0.78, skinTime)*0.45;
+        vec3 halfV = normalize(zumLicht + zumAuge);
+        float spec = pow(max(dot(normale, halfV), 0.0), 76.0);
+        vec3 basisLit = nightSky*(umgebung + lightColor*nl*(1.0 - shadow))
+                      + mix(vec3(0.04, 0.25, 0.28), vec3(0.28, 0.12, 0.48), fresnel)*fresnel*0.45;
+        grundfarbe = nightSky;
+        glanzStaerke = 0.85;
+        glanzExp = 76.0;
+        return basisLit + (aurora*0.88 + stars)*zielDaempf
+             + vec3(0.75, 0.95, 1.0)*(spec*1.2*(1.0 - 0.6*shadow));
+    }
+    if (art < 63.5)
+    {
+        // 63: Void Rift (Animated) - dark obsidian space laced with slowly pulsing cosmic violet/white energy rifts.
+        float t = skinTime*0.65;
+        vec2 warp = vec2(fbm(uv*11.0 + vec2(t*0.20, -t*0.15)), fbm(uv*11.0 + vec2(-t*0.16, t*0.22) + 5.2)) - 0.5;
+        vec2 ruv = uv + warp*0.024;
+        // Sharp sinuous dimensional tears via narrow ridge noise over deep obsidian space.
+        float ridge1 = 1.0 - abs(fbm(ruv*16.0 + vec2(2.4, 7.1))*2.0 - 1.0);
+        float ridge2 = 1.0 - abs(fbm(ruv*28.0 + vec2(11.3, 3.8))*2.0 - 1.0);
+        float riftHalo = pow(clamp(ridge1, 0.0, 1.0), 10.0) + 0.55*pow(clamp(ridge2, 0.0, 1.0), 12.0);
+        float riftCore = smoothstep(0.925, 0.985, ridge1) + 0.70*smoothstep(0.94, 0.99, ridge2);
+        float pulse = 0.60 + 0.48*sin(fragLocal.z*8.5 - t*2.4 + ridge1*4.5);
+        float slowBreath = 0.76 + 0.24*sin(t*1.30 + uv.x*7.5);
+
+        vec3 obsidian = vec3(0.006, 0.004, 0.013)*(0.88 + 0.18*fbm(uv*36.0));
+        vec3 stars = sternEbene(uv - vec2(t*0.002, 0.0), 82.0, 0.84, skinTime)*0.32;
+        vec3 halfV = normalize(zumLicht + zumAuge);
+        float spec = pow(max(dot(normale, halfV), 0.0), 86.0);
+        vec3 basisLit = obsidian*(umgebung + lightColor*nl*(1.0 - shadow))
+                      + vec3(0.18, 0.05, 0.42)*(0.12 + 0.48*fresnel);
+        vec3 emit = vec3(0.55, 0.07, 1.65)*riftHalo*slowBreath*0.95
+                  + vec3(1.25, 0.42, 2.25)*riftCore*pulse*0.90
+                  + vec3(2.40, 2.25, 2.65)*clamp(riftCore*riftCore, 0.0, 1.0)*pulse
+                  + stars;
+        grundfarbe = obsidian;
+        glanzStaerke = 1.0;
+        glanzExp = 86.0;
+        return basisLit + emit*zielDaempf
+             + vec3(0.80, 0.65, 1.0)*(spec*1.25*(1.0 - 0.55*shadow));
+    }
+    if (art < 64.5)
+    {
+        // 64: Frostbite (Reactive) - icy steel base where crystalline frost veins and glacial blue glow expand with killstreak.
+        float st = clamp(skinLevel, 0.0, 1.0);
+        vec2 iWarp = vec2(fbm(uv*15.0 + vec2(2.3, 4.9)), fbm(uv*15.0 + vec2(8.1, 1.7))) - 0.5;
+        vec3 iceBig = voronoiZelle((uv + iWarp*0.010)/0.025, 0.94);
+        vec3 iceFine = voronoiZelle((uv - iWarp*0.006)/0.012, 0.96);
+        float veinThick = mix(0.065, 0.145, st);
+        float vein = 1.0 - smoothstep(0.008, veinThick, iceBig.y);
+        float veinCore = 1.0 - smoothstep(0.0, 0.032, iceBig.y);
+        float fineCrack = (1.0 - smoothstep(0.008, veinThick*0.75, iceFine.y))*smoothstep(0.12, 0.80, st);
+        // Valid ascending smoothstep bounds (low < high) so frost spreads cleanly across the weapon as killstreak rises.
+        float frostField = fbm(uv*10.5 + vec2(3.1, 6.4))*0.58 + (0.5 - clamp(fragLocal.z*0.9, -0.5, 0.5))*0.42;
+        float spreadLimit = mix(0.32, 1.18, st);
+        float frostSpread = 1.0 - smoothstep(spreadLimit - 0.32, spreadLimit, frostField);
+        float activeFrost = clamp(max(0.24 + 0.76*st, frostSpread)*frostSpread, 0.0, 1.0);
+
+        // Crystalline facet normal perturbation on frosted regions.
+        vec3 crystalRand = hash32(vec2(iceFine.z*91.7, iceBig.z*143.3));
+        normale = normalize(normale + (crystalRand - 0.5)*0.55*activeFrost);
+        float fnl = max(dot(normale, zumLicht), 0.0);
+        float shimmer = 0.76 + 0.26*sin(skinTime*2.8 + iceBig.z*6.2832 + fragLocal.z*12.0);
+
+        vec3 icySteel = vec3(0.065, 0.095, 0.14)*(0.90 + 0.14*rauschen(vec2(uv.x*210.0, uv.y*32.0)));
+        vec3 frostCrust = vec3(0.24, 0.44, 0.62)*(0.78 + 0.34*iceFine.z);
+        vec3 surface = mix(icySteel, frostCrust, activeFrost*0.65);
+        vec3 r = reflect(-zumAuge, normale);
+        vec3 envRefl = mix(vec3(0.04, 0.10, 0.18), vec3(0.55, 0.82, 1.0), smoothstep(-0.3, 0.7, r.y));
+        vec3 halfV = normalize(zumLicht + zumAuge);
+        float spec = pow(max(dot(normale, halfV), 0.0), 72.0);
+        vec3 basisLit = surface*(umgebung + lightColor*fnl*(1.0 - shadow))
+                      + envRefl*(0.18 + 0.44*fresnel)*(0.55 + 0.45*activeFrost)
+                      + vec3(0.10, 0.62, 1.0)*(fresnel*(0.14 + 0.48*st));
+
+        float glowStrength = (0.48 + 1.15*st)*shimmer;
+        vec3 glacialGlow = vec3(0.08, 0.92, 1.95)*(vein + fineCrack*0.68)*activeFrost*glowStrength
+                         + vec3(1.55, 2.25, 2.65)*veinCore*activeFrost*(0.45 + 1.05*st)*shimmer;
+        grundfarbe = surface*0.45;
+        glanzStaerke = mix(0.65, 1.30, activeFrost);
+        glanzExp = 72.0;
+        return basisLit + glacialGlow*zielDaempf
+             + vec3(0.72, 0.92, 1.0)*(spec*1.5*(1.0 - 0.55*shadow));
+    }
+
+    // 65: Bloodlust (Reactive) - dark gunmetal base where pulsing crimson-molten veins intensify brighter with killstreak.
     float st = clamp(skinLevel, 0.0, 1.0);
-    float zu2 = smoothstep(0.28, 0.42, st);
-    float zu3 = smoothstep(0.63, 0.77, st);
-    vec4 wb = wabenGitter(uv/0.022);
-    float hexLinie = 1.0 - smoothstep(0.022, 0.065, wb.x);
-    float hauptKanal = 1.0 - smoothstep(0.003, 0.009, abs(uv.y - 0.004 + 0.012*sin(uv.x*18.0)));
-    float energieMuster = max(hexLinie*0.75, hauptKanal);
-    float tempo = mix(mix(1.6, 3.2, zu2), 5.4, zu3);
-    float welle = 0.55 + 0.45*sin(fragLocal.z*18.0 - skinTime*tempo);
-    vec3 blau = vec3(0.08, 0.78, 1.65);
-    vec3 violett = vec3(1.28, 0.16, 1.92);
-    vec3 goldRot = vec3(2.15, 0.52, 0.06);
-    vec3 energieTon = mix(mix(blau, violett, zu2), goldRot, zu3);
-    vec3 vr = voronoiZelle(uv/0.030, 0.94);
-    float riss3 = (1.0 - smoothstep(0.008, 0.09, vr.y))*zu3;
-    float rissPuls = 0.65 + 0.45*sin(skinTime*5.8 + vr.z*6.2832);
-    vec3 panzer = vec3(0.022, 0.026, 0.036)*(0.92 + 0.12*rauschen(uv*200.0));
-    vec3 basisLit = panzer*(umgebung + lightColor*nl*(1.0 - shadow))
-                  + energieTon*(0.10 + 0.35*fresnel)*(0.35 + 0.45*st);
-    float strength = mix(mix(0.75, 1.05, zu2), 1.35, zu3);
-    vec3 emit = energieTon*(energieMuster*welle*strength)
-              + mix(vec3(2.2, 0.32, 0.04), vec3(2.5, 1.75, 0.28), welle)*(riss3*rissPuls*1.15);
-    grundfarbe = panzer;
-    glanzStaerke = 0.65;
-    glanzExp = 52.0;
+    vec2 bWarp = vec2(fbm(uv*16.0 + vec2(1.9, 5.2)), fbm(uv*16.0 + vec2(7.4, 2.6))) - 0.5;
+    vec3 bv1 = voronoiZelle((uv + bWarp*0.016)/0.028, 0.95);
+    vec3 bv2 = voronoiZelle((uv - bWarp*0.010)/0.015 + vec2(4.2, 8.1), 0.96);
+    float veinThick = mix(0.075, 0.155, st);
+    float mainVein = 1.0 - smoothstep(0.010, veinThick, bv1.y);
+    float subVein  = (1.0 - smoothstep(0.008, veinThick*0.72, bv2.y))*smoothstep(0.15, 0.85, st);
+    float veinCore = 1.0 - smoothstep(0.0, 0.036, bv1.y);
+    float veins = clamp(max(mainVein, subVein*0.80), 0.0, 1.0);
+
+    // Heartbeat-like dual pulse that accelerates with higher killstreak.
+    float bpm = mix(2.4, 6.2, st);
+    float phase = skinTime*bpm - fragLocal.z*7.5 + bv1.z*3.14;
+    float beat = pow(0.5 + 0.5*sin(phase), 3.0) + 0.45*pow(0.5 + 0.5*sin(phase + 1.15), 5.0);
+    float pulse = 0.58 + 0.58*beat;
+
+    float brush = 0.88 + 0.14*rauschen(vec2(uv.x*220.0, uv.y*34.0));
+    vec3 gunmetal = vec3(0.028, 0.030, 0.036)*brush*(1.0 - veins*0.45);
+    vec3 r = reflect(-zumAuge, normale);
+    vec3 envRefl = mix(vec3(0.03, 0.02, 0.03), vec3(0.36, 0.34, 0.38), smoothstep(-0.3, 0.7, r.y));
+    vec3 basisLit = gunmetal*(umgebung + lightColor*nl*(1.0 - shadow))
+                  + envRefl*(0.18 + 0.36*fresnel)
+                  + vec3(0.85, 0.03, 0.05)*(fresnel*(0.15 + 0.75*st)*pulse);
+
+    float intensity = (0.45 + 1.25*st)*pulse;
+    vec3 crimsonVein = mix(vec3(0.95, 0.015, 0.03), vec3(1.95, 0.05, 0.07), st);
+    vec3 moltenCore  = mix(vec3(1.65, 0.06, 0.06), vec3(2.55, 0.45, 0.18), st);
+    vec3 emit = crimsonVein*veins*intensity + moltenCore*veinCore*st*pulse*1.15;
+    grundfarbe = gunmetal;
+    glanzStaerke = mix(0.62, 0.25, veins);
+    glanzExp = 50.0;
     return basisLit + emit*zielDaempf;
 }
 
@@ -1433,7 +1862,7 @@ void main()
     }
     if (art > 11.5 && art < 17.5) wendeWeltOberflaecheAn(art, dist, grundfarbe, normale, glanzStaerke, glanzExp);
     if (art > 17.5 && art < 20.5) wendeWaffenOberflaecheAn(art, grundfarbe, normale, glanzStaerke, glanzExp, metallSpiegel);
-    if ((art > 20.5 && art < 32.5) || (art > 51.5 && art < 53.5))
+    if ((art > 20.5 && art < 32.5) || (art > 51.5 && art < 57.5))
     {
         wendeTaktikDesignSkinAn(art, grundfarbe, normale, glanzStaerke, glanzExp, metallSpiegel);
     }
@@ -1472,7 +1901,7 @@ void main()
               + mix(verguetung, himmelSpiegel, 0.55)*(0.38 + 0.85*fresnel)
               + lightColor*(glanz*2.4*(1.0 - 0.5*shadow));
     }
-    else if (art > 32.5 && art < 51.5)
+    else if ((art > 32.5 && art < 51.5) || (art > 57.5 && art < 65.5))
     {
         color = berechneSpezialSkin(art, grundfarbe, normale, zumLicht, zumAuge, shadow, umgebung, glanzStaerke, glanzExp);
     }

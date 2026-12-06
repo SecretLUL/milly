@@ -739,6 +739,18 @@ void readPart(Section& s, AttachmentValues& w) {
             {"streak_energy", CamoPattern::StreakEnergy},
             {"leopard", CamoPattern::Leopard},
             {"leopard_pink", CamoPattern::LeopardPink},
+            {"multicam_arid", CamoPattern::MulticamArid},
+            {"night_ops", CamoPattern::NightOps},
+            {"sakura", CamoPattern::Sakura},
+            {"crimson_carbon", CamoPattern::CrimsonCarbon},
+            {"synthwave", CamoPattern::Synthwave},
+            {"sapphire", CamoPattern::Sapphire},
+            {"platinum", CamoPattern::Platinum},
+            {"cobalt", CamoPattern::Cobalt},
+            {"aurora", CamoPattern::Aurora},
+            {"void_rift", CamoPattern::VoidRift},
+            {"frostbite", CamoPattern::Frostbite},
+            {"bloodlust", CamoPattern::Bloodlust},
         };
         bool found = false;
         for (const PatternName& m : PATTERNS) {

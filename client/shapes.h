@@ -76,6 +76,19 @@ enum class InstanceKind {
     StreakEnergy = 51,
     Leopard = 52,
     LeopardPink = 53,
+    // Additional weapon skins (Tactical/Design 54..57, Special/Metallic/Animated/Reactive 58..65):
+    MulticamArid = 54,
+    NightOps = 55,
+    Sakura = 56,
+    CrimsonCarbon = 57,
+    Synthwave = 58,
+    Sapphire = 59,
+    Platinum = 60,
+    Cobalt = 61,
+    Aurora = 62,
+    VoidRift = 63,
+    Frostbite = 64,
+    Bloodlust = 65,
 };
 
 } // namespace milly

@@ -182,6 +182,32 @@ TEST_CASE("Weapon geometry: all 16 weapons pass base, attachment, pose, and skin
     }
 }
 
+TEST_CASE("Weapon camos: all 12 new camos apply cleanly across all 18 weapons") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+
+    const char* newCamoIds[] = {
+        "camo_multicam_arid", "camo_night_ops", "camo_sakura",      "camo_synthwave",
+        "camo_crimson_carbon", "camo_sapphire", "camo_platinum",    "camo_cobalt",
+        "camo_aurora",        "camo_void_rift", "camo_frostbite",   "camo_bloodlust",
+    };
+
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        CAPTURE(weaponId(wc));
+        for (const char* camoId : newCamoIds) {
+            CAPTURE(camoId);
+            const AttachmentValues* skin = findAttachment(*values, camoId, wc);
+            REQUIRE(skin != nullptr);
+            CHECK(skin->pattern != CamoPattern::None);
+            CHECK(camoPatternToInstanceKind(skin->pattern) != InstanceKind::Normal);
+            const SkinCheckReport r = checkWeaponSkin(*values, wc, *skin);
+            CHECK(r.missedAccentParts.empty());
+            CHECK(r.coveragePercent >= 15.0f);
+        }
+    }
+}
+
 // Player profile (first-person arms): the hands of weapon models carry four fixed marker colors
 // that are swapped for the character skin only when drawing (client/arm_colors.h). So no weapon
 // part ever gets tinted, not a single part without hands may have any of these colors.

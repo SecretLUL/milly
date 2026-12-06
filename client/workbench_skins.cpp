@@ -1,6 +1,6 @@
 // Workbench View 4: Skins & Charms Catalog Dock.
 //
-// Upper ~60%: completely free 3D weapon stage (free rotation & zoom for all 41 camos
+// Upper ~60%: completely free 3D weapon stage (free rotation & zoom for all 53 camos
 // including animated/reactive skins as well as all 3D charms and trophies).
 // Lower ~38%: full-width semi-transparent catalog dock with category pills
 // (ALL, TACTICAL, DESIGN, METAL, ANIMATED, REACTIVE), toggle "Camos | Charms",

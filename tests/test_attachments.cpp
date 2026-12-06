@@ -208,8 +208,8 @@ float weightFactor(float perKg, float weight) {
 
 TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 42 parts (incl. 7 lightweight & mobility parts), 41 camos, 10 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 93);
+    // 42 parts (incl. 7 lightweight & mobility parts), 53 camos, 10 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 105);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
@@ -224,7 +224,7 @@ TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slot
     CHECK(perSlot[Slot::SideRail] == 3);
     CHECK(perSlot[Slot::Trigger] == 2);
     CHECK(perSlot[Slot::ConversionKit] == 1);
-    CHECK(perSlot[Slot::Cosmetic] == 41);
+    CHECK(perSlot[Slot::Cosmetic] == 53);
     CHECK(perSlot[Slot::Charm] == 10);
     for (const AttachmentValues& a : values.attachments) {
         CAPTURE(a.id);
@@ -247,7 +247,7 @@ TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 24 parts (plus cosmetics)
     CHECK(withoutCosmetics(WeaponClass::Shotgun) == 33);
     CHECK(withoutCosmetics(WeaponClass::Pistol) == 24);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
-        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 51);
+        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 63);
     }
     // Pistol has no underbarrel slot; shotgun has no fire mode conversion.
     CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
@@ -327,7 +327,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 94);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 106);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
