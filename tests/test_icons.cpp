@@ -272,6 +272,7 @@ const char* enemyIconName(milly::EnemyType type) {
     case milly::EnemyType::Phantom: return "enemy_phantom";
     case milly::EnemyType::Technician: return "enemy_technician";
     case milly::EnemyType::CommanderVex: return "enemy_vex";
+    case milly::EnemyType::K9: return "enemy_k9";
     }
     return "";
 }

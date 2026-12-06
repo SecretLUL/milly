@@ -216,7 +216,7 @@ TEST_CASE("KillstreakKind: metadata, default loadout, serialization, builds.toml
     const Values& values = *valuesPtr;
 
     // 1. Metadata, default kills (5 / 9 / 13), and slot keys ([4] / [5] / [6])
-    CHECK(KILLSTREAK_COUNT == 8); // Scaffold 29.11.2026: 5 new killstreaks
+    CHECK(KILLSTREAK_COUNT == 9); // 9 killstreaks incl. K9 Unit
     CHECK(KILLSTREAK_SLOTS == 3);
     CHECK(std::string(killstreakSlotKey(0)) == "[4]");
     CHECK(std::string(killstreakSlotKey(1)) == "[5]");

@@ -85,6 +85,7 @@ const char* helpText() {
            "  --test-enemies                wave mode without waves: soldier, rusher, and heavy in front of player\n"
            "  --test-enemies-new            same as --test-enemies with juggernaut, infiltrator, grenadier, sniper\n"
            "  --test-bosses                 same as --test-enemies with pyro, phantom, technician (+ drone) & sentries\n"
+        "  --test-k9                     showcase Enemy K9 dogs + Friendly K9 Unit killstreak dogs in front of player\n"
            "  --test-boss-effect TYPE       boss HUD effect for screenshots: emp, stunned, sentry, or all\n"
            "  --test-vex                    wave mode with Commander VEX directly in view (invulnerable)\n"
            "  --test-vex-phase N            starting phase for --test-vex: 1, 2, or 3 (default: 1)\n"
@@ -405,6 +406,8 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             o.testEnemiesNew = true;
         } else if (name == "--test-bosses") {
             o.testBosses = true;
+        } else if (name == "--test-k9") {
+            o.testK9 = true;
         } else if (name == "--test-boss-effect") {
             if (!needsValue(v)) return fail("--test-boss-effect requires emp, stunned, sentry, or all.");
             o.testBossEffect = v;

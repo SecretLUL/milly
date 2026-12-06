@@ -810,6 +810,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             {EnemyType::Pyro, "enemy_pyro", "sandbox.pyro", "Pyro"},
             {EnemyType::Phantom, "enemy_phantom", "sandbox.phantom", "Phantom"},
             {EnemyType::Technician, "enemy_technician", "sandbox.technician", "Technician"},
+            {EnemyType::K9, "enemy_k9", "sandbox.k9", "K9 Dog"},
             {EnemyType::CommanderVex, "enemy_vex", "vex.commander_vex_boss", "Commander VEX (Boss)"},
         };
         static_assert(std::size(TYPES) == ENEMY_TYPE_COUNT, "Sandbox enemy list incomplete");

@@ -77,6 +77,7 @@ add_library(milly_game STATIC
   scene_ks_turret.cpp
   scene_ks_juggernaut.cpp
   scene_ks_airstrike.cpp
+  scene_ks_k9.cpp
   scene_vex.cpp
   scene_frame.cpp
   scene_frame_figures.cpp

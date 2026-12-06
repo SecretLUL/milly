@@ -76,6 +76,7 @@ bool generateTrackSoundFieldNew(SoundId sound, SoundPcm& out);
 bool generateTrackSoundKsAirstrike(SoundId sound, SoundPcm& out);
 bool generateTrackSoundKsTurret(SoundId sound, SoundPcm& out);
 bool generateTrackSoundKsJuggernaut(SoundId sound, SoundPcm& out);
+bool generateTrackSoundKsK9(SoundId sound, SoundPcm& out);
 
 struct VexVoiceTickCooldown {
     bool hasVoice = false;
@@ -102,5 +103,6 @@ bool playTrackEventFieldNew(const Event& e, const SoundEventContext& ctx);
 bool playTrackEventKsAirstrike(const Event& e, const SoundEventContext& ctx);
 bool playTrackEventKsTurret(const Event& e, const SoundEventContext& ctx);
 bool playTrackEventKsJuggernaut(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventKsK9(const Event& e, const SoundEventContext& ctx);
 
 } // namespace milly

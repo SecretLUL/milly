@@ -89,6 +89,7 @@ add_library(milly_core STATIC
   game_ks_turret.cpp
   game_ks_juggernaut.cpp
   game_ks_airstrike.cpp
+  game_ks_k9.cpp
   game_ping.cpp
   game_vex.cpp
   game_overdrive.cpp

@@ -287,6 +287,23 @@ emp_shock_speed_factor  = 0.72
 emp_sentry_factor        = 0.50
 xp_kill                  = 900
 
+[k9]
+health              = 60
+walk_speed          = 4.2
+run_speed           = 9.0
+turn_speed          = 540
+bite_damage         = 40
+bite_range          = 2.1
+lunge_range         = 4.6
+lunge_speed         = 13.5
+lunge_duration      = 0.28
+bite_cooldown       = 1.15
+zig_width           = 1.8
+zig_interval        = 0.52
+bark_range          = 28.0
+bark_interval       = 2.8
+xp_kill             = 160
+
 [perception]
 detect_near      = 0.25
 detect_far     = 1.6

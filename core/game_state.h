@@ -6,6 +6,7 @@
 #include "core/figures.h"
 #include "core/ks_airstrike.h"
 #include "core/ks_juggernaut.h"
+#include "core/ks_k9.h"
 #include "core/ks_turret.h"
 #include "core/math.h"
 #include "core/overdrive.h"
@@ -189,8 +190,9 @@ enum class EnemyType : std::uint8_t {
     Phantom,
     Technician,
     CommanderVex,
+    K9,
 };
-inline constexpr int ENEMY_TYPE_COUNT = 13;
+inline constexpr int ENEMY_TYPE_COUNT = 14;
 // Wears a helmet that must be shot off first, and body armor (Armored and Juggernaut).
 inline bool isHeavyArmored(EnemyType type) { return type == EnemyType::Armored || type == EnemyType::Juggernaut; }
 // Wave boss (Juggernaut, Phase-1 bosses, and final boss Commander VEX).
@@ -210,6 +212,7 @@ inline float enemyBulk(EnemyType type) {
     if (type == EnemyType::Pyro) return 0.40f;
     return 0.0f;
 }
+inline bool isQuadrupedEnemy(EnemyType type) { return type == EnemyType::K9; }
 
 // What killed an enemy (or downed/killed a player when KillSource::PlayerDowned):
 // only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
@@ -246,6 +249,7 @@ enum class DownedCause : std::int8_t {
     ToxicFog = 26,
     ArtilleryPanic = 27,
     Bloodlust = 28,
+    EnemyK9 = 29,
 };
 
 // Medals for special kills. Core decides when a medal is earned; client only displays it.
@@ -861,10 +865,11 @@ struct FieldKsWorld {
     KsAirstrikeWorld airstrike;
     KsTurretWorld turret;
     KsJuggernautWorld juggernaut;
+    KsK9World k9;
 
     bool empty() const {
         return !hasFieldExtraWorld(field) && !hasKsAirstrikeWorld(airstrike) && !hasKsTurretWorld(turret) &&
-               !hasKsJuggernautWorld(juggernaut);
+               !hasKsJuggernautWorld(juggernaut) && !hasKsK9World(k9);
     }
     bool operator==(const FieldKsWorld&) const = default;
 };

@@ -1454,6 +1454,7 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
         }
     } else {
         ksTurretDamageSentriesInExplosion(pos, radius, damage);
+        ksK9DamageInExplosion(pos, radius, damage);
     }
     explosionDirect_ = false;
     if (enemyHit && source_.kind == KillSource::Weapon && source_.weapon >= 0 && source_.weapon < WEAPON_COUNT) {

@@ -109,6 +109,7 @@ const char* enemyTypeName(EnemyType type) {
     case EnemyType::Phantom: return "Phantom";
     case EnemyType::Technician: return "Technician";
     case EnemyType::CommanderVex: return "Commander VEX";
+    case EnemyType::K9: return "K9 Dog";
     }
     return "Unknown";
 }
@@ -144,6 +145,7 @@ const char* downedCauseName(DownedCause cause) {
     case DownedCause::ToxicFog: return "Toxic Fog";
     case DownedCause::ArtilleryPanic: return "Artillery Panic";
     case DownedCause::Bloodlust: return "Bloodlust";
+    case DownedCause::EnemyK9: return "K9 Bite";
     }
     return "Unknown";
 }
@@ -644,6 +646,20 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
     if (b.player.overdrive.aggroMagnetRemaining <= a.player.overdrive.aggroMagnetRemaining) {
         s.player.overdrive.aggroMagnetRemaining =
             lerp(a.player.overdrive.aggroMagnetRemaining, b.player.overdrive.aggroMagnetRemaining, t);
+    }
+    // Smooth interpolation for active Friendly K9 killstreak dogs (matched by stable id).
+    for (FriendlyK9& db : s.fieldKs.k9.dogs) {
+        for (const FriendlyK9& da : a.fieldKs.k9.dogs) {
+            if (da.id != db.id) continue;
+            if (length(db.pos - da.pos) < 4.0f) db.pos = lerp(da.pos, db.pos, t);
+            db.yaw = da.yaw + std::remainder(db.yaw - da.yaw, 2.0f * PI) * t;
+            db.walkPhase = da.walkPhase + std::remainder(db.walkPhase - da.walkPhase, 2.0f * PI) * t;
+            db.stride = lerp(da.stride, db.stride, t);
+            db.biteRatio = db.biteRatio > da.biteRatio ? db.biteRatio : lerp(da.biteRatio, db.biteRatio, t);
+            db.hitFlash = db.hitFlash > da.hitFlash ? db.hitFlash : lerp(da.hitFlash, db.hitFlash, t);
+            if (db.remaining <= da.remaining) db.remaining = lerp(da.remaining, db.remaining, t);
+            break;
+        }
     }
     return s;
 }

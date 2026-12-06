@@ -531,10 +531,11 @@ void Game::startWaveInternal(int number) {
         auto desired = [&](int from, int every, int maxCount) {
             return number >= from ? std::max(std::min(1 + (number - from) / std::max(every, 1), maxCount), 0) : 0;
         };
-        const std::array<EnemyType, 9> specType = {EnemyType::Juggernaut, EnemyType::Sniper,       EnemyType::Grenadier,
-                                                   EnemyType::Infiltrator, EnemyType::Shieldbearer, EnemyType::Pyro,
-                                                   EnemyType::Phantom,     EnemyType::Technician,   EnemyType::Bomber};
-        const std::array<int, 9> specDesired = {
+        const std::array<EnemyType, 10> specType = {EnemyType::Juggernaut, EnemyType::Sniper,       EnemyType::Grenadier,
+                                                    EnemyType::Infiltrator, EnemyType::Shieldbearer, EnemyType::Pyro,
+                                                    EnemyType::Phantom,     EnemyType::Technician,   EnemyType::Bomber,
+                                                    EnemyType::K9};
+        const std::array<int, 10> specDesired = {
             desired(w.juggernautFromWave, w.juggernautEvery, w.juggernautMax),
             desired(w.sniperFromWave, w.sniperEvery, w.sniperMax),
             desired(w.grenadierFromWave, w.grenadierEvery, w.grenadierMax),
@@ -544,8 +545,9 @@ void Game::startWaveInternal(int number) {
             desired(w.phantomFromWave, w.phantomEvery, w.phantomMax),
             desired(w.technicianFromWave, w.technicianEvery, w.technicianMax),
             desired(w.bomberFromWave, w.bomberEvery, w.bomberMax),
+            desired(w.k9FromWave, w.k9Every, w.k9Max),
         };
-        std::array<int, 9> specCount{};
+        std::array<int, 10> specCount{};
         while (slots > 0) {
             bool assigned = false;
             for (std::size_t k = 0; k < specType.size() && slots > 0; ++k) {
@@ -1011,6 +1013,7 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
     g = SoldierState{};
     g.type = type;
     g.figure.bulk = enemyBulk(type);
+    g.figure.quadruped = isQuadrupedEnemy(type);
     g.figure.pos = pos;
     g.figure.yaw = facing;
     g.figure.stride = 0.0f;
@@ -1095,6 +1098,13 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
         intern.guaranteedLoot = true;
         speed = values_->commanderVex.walkSpeed;
         break;
+    case EnemyType::K9:
+        g.health = values_->k9.health;
+        intern.jukeSide = rng_.nextInt(2) == 0 ? 1.0f : -1.0f;
+        intern.jukeTimer = values_->k9.zigzagInterval;
+        intern.shoutTimer = rng_.range(0.4f, 1.2f);
+        speed = values_->k9.walkSpeed;
+        break;
     }
     intern.maxHealth = g.health;
     g.maxHealth = g.health;
@@ -1105,7 +1115,7 @@ int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
     // Climbable enemy types: agile melee & infantry (Rusher, Soldier, Infiltrator, Bomber, Phantom).
     // Heavily armored / shield-bearing / ranged specialists intentionally do not climb.
     const bool canClimb = type == EnemyType::Rusher || type == EnemyType::Soldier || type == EnemyType::Infiltrator ||
-                          type == EnemyType::Bomber || type == EnemyType::Phantom;
+                          type == EnemyType::Bomber || type == EnemyType::Phantom || type == EnemyType::K9;
     Navigation& targetNav = navFor(type);
     const bool avoidBldgs = type == EnemyType::Sniper || type == EnemyType::CommanderVex;
     intern.agent = targetNav.addAgent(pos, speed, avoidBldgs, canClimb); // Sniper & VEX never enter buildings

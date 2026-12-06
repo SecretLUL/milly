@@ -557,7 +557,8 @@ SoundBuffer generateSound(SoundId sound) {
         if (generateTrackSoundEquipment(sound, pcm) || generateTrackSoundEvents(sound, pcm) ||
             generateTrackSoundCoopPing(sound, pcm) ||
             generateTrackSoundFieldNew(sound, pcm) || generateTrackSoundKsAirstrike(sound, pcm) ||
-            generateTrackSoundKsTurret(sound, pcm) || generateTrackSoundKsJuggernaut(sound, pcm)) {
+            generateTrackSoundKsTurret(sound, pcm) || generateTrackSoundKsJuggernaut(sound, pcm) ||
+            generateTrackSoundKsK9(sound, pcm)) {
             SoundBuffer buf;
             buf.channels = pcm.channels > 0 ? pcm.channels : 1;
             buf.data = std::move(pcm.data);

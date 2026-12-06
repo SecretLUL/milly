@@ -195,6 +195,9 @@ enum class EventKind : std::uint8_t {
     CrownLost,            // v3.0 M6: Co-op bleedout lost The Crown (player = slot, value = lostStacks)
     DictatorChosen,       // v3.0 M6: Dictator picked next-wave mutator (value = ChaosMutator, player = slot)
     VexCannonShot,        // v3.0 M6: Commander VEX Mode heavy cannon shot (pos = muzzle, direction = dir)
+    K9Bark,               // K9 dog bark/growl warning (value: 0=enemy bark, 1=friendly deploy whistle+bark, 2=friendly bark, 3=enemy growl)
+    K9Bite,               // K9 lunge/bite impact (value: 0=enemy bite, 1=friendly bite)
+    K9Whine,              // K9 defeated/expired yelp (value: 0=enemy, 1=friendly)
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).

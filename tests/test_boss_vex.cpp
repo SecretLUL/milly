@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 3);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 21); // v21: FN SCAR-H (18th weapon)
+    CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");
@@ -238,7 +238,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
 
 TEST_CASE("VEX M1 Type & Geometry: ~6.52 m giant body height without affecting existing enemies & 4 module OBBs") {
     CHECK(static_cast<int>(EnemyType::CommanderVex) == 12);
-    CHECK(ENEMY_TYPE_COUNT == 13);
+    CHECK(ENEMY_TYPE_COUNT == 14);
     CHECK(isBossEnemy(EnemyType::CommanderVex));
     CHECK(isFinalBoss(EnemyType::CommanderVex));
     CHECK(isSpecialistEnemy(EnemyType::CommanderVex));

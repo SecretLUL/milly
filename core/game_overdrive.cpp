@@ -898,6 +898,7 @@ void Game::refreshAllEnemySpeeds() {
         else if (g.type == EnemyType::Pyro) speed = intern.urgent ? values_->pyro.runSpeed : values_->pyro.walkSpeed;
         else if (g.type == EnemyType::Phantom) speed = intern.urgent ? values_->phantom.runSpeed : values_->phantom.walkSpeed;
         else if (g.type == EnemyType::Technician) speed = intern.urgent ? values_->technician.runSpeed : values_->technician.walkSpeed;
+        else if (g.type == EnemyType::K9) speed = intern.urgent ? values_->k9.runSpeed : values_->k9.walkSpeed;
         else if (g.type == EnemyType::CommanderVex) {
             const std::uint8_t ph = (s_.vex.active && s_.vex.soldierIndex == static_cast<int>(i)) ? s_.vex.phase : 1;
             speed = vexMoveSpeedForPhase(ph);

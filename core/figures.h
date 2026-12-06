@@ -57,6 +57,8 @@ struct Figure {
     float scale = 1.0f;
     // Climb ratio (0 = normal, 1 = mantling over a ledge or onto a container).
     float climb = 0.0f;
+    // Quadruped anatomy flag (EnemyType::K9). Derived from EnemyType, not sent over the network.
+    bool quadruped = false;
 };
 
 struct FigurePart {
@@ -68,7 +70,11 @@ struct FigurePart {
 using FigurePose = std::array<FigurePart, PARTS_PER_FIGURE>;
 
 // Computes the world transforms of all 15 parts from position, yaw, and walk phase.
+// When figure.quadruped is true, delegates to computeK9Pose(figure) for compact quadruped hitboxes.
 FigurePose computePose(const Figure& figure);
+
+// Computes compact quadruped K9 dog hitboxes (low profile ~0.65-0.78 m tall, ~0.95 m long).
+FigurePose computeK9Pose(const Figure& figure);
 
 // Visual-only: adjusts the 6 leg parts so legs step in the actual movement direction
 // (forward = 1, backward = -1, side = +1 left / -1 right).

@@ -29,6 +29,7 @@ const char* enemyName(EnemyType type, bool dummy) {
     if (type == EnemyType::Phantom) return T("bosses.phantom", "Phantom");
     if (type == EnemyType::Technician) return T("bosses.technician", "Technician");
     if (type == EnemyType::CommanderVex) return T("bosses.commander_vex", "Commander VEX");
+    if (type == EnemyType::K9) return T("sandbox.k9", "K9 Dog");
     return Tw("Mercenary");
 }
 
@@ -38,6 +39,7 @@ Color enemyAccentColor(EnemyType type) {
     if (type == EnemyType::Technician) return Color{88, 198, 255, 255};
     if (type == EnemyType::CommanderVex) return Color{255, 68, 52, 255};
     if (type == EnemyType::Juggernaut) return Color{255, 206, 72, 255};
+    if (type == EnemyType::K9) return Color{255, 78, 62, 255};
     return Color{255, 125, 105, 255};
 }
 
@@ -130,6 +132,7 @@ const char* enemyIcon(EnemyType type, bool dummy) {
     if (type == EnemyType::Phantom) return "enemy_phantom";
     if (type == EnemyType::Technician) return "enemy_technician";
     if (type == EnemyType::CommanderVex) return "enemy_vex";
+    if (type == EnemyType::K9) return "enemy_k9";
     return "enemy_soldier";
 }
 
@@ -147,6 +150,7 @@ const char* sourceIcon(const KillFeedEntry& k) {
         case static_cast<int>(KillstreakKind::HunterDrones): return "streak_drones";
         case static_cast<int>(KillstreakKind::JuggernautSuit): return "weapon_minigun";
         case static_cast<int>(KillstreakKind::JammerPulse): return "streak_jammer_pulse";
+        case static_cast<int>(KillstreakKind::K9Unit): return "streak_k9";
         default: return "streak_mortar";
         }
     case KillSource::PlayerDowned: return "damage_player";
@@ -177,6 +181,12 @@ DownedFeedInfo describeDownedCause(const KillFeedEntry& k) {
         info.causeLabel = k.enemy == EnemyType::Phantom ? T("killfeed.cause_katana", "Katana")
                                                         : T("killfeed.cause_knife", "Knife");
         info.accent = enemyAccentColor(k.enemy);
+        break;
+    case DownedCause::EnemyK9:
+        info.hasEnemy = true;
+        info.causeIcon = "enemy_k9";
+        info.causeLabel = T("killfeed.cause_k9", "K9 Bite");
+        info.accent = enemyAccentColor(EnemyType::K9);
         break;
     case DownedCause::EnemyGrenade:
         info.hasEnemy = true;

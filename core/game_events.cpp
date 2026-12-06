@@ -1226,6 +1226,8 @@ bool Game::activateNewKillstreak(KillstreakKind kind, int slot) {
         return ksTurretActivate(kind, slot);
     case KillstreakKind::JuggernautSuit:
         return ksJuggernautActivate(kind, slot);
+    case KillstreakKind::K9Unit:
+        return ksK9Activate(kind, slot);
     default:
         return false;
     }

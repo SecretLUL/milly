@@ -286,6 +286,12 @@ enum class SoundId {
     VexCannonShot,
     ShotScarH,            // FN SCAR-H: deep, punchy 7.62x51mm NATO battle rifle shot
     ShotScarHSuppressed,  // derived from ShotScarH
+    K9BarkEnemy,          // Enemy K9 aggressive double-bark warning
+    K9Growl,              // Enemy K9 close snarl / lunge warning
+    K9Bite,               // K9 jaw snap / bite impact
+    K9DeployWhistle,      // Friendly K9 Unit deployment handler whistle + pack bark
+    K9BarkFriendly,       // Friendly K9 tactical bark
+    K9Whine,              // K9 defeated yelp
     COUNT,
 };
 

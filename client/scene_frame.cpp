@@ -706,8 +706,15 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
             return enemyColor(soldier.type, kind);
         };
         // Heavy armored without helmet: helmet was shot off.
-        const bool noHelmet = isHeavyArmored(soldier.type) && !soldier.helmet;
+        const bool noHelmet = (isHeavyArmored(soldier.type) && !soldier.helmet) || soldier.type == EnemyType::K9;
         if (soldier.alive) {
+            if (soldier.type == EnemyType::K9) {
+                drawK9Dog(frame.world, vfxNoShadow, soldier.figure.pos, soldier.figure.yaw, soldier.figure.walkPhase,
+                          soldier.figure.stride, soldier.figure.aim, soldier.throwRatio, soldier.hitFlash,
+                          soldier.burning, soldier.blinded, soldier.figure.scale, false /* enemy */, 1.0f,
+                          sceneGameTimeF);
+                continue;
+            }
             FigurePose pose = computePose(soldier.figure);
             // M5b: walking with weight, aiming, blinding, grenade throw; M5e: movement dir, look, pitch, breathing.
             if (!soldier.dummy) {
@@ -878,6 +885,12 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     continue;
                 }
                 if (noHelmet && kind == BodyPartKind::Helmet) continue;
+                if (soldier.type == EnemyType::K9) {
+                    const unsigned int c9 = blendColor(color(kind), 0x101215, fade * 0.65f);
+                    frame.world.push_back(makeInstance(soldier.parts[static_cast<std::size_t>(t)], c9,
+                                                       InstanceKind::Normal, Shape::Bevel));
+                    continue;
+                }
                 addEnemyPart(frame.world, soldier.parts[static_cast<std::size_t>(t)], kind, soldier.type, soldier.dummy,
                              soldier.armored, soldier.helmet, color(kind), 0.0f, false, fade, sceneGameTimeF);
             }
@@ -890,11 +903,22 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
             const BodyPartKind kind = PART_ORDER[t];
             if (kind == BodyPartKind::Weapon) {
-                drawEnemyWeapon(frame.world, world.values(), b.type, b.parts[static_cast<std::size_t>(t)], fade, sceneGameTimeF);
+                if (b.type != EnemyType::K9) {
+                    drawEnemyWeapon(frame.world, world.values(), b.type, b.parts[static_cast<std::size_t>(t)], fade,
+                                    sceneGameTimeF);
+                }
                 continue;
             }
-            if (kind == BodyPartKind::Helmet && isHeavyArmored(b.type) && !b.helmet) continue;
+            if (kind == BodyPartKind::Helmet && ((isHeavyArmored(b.type) && !b.helmet) || b.type == EnemyType::K9)) {
+                continue;
+            }
             const unsigned int col = enemyColor(b.type, kind);
+            if (b.type == EnemyType::K9) {
+                const unsigned int c9 = blendColor(col, 0x101215, fade * 0.65f);
+                frame.world.push_back(makeInstance(b.parts[static_cast<std::size_t>(t)], c9,
+                                                   InstanceKind::Normal, Shape::Bevel));
+                continue;
+            }
             addEnemyPart(frame.world, b.parts[static_cast<std::size_t>(t)], kind, b.type, false, false, b.helmet, col, 0.0f, false,
                          fade, sceneGameTimeF);
         }

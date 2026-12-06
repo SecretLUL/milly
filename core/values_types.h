@@ -103,8 +103,9 @@ enum class KillstreakKind : std::uint8_t {
     HunterDrones = 5,   // 3 kamikaze drones ([ks_drohnen])
     Napalm = 6,         // Laser-targeted fire carpet ([ks_napalm])
     JuggernautSuit = 7, // Suit with minigun + bonus armor ([ks_juggernaut])
+    K9Unit = 8,         // 3 friendly tactical K9 dogs for 30 s ([ks_k9])
 };
-inline constexpr int KILLSTREAK_COUNT = 8;
+inline constexpr int KILLSTREAK_COUNT = 9;
 inline constexpr int KILLSTREAK_SLOTS = 3;
 inline constexpr std::array<KillstreakKind, KILLSTREAK_SLOTS> DEFAULT_KILLSTREAKS = {
     KillstreakKind::Uav,

@@ -39,6 +39,7 @@ add_executable(milly_tests
   test_ks_turret.cpp
   test_ks_juggernaut.cpp
   test_ks_airstrike.cpp
+  test_k9.cpp
   test_navigation.cpp
   test_new_enemies.cpp
   test_trophies_hardcore.cpp
