@@ -286,6 +286,9 @@ enum class SoundId {
     VexCannonShot,
     ShotScarH,            // FN SCAR-H: deep, punchy 7.62x51mm NATO battle rifle shot
     ShotScarHSuppressed,  // derived from ShotScarH
+    CryoBurst,            // Cryo grenade: crystalline frost shatter + concussion thump
+    ThrowingKnifeThrow,   // Silent tactical blade whoosh
+    ThrowingKnifeStick,   // Crisp metallic/solid blade embed thud
     COUNT,
 };
 

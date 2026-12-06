@@ -226,9 +226,7 @@ bool Game::addCoopPlayer(int slot, const std::string& name, const Loadout& loado
     s_.player.health = s_.player.healthMax = pvpActive_ ? values_->pvp.maxHealth : pv.maxHealth;
     s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
     s_.player.fieldKind = static_cast<std::uint8_t>(loadout_.field);
-    s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
-                                 ? GRENADE_STIM
-                                 : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE : GRENADE_FLASH);
+    s_.player.tacticalKind = tacticalToGrenadeKind(loadout_.effectiveTactical());
     s_.player.fieldCharge = pvpActive_ ? 0.0f : std::clamp(values_->field.startCharge, 0.0f, 1.0f);
     refillWeapon();
     if (pvpActive_) {
@@ -1081,14 +1079,13 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
     activePlayer_ = -1;
     moveGrenades();
     moveFireZones();
+    moveSmoke();
     moveWorldObjects();
     movePings();
     if (pvpActive_) {
-        moveSmoke();
         updatePvpTick();
     } else if (map_.waves) {
         moveBarrels();
-        moveSmoke();
         moveLoot();
         moveHelmets();
         // Skeleton 29.11.2026: world ticks for new field equipment & killstreaks (activePlayer_ = -1).

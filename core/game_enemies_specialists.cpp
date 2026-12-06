@@ -111,7 +111,7 @@ bool Game::infiltratorThrowsSmoke(std::size_t index) {
     SoldierState& g = s_.soldiers[index];
     SoldierInternal& intern = soldiers_[index];
     const InfiltratorValues& in = values_->infiltrator;
-    if (intern.smokeUsed || enemiesStandStill_ || !g.alive) return false;
+    if (intern.smokeUsed || enemiesStandStill_ || !g.alive || intern.empDisruptTimer > 0.0f) return false;
     if (s_.player.dead || s_.player.downed || s_.player.bledOut) return false;
     if (coopActive_ && activePlayer_ >= 0 && !isPlayerTargetable(activePlayer_)) return false;
     if (in.smokeDuration <= 0.0f || in.smokeRadius <= 0.0f) return false;

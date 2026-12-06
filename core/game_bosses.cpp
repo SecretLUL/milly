@@ -499,7 +499,10 @@ bool Game::triggerPhantomTeleportCounter(std::size_t index, int shooterSlot) {
     const PhantomValues& ph = values_->phantom;
 
     if (!g.alive || g.type != EnemyType::Phantom || !map_.waves || enemiesStandStill_) return false;
-    if (intern.teleportCooldown > 0.0f || intern.katanaTimer >= 0.0f || intern.staggerTimer > 0.0f) return false;
+    if (intern.teleportCooldown > 0.0f || intern.katanaTimer >= 0.0f || intern.staggerTimer > 0.0f ||
+        intern.empDisruptTimer > 0.0f) {
+        return false;
+    }
     if (coopActive_ && !isPlayerTargetable(shooterSlot)) return false;
     if (!coopActive_ && (s_.player.dead || s_.player.downed || s_.player.bledOut)) return false;
 

@@ -52,15 +52,17 @@ enum class UnderbarrelKind : std::uint8_t { None, GrenadeLauncher, Shotgun };
 enum class ProjectileEffect : std::uint8_t { Explosion, Bolt, ExplosiveBolt, FlashBolt, SmokeBolt, Rocket };
 
 // Equipment types: Lethal (G), Tactical (Q), Field Upgrade (C).
-enum class LethalKind : std::uint8_t { Frag = 0, Molotov = 1, C4 = 2, Claymore = 3 };
-inline constexpr int LETHAL_COUNT = 4;
+enum class LethalKind : std::uint8_t { Frag = 0, Molotov = 1, C4 = 2, Claymore = 3, ThrowingKnife = 4 };
+inline constexpr int LETHAL_COUNT = 5;
 const char* lethalId(LethalKind kind);
 std::optional<LethalKind> lethalFromId(const std::string& id);
 
-enum class TacticalKind : std::uint8_t { Flash = 0, Smoke = 1, Stim = 2 };
-inline constexpr int TACTICAL_COUNT = 3;
+enum class TacticalKind : std::uint8_t { Flash = 0, Smoke = 1, Stim = 2, Emp = 3, Cryo = 4 };
+inline constexpr int TACTICAL_COUNT = 5;
 const char* tacticalId(TacticalKind kind);
 std::optional<TacticalKind> tacticalFromId(const std::string& id);
+int tacticalToGrenadeKind(TacticalKind kind);
+TacticalKind tacticalFromGrenadeKind(int grenadeKind);
 
 // Field Upgrade [C]. Numeric values are stored in saves/loadouts and over the network: never reorder, only append.
 enum class FieldUpgradeKind : std::uint8_t {

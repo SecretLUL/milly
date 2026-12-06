@@ -195,6 +195,9 @@ enum class EventKind : std::uint8_t {
     CrownLost,            // v3.0 M6: Co-op bleedout lost The Crown (player = slot, value = lostStacks)
     DictatorChosen,       // v3.0 M6: Dictator picked next-wave mutator (value = ChaosMutator, player = slot)
     VexCannonShot,        // v3.0 M6: Commander VEX Mode heavy cannon shot (pos = muzzle, direction = dir)
+    CryoBurst,            // Cryo grenade frost/concussion detonation (pos = center, strength = radius)
+    ThrowingKnifeThrow,   // Silent throwing knife release (pos = eye)
+    ThrowingKnifeStick,   // Throwing knife sticks into surface or hits target (pos = impact, normal = surface normal)
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).

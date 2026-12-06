@@ -4,6 +4,7 @@
 
 #include "helpers.h"
 #include "core/build.h"
+#include "core/progress.h"
 
 #include <cmath>
 #include <memory>
@@ -551,4 +552,168 @@ TEST_CASE("Integration: [E] priority (Supply > Field Box > Rental Weapon > Plate
         if (hasEvent(*hcGame, EventKind::PlateDone)) break;
     }
     CHECK(hcGame->state().player.armor == doctest::Approx(expectedPlate));
+}
+
+TEST_CASE("EMP Grenade: stuns enemies, reveals Infiltrator, opens Shieldbearer shield, disables Technician drone") {
+    const auto values = loadTestValues();
+    Loadout l;
+    l.tactical = TacticalKind::Emp;
+    auto game = gameWithLoadout(l, values, true);
+    REQUIRE(game->state().player.tacticalKind == GRENADE_EMP);
+
+    const int shield = game->spawnEnemy(EnemyType::Shieldbearer, {0.0f, 0.0f, 5.5f}, PI);
+    const int inf = game->spawnEnemy(EnemyType::Infiltrator, {1.5f, 0.0f, 5.5f}, PI);
+    const int tech = game->spawnEnemy(EnemyType::Technician, {-1.5f, 0.0f, 5.5f}, PI);
+    REQUIRE(shield >= 0);
+    REQUIRE(inf >= 0);
+    REQUIRE(tech >= 0);
+    REQUIRE(game->state().soldiers[static_cast<std::size_t>(tech)].droneActive);
+
+    // Hold and release [Q] to throw EMP grenade downward so it lands among the enemies.
+    const int tactBefore = game->state().player.tacticalGrenades;
+    game->step({BTN_TACTICAL, 0.0f, -0.45f});
+    CHECK(game->state().player.tacticalGrenades == tactBefore - 1);
+    game->step({0, 0.0f, -0.45f});
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_EMP);
+    CHECK_FALSE(game->state().grenades.back().fromEnemy);
+
+    bool detonated = false;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game->step({0, 0.0f, -0.45f});
+        if (hasEvent(*game, EventKind::EmpExplosion)) {
+            detonated = true;
+            break;
+        }
+    }
+    REQUIRE(detonated);
+
+    const SoldierState& sShield = game->state().soldiers[static_cast<std::size_t>(shield)];
+    const SoldierState& sInf = game->state().soldiers[static_cast<std::size_t>(inf)];
+    const SoldierState& sTech = game->state().soldiers[static_cast<std::size_t>(tech)];
+    CHECK(sShield.staggered);
+    CHECK(sShield.shieldOpen >= 0.9f);
+    CHECK(sInf.staggered);
+    CHECK(sInf.empDisrupted > 2.0f);
+    CHECK(sTech.staggered);
+    CHECK((!sTech.droneActive || sTech.droneHpFraction < 0.9f));
+}
+
+TEST_CASE("Cryo Grenade: emits CryoBurst, chills enemies, and heavily slows Rusher movement") {
+    const auto values = loadTestValues();
+    Loadout l;
+    l.tactical = TacticalKind::Cryo;
+    auto game = gameWithLoadout(l, values, true);
+    REQUIRE(game->state().player.tacticalKind == GRENADE_CRYO);
+
+    const int rusher = game->spawnEnemy(EnemyType::Rusher, {0.0f, 0.0f, 5.5f}, PI);
+    REQUIRE(rusher >= 0);
+    const float hpBefore = game->state().soldiers[static_cast<std::size_t>(rusher)].health;
+
+    // Throw Cryo grenade into the Rusher.
+    game->step({BTN_TACTICAL, 0.0f, -0.45f});
+    game->step({0, 0.0f, -0.45f});
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_CRYO);
+
+    bool burst = false;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game->step({0, 0.0f, -0.45f});
+        if (hasEvent(*game, EventKind::CryoBurst)) {
+            burst = true;
+            break;
+        }
+    }
+    REQUIRE(burst);
+    const SoldierState& sRusher = game->state().soldiers[static_cast<std::size_t>(rusher)];
+    CHECK(sRusher.cryoSlow > 2.5f);
+    CHECK(sRusher.health < hpBefore);
+
+    // After cryo duration expires, cryoSlow returns to 0.
+    runTicks(*game, 0, seconds(values->cryoGrenade.slowDuration + 0.5f));
+    CHECK(game->state().soldiers[static_cast<std::size_t>(rusher)].cryoSlow == doctest::Approx(0.0f));
+}
+
+TEST_CASE("Throwing Knife: silent 1-hit kill on Soldier, sticks on miss, and retrievable on walk-over") {
+    const auto values = loadTestValues();
+    Loadout l;
+    l.lethal = LethalKind::ThrowingKnife;
+    auto game = gameWithLoadout(l, values, true);
+    REQUIRE(game->state().player.lethalKind == static_cast<std::uint8_t>(LethalKind::ThrowingKnife));
+
+    // 1. Direct body hit kills a regular Soldier in 1 hit and drops a retrievable knife.
+    const int soldier = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 10.0f}, PI);
+    REQUIRE(soldier >= 0);
+    const AimAngles aim = aimAt(*game, Vec3{0.0f, 1.20f, 10.0f});
+    const int ammoStart = game->state().player.fragGrenades;
+    REQUIRE(ammoStart >= 2);
+    game->step({BTN_GRENADE, aim.yaw, aim.pitch});
+    CHECK(hasEvent(*game, EventKind::ThrowingKnifeThrow));
+    CHECK(game->state().player.fragGrenades == ammoStart - 1);
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_THROWING_KNIFE);
+
+    bool stuck = false;
+    for (int t = 0; t < seconds(2.0f); ++t) {
+        game->step({0, aim.yaw, aim.pitch});
+        if (hasEvent(*game, EventKind::ThrowingKnifeStick)) {
+            stuck = true;
+            break;
+        }
+    }
+    REQUIRE(stuck);
+    CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(soldier)].alive);
+    REQUIRE_FALSE(game->state().worldObjects.empty());
+    CHECK(game->state().worldObjects.back().kind == WorldObjectKind::ThrowingKnife);
+
+    // 2. Walk over the dropped knife -> retrieve +1 lethal ammo and remove WorldObject!
+    const Vec3 dropPos = game->state().worldObjects.back().pos;
+    runTicks(*game, 0, seconds(0.3f));
+    game->teleportPlayer({dropPos.x, 0.0f, dropPos.z}, 0.0f);
+    bool picked = false;
+    for (int t = 0; t < 15; ++t) {
+        game->step({});
+        if (hasEvent(*game, EventKind::Pickup)) {
+            picked = true;
+            break;
+        }
+    }
+    CHECK(picked);
+    CHECK(game->state().player.fragGrenades == ammoStart);
+    CHECK(game->state().worldObjects.empty());
+
+    // 3. Throw into the ground (miss) -> sticks as WorldObjectKind::ThrowingKnife.
+    game->step({BTN_GRENADE, 0.0f, -0.55f});
+    CHECK(game->state().player.fragGrenades == ammoStart - 1);
+    for (int t = 0; t < seconds(1.5f); ++t) {
+        game->step({0, 0.0f, -0.55f});
+        if (!game->state().worldObjects.empty()) break;
+    }
+    REQUIRE(game->state().worldObjects.size() == 1);
+    CHECK(game->state().worldObjects[0].kind == WorldObjectKind::ThrowingKnife);
+}
+
+TEST_CASE("New equipment: loadout text & unlock progression round-trip") {
+    const auto values = loadTestValues();
+    Loadout l;
+    l.lethal = LethalKind::ThrowingKnife;
+    l.tactical = TacticalKind::Cryo;
+    const std::string text = toText(l);
+    const Loadout parsed = loadoutFromText(text);
+    CHECK(parsed.lethal == LethalKind::ThrowingKnife);
+    CHECK(parsed.tactical == TacticalKind::Cryo);
+
+    Loadout l2;
+    l2.tactical = TacticalKind::Emp;
+    CHECK(loadoutFromText(toText(l2)).tactical == TacticalKind::Emp);
+
+    Progress p;
+    p.playerXp = 0;
+    CHECK_FALSE(isLethalUnlocked(*values, p, LethalKind::ThrowingKnife));
+    CHECK_FALSE(isTacticalUnlocked(*values, p, TacticalKind::Emp));
+    CHECK_FALSE(isTacticalUnlocked(*values, p, TacticalKind::Cryo));
+    p.playerXp = 2000000; // high level -> all unlocked
+    CHECK(isLethalUnlocked(*values, p, LethalKind::ThrowingKnife));
+    CHECK(isTacticalUnlocked(*values, p, TacticalKind::Emp));
+    CHECK(isTacticalUnlocked(*values, p, TacticalKind::Cryo));
 }

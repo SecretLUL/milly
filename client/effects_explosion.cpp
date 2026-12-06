@@ -364,6 +364,34 @@ void Effects::updateBurningEnemies(const World& world, double startTime) {
         const SoldierState& g = soldiers[i];
         if (g.alive) {
             afterburnUntil_[i] = -1.0;
+            if (g.cryoSlow > 0.01f && rand01() < 0.45f) {
+                // Drifting frost crystals & icy mist on Cryo-slowed enemies.
+                Particle& t = particles_.emplace_back();
+                t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                t.duration = randRange(0.35f, 0.65f);
+                t.pos = g.figure.pos + Vec3{randRange(-0.32f, 0.32f), randRange(0.35f, 1.65f), randRange(-0.32f, 0.32f)};
+                t.vel = {randRange(-0.35f, 0.35f), randRange(-0.45f, 0.25f), randRange(-0.35f, 0.35f)};
+                t.drag = 1.6f;
+                t.gravity = 0.6f;
+                t.shape = {0.018f, 0.018f, 0.040f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(rand01() < 0.5f ? 0xDCF9FFu : 0x66DCFFu, t.color);
+            }
+            if (g.empDisrupted > 0.01f && rand01() < 0.38f) {
+                // Electric cyan EMP arcs crackling on EMP-stunned / revealed enemies.
+                Particle& t = particles_.emplace_back();
+                t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                t.duration = randRange(0.14f, 0.28f);
+                t.pos = g.figure.pos + Vec3{randRange(-0.30f, 0.30f), randRange(0.40f, 1.65f), randRange(-0.30f, 0.30f)};
+                t.vel = {randRange(-1.4f, 1.4f), randRange(0.3f, 1.8f), randRange(-1.4f, 1.4f)};
+                t.drag = 3.0f;
+                t.gravity = 0.2f;
+                t.shape = {0.012f, 0.012f, 0.075f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(rand01() < 0.5f ? 0x5CF2FFu : 0x2C9CFFu, t.color);
+            }
             if (g.burning > 0.0f) {
                 // Two flames per tick at random spots on the body, plus smoke above the head.
                 // Tapers off during the last half-second of burn time.

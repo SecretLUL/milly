@@ -87,6 +87,9 @@ bool isEventForPlayer(const Event& e, int slot) {
     case EventKind::SentryShot:
     case EventKind::DroneExplosion:
     case EventKind::EmpExplosion:
+    case EventKind::CryoBurst:
+    case EventKind::ThrowingKnifeThrow:
+    case EventKind::ThrowingKnifeStick:
     case EventKind::VexAnnounce:
     case EventKind::VexLanding:
     case EventKind::VexPhaseChange:

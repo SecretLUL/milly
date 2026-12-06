@@ -39,16 +39,19 @@ constexpr std::array<WeaponClass, 3> PVP_MIRROR_SECONDARIES = {
     WeaponClass::Revolver,
 };
 
-constexpr std::array<LethalKind, 3> PVP_MIRROR_LETHALS = {
+constexpr std::array<LethalKind, 4> PVP_MIRROR_LETHALS = {
     LethalKind::Frag,
     LethalKind::Molotov,
     LethalKind::C4,
+    LethalKind::ThrowingKnife,
 };
 
-constexpr std::array<TacticalKind, 3> PVP_MIRROR_TACTICALS = {
+constexpr std::array<TacticalKind, 5> PVP_MIRROR_TACTICALS = {
     TacticalKind::Flash,
     TacticalKind::Smoke,
     TacticalKind::Stim,
+    TacticalKind::Emp,
+    TacticalKind::Cryo,
 };
 
 void stripPvpBannedAttachments(Build& b, const Values& values) {
@@ -313,10 +316,7 @@ void Game::startPvpRound(int roundNum) {
         s_.player.fragGrenades = pv.lethalCount;
         s_.player.tacticalGrenades = pv.tacticalCount;
         s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
-        s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
-                                     ? GRENADE_STIM
-                                     : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE
-                                                                                                      : GRENADE_FLASH);
+        s_.player.tacticalKind = tacticalToGrenadeKind(loadout_.effectiveTactical());
         s_.player.fieldCharge = 0.0f;
 
         refillWeapon();

@@ -802,6 +802,15 @@ TEST_CASE("Workbench: every part moves an overview bar or appears under Extra ch
     for (const ExtraStatChange& ae : extraStatChanges(quiet, m4)) {
         if (std::string(ae.id) == "loudness" || std::string(ae.id) == "lautstaerke") CHECK(ae.rating < 0);
     }
+
+    // 2.5x Scope (-25% Scope Camera Kick): produces a clear positive (+) gain on the Control coreBar.
+    const WeaponValues m4Scope25 = computeWeapon(values, buildWith(values, {"scope_2_5x"}), WeaponClass::AssaultRifle);
+    const std::size_t controlIdx = static_cast<std::size_t>(CoreBarKind::Control);
+    const auto m4BaseBars = coreBars(m4);
+    const auto m4ScopeBars = coreBars(m4Scope25);
+    CHECK(m4Scope25.adsCameraKickFactor == doctest::Approx(0.75f));
+    CHECK(m4ScopeBars[controlIdx].value - m4BaseBars[controlIdx].value >= 1.0f);
+    CHECK(m4ScopeBars[controlIdx].ratio > m4BaseBars[controlIdx].ratio);
 }
 
 // ---------------------------------------------------------------------------

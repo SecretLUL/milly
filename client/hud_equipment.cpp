@@ -262,6 +262,20 @@ void drawHudEquipment(const HudContext& ctx) {
         const int slot = std::clamp(static_cast<int>(ctx.extras.ownSlot), 0, MAX_COOP_PLAYERS - 1);
         const std::uint16_t ownBit = static_cast<std::uint16_t>(1u << slot);
         for (const WorldObject& obj : gs.worldObjects) {
+            if (obj.kind == WorldObjectKind::ThrowingKnife &&
+                static_cast<LethalKind>(ps.lethalKind) == LethalKind::ThrowingKnife &&
+                obj.owner == ctx.extras.ownSlot) {
+                const float dist = length(obj.pos - ps.pos);
+                if (dist > 14.0f || dist < 0.8f) continue;
+                float px = 0.0f, py = 0.0f;
+                if (!projectPoint(ctx.camera, aspect, obj.pos + Vec3{0.0f, 0.35f, 0.0f}, &px, &py)) continue;
+                if (px < 0.05f || px > 0.95f || py < 0.08f || py > 0.92f) continue;
+                const float alpha = std::clamp(1.0f - (dist - 9.0f) / 5.0f, 0.30f, 0.90f);
+                const float ih = std::round(18.0f * m);
+                ico.drawCentered("grenade_throwing_knife", px * static_cast<float>(ctx.width),
+                                 py * static_cast<float>(ctx.height), ih, withAlpha(WHITE_COL, alpha));
+                continue;
+            }
             if (obj.kind != WorldObjectKind::AmmoCrate && obj.kind != WorldObjectKind::PlateCrate) continue;
             if (obj.charges <= 0) continue;
             if ((obj.usedMask & ownBit) != 0u) continue;

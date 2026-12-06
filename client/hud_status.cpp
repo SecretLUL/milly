@@ -972,14 +972,20 @@ void drawAmmoAndWeapons(const HudFrame& f) {
             f.ico.drawWithShadow(name, x, rowY, gh, color);
             x -= 20.0f * f.m;
         };
-        const char* tactIco = f.hs.tacticalKind == GRENADE_STIM
-                                  ? "tactical_stim"
-                                  : (f.hs.tacticalKind == GRENADE_SMOKE ? "grenade_smoke" : "grenade_flash");
+        const char* tactIco = "grenade_flash";
+        switch (tacticalFromGrenadeKind(f.hs.tacticalKind)) {
+        case TacticalKind::Smoke: tactIco = "grenade_smoke"; break;
+        case TacticalKind::Stim: tactIco = "tactical_stim"; break;
+        case TacticalKind::Emp: tactIco = "grenade_emp"; break;
+        case TacticalKind::Cryo: tactIco = "grenade_cryo"; break;
+        case TacticalKind::Flash: break;
+        }
         const char* lethalIco = "grenade_frag";
         switch (static_cast<LethalKind>(std::clamp(static_cast<int>(f.hs.lethalKind), 0, LETHAL_COUNT - 1))) {
         case LethalKind::Molotov: lethalIco = "grenade_molotov"; break;
         case LethalKind::C4: lethalIco = "grenade_c4"; break;
         case LethalKind::Claymore: lethalIco = "grenade_claymore"; break;
+        case LethalKind::ThrowingKnife: lethalIco = "grenade_throwing_knife"; break;
         case LethalKind::Frag: break;
         }
         grenade(tactIco, f.hs.tacticalGrenades, KeyAction::Tactical);
@@ -1720,11 +1726,17 @@ void drawControlHints(const HudFrame& f) {
         case LethalKind::Molotov: lethalText = Tw("Molotov"); break;
         case LethalKind::C4: lethalText = Tw("C4 Charge"); break;
         case LethalKind::Claymore: lethalText = Tw("Claymore Mine"); break;
+        case LethalKind::ThrowingKnife: lethalText = T("equipment.throwing_knife_long", "Throwing Knife"); break;
         case LethalKind::Frag: break;
         }
-        const char* tactText = ps.tacticalKind == GRENADE_STIM
-                                   ? Tw("Stim Shot")
-                                   : (ps.tacticalKind == GRENADE_SMOKE ? Tw("Smoke Grenade") : Tw("Flashbang"));
+        const char* tactText = Tw("Flashbang");
+        switch (tacticalFromGrenadeKind(ps.tacticalKind)) {
+        case TacticalKind::Smoke: tactText = Tw("Smoke Grenade"); break;
+        case TacticalKind::Stim: tactText = Tw("Stim Shot"); break;
+        case TacticalKind::Emp: tactText = T("equipment.emp_grenade", "EMP Grenade"); break;
+        case TacticalKind::Cryo: tactText = T("equipment.cryo_grenade", "Cryo Grenade"); break;
+        case TacticalKind::Flash: break;
+        }
         list.push_back({keyShort(f, KeyAction::Grenade), lethalText});
         list.push_back({keyShort(f, KeyAction::Tactical), tactText});
         list.push_back({keyShort(f, KeyAction::Knife), Tw("Knife")});

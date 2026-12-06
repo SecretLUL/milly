@@ -191,9 +191,7 @@ void Game::setLoadout(const Loadout& loadout) {
     computeWeapons();
     s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
     s_.player.fieldKind = static_cast<std::uint8_t>(loadout_.field);
-    s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
-                                 ? GRENADE_STIM
-                                 : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE : GRENADE_FLASH);
+    s_.player.tacticalKind = tacticalToGrenadeKind(loadout_.effectiveTactical());
     refillWeapon();
     if (map_.waves && s_.waves.phase == WavePhase::Prep) equip();
 }

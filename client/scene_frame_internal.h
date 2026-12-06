@@ -20,6 +20,8 @@ namespace milly::scene_internal {
 inline unsigned int grenadeColor(int kind) {
     if (kind == GRENADE_FLASH) return 0x8C9096;
     if (kind == GRENADE_SMOKE) return 0x5E6B55;
+    if (kind == GRENADE_EMP) return 0x223854;
+    if (kind == GRENADE_CRYO) return 0x4BB8E8;
     return 0x3B4A2E;
 }
 
@@ -50,7 +52,7 @@ void reactToHit(FigurePose& pose, const SoldierState& s);
 void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion& m);
 void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
                   bool armoredDummy, bool withHelmet, unsigned int baseColor, float flash, bool alive,
-                  float fade, float time = 0.0f, bool gasMask = false);
+                  float fade, float time = 0.0f, bool gasMask = false, float frost = 0.0f);
 void addShield(std::vector<Instance>& world, const SoldierState& soldier);
 void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, EnemyType type, const Mat4& transform,
                      float fade = 0.0f, float spinAngle = 0.0f, float heat = 0.0f, bool pyroTankIntact = true,

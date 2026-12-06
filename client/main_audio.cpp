@@ -633,6 +633,9 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::FieldCratePlace:
         case EventKind::FieldCrateUse:
         case EventKind::RocketLaunch:
+        case EventKind::CryoBurst:
+        case EventKind::ThrowingKnifeThrow:
+        case EventKind::ThrowingKnifeStick:
         case EventKind::SpecialWaveAnnounce:
         case EventKind::ContractStart:
         case EventKind::ContractComplete:

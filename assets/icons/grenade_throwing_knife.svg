@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "grenade_throwing_knife". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" fill-rule="evenodd" d="M21.500 2.500L11 8.500l-1.800 3.200-6.200 6.200 3.100 3.100 6.200-6.200 3.200-1.800z M6.800 17.800a1.100 1.100 0 1 1 1.550-1.550 1.100 1.100 0 0 1-1.550 1.550z"/>
+<path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" d="M3 10.500l3.200-3.200 M13.500 21l3.200-3.200"/>
+</svg>
