@@ -427,6 +427,7 @@ struct Grenade {
     EnemyType ownerEnemy = EnemyType::Soldier; // server/core-only: which enemy threw/fired this projectile
     bool isClusterChild = false;               // server/core-only: prevents recursive cluster splits
     std::uint8_t bonusCluster = 0;             // server/core-only: extra mini-grenades on detonation
+    bool fireZone = false;                     // server/core-only: spawns lingering fire zone on impact
 };
 
 // Smoke cloud from a smoke grenade.

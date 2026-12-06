@@ -206,10 +206,10 @@ float weightFactor(float perKg, float weight) {
 // The config file
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slots for assault rifle") {
+TEST_CASE("Attachments: file contains 43 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 42 parts (incl. 7 lightweight & mobility parts), 41 camos, 10 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 93);
+    // 43 parts (incl. 7 lightweight & mobility parts + 2 conversion kits), 41 camos, 10 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 94);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
@@ -223,7 +223,7 @@ TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slot
     CHECK(perSlot[Slot::Grip] == 3);
     CHECK(perSlot[Slot::SideRail] == 3);
     CHECK(perSlot[Slot::Trigger] == 2);
-    CHECK(perSlot[Slot::ConversionKit] == 1);
+    CHECK(perSlot[Slot::ConversionKit] == 2);
     CHECK(perSlot[Slot::Cosmetic] == 41);
     CHECK(perSlot[Slot::Charm] == 10);
     for (const AttachmentValues& a : values.attachments) {
@@ -235,17 +235,17 @@ TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slot
     }
 }
 
-TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 24 parts (plus cosmetics)") {
+TEST_CASE("Attachments: SMG 39, Shotgun 34, and Pistol 25 parts (plus cosmetics)") {
     const Values& values = *baseValues();
     auto withoutCosmetics = [&](WeaponClass k) {
         int n = 0;
         for (const AttachmentValues* a : partsFor(values, k)) n += isCosmeticSlot(a->slot) ? 0 : 1;
         return n;
     };
-    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 42);
-    CHECK(withoutCosmetics(WeaponClass::Smg) == 38);
-    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 33);
-    CHECK(withoutCosmetics(WeaponClass::Pistol) == 24);
+    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 43);
+    CHECK(withoutCosmetics(WeaponClass::Smg) == 39);
+    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 34);
+    CHECK(withoutCosmetics(WeaponClass::Pistol) == 25);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
         CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 51);
     }
@@ -327,7 +327,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 94);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 95);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
@@ -1731,4 +1731,197 @@ TEST_CASE("Bot: fights on shooting range with full build, uses underbarrel and f
     CHECK(modeSwitches > 0);
     // With a different weapon the same recording plays out differently: the build belongs to the recording.
     CHECK(play(Loadout{}, nullptr, nullptr, nullptr) != a);
+}
+
+TEST_CASE("Conversion Kits: all 15 single-kit weapons now have 2 distinct kits with core gameplay mechanics") {
+    const Values& values = *baseValues();
+
+    struct KitSpec {
+        WeaponClass wc;
+        const char* id;
+    };
+    const KitSpec expectedKits[] = {
+        {WeaponClass::AssaultRifle, "conv_m4_9mm"},
+        {WeaponClass::ScarH, "conv_scar_556"},
+        {WeaponClass::AssaultRifleSilenced, "conv_val_sr3m"},
+        {WeaponClass::Smg, "conv_mp5_sd"},
+        {WeaponClass::P90, "conv_p90_carbine"},
+        {WeaponClass::Vector, "conv_vector_burst"},
+        {WeaponClass::Shotgun, "conv_r870_slug"},
+        {WeaponClass::Dmr, "conv_sks_paratrooper"},
+        {WeaponClass::Lmg, "conv_m249_stanag"},
+        {WeaponClass::Pistol, "conv_g17_race"},
+        {WeaponClass::Deagle, "conv_deagle_357"},
+        {WeaponClass::GrenadeLauncher, "conv_m32_airburst"},
+        {WeaponClass::Crossbow, "conv_crossbow_compound"},
+        {WeaponClass::Rpg, "conv_rpg_thermobaric"},
+        {WeaponClass::Flamethrower, "conv_flame_gel"},
+    };
+
+    auto conversionCount = [&](WeaponClass wc) {
+        int n = 0;
+        for (const AttachmentValues* a : partsFor(values, wc)) {
+            if (a->slot == Slot::ConversionKit) ++n;
+        }
+        return n;
+    };
+
+    for (const KitSpec& spec : expectedKits) {
+        CAPTURE(weaponId(spec.wc));
+        CAPTURE(spec.id);
+        CHECK(conversionCount(spec.wc) == 2);
+        const AttachmentValues* kit = findAttachment(values, spec.id, spec.wc);
+        REQUIRE(kit != nullptr);
+        CHECK(kit->slot == Slot::ConversionKit);
+        CHECK(hasAdvantage(*kit));
+        CHECK_FALSE(kit->model.empty());
+    }
+    // Untouched weapons retain their exact conversion counts.
+    CHECK(conversionCount(WeaponClass::Aa12) == 0);
+    CHECK(conversionCount(WeaponClass::Sniper) == 2);
+    CHECK(conversionCount(WeaponClass::Revolver) == 2);
+
+    // 1. M4A1 9mm SMG: 32-rd mag, faster RPM, less recoil, lighter.
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const WeaponValues kit = computeWeapon(values, buildWith(values, {"conv_m4_9mm"}, WeaponClass::AssaultRifle),
+                                               WeaponClass::AssaultRifle);
+        CHECK(kit.magazine == 32);
+        CHECK(kit.fireRate > base.fireRate * 1.15f);
+        CHECK(kit.recoilUp < base.recoilUp * 0.75f);
+        CHECK(kit.rangeFull < base.rangeFull);
+    }
+
+    // 2. SCAR-L 5.56mm: 30-rd mag, faster RPM, lighter, lower per-shot damage.
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::ScarH);
+        const WeaponValues kit =
+            computeWeapon(values, buildWith(values, {"conv_scar_556"}, WeaponClass::ScarH), WeaponClass::ScarH);
+        CHECK(kit.magazine == 30);
+        CHECK(kit.fireRate > base.fireRate * 1.20f);
+        CHECK(kit.recoilUp < base.recoilUp * 0.75f);
+        CHECK(kit.damage < base.damage);
+        CHECK(kit.totalWeight < base.totalWeight);
+    }
+
+    // 3. AS VAL SR-3M: removes integral suppressor, loud Shot event, faster fire rate & ADS.
+    {
+        const Build b = buildWith(values, {"conv_val_sr3m"}, WeaponClass::AssaultRifleSilenced);
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifleSilenced);
+        const WeaponValues kit = computeWeapon(values, b, WeaponClass::AssaultRifleSilenced);
+        CHECK(base.suppressor);
+        CHECK_FALSE(kit.suppressor);
+        CHECK(kit.muzzleFlashFactor >= 0.99f);
+        CHECK(kit.loudness > base.loudness * 3.0f);
+        CHECK(kit.fireRate > base.fireRate * 1.30f);
+
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::AssaultRifleSilenced, b));
+        REQUIRE(equipWeapon(game, WeaponClass::AssaultRifleSilenced));
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        bool loudShot = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Shot) loudShot = true;
+            CHECK(ev.kind != EventKind::ShotSuppressed);
+        }
+        CHECK(loudShot);
+    }
+
+    // 4. MP5SD: permanently suppressed with zero muzzle flash and tight recoil.
+    {
+        const Build b = buildWith(values, {"conv_mp5_sd"}, WeaponClass::Smg);
+        const WeaponValues kit = computeWeapon(values, b, WeaponClass::Smg);
+        CHECK(kit.suppressor);
+        CHECK(kit.muzzleFlashFactor == doctest::Approx(0.0f));
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Smg, b));
+        REQUIRE(equipWeapon(game, WeaponClass::Smg));
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        bool suppressedShot = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::ShotSuppressed) suppressedShot = true;
+        }
+        CHECK(suppressedShot);
+    }
+
+    // 5. KRISS Vector SDP 2-Round Hyper-Burst: starts in burst mode and fires exactly 2 rounds per click.
+    {
+        const Build b = buildWith(values, {"conv_vector_burst"}, WeaponClass::Vector);
+        const WeaponValues kit = computeWeapon(values, b, WeaponClass::Vector);
+        CHECK(kit.forceBurst);
+        CHECK(kit.burstCount == 2);
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Vector, b));
+        REQUIRE(equipWeapon(game, WeaponClass::Vector));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        runTicks(game, 0, 12); // release trigger: 2-round hyper-burst completes cleanly
+        CHECK(game.state().weapon.shotNumber == 2);
+    }
+
+    // 6. Remington 870 Rifled Slug Master: 1 slug, helmet penetration, higher head factor, long range.
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::Shotgun);
+        const WeaponValues kit =
+            computeWeapon(values, buildWith(values, {"conv_r870_slug"}, WeaponClass::Shotgun), WeaponClass::Shotgun);
+        CHECK(kit.pellets == 1);
+        CHECK(kit.helmetPenetration);
+        CHECK(kit.headFactor > base.headFactor * 1.35f);
+        CHECK(kit.rangeFull > base.rangeFull * 2.5f);
+        CHECK(kit.adsSpread < base.adsSpread * 0.30f);
+    }
+
+    // 7. M249 STANAG Assault Magwell: 45-rd mag, half reload time, much lighter.
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::Lmg);
+        const WeaponValues kit =
+            computeWeapon(values, buildWith(values, {"conv_m249_stanag"}, WeaponClass::Lmg), WeaponClass::Lmg);
+        CHECK(kit.magazine == 45);
+        CHECK(kit.reloadTime < base.reloadTime * 0.55f);
+        CHECK(kit.totalWeight < base.totalWeight - 1.5f);
+    }
+
+    // 8. M32 Micro-Airburst & Crossbow Compound: faster speed, flatter gravity, 4-rd drum / helmet pen.
+    {
+        const WeaponValues baseM32 = computeWeapon(values, Build{}, WeaponClass::GrenadeLauncher);
+        const WeaponValues air = computeWeapon(values, buildWith(values, {"conv_m32_airburst"}, WeaponClass::GrenadeLauncher),
+                                               WeaponClass::GrenadeLauncher);
+        CHECK(air.magazine == 4);
+        CHECK(air.projectileSpeed > baseM32.projectileSpeed * 1.5f);
+        CHECK(air.projectileGravity < baseM32.projectileGravity * 0.65f);
+        CHECK(air.explosionRadius > baseM32.explosionRadius * 1.25f);
+
+        const WeaponValues baseCb = computeWeapon(values, Build{}, WeaponClass::Crossbow);
+        const WeaponValues cmp = computeWeapon(values, buildWith(values, {"conv_crossbow_compound"}, WeaponClass::Crossbow),
+                                               WeaponClass::Crossbow);
+        CHECK(cmp.projectileSpeed > baseCb.projectileSpeed * 1.5f);
+        CHECK(cmp.projectileGravity < baseCb.projectileGravity * 0.5f);
+        CHECK(cmp.helmetPenetration);
+        CHECK(cmp.armoredDamageFactor > baseCb.armoredDamageFactor * 1.4f);
+    }
+
+    // 9. RPG-7 Thermobaric Warhead Kit: spawns lingering ground fire zone on rocket impact!
+    {
+        const Build b = buildWith(values, {"conv_rpg_thermobaric"}, WeaponClass::Rpg);
+        const WeaponValues kit = computeWeapon(values, b, WeaponClass::Rpg);
+        CHECK(kit.fireZone);
+        CHECK(kit.explosionRadius > values.rpg.explosionRadius * 1.35f);
+        CHECK(kit.armoredDamageFactor < values.rpg.armoredDamageFactor);
+
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Rpg, b));
+        REQUIRE(equipWeapon(game, WeaponClass::Rpg));
+        // Aim downward at floor ~6m ahead so rocket detonates immediately on the ground.
+        game.step({BTN_FIRE, 0.0f, -0.35f});
+        runTicks(game, 0, 40, 0.0f, -0.35f);
+        CHECK_FALSE(game.state().fireZones.empty());
+    }
+
+    // 10. M2 Flamethrower Napalm Gel-Stream Kit: longer reach, heavier burn & sticky fire zones.
+    {
+        const Build b = buildWith(values, {"conv_flame_gel"}, WeaponClass::Flamethrower);
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::Flamethrower);
+        const WeaponValues kit = computeWeapon(values, b, WeaponClass::Flamethrower);
+        CHECK(kit.fireZone);
+        CHECK(kit.rangeFull > base.rangeFull * 1.35f);
+        CHECK(kit.burnDamagePerSec >= 30.0f);
+        CHECK(kit.burnDuration >= 6.0f);
+        CHECK(kit.explosionRadius > base.explosionRadius * 1.25f);
+    }
 }

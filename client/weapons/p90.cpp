@@ -34,7 +34,9 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     }
     const unsigned int plasticLight = camoed ? b.tone(plastic, 0.90f) : 0x2E3238;
     const unsigned int seam = camoed ? BLACK : 0x15171A;
-    const bool caliber = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool caliber = conv == "caliber";
+    const bool carbine = conv == "p90_carbine";
 
     // Helper: smooth curved polymer web along a point chain (for the two iconic P90 arches!)
     auto arch = [&](std::initializer_list<Vec3> points, float width, float thickness, unsigned int color) {
@@ -290,18 +292,33 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
                BLACK, Mat4{}, InstanceKind::Normal);
     }
 
-    // --- 5) Compact barrel & iconic P90 angled-port flash hider --------------
+    // --- 5) Compact barrel & iconic P90 angled-port flash hider (or PS90 shrouded carbine barrel) ---
     const std::string& barrel = t.model(Slot::Barrel);
     float barrelLen = 0.026f, barrelThick = 0.0165f;
     if (barrel == "barrel_short") barrelLen = 0.010f;
     else if (barrel == "barrel_carbon") barrelLen = 0.018f;
     else if (barrel == "barrel_long") barrelLen = 0.145f; // long PS90 barrel
     else if (barrel == "barrel_heavy") barrelThick = 0.023f;
+    if (carbine) barrelLen += 0.165f;
     const float barrelEnd = p90::BARREL_START + barrelLen;
     b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen + 0.004f, DARK);
     b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.007f}, barrelThick + 0.0055f, 0.011f, STEEL);
     b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.0135f}, barrelThick + 0.0025f, 0.003f, PIN,
                 InstanceKind::WeaponBare);
+    if (carbine) {
+        // Extended PS90 fluted carbine barrel shroud + trunnion reinforcement collar
+        const float shroudLen = std::max(barrelLen - 0.014f, 0.120f);
+        const float shroudDiam = std::max(barrelThick + 0.010f, 0.0285f);
+        b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.006f + 0.5f * shroudLen}, shroudDiam, shroudLen,
+                    receiver);
+        // Machined heat-dissipation rings along the carbine shroud
+        for (int i = 0; i < 4; ++i) {
+            const float rz = p90::BARREL_START + 0.032f + 0.034f * static_cast<float>(i);
+            if (rz + 0.006f > p90::BARREL_START + shroudLen) break;
+            b.cylinderZ({0.0f, p90::BARREL_Y, rz}, shroudDiam + 0.0024f, 0.006f, DARK);
+        }
+        b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + shroudLen + 0.003f}, shroudDiam - 0.003f, 0.008f, STEEL);
+    }
 
     const std::string& muzzle = t.model(Slot::Muzzle);
     if (!muzzle.empty()) {

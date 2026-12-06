@@ -38,18 +38,23 @@ void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, Weapon
         b.applyCamo(plastic, receiver, t.pattern());
     }
     const unsigned int grenadeColor = t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xD2AA48) : 0xD2AA48;
-    const bool speedloader = t.model(Slot::Magazine) == "speedloader";
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool speedloader = conv == "speedloader" || t.model(Slot::Magazine) == "speedloader";
+    const bool airburst = conv == "m32_airburst";
+    const Vec3 drumCenter = airburst ? Vec3{0.0f, -0.002f, 0.045f} : gl_parts::DRUM;
+    const float yokeDiam = airburst ? 0.138f : 0.160f;
+    const float lowerBarY = airburst ? -0.072f : -0.094f;
 
     // --- Fixed outer frame: front yoke, round front/rear rings, tall spine bar ---
     // Rear round cylinder carrier ring (closed frame right behind drum)
-    b.cylinderZ({0.0f, gl_parts::DRUM.y, -0.032f}, 0.160f, 0.022f, DARK);
-    b.cylinderZ({0.0f, gl_parts::DRUM.y, -0.022f}, 0.150f, 0.006f, STEEL);
+    b.cylinderZ({0.0f, drumCenter.y, -0.032f}, yokeDiam, 0.022f, DARK);
+    b.cylinderZ({0.0f, drumCenter.y, -0.022f}, yokeDiam - 0.010f, 0.006f, STEEL);
     // Front massive cylinder collar ring (with stepped front edge as on real M32A1)
-    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.126f}, 0.160f, 0.034f, DARK);
-    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.145f}, 0.140f, 0.014f, receiver);
-    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.130f}, 0.1615f, 0.005f, PIN, InstanceKind::WeaponBare); // fine index line
+    b.cylinderZ({0.0f, drumCenter.y, 0.126f}, yokeDiam, 0.034f, DARK);
+    b.cylinderZ({0.0f, drumCenter.y, 0.145f}, yokeDiam - 0.020f, 0.014f, receiver);
+    b.cylinderZ({0.0f, drumCenter.y, 0.130f}, yokeDiam + 0.0015f, 0.005f, PIN, InstanceKind::WeaponBare); // fine index line
     // Slim lower connecting bar between rear ring and front ring
-    b.steel({0.0f, -0.094f, 0.048f}, {0.038f, 0.011f, 0.172f}, DARK);
+    b.steel({0.0f, lowerBarY, 0.048f}, {0.038f, 0.011f, 0.172f}, DARK);
     // Small guard & spring pin under barrel right ahead of front ring
     b.cylinderZ({0.0f, -0.008f, 0.166f}, 0.016f, 0.026f, DARK);
     b.steel({0.0f, -0.004f, 0.184f}, {0.016f, 0.005f, 0.028f}, STEEL);
@@ -85,29 +90,38 @@ void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, Weapon
     b.steel({0.0f, -0.032f, -0.070f}, {0.006f, 0.024f, 0.007f},
             t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : PIN, rotationX(-0.26f));
 
-    // --- 6-chamber revolver cylinder (swings out sideways during reload!) ----
+    // --- 6-chamber (or compact 4-round high-pressure airburst) revolver cylinder ---
     float swing = 0.0f;
     if (pose.shell >= 0.0f) swing = 0.56f;
     else if (pose.magDrop > 0.0f) swing = 0.90f * pose.magDrop;
 
+    const Vec3 hingePos = airburst ? Vec3{-0.048f, -0.056f, 0.045f} : gl_parts::HINGE;
     if (swing > 0.001f) {
-        b.setBasis(translation(gl_parts::HINGE) * rotationZ(swing) * translation(gl_parts::HINGE * -1.0f));
+        b.setBasis(translation(hingePos) * rotationZ(swing) * translation(hingePos * -1.0f));
     }
-    // Central arbor & 6 thick fluted 40mm chambers (chamber 0 aligns exactly with barrel!)
-    b.cylinderZ(gl_parts::DRUM, 0.052f, 0.132f, DARK);
-    b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.067f}, 0.026f, 0.008f, BOLT_METAL, InstanceKind::WeaponBare);
-    for (int i = 0; i < 6; ++i) {
-        const float w = 0.5f * PI + static_cast<float>(i) * (PI / 3.0f);
-        const Vec3 cPos = gl_parts::DRUM + Vec3{0.048f * std::cos(w), 0.048f * std::sin(w), 0.0f};
-        b.cylinderZ(cPos, 0.049f, 0.132f, receiver);
+    const int chamberCount = airburst ? 4 : 6;
+    const float chamberOrbit = airburst ? 0.038f : 0.048f;
+    const float chamberDiam = airburst ? 0.047f : 0.049f;
+    // Central arbor & fluted chambers (chamber 0 aligns exactly with barrel!)
+    b.cylinderZ(drumCenter, airburst ? 0.042f : 0.052f, 0.132f, DARK);
+    b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.067f}, 0.026f, 0.008f, BOLT_METAL, InstanceKind::WeaponBare);
+    for (int i = 0; i < chamberCount; ++i) {
+        const float w = 0.5f * PI + static_cast<float>(i) * (2.0f * PI / static_cast<float>(chamberCount));
+        const Vec3 cPos = drumCenter + Vec3{chamberOrbit * std::cos(w), chamberOrbit * std::sin(w), 0.0f};
+        b.cylinderZ(cPos, chamberDiam, 0.132f, receiver);
+        if (airburst) {
+            // High-pressure reinforcement collar ring around each 4-round chamber
+            b.cylinderZ(cPos, chamberDiam + 0.003f, 0.016f, STEEL);
+        }
         // Deep front bore + colored 40mm grenade nose visible in every chamber
-        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.064f}, 0.039f, 0.007f, BLACK, InstanceKind::Normal);
-        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.056f}, 0.031f, 0.015f, grenadeColor, InstanceKind::WeaponBare);
-        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, -0.066f}, 0.036f, 0.005f, 0xB8933C, InstanceKind::WeaponBare);
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.064f}, chamberDiam - 0.010f, 0.007f, BLACK, InstanceKind::Normal);
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.056f}, chamberDiam - 0.018f, 0.015f, grenadeColor,
+                    InstanceKind::WeaponBare);
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, -0.066f}, chamberDiam - 0.013f, 0.005f, 0xB8933C, InstanceKind::WeaponBare);
     }
     if (speedloader) {
-        b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.072f}, 0.104f, 0.008f, BRONZE, InstanceKind::WeaponBare);
-        b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.077f}, 0.030f, 0.009f, PIN, InstanceKind::WeaponBare);
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.072f}, 0.104f, 0.008f, BRONZE, InstanceKind::WeaponBare);
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.077f}, 0.030f, 0.009f, PIN, InstanceKind::WeaponBare);
     }
     b.resetBasis();
 
@@ -150,6 +164,19 @@ void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, Weapon
     }
     // Side sling loop on left handguard
     b.steel({-0.037f, gl_parts::BARREL_Y - 0.004f, shroudZ - 0.012f}, {0.006f, 0.014f, 0.026f}, PIN);
+    if (airburst) {
+        // Micro-Airburst ballistic rangefinder hood + laser programming emitter on front bridge/handguard
+        // Mounted ahead of optic rail (z = 0.145..0.228) and below sightline so optics stay 100% clear!
+        b.steel({0.0f, gl_parts::BARREL_Y + 0.048f, 0.184f}, {0.046f, 0.024f, 0.072f}, DARK);
+        b.polymer({0.0f, gl_parts::BARREL_Y + 0.061f, 0.184f}, {0.048f, 0.008f, 0.076f}, plastic); // top rangefinder hood
+        // Dual recessed laser rangefinder lenses on front face + subtle green ballistic status LED at rear
+        b.cylinderZ({-0.011f, gl_parts::BARREL_Y + 0.048f, 0.2205f}, 0.012f, 0.004f, GLASS, InstanceKind::Normal);
+        b.cylinderZ({0.011f, gl_parts::BARREL_Y + 0.048f, 0.2205f}, 0.012f, 0.004f, GLASS, InstanceKind::Normal);
+        b.part({0.014f, gl_parts::BARREL_Y + 0.052f, 0.1475f}, {0.007f, 0.004f, 0.002f}, 0x52FF84, Mat4{},
+               InstanceKind::Emissive);
+        // Side ballistic programming cable strut docking into front bridge tower
+        b.steel({0.024f, gl_parts::BARREL_Y + 0.038f, 0.156f}, {0.010f, 0.022f, 0.034f}, STEEL);
+    }
 
     // --- High M32A1/Vltor stock at spine bar height + angled grip -----------
     if (pose.stockVisible) {
@@ -266,6 +293,7 @@ Vec3 slotAnchorGrenadeLauncher(Slot slot) {
     case Slot::Stock: return {0.0f, 0.040f, -0.28f};
     case Slot::Grip: return {0.0f, -0.115f, -0.14f};
     case Slot::SideRail: return {-0.042f, 0.036f, 0.26f};
+    case Slot::ConversionKit: return {0.0f, 0.025f, 0.095f};
     case Slot::Cosmetic: return {0.0f, 0.068f, 0.14f};
     case Slot::Charm: return gl_parts::CHARM + Vec3{-0.016f, -0.012f, 0.0f};
     default: return slotAnchorAssaultRifle(slot);

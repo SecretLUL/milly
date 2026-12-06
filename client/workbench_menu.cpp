@@ -112,11 +112,17 @@ std::vector<EffectItem> effectsOf(const AttachmentValues& a) {
     if (a.underbarrel == UnderbarrelKind::GrenadeLauncher) perk(T("workbench.secondary_weapon_grenade_launcher", "Secondary weapon: Grenade Launcher"));
     if (a.underbarrel == UnderbarrelKind::Shotgun) perk(T("workbench.secondary_weapon_shotgun", "Secondary weapon: Shotgun"));
     if (a.suppressor) perk(T("workbench.suppressed_shot", "Suppressed shot"));
+    if (a.removeSuppressor) list.push_back({nullptr, {}, T("workbench.removes_integral_suppressor", "Removes integral suppressor"), -1});
     if (a.fireModes) perk(T("workbench.selectable_fire_modes", "Selectable fire modes"));
+    if (a.forceBurst && a.burstCount > 0) {
+        perk(Tf("workbench.hyper_burst_rounds", "{0}-round hyper-burst", {std::to_string(a.burstCount)}));
+    }
     if (a.noPump) perk(T("workbench.no_pump_fires_as_fast", "No pump: fires as fast as you click"));
     if (a.semiAuto) perk(T("workbench.semi_auto_precision", "Semi-auto precision fire"));
     if (a.noSingleReload) perk(T("workbench.reloads_the_entire_drum_at", "Reloads the entire drum at once"));
     if (a.pellets == 1) perk(T("workbench.one_slug_instead_of_shot", "One slug instead of shot: long, accurate reach"));
+    if (a.helmetPenetration) perk(T("workbench.penetrates_armored_helmets", "Penetrates armored helmets"));
+    if (a.fireZone) perk(T("workbench.leaves_burning_fire_zone", "Leaves burning fire zone on impact"));
     if (a.fastShells > 0 && a.fastReload < 0.0f) {
         perk(Tf("workbench.first_rounds_faster", "First {0} rounds {1} % faster",
                 {std::to_string(a.fastShells), numberText(-a.fastReload * 100.0f, 0)}));
@@ -142,6 +148,7 @@ std::vector<EffectItem> effectsOf(const AttachmentValues& a) {
     }
 
     percent("stat_damage", T("workbench.damage", "Damage"), a.damage, true);
+    percent("stat_damage", T("workbench.headshot_damage", "Headshot damage"), a.headFactor, true);
     percent("enemy_soldier", T("workbench.damage_vs_unarmored", "Damage vs. unarmored"), a.damageUnarmored, true);
     percent("plate", T("workbench.damage_vs_armor", "Damage vs. armor"), a.damageArmored, true);
     percent("stat_fire_rate", T("workbench.fire_rate", "Fire rate"), a.fireRate, true);
@@ -168,6 +175,7 @@ std::vector<EffectItem> effectsOf(const AttachmentValues& a) {
     percent("explosion", T("workbench.muzzle_flash", "Muzzle flash"), a.muzzleFlash, false);
     percent("explosion", T("workbench.blast_radius", "Blast radius"), a.explosionRadius, true);
     percent("stat_range", T("workbench.projectile_speed", "Projectile speed"), a.projectileSpeed, true);
+    percent("stat_range", T("workbench.projectile_drop", "Projectile drop"), a.projectileGravity, false);
     if (a.penetration > 0.0f) {
         const std::string cm = numberText(a.penetration * 100.0f, 0);
         list.push_back({"stat_penetration", cm + " cm", Tf("workbench.penetrates_cm_of_wall", "Penetrates {0} cm of wall", {cm}), 1});

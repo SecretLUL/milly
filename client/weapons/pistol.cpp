@@ -36,6 +36,7 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     const unsigned int frameTexture = camoed ? b.tone(frame, 0.78f) : 0x15171A;
     const unsigned int seam = 0x0B0C0E;
     const bool carbine = t.model(Slot::ConversionKit) == "carbine_kit";
+    const bool raceGun = t.model(Slot::ConversionKit) == "g17_race";
     const float scale = pistol_parts::SCALE;
 
     // --- 1) Blocky Glock 17 Gen 4 slide (recoils backward on shot) ----------
@@ -71,8 +72,24 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
 
     // Right/top ejection port with dark Glock barrel hood & extractor claw
     b.part({0.0068f, 0.0256f, 0.068f}, {0.0145f, 0.0110f, 0.035f}, seam, Mat4{}, InstanceKind::Normal);
-    b.steel({0.0045f, 0.0266f, 0.069f}, {0.0155f, 0.0095f, 0.030f}, 0x2D3138, Mat4{}, Shape::Box);
+    b.steel({0.0045f, 0.0266f, 0.069f}, {0.0155f, 0.0095f, 0.030f}, raceGun ? 0xD4A848 : 0x2D3138, Mat4{}, Shape::Box);
     b.steel({0.0128f, 0.0218f, 0.038f}, {0.0018f, 0.0044f, 0.015f}, PIN, Mat4{}, Shape::Box);
+
+    if (raceGun) {
+        // Competition Race-Gun ported match slide cutouts + TiN gold barrel peeking through + front serrations
+        for (float side : {-1.0f, 1.0f}) {
+            b.part({side * 0.0131f, 0.0205f, 0.106f}, {0.0014f, 0.0095f, 0.034f}, seam, Mat4{}, InstanceKind::Normal);
+            b.bare({side * 0.0136f, 0.0205f, 0.106f}, {0.0008f, 0.0062f, 0.028f}, 0xD4A848, Mat4{}, Shape::Box);
+            // Forward slide grip serrations
+            for (int i = 0; i < 4; ++i) {
+                b.part({side * 0.0131f, 0.0185f, 0.128f + 0.0042f * static_cast<float>(i)}, {0.0010f, 0.0155f, 0.0014f},
+                       seam, Mat4{}, InstanceKind::Normal);
+            }
+        }
+        // Top lightening window exposing gold match barrel
+        b.part({0.0f, 0.0319f, 0.106f}, {0.0115f, 0.0012f, 0.032f}, seam, Mat4{}, InstanceKind::Normal);
+        b.bare({0.0f, 0.0324f, 0.106f}, {0.0084f, 0.0008f, 0.026f}, 0xD4A848, Mat4{}, Shape::Box);
+    }
 
     // Optional Glock 18 fire-selector switch at rear left of slide
     if (t.model(Slot::Trigger) == "trigger_conversion") {
@@ -151,6 +168,11 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.part({0.0f, yOff, zOff}, {0.0268f, 0.0015f, 0.026f}, seam, gripTilt, InstanceKind::Normal);
     }
     b.polymer({0.0f, -0.076f, -0.0405f}, {0.0273f, 0.012f, 0.011f}, frame, gripTilt);
+    if (raceGun) {
+        // Flared competition aluminum magwell funnel seated flush around Glock grip heel
+        b.steel({0.0f, -0.0885f, -0.0338f}, {0.0325f, 0.0115f, 0.0505f}, STEEL, gripTilt);
+        b.steel({0.0f, -0.0935f, -0.0355f}, {0.0355f, 0.0055f, 0.0545f}, DARK, gripTilt);
+    }
 
     const std::string& grip = t.model(Slot::Grip);
     if (grip == "grip_tape") {
@@ -269,6 +291,30 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         if (pose.stockVisible) {
             b.cylinderZ({0.0f, -0.010f, -0.17f}, 0.016f, 0.16f, DARK);
             b.polymer({0.0f, -0.030f, -0.26f}, {0.032f, 0.100f, 0.022f}, RUBBER);
+        }
+    }
+
+    // --- 7b) Competition Race-Gun rail-mounted compensator ------------------
+    if (raceGun) {
+        // Sleek under-rail mount bracket bridging frame rail forward cleanly
+        b.steel({0.0f, -0.0045f, 0.132f}, {0.0258f, 0.0125f, 0.042f}, DARK);
+        if (muzzle.empty()) {
+            // Rail-mounted sculpted twin-chamber race compensator extending forward from barrel
+            const float compStart = std::max(barrelEnd - 0.002f, pistol_parts::BARREL_START - 0.001f);
+            const float compLen = 0.042f;
+            const float compZ = compStart + 0.5f * compLen;
+            b.steel({0.0f, 0.0145f, compZ}, {0.0258f, 0.0315f, compLen}, DARK);
+            b.steel({0.0f, 0.0285f, compZ}, {0.0212f, 0.0055f, compLen - 0.002f}, STEEL);
+            // Twin upward anti-flip gas ports + side vent slots
+            for (float pz : {compStart + 0.013f, compStart + 0.029f}) {
+                b.part({0.0f, 0.0314f, pz}, {0.0125f, 0.0022f, 0.0085f}, seam, Mat4{}, InstanceKind::Normal);
+                b.part({0.0f, 0.0195f, pz}, {0.0268f, 0.0085f, 0.0075f}, seam, Mat4{}, InstanceKind::Normal);
+            }
+            // Angled lower frame-weight nose under compensator
+            b.wedge({0.0f, -0.0015f, compZ - 0.002f}, {0.0246f, 0.0105f, compLen - 0.004f}, STEEL, rotationX(PI));
+            b.cylinderZ({0.0f, pistol_parts::BARREL_Y, compStart + compLen + 0.001f}, 0.0105f, 0.003f, seam,
+                        InstanceKind::Normal);
+            barrelEnd = compStart + compLen;
         }
     }
 

@@ -34,7 +34,9 @@ void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         receiver = darken(plastic, 0.72f);
         b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool caliber = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool caliber = conv == "caliber";
+    const bool mp5sd = conv == "mp5_sd";
 
     // --- Round steel upper receiver (iconic MP5 tube) + stamped lower ---
     b.cylinderZ({0.0f, 0.016f, 0.025f}, 0.038f, 0.298f, receiver);        // round upper tube
@@ -58,15 +60,32 @@ void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     b.cylinderX(chargingHandle, 0.0085f, 0.024f, DARK);
     b.cylinderX(chargingHandle + Vec3{-0.011f, 0.001f, 0.0f}, 0.011f, 0.007f, RUBBER, InstanceKind::WeaponPolymer);
 
-    // Tapered, rounded MP5 tropical handguard (round bottom, tapered front)
-    b.polymer({0.0f, -0.007f, 0.205f}, {0.048f, 0.036f, 0.145f}, plastic);
-    b.cylinderZ({0.0f, -0.016f, 0.208f}, 0.044f, 0.148f, plastic, InstanceKind::WeaponPolymer); // rounded belly
-    b.wedge({0.0f, -0.014f, 0.285f}, {0.040f, 0.026f, 0.028f}, plastic, rotationY(PI), InstanceKind::WeaponPolymer); // nose
-    for (int i = 0; i < 4; ++i) {
-        const float z = 0.160f + 0.030f * static_cast<float>(i);
-        b.polymer({0.0f, -0.020f, z}, {0.047f, 0.006f, 0.007f}, b.tone(plastic, 0.72f), Mat4{}, Shape::Box);
+    // Handguard: either iconic MP5SD cylindrical ribbed integral suppressor shroud, or tropical handguard
+    if (mp5sd) {
+        // Cylindrical ribbed rubberized MP5SD handguard shroud wrapping the ported barrel
+        b.cylinderZ({0.0f, -0.006f, 0.214f}, 0.050f, 0.168f, plastic, InstanceKind::WeaponPolymer);
+        for (int i = 0; i < 8; ++i) {
+            const float rz = 0.142f + 0.020f * static_cast<float>(i);
+            b.cylinderZ({0.0f, -0.006f, rz}, 0.0525f, 0.007f, b.tone(plastic, 0.72f), InstanceKind::WeaponPolymer);
+        }
+        // Front collar ring & handguard retaining pin
+        b.cylinderZ({0.0f, -0.006f, 0.296f}, 0.046f, 0.010f, DARK);
+        b.cylinderX({0.0f, -0.006f, 0.268f}, 0.007f, 0.054f, PIN, InstanceKind::WeaponBare);
+        // Bottom Picatinny clamp rail under SD shroud so all underbarrels dock solidly
+        if (t.has(Slot::Underbarrel)) {
+            b.steel({0.0f, -0.032f, 0.215f}, {0.022f, 0.009f, 0.115f}, DARK);
+        }
+    } else {
+        // Tapered, rounded MP5 tropical handguard (round bottom, tapered front)
+        b.polymer({0.0f, -0.007f, 0.205f}, {0.048f, 0.036f, 0.145f}, plastic);
+        b.cylinderZ({0.0f, -0.016f, 0.208f}, 0.044f, 0.148f, plastic, InstanceKind::WeaponPolymer); // rounded belly
+        b.wedge({0.0f, -0.014f, 0.285f}, {0.040f, 0.026f, 0.028f}, plastic, rotationY(PI), InstanceKind::WeaponPolymer); // nose
+        for (int i = 0; i < 4; ++i) {
+            const float z = 0.160f + 0.030f * static_cast<float>(i);
+            b.polymer({0.0f, -0.020f, z}, {0.047f, 0.006f, 0.007f}, b.tone(plastic, 0.72f), Mat4{}, Shape::Box);
+        }
+        b.cylinderX({0.0f, -0.006f, 0.268f}, 0.007f, 0.050f, PIN, InstanceKind::WeaponBare); // handguard push pin
     }
-    b.cylinderX({0.0f, -0.006f, 0.268f}, 0.007f, 0.050f, PIN, InstanceKind::WeaponBare); // handguard push pin
 
     // SEF polymer trigger housing below + mag release paddle + push pin
     b.polymer({0.0f, -0.038f, -0.032f}, {0.037f, 0.032f, 0.125f}, plastic);
@@ -79,7 +98,7 @@ void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         b.part({0.0215f, 0.012f, 0.06f}, {0.004f, 0.016f, 0.06f}, BLACK, Mat4{}, InstanceKind::Normal);
     }
 
-    // --- Barrel (round) with 3-lug collar and open front sight hood ---------
+    // --- Barrel (round) with 3-lug collar (or MP5SD integral suppressor tube) ---
     const std::string& barrel = t.model(Slot::Barrel);
     float barrelLen = 0.05f, barrelThick = 0.018f;
     if (barrel == "barrel_short") barrelLen = 0.022f;
@@ -87,13 +106,24 @@ void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     else if (barrel == "barrel_long") barrelLen = 0.14f;
     else if (barrel == "barrel_heavy") barrelThick = 0.028f;
     if (caliber) barrelThick *= 1.2f;
-    const float barrelEnd = smg_parts::BARREL_START + barrelLen;
-    b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen, DARK);
-    b.cylinderZ({0.0f, smg_parts::BARREL_Y, barrelEnd - 0.012f}, barrelThick + 0.005f, 0.008f,
-                barrel == "barrel_carbon" ? BOLT_METAL : STEEL); // 3-lug collar
-    if (barrel == "barrel_heavy") {
-        for (int i = 0; i < 2; ++i) {
-            b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.015f + 0.02f * static_cast<float>(i)}, 0.034f, 0.009f, STEEL);
+    float barrelEnd = smg_parts::BARREL_START + barrelLen;
+    if (mp5sd) {
+        // Thick cylindrical integral suppressor tube projecting cleanly from the ribbed SD shroud
+        const float sdLen = 0.145f + (barrel == "barrel_long" ? 0.055f : (barrel == "barrel_short" ? -0.030f : 0.0f));
+        const float sdDiam = (barrel == "barrel_heavy") ? 0.042f : 0.037f;
+        barrelEnd = smg_parts::BARREL_START + sdLen;
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.5f * sdLen}, sdDiam, sdLen, DARK);
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.35f * sdLen}, sdDiam + 0.002f, 0.010f, STEEL);
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, barrelEnd - 0.004f}, sdDiam - 0.003f, 0.008f, STEEL);
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, barrelEnd + 0.001f}, 0.012f, 0.003f, BLACK, InstanceKind::Normal);
+    } else {
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen, DARK);
+        b.cylinderZ({0.0f, smg_parts::BARREL_Y, barrelEnd - 0.012f}, barrelThick + 0.005f, 0.008f,
+                    barrel == "barrel_carbon" ? BOLT_METAL : STEEL); // 3-lug collar
+        if (barrel == "barrel_heavy") {
+            for (int i = 0; i < 2; ++i) {
+                b.cylinderZ({0.0f, smg_parts::BARREL_Y, smg_parts::BARREL_START + 0.015f + 0.02f * static_cast<float>(i)}, 0.034f, 0.009f, STEEL);
+            }
         }
     }
     // Front sight hood (open window for clean aiming) + front sling loop

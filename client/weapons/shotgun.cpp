@@ -37,7 +37,9 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     }
     const unsigned int barrelColor = camoed ? b.tone(receiver, 0.85f) : 0x262A30;
     const unsigned int ribColor = camoed ? b.tone(plastic, 0.82f) : 0x17191D;
-    const bool semiAuto = t.model(Slot::ConversionKit) == "semi_auto";
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool semiAuto = conv == "semi_auto";
+    const bool slugKit = conv == "r870_slug";
     const float pump = pose.pumpRatio;
 
     // --- 1) Signature rounded-rear Remington 870 steel receiver ------------
@@ -82,17 +84,51 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
         b.steel({0.0f, 0.0365f, 0.012f}, {0.028f, 0.0055f, 0.145f}, BRONZE);
     }
 
-    // --- 2) Long smooth barrel & full-length flush magazine tube -----------
+    // --- 2) Long smooth barrel (or fluted heavy rifled slug barrel + raised rib) & magazine tube ---
     const std::string& barrel = t.model(Slot::Barrel);
     float barrelLen = 0.455f, barrelThick = 0.0245f;
     if (barrel == "barrel_short") barrelLen = 0.310f;
     else if (barrel == "barrel_carbon") barrelLen = 0.375f;
     else if (barrel == "barrel_long") barrelLen = 0.595f;
     else if (barrel == "barrel_heavy") barrelThick = 0.0305f;
+    if (slugKit) {
+        barrelLen += 0.045f;
+        barrelThick = std::max(barrelThick + 0.0050f, 0.0305f);
+    }
     const float barrelEnd = shotgun_parts::BARREL_START + barrelLen;
 
     b.cylinderZ({0.0f, shotgun_parts::BARREL_Y, shotgun_parts::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen + 0.008f,
                 barrelColor);
+    if (slugKit) {
+        // Fluted heavy rifled slug barrel: reinforced breech collar + dark machining flutes + raised ventilated rib
+        b.cylinderZ({0.0f, shotgun_parts::BARREL_Y, shotgun_parts::BARREL_START + 0.028f}, barrelThick + 0.0055f,
+                    0.048f, STEEL);
+        const float fluteStart = shotgun_parts::BARREL_START + 0.064f;
+        const float fluteEnd = barrelEnd - 0.042f;
+        if (fluteEnd > fluteStart + 0.06f) {
+            const float fluteLen = fluteEnd - fluteStart;
+            const float fluteZ = 0.5f * (fluteStart + fluteEnd);
+            const float rOut = 0.5f * barrelThick + 0.0005f;
+            for (float side : {-1.0f, 1.0f}) {
+                b.part({side * rOut, shotgun_parts::BARREL_Y + 0.0045f, fluteZ}, {0.0018f, 0.0032f, fluteLen}, BLACK,
+                       Mat4{}, InstanceKind::Normal);
+                b.part({side * rOut, shotgun_parts::BARREL_Y - 0.0045f, fluteZ}, {0.0018f, 0.0032f, fluteLen}, BLACK,
+                       Mat4{}, InstanceKind::Normal);
+            }
+        }
+        // Raised ventilated steel rib running along top of barrel
+        const float ribStart = shotgun_parts::BARREL_START + 0.012f;
+        const float ribEnd = barrelEnd - 0.012f;
+        const float ribLen = ribEnd - ribStart;
+        const float ribY = shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0062f;
+        b.steel({0.0f, ribY, 0.5f * (ribStart + ribEnd)}, {0.0105f, 0.0036f, ribLen}, DARK, Mat4{}, Shape::Box);
+        const int posts = std::max(5, static_cast<int>(ribLen / 0.042f));
+        for (int i = 0; i <= posts; ++i) {
+            const float pz = ribStart + 0.008f + (ribLen - 0.016f) * (static_cast<float>(i) / static_cast<float>(posts));
+            b.steel({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0022f, pz}, {0.0082f, 0.0072f, 0.0095f},
+                    DARK, Mat4{}, Shape::Box);
+        }
+    }
     if (barrel == "barrel_heavy") {
         for (int i = 0; i < 4; ++i) {
             b.cylinderZ({0.0f, shotgun_parts::BARREL_Y, barrelEnd - 0.065f - 0.032f * static_cast<float>(i)}, barrelThick + 0.0045f,
@@ -218,14 +254,15 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     // --- 6) Clean open sights (rear at barrel base + ramp front) or optic ---
     const std::string& optic = t.model(Slot::Optic);
     const float frontSightZ = barrelEnd - 0.024f;
-    b.wedge({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0045f, frontSightZ - 0.010f}, {0.0085f, 0.010f, 0.026f}, DARK,
+    const float ribLift = slugKit ? 0.0065f : 0.0f;
+    b.wedge({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + ribLift + 0.0045f, frontSightZ - 0.010f}, {0.0085f, 0.010f, 0.026f}, DARK,
             Mat4{}, InstanceKind::WeaponSteel);
-    b.steel({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0075f, frontSightZ + 0.004f}, {0.0092f, 0.0085f, 0.009f}, DARK);
-    b.part({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0105f, frontSightZ - 0.0012f}, {0.0028f, 0.0028f, 0.0020f},
-           0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+    b.steel({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + ribLift + 0.0075f, frontSightZ + 0.004f}, {0.0092f, 0.0085f, 0.009f}, DARK);
+    b.part({0.0f, shotgun_parts::BARREL_Y + 0.5f * barrelThick + ribLift + 0.0105f, frontSightZ - 0.0012f}, {0.0028f, 0.0028f, 0.0020f},
+           slugKit ? 0x52FF84 : 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
     if (optic.empty()) {
         const float rearZ = shotgun_parts::BARREL_START + 0.020f;
-        const float rearY = shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0040f;
+        const float rearY = shotgun_parts::BARREL_Y + 0.5f * barrelThick + ribLift + 0.0040f;
         b.steel({0.0f, rearY, rearZ}, {0.018f, 0.0055f, 0.014f}, DARK);
         b.steel({-0.0068f, rearY + 0.0052f, rearZ}, {0.0042f, 0.0065f, 0.008f}, DARK, Mat4{}, Shape::Box);
         b.steel({0.0068f, rearY + 0.0052f, rearZ}, {0.0042f, 0.0065f, 0.008f}, DARK, Mat4{}, Shape::Box);
@@ -233,7 +270,7 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
                InstanceKind::Emissive);
         b.part({0.0068f, rearY + 0.0060f, rearZ - 0.0045f}, {0.0020f, 0.0020f, 0.0014f}, 0xE8ECEF, Mat4{},
                InstanceKind::Emissive);
-        model.sightHeight = shotgun_parts::BARREL_Y + 0.5f * barrelThick + 0.0105f;
+        model.sightHeight = shotgun_parts::BARREL_Y + 0.5f * barrelThick + ribLift + 0.0105f;
     } else {
         b.steel({0.0f, 0.0405f, 0.005f}, {0.025f, 0.0085f, 0.145f}, DARK);
         drawRailNotches(b, 0.0454f, -0.058f, 0.068f, 0.020f);

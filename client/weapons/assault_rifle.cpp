@@ -21,7 +21,9 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
         receiver = darken(plastic, 0.72f);
         b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool caliber = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool caliber = conv == "caliber";
+    const bool smg9mm = conv == "m4_9mm";
 
     // --- Split upper and lower receiver ----------------------------------------
     // Upper receiver (top, slimmer, rounded shoulders)
@@ -87,24 +89,46 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
         // Conversion kit: bronze upper with larger ejection port.
         b.steel({0.0f, 0.025f, 0.01f}, {0.047f, 0.028f, 0.215f}, BRONZE);
         b.part({0.0245f, 0.020f, 0.02f}, {0.004f, 0.018f, 0.07f}, BLACK, Mat4{}, InstanceKind::Normal);
+    } else if (smg9mm) {
+        // 9mm SMG conversion: compact blowback upper trim + dedicated 9mm magwell adapter block.
+        b.steel({0.0f, 0.018f, 0.036f}, {0.045f, 0.026f, 0.076f}, b.tone(receiver, 0.86f));
+        b.steel({0.0238f, 0.018f, 0.046f}, {0.004f, 0.017f, 0.026f}, DARK); // shorter 9mm port block
+        b.steel({0.0f, -0.062f, 0.038f}, {0.037f, 0.024f, 0.058f}, DARK);   // 9mm magwell adapter
+        b.steel({-0.0195f, -0.064f, 0.038f}, {0.004f, 0.010f, 0.022f}, PIN, Mat4{}, Shape::Box); // 9mm release catch
+        b.steel({0.0f, -0.073f, 0.038f}, {0.039f, 0.005f, 0.046f}, STEEL);  // flared 9mm adapter lip
     }
 
     // --- Barrel (round) with gas block -----------------------------------------
     const std::string& barrel = t.model(Slot::Barrel);
-    float barrelLen = 0.18f, barrelThick = 0.018f;
-    if (barrel == "barrel_short") barrelLen = 0.10f;
+    float barrelLen = smg9mm ? 0.115f : 0.18f, barrelThick = smg9mm ? 0.016f : 0.018f;
+    if (barrel == "barrel_short") barrelLen = smg9mm ? 0.075f : 0.10f;
     else if (barrel == "barrel_carbon") {
-        barrelLen = 0.13f;
+        barrelLen = smg9mm ? 0.095f : 0.13f;
         barrelThick = 0.021f;
-    } else if (barrel == "barrel_long") barrelLen = 0.28f;
+    } else if (barrel == "barrel_long") barrelLen = smg9mm ? 0.185f : 0.28f;
     else if (barrel == "barrel_heavy") barrelThick = 0.030f;
     else if (!barrel.empty()) barrelThick = 0.022f;
     if (caliber) barrelThick *= 1.25f;
     const float barrelStart = 0.33f, barrelEnd = barrelStart + barrelLen;
     b.cylinderZ({0.0f, 0.010f, barrelStart + 0.5f * barrelLen}, barrelThick, barrelLen,
                 barrel == "barrel_carbon" ? 0x22252A : DARK);
-    // Low-profile gas block on barrel
-    b.steel({0.0f, 0.014f, barrelStart + 0.036f}, {barrelThick + 0.012f, barrelThick + 0.018f, 0.028f}, STEEL);
+    if (smg9mm) {
+        // Compact ventilated 9mm muzzle shroud over forward barrel
+        const float shroudLen = std::max(barrelLen - 0.012f, 0.052f);
+        const float shroudDiam = std::max(barrelThick + 0.013f, 0.033f);
+        b.cylinderZ({0.0f, 0.010f, barrelStart + 0.5f * shroudLen}, shroudDiam, shroudLen, receiver);
+        b.cylinderZ({0.0f, 0.010f, barrelStart + shroudLen - 0.005f}, shroudDiam + 0.002f, 0.008f, DARK);
+        const int slots = std::max(2, static_cast<int>(shroudLen / 0.028f));
+        for (int i = 0; i < slots; ++i) {
+            const float sz = barrelStart + 0.018f + 0.024f * static_cast<float>(i);
+            if (sz + 0.010f > barrelStart + shroudLen - 0.008f) break;
+            b.part({-0.5f * shroudDiam - 0.0005f, 0.010f, sz}, {0.002f, 0.006f, 0.014f}, BLACK, Mat4{}, InstanceKind::Normal);
+            b.part({0.5f * shroudDiam + 0.0005f, 0.010f, sz}, {0.002f, 0.006f, 0.014f}, BLACK, Mat4{}, InstanceKind::Normal);
+        }
+    } else {
+        // Low-profile gas block on barrel
+        b.steel({0.0f, 0.014f, barrelStart + 0.036f}, {barrelThick + 0.012f, barrelThick + 0.018f, 0.028f}, STEEL);
+    }
     if (barrel == "barrel_heavy") {
         for (int i = 0; i < 3; ++i) {
             b.cylinderZ({0.0f, 0.010f, barrelStart + 0.055f + 0.045f * static_cast<float>(i)}, 0.036f, 0.009f, STEEL);
@@ -147,12 +171,34 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     const float drop = pose.magDrop;
     const Vec3 offset{0.0f, -0.22f * drop, 0.03f * drop};
     const std::size_t beforeMag = model.parts.size();
-    const float magBottom = drawMagazine(b, t.model(Slot::Magazine), offset);
+    const std::string& mag = t.model(Slot::Magazine);
+    float magBottom = -0.18f;
+    const bool useStick9mm = smg9mm && mag != "drum" && mag != "dual_mag";
+    if (useStick9mm) {
+        // Slim 32-round 9mm straight stick magazine docked into magwell adapter
+        const float stickH = (mag == "mag_compact") ? 0.110f : (mag == "mag_extended" ? 0.205f : 0.168f);
+        const Mat4 stickRot = rotationX(-0.04f);
+        const Vec3 stickCenter = Vec3{0.0f, -0.068f - 0.5f * stickH, 0.038f} + offset;
+        b.steel(stickCenter, {0.021f, stickH, 0.033f}, DARK, stickRot);
+        // Side stiffening ribs & rear spine
+        b.steel(stickCenter + Vec3{0.0f, 0.004f, -0.017f}, {0.016f, stickH - 0.016f, 0.003f}, STEEL, stickRot,
+                Shape::Box);
+        b.steel(stickCenter + Vec3{0.0f, -0.5f * stickH - 0.003f, 0.0f}, {0.025f, 0.009f, 0.038f}, RUBBER, stickRot);
+        magBottom = -0.068f - stickH - 0.006f;
+    } else {
+        magBottom = drawMagazine(b, mag, offset);
+    }
     if (pose.magRemoved) model.parts.resize(beforeMag);
     if (t.has(Slot::Ammo)) {
         const unsigned int color = t.colorOf(Slot::Ammo, 0xC8A23C);
         if (!pose.magRemoved) {
-            b.polymer(Vec3{0.0f, magBottom + 0.018f, 0.049f} + offset, {0.034f, 0.012f, 0.060f}, color, rotationX(-0.22f));
+            if (useStick9mm) {
+                b.polymer(Vec3{0.0f, magBottom + 0.024f, 0.039f} + offset, {0.024f, 0.011f, 0.036f}, color,
+                          rotationX(-0.04f));
+            } else {
+                b.polymer(Vec3{0.0f, magBottom + 0.018f, 0.049f} + offset, {0.034f, 0.012f, 0.060f}, color,
+                          rotationX(-0.22f));
+            }
         }
         drawAmmoTag(b, color);
     }

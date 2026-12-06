@@ -45,7 +45,9 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.cylinderZ(center, diameter, length, color, metalKind);
     };
 
-    const bool hunting = t.model(Slot::ConversionKit) == "carbine_kit";
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool hunting = conv == "carbine_kit";
+    const bool rapid357 = conv == "deagle_357";
     const std::string& barrel = t.model(Slot::Barrel);
 
     // --- Fixed polygonal Desert Eagle barrel block (stays stationary on shot!) --
@@ -54,6 +56,7 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     else if (barrel == "barrel_carbon") barrelExtra = -0.014f;
     else if (barrel == "barrel_heavy") barrelExtra = 0.036f;
     if (hunting) barrelExtra += 0.075f;
+    if (rapid357) barrelExtra += 0.036f;
     const float barrelEnd = deagle::BARREL_START + barrelExtra;
     const float splitZ = 0.036f; // seam between fixed barrel block in front and moving slide behind
     const float chinStart = barrelEnd - 0.017f;
@@ -98,15 +101,27 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.part({0.0f, 0.0382f, z + 0.0062f}, {0.0185f, 0.0028f, 0.0036f}, BLACK, Mat4{}, InstanceKind::Normal);
     }
 
-    // 5) Integrated 4-slot compensator ports at front of barrel block
-    const float portStart = barrelEnd - 0.0265f;
-    for (int i = 0; i < 4; ++i) {
-        const float pz = portStart + 0.0058f * static_cast<float>(i);
-        b.part({0.0f, 0.0298f, pz}, {blockWidth + 0.0008f, 0.0105f, 0.0028f}, BLACK, rotationX(0.18f),
-               InstanceKind::Normal);
-        for (float side : {-1.0f, 1.0f}) {
-            b.part({side * 0.0072f, 0.0358f, pz + 0.0008f}, {0.0048f, 0.0034f, 0.0028f}, BLACK, rotationX(0.16f),
+    // 5) Integrated compensator ports at front of barrel block (oversized twin-port comp on .357 Rapid-Comp Kit)
+    if (rapid357) {
+        const float compStart = barrelEnd - 0.039f;
+        // Machined dark steel twin-port compensator sleeve around front of barrel block (stops 2mm shy of muzzle crown)
+        b.steel({0.0f, 0.0225f, compStart + 0.0185f}, {blockWidth + 0.0028f, 0.0265f, 0.037f}, DARK);
+        for (float pz : {compStart + 0.0095f, compStart + 0.0265f}) {
+            b.part({0.0f, 0.0245f, pz}, {blockWidth + 0.0044f, 0.0125f, 0.0095f}, BLACK, Mat4{}, InstanceKind::Normal);
+            b.part({0.0f, 0.0362f, pz}, {0.0135f, 0.0028f, 0.0085f}, BLACK, Mat4{}, InstanceKind::Normal);
+        }
+        // Central steel baffle bridge between the twin ports (proud above sleeve to avoid coplanar top)
+        metal({0.0f, 0.0225f, compStart + 0.0180f}, {blockWidth + 0.0038f, 0.0290f, 0.0055f}, metalLight);
+    } else {
+        const float portStart = barrelEnd - 0.0265f;
+        for (int i = 0; i < 4; ++i) {
+            const float pz = portStart + 0.0058f * static_cast<float>(i);
+            b.part({0.0f, 0.0298f, pz}, {blockWidth + 0.0008f, 0.0105f, 0.0028f}, BLACK, rotationX(0.18f),
                    InstanceKind::Normal);
+            for (float side : {-1.0f, 1.0f}) {
+                b.part({side * 0.0072f, 0.0358f, pz + 0.0008f}, {0.0048f, 0.0034f, 0.0028f}, BLACK, rotationX(0.16f),
+                       InstanceKind::Normal);
+            }
         }
     }
 
@@ -155,6 +170,13 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     for (float side : {-1.0f, 1.0f}) {
         metal({side * 0.0124f, 0.0308f, slideCenter + 0.002f}, {0.0070f, 0.0125f, slideLen - 0.008f},
               metalMid, rotationZ(side * 0.44f));
+        if (rapid357) {
+            // Precision longitudinal slide flutes on upper bevels & crown (clear of rear serrations)
+            b.part({side * 0.0148f, 0.0315f, slideCenter + 0.008f}, {0.0018f, 0.0038f, 0.042f}, BLACK,
+                   rotationZ(side * 0.44f), InstanceKind::Normal);
+            b.part({side * 0.0062f, 0.0381f, slideCenter + 0.004f}, {0.0032f, 0.0012f, 0.048f}, BLACK, Mat4{},
+                   InstanceKind::Normal);
+        }
     }
     // Angled rear slide face (aligned with serrations) + firing pin channel
     metal({0.0f, 0.0215f, slideBack - 0.001f}, {0.0295f, 0.024f, 0.009f}, metalMid, rotationX(0.22f));
@@ -271,8 +293,13 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     } else if (t.model(Slot::Magazine) == "mag_compact") {
         b.steel(Vec3{0.0f, -0.120f, -0.027f} + magOffset, {0.028f, 0.005f, 0.048f}, DARK, gripTilt);
     } else {
-        // Flat black Desert Eagle floorplate directly under stainless magwell
-        b.steel(Vec3{0.0f, -0.121f, -0.027f} + magOffset, {0.030f, 0.0065f, 0.051f}, DARK, gripTilt);
+        // Flat black Desert Eagle floorplate (or +3 .357 competition bumper on rapid357 kit)
+        if (rapid357) {
+            b.steel(Vec3{0.0f, -0.126f, -0.029f} + magOffset, {0.031f, 0.016f, 0.052f}, DARK, gripTilt);
+            b.steel(Vec3{0.0f, -0.133f, -0.031f} + magOffset, {0.033f, 0.005f, 0.054f}, STEEL, gripTilt);
+        } else {
+            b.steel(Vec3{0.0f, -0.121f, -0.027f} + magOffset, {0.030f, 0.0065f, 0.051f}, DARK, gripTilt);
+        }
     }
     if (pose.magRemoved) model.parts.resize(beforeMag);
 

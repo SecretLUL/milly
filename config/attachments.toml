@@ -1649,6 +1649,261 @@ recoil_side     = -0.15
 ads_time        = 0.14
 weight_kg       = 0.65
 
+[conv_m4_9mm]
+name             = "9mm SMG Conversion"
+slot             = "conversion"
+weapons           = ["assault_rifle"]
+description     = "9mm blowback upper, magwell adapter & 32-round stick mag: blistering fire rate, low recoil and SMG agility at shorter range."
+model           = "m4_9mm"
+fire_rate       = 0.22
+magazine        = 0.0667
+recoil_up       = -0.32
+recoil_side     = -0.28
+camera_kick     = -0.22
+ads_time        = -0.22
+sprint_to_fire  = -0.20
+draw_time       = -0.15
+walk_speed      = 0.06
+ads_speed       = 0.12
+damage          = -0.14
+range           = -0.35
+weight_kg       = -0.45
+
+[conv_scar_556]
+name             = "SCAR-L 5.56mm Conversion"
+slot             = "conversion"
+weapons           = ["scar_h"]
+description     = "5.56mm STANAG lower & light barrel group: 30-round mag, faster fire rate, dramatically lower recoil and lighter weight, lower per-shot damage."
+model           = "scar_556"
+fire_rate       = 0.25
+magazine        = 0.50
+recoil_up       = -0.32
+recoil_side     = -0.25
+camera_kick     = -0.20
+ads_time        = -0.14
+walk_speed      = 0.03
+damage          = -0.30
+range           = -0.18
+penetration     = -0.06
+weight_kg       = -0.55
+
+[conv_val_sr3m]
+name             = "SR-3M CQB Conversion"
+slot             = "conversion"
+weapons           = ["assault_rifle_silenced"]
+description     = "Strips the integral suppressor for an exposed compact barrel and folding foregrip: fast ADS, mobility and fire rate, loud and shorter range."
+model           = "val_sr3m"
+remove_silencer = true
+fire_rate       = 0.40
+ads_time        = -0.25
+sprint_to_fire  = -0.22
+draw_time       = -0.18
+walk_speed      = 0.06
+ads_speed       = 0.10
+damage          = -0.15
+range           = -0.28
+loudness        = 4.50
+weight_kg       = -0.35
+
+[conv_mp5_sd]
+name             = "MP5SD Integral Suppressor"
+slot             = "conversion"
+weapons           = ["smg"]
+description     = "Ported barrel inside a ribbed integral suppressor shroud: permanently silenced with zero muzzle flash and high control, slightly shorter range."
+model           = "mp5_sd"
+silencer        = true
+loudness        = -0.85
+muzzle_flash    = -1.00
+recoil_up       = -0.28
+recoil_side     = -0.24
+ads_spread      = -0.20
+damage          = -0.08
+range           = -0.18
+weight_kg       = 0.35
+
+[conv_p90_carbine]
+name             = "PS90 Carbine Conversion"
+slot             = "conversion"
+weapons           = ["p90"]
+description     = "Extended shrouded carbine barrel: superior range, wall penetration and pinpoint ADS precision, slower fire rate and slightly heavier."
+model           = "p90_carbine"
+range           = 0.55
+penetration     = 0.18
+ads_spread      = -0.55
+recoil_up       = -0.22
+recoil_side     = -0.20
+damage          = 0.12
+damage_armored  = 0.15
+fire_rate       = -0.22
+ads_time        = 0.12
+draw_time       = 0.10
+weight_kg       = 0.55
+
+[conv_vector_burst]
+name             = "SDP 2-Round Hyper-Burst Kit"
+slot             = "conversion"
+weapons           = ["vector"]
+description     = "Twin-port competition brake & burst selector: blistering 2-round hyper-burst with laser-tight recoil and extended reach."
+model           = "vector_burst"
+force_burst     = true
+burst_count     = 2
+burst_fire_rate = 0.65
+recoil_up       = -0.45
+recoil_side     = -0.42
+camera_kick     = -0.35
+ads_spread      = -0.45
+range           = 0.45
+damage          = 0.14
+weight_kg       = 0.28
+
+[conv_r870_slug]
+name             = "Rifled Slug Master Kit"
+slot             = "conversion"
+weapons           = ["shotgun"]
+description     = "Fluted heavy rifled barrel & raised rib: fires a single armor-piercing 12ga slug with long reach, tight ADS precision and massive headshot power."
+model           = "r870_slug"
+pellets            = 1
+damage             = -0.10
+head_factor        = 0.45
+damage_armored     = 0.40
+helmet_penetration = true
+penetration        = 0.14
+range              = 1.65
+ads_spread         = -0.80
+hip_spread         = 0.35
+recoil_up          = 0.15
+weight_kg          = 0.45
+
+[conv_sks_paratrooper]
+name             = "Paratrooper Carbine Kit"
+slot             = "conversion"
+weapons           = ["dmr"]
+description     = "Shortened carbine barrel, compact tactical stock & curved 20-round mag: fast ADS, higher fire rate and aggressive mobility, shorter range."
+model           = "sks_paratrooper"
+fire_rate       = 0.25
+ads_time        = -0.28
+sprint_to_fire  = -0.25
+draw_time       = -0.20
+reload_time     = -0.18
+walk_speed      = 0.06
+ads_speed       = 0.14
+slide_speed     = 0.08
+damage          = -0.14
+range           = -0.28
+recoil_up       = 0.08
+weight_kg       = -0.65
+
+[conv_m249_stanag]
+name             = "STANAG Assault Magwell Kit"
+slot             = "conversion"
+weapons           = ["lmg"]
+description     = "Replaces the bulky belt box with a side-mounted 45-round STANAG mag: half the reload time, lighter weight and snappy rifle handling."
+model           = "m249_stanag"
+magazine        = -0.55
+reload_time     = -0.50
+ads_time        = -0.26
+sprint_to_fire  = -0.24
+draw_time       = -0.22
+walk_speed      = 0.07
+ads_speed       = 0.12
+recoil_side     = -0.12
+weight_kg       = -1.65
+
+[conv_g17_race]
+name             = "Competition Race-Gun Kit"
+slot             = "conversion"
+weapons           = ["pistol"]
+description     = "Ported match slide, rail-mounted race compensator & flared magwell: fast fire rate, flat recoil, instant ADS and quick reloads, louder."
+model           = "g17_race"
+fire_rate       = 0.35
+recoil_up       = -0.40
+recoil_side     = -0.35
+camera_kick     = -0.30
+ads_time        = -0.30
+sprint_to_fire  = -0.25
+ads_spread      = -0.45
+reload_time     = -0.18
+loudness        = 0.30
+muzzle_flash    = 0.35
+weight_kg       = 0.16
+
+[conv_deagle_357]
+name             = ".357 Magnum Rapid-Comp Kit"
+slot             = "conversion"
+weapons           = ["deagle"]
+description     = "Integrated twin-port barrel compensator & fluted slide: 10-round mag, much higher fire rate and tame recoil with moderate per-shot damage."
+model           = "deagle_357"
+magazine        = 0.43
+fire_rate       = 0.55
+recoil_up       = -0.42
+recoil_side     = -0.38
+camera_kick     = -0.35
+ads_time        = -0.10
+damage          = -0.24
+loudness        = 0.12
+weight_kg       = 0.12
+
+[conv_m32_airburst]
+name             = "Micro-Airburst Kit"
+slot             = "conversion"
+weapons           = ["grenade_launcher"]
+description     = "Compact 4-round high-pressure drum & rangefinder hood: fast flat-arc grenades with wider blast radius, smaller 4-round drum and slightly less direct damage."
+model           = "m32_airburst"
+projectile_speed   = 0.65
+projectile_gravity = -0.45
+explosion_radius   = 0.32
+magazine           = -0.3334
+damage             = -0.18
+ads_time           = -0.12
+weight_kg          = -0.35
+
+[conv_crossbow_compound]
+name             = "Compound Pulley Overdraw Kit"
+slot             = "conversion"
+weapons           = ["crossbow"]
+description     = "Twin eccentric cam pulleys & heavy split limbs: extreme bolt speed, flat trajectory and heavy armor & helmet penetration, slower reload."
+model           = "crossbow_compound"
+projectile_speed   = 0.65
+projectile_gravity = -0.60
+damage             = 0.25
+damage_armored     = 0.55
+helmet_penetration = true
+reload_time        = 0.38
+ads_time           = 0.12
+weight_kg          = 0.55
+
+[conv_rpg_thermobaric]
+name             = "Thermobaric Warhead Kit"
+slot             = "conversion"
+weapons           = ["rpg"]
+description     = "Cylindrical TBG-7V thermobaric warhead: massive blast radius and a lingering fire zone on impact, slower rocket and lower anti-armor multiplier."
+model           = "rpg_thermobaric"
+explosion_radius       = 0.45
+burn_damage_per_second = 36
+burn_duration          = 6.0
+fire_zone              = true
+projectile_speed       = -0.25
+damage                 = -0.18
+damage_armored         = -0.40
+weight_kg              = 0.65
+
+[conv_flame_gel]
+name             = "Napalm Gel-Stream Kit"
+slot             = "conversion"
+weapons           = ["flamethrower"]
+description     = "Pressurized extended lance nozzle & twin booster canister: longer reach, heavier burn damage and dense sticky ground fire, faster fuel burn and heavier handling."
+model           = "flame_gel"
+range                  = 0.45
+explosion_radius       = 0.35
+burn_damage_per_second = 34
+burn_duration          = 6.5
+fire_zone              = true
+fire_rate              = 0.25
+magazine               = -0.20
+ads_time               = 0.18
+walk_speed             = -0.05
+weight_kg              = 0.85
+
 
 [camo_olive]
 name         = "Olive Camo"

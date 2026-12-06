@@ -58,7 +58,9 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     const std::string& optic = t.model(Slot::Optic);
     const std::string& side = t.model(Slot::SideRail);
     const std::string& trigger = t.model(Slot::Trigger);
-    const bool afterburner = t.model(Slot::ConversionKit) == "flamethrower_afterburner";
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool afterburner = conv == "flamethrower_afterburner";
+    const bool gelKit = conv == "flame_gel";
 
     float tubeDelta = 0.0f;
     if (barrel == "barrel_short") tubeDelta = -0.065f;
@@ -282,7 +284,7 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
         muzzleFront = nozzleEnd + 0.074f;
     }
 
-    // --- 11. Conversion kit: afterburner ignition kit (dual igniter pods & copper feed lines) ---
+    // --- 11. Conversion kits: afterburner ignition kit OR napalm gel-stream lance + twin booster canisters ---
     if (afterburner) {
         b.steel({0.0f, y0 + 0.016f, recStart + 0.145f}, {0.082f, 0.016f, 0.028f}, DARK);
         for (float sx : {-1.0f, 1.0f}) {
@@ -292,6 +294,42 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
             b.cylinderZ({sx * 0.045f, y0, nozzleStart + 0.104f}, 0.018f, 0.098f, STEEL);
             b.cylinderZ({sx * 0.045f, y0, nozzleStart + 0.154f}, 0.014f, 0.010f, DARK);
             b.cylinderZ({sx * 0.045f, y0, nozzleStart + 0.160f}, 0.008f, 0.004f, 0xFF8822, InstanceKind::Emissive);
+        }
+    } else if (gelKit) {
+        // Twin pressurized napalm gel booster canisters clamped symmetrically to left/right of ignition chamber
+        const float canZ = nozzleStart + 0.068f;
+        for (float dz : {-0.032f, 0.032f}) {
+            b.cylinderZ({0.0f, y0, canZ + dz}, 0.078f, 0.010f, DARK);              // collar around ignition chamber
+            b.steel({0.0f, y0 - 0.004f, canZ + dz}, {0.114f, 0.014f, 0.010f}, STEEL); // twin saddle bridge
+        }
+        for (float sx : {-1.0f, 1.0f}) {
+            const float cx = sx * 0.056f;
+            b.cylinderZ({cx, y0 - 0.004f, canZ}, 0.033f, 0.106f, olive); // skinnable booster canister
+            b.frustumZ({cx, y0 - 0.004f, canZ + 0.060f}, 0.033f, 0.018f, 0.016f, oliveDark);
+            b.frustumZ({cx, y0 - 0.004f, canZ - 0.060f}, 0.018f, 0.033f, 0.016f, oliveDark);
+            b.cylinderZ({cx, y0 - 0.004f, canZ}, 0.035f, 0.010f, 0xE8581C); // gel pressure hazard band
+            // Brass high-pressure injector feed line running forward into nozzle collar (terminates inside clamp)
+            b.cylinderZ({cx * 0.82f, y0 - 0.004f, canZ + 0.086f}, 0.008f, 0.042f, flamethrower_parts::BRASS_M2,
+                        InstanceKind::WeaponBare);
+            b.steel({cx * 0.56f, y0 - 0.004f, canZ + 0.106f}, {0.034f, 0.010f, 0.010f}, DARK);
+        }
+        // Pressurized extended gel-stream lance nozzle (extends nozzle when muzzle slot empty; reinforced sleeve otherwise)
+        if (muzzle.empty()) {
+            const float lanceStart = nozzleEnd - 0.002f;
+            const float lanceLen = 0.135f;
+            b.cylinderZ({0.0f, y0, lanceStart + 0.010f}, 0.056f, 0.022f, STEEL); // heavy pressure union
+            b.cylinderZ({0.0f, y0, lanceStart + 0.5f * lanceLen + 0.010f}, 0.030f, lanceLen, nozzleColor);
+            for (int i = 0; i < 4; ++i) {
+                b.cylinderZ({0.0f, y0, lanceStart + 0.036f + 0.024f * static_cast<float>(i)}, 0.038f, 0.006f, DARK);
+            }
+            // Concentrated gel-stream emitter crown & pilot igniter loop
+            b.frustumZ({0.0f, y0, lanceStart + lanceLen + 0.018f}, 0.032f, 0.024f, 0.022f,
+                       flamethrower_parts::BRASS_M2, InstanceKind::WeaponBare);
+            b.cylinderZ({0.0f, y0, lanceStart + lanceLen + 0.030f}, 0.016f, 0.004f, BLACK, InstanceKind::Normal);
+            b.steel({0.0f, y0 - 0.018f, lanceStart + lanceLen + 0.012f}, {0.008f, 0.014f, 0.022f}, DARK);
+            b.part({0.0f, y0 - 0.022f, lanceStart + lanceLen + 0.024f}, {0.006f, 0.006f, 0.006f}, 0xFF7722, Mat4{},
+                   InstanceKind::Emissive);
+            muzzleFront = lanceStart + lanceLen + 0.034f;
         }
     }
 

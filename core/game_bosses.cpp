@@ -1545,9 +1545,9 @@ void Game::fireFlamethrower(Vec3 start, Vec3 dir, float offset) {
         }
     }
 
-    // 3. Burning fire patch at impact point (throttled every ~0.35s, uses existing fire patch system).
+    // 3. Burning fire patch at impact point (throttled every ~0.35s, faster for napalm gel kit).
     if (p_.flameZoneCooldown <= 0.0f) {
-        p_.flameZoneCooldown = 0.35f;
+        p_.flameZoneCooldown = w.fireZone ? 0.24f : 0.35f;
         Vec3 patchPos = wall.hit ? (end - dir * 0.25f) : (start + dir * std::min(fullRange * 0.85f, beamDist));
         const RayHit ground = physics_.raycast(patchPos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
         if (ground.hit) patchPos = ground.pos;

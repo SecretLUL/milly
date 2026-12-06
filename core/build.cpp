@@ -156,7 +156,9 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         if (a->fixedExplosionRadius > 0.0f) w.explosionRadius += a->fixedExplosionRadius;
         w.explosionRadius *= 1.0f + a->explosionRadius;
         w.projectileSpeed *= 1.0f + a->projectileSpeed;
+        w.projectileGravity = std::max(0.1f, w.projectileGravity * (1.0f + a->projectileGravity));
         if (a->projectileFuse > 0.0f) w.projectileFuse = a->projectileFuse;
+        w.headFactor *= 1.0f + a->headFactor;
         w.fastShells = std::max(w.fastShells, a->fastShells);
 
         // An attached optic replaces any built-in optic (e.g., L115A3 8x scope);
@@ -169,6 +171,10 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         w.adsCameraKickFactor *= 1.0f + a->cameraKick;
         if (a->zoom > 0.0f) w.zoom = a->zoom;
         if (a->underbarrel != UnderbarrelKind::None) w.underbarrel = a->underbarrel;
+        if (a->removeSuppressor) {
+            w.suppressor = false;
+            w.muzzleFlashFactor = std::max(w.muzzleFlashFactor, 1.0f);
+        }
         w.suppressor = w.suppressor || a->suppressor;
         w.tracer = w.tracer && !a->noTracer;
         w.laser = w.laser || a->laser;
@@ -180,10 +186,13 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         }
         w.fastReloadFactor *= 1.0f + a->fastReload;
         w.burstFireRateFactor *= 1.0f + a->burstFireRate;
+        if (a->burstCount > 0) w.burstCount = a->burstCount;
+        if (a->forceBurst) w.forceBurst = true;
         if (a->burnDuration > 0.0f && a->burnDamagePerSec > 0.0f) {
             w.burnDamagePerSec += a->burnDamagePerSec;
             w.burnDuration = std::max(w.burnDuration, a->burnDuration);
         }
+        w.fireZone = w.fireZone || a->fireZone;
     }
 
     w.magazine = std::max(1, static_cast<int>(std::lround(magazine)));
@@ -228,7 +237,8 @@ bool hasAdvantage(const AttachmentValues& a) {
     // Special behavior.
     if (a.optic != OpticKind::None || a.zoom > 0 || a.underbarrel != UnderbarrelKind::None) return true;
     if (a.suppressor || a.noTracer || a.laser || a.flashlight || a.fireModes) return true;
-    if (a.bipodRecoil < 0 || a.fastReload < 0 || a.burstFireRate > 0) return true;
+    if (a.bipodRecoil < 0 || a.fastReload < 0 || a.burstFireRate > 0 || a.burstCount > 0 || a.forceBurst) return true;
+    if (a.headFactor > 0 || a.projectileGravity < 0 || a.fireZone) return true;
     if (a.burnDuration > 0 && a.burnDamagePerSec > 0) return true;
     if (a.drawTime < 0 || a.pelletSpread != 0 || a.pellets > 0 || a.noPump) return true;
     if (a.fastShells > 0 && a.fastReload < 0) return true;
@@ -304,10 +314,10 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     add("Fire Rate", "/min", w.fireRate, (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
         (shotgun || sniper || launcher) ? 450.0f : ((dmr || heavyPistol) ? 700.0f : 2000.0f), true, 0);
     if (launcher) {
-        add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 11.0f : 10.0f, true, 1);
-        add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 160.0f, true, 0);
+        add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 15.0f : 11.0f, true, 1);
+        add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 195.0f, true, 0);
     } else {
-        const bool longRange = dmr || w.weaponClass == WeaponClass::ScarH;
+        const bool longRange = dmr || w.weaponClass == WeaponClass::ScarH || w.weaponClass == WeaponClass::Shotgun;
         add("Range", "m", w.rangeFull, 0.0f, sniper ? 150.0f : (longRange ? 100.0f : 60.0f), true, 0);
     }
     add("Vertical Recoil", "deg", w.recoilUp, 0.0f,

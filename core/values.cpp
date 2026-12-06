@@ -656,6 +656,7 @@ void readPart(Section& s, AttachmentValues& w) {
     w.explosionRadius = s.optNumber("explosion_radius", REL_MIN, REL_MAX);
     w.fixedExplosionRadius = s.optNumber("explosion_radius_fixed", 0, 50);
     w.projectileSpeed = s.optNumber("projectile_speed", REL_MIN, REL_MAX);
+    w.projectileGravity = s.optNumber("projectile_gravity", REL_MIN, REL_MAX);
     w.projectileFuse = s.optNumber("projectile_fuse", 0, 10);
     w.noSingleReload = s.optBool("no_single_reload");
     w.semiAuto = s.optBool("semi_auto");
@@ -684,6 +685,7 @@ void readPart(Section& s, AttachmentValues& w) {
     else if (!underbarrel.empty()) s.error("Unknown underbarrel_weapon \"" + underbarrel + "\".");
 
     w.suppressor = s.optBool("silencer");
+    w.removeSuppressor = s.optBool("remove_silencer");
     w.noTracer = !s.optBool("tracer", true);
     w.laser = s.optBool("laser");
     w.flashlight = s.optBool("flashlight");
@@ -691,8 +693,12 @@ void readPart(Section& s, AttachmentValues& w) {
     w.bipodRecoil = s.optNumber("bipod_recoil", -1, 0);
     w.fastReload = s.optNumber("fast_reload", REL_MIN, 0);
     w.burstFireRate = s.optNumber("burst_fire_rate", REL_MIN, REL_MAX);
+    w.burstCount = static_cast<int>(s.optNumber("burst_count", 0, 10) + 0.5f);
+    w.forceBurst = s.optBool("force_burst");
+    w.headFactor = s.optNumber("head_factor", REL_MIN, REL_MAX);
     w.burnDamagePerSec = s.optNumber("burn_damage_per_second", 0, 100000);
     w.burnDuration = s.optNumber("burn_duration", 0, 60);
+    w.fireZone = s.optBool("fire_zone");
 
     const std::string pattern = s.optText("pattern");
     if (!pattern.empty()) {

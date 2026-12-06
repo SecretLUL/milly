@@ -41,7 +41,9 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         receiver = darken(plastic, 0.72f);
         b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool caliber = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool caliber = conv == "caliber";
+    const bool paratrooper = conv == "sks_paratrooper";
 
     // --- Continuous tactical SKS polymer chassis (slate-gray-olive) ---------
     // Main body under receiver, trigger, and magwell (bottom y = -0.035)
@@ -139,6 +141,10 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         // 7.62x54 precision conversion: bronze receiver flanks & reinforced barrel collar (bolt remains exposed!)
         b.steel({0.0f, 0.012f, -0.040f}, {0.0375f, 0.012f, 0.120f}, BRONZE);
         b.cylinderZ({0.0f, dmr::BARREL_Y, dmr::BARREL_START + 0.020f}, 0.026f, 0.038f, BRONZE);
+    } else if (paratrooper) {
+        // Paratrooper Carbine Kit: reinforced tactical front barrel collar & flared quick-change magwell bezel
+        b.cylinderZ({0.0f, dmr::BARREL_Y, dmr::BARREL_START + 0.014f}, 0.025f, 0.026f, STEEL);
+        b.steel({0.0f, -0.036f, dmr::MAGAZINE.z}, {0.041f, 0.012f, 0.072f}, DARK);
     }
 
     // --- Slim SKS barrel, parallel gas tube, gas block & hooded front sight -
@@ -149,6 +155,7 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     else if (barrel == "barrel_long") barrelLen = 0.395f;
     else if (barrel == "barrel_heavy") barrelThick = 0.024f;
     if (caliber) barrelThick *= 1.18f;
+    if (paratrooper) barrelLen = std::max(0.115f, barrelLen - 0.105f);
     const float barrelEnd = dmr::BARREL_START + barrelLen;
     const float barrelStart = dmr::BARREL_START - 0.018f;
     b.cylinderZ({0.0f, dmr::BARREL_Y, 0.5f * (barrelStart + barrelEnd)}, barrelThick, barrelEnd - barrelStart, DARK);
@@ -204,10 +211,23 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         model.muzzle = {0.0f, dmr::BARREL_Y, barrelEnd + 0.010f};
     }
 
-    // --- Stock: contoured matte-black fixed stock or attached stock ----------
+    // --- Stock: contoured matte-black fixed stock, compact paratrooper tactical stock, or attached stock ---
     if (pose.stockVisible) {
         const std::string& stock = t.model(Slot::Stock);
-        if (stock.empty()) {
+        if (stock.empty() && paratrooper) {
+            // Compact folding/collapsible paratrooper tactical carbine stock (shorter, lighter, skeletonized)
+            const unsigned int stockColor = camoed ? plastic : dmr::SKS_STOCK;
+            b.steel({0.0f, -0.020f, -0.152f}, {0.038f, 0.034f, 0.020f}, DARK); // folding knuckle
+            b.cylinderY({-0.019f, -0.020f, -0.154f}, 0.008f, 0.036f, PIN, InstanceKind::WeaponBare);
+            // Upper telescoping tube + cheek saddle
+            b.cylinderZ({0.0f, -0.012f, -0.228f}, 0.024f, 0.140f, STEEL);
+            b.polymer({0.0f, 0.001f, -0.242f}, {0.032f, 0.014f, 0.098f}, stockColor);
+            // Lower angled skeletal strut + quick-adjust latch
+            b.strut({0.0f, -0.032f, -0.160f}, {0.0f, -0.072f, -0.294f}, 0.022f, 0.011f, stockColor,
+                    InstanceKind::WeaponPolymer);
+            b.polymer({0.0f, -0.040f, -0.294f}, {0.034f, 0.088f, 0.022f}, stockColor);
+            b.polymer({0.0f, -0.040f, -0.309f}, {0.036f, 0.092f, 0.012f}, RUBBER);
+        } else if (stock.empty()) {
             const unsigned int stockColor = camoed ? plastic : dmr::SKS_STOCK;
             // Slim wrist flush against adapter block (z = -0.140..-0.228)
             b.polymer({0.0f, -0.021f, -0.184f}, {0.036f, 0.030f, 0.088f}, stockColor);

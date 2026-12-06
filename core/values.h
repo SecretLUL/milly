@@ -114,9 +114,12 @@ struct WeaponValues {
     float bipodFactor = 1;            // recoil multiplier when deployed
     float fastReloadFactor = 1;       // reloadTime multiplier on every second reload
     float burstFireRateFactor = 1;    // fireRate multiplier in burst mode
+    int burstCount = 3;               // rounds fired per burst trigger pull
+    bool forceBurst = false;          // default fire mode is burst (e.g. Vector 2-rd hyper-burst)
     float muzzleFlashFactor = 1;
     float unarmoredDamageFactor = 1, armoredDamageFactor = 1;
     float burnDamagePerSec = 0, burnDuration = 0;
+    bool fireZone = false;            // spawns lingering ground fire zone on projectile impact / gel stream
 };
 
 // --- Player Equipment -------------------------------------------------------
