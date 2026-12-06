@@ -1587,7 +1587,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         float sunR = length(vec2(sunPos.x*2.4, sunPos.y));
         float sunDisc = (1.0 - smoothstep(0.42, 0.46, sunR))*(1.0 - below);
         float scanGap = smoothstep(0.18, 0.36, fract(uv.y*125.0));
-        float sunMask = sunDisc*mix(1.0, scanGap, smoothstep(0.042, 0.008, uv.y));
+        float sunMask = sunDisc*mix(1.0, scanGap, 1.0 - smoothstep(0.008, 0.042, uv.y));
 
         // Subtle diagonal cyan accent grid in the upper sky.
         vec2 skyG = vec2(uv.x*28.0 + uv.y*16.0, uv.y*36.0);
