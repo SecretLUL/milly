@@ -138,12 +138,21 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
     b.cylinderZ({0.0f, y0, tubeFront + 0.001f}, 0.0405f, 0.008f, RPG_BLACK, InstanceKind::Normal);
     b.steel({0.0f, y0 + 0.027f, tubeFront - 0.012f}, {0.012f, 0.008f, 0.016f}, RPG_DARK);
 
-    // Optional conversion kit: quick-load muzzle (reinforced latch collar & guide rails)
-    if (modelOf(Slot::ConversionKit) == "speedloader") {
+    // Optional conversion kit: quick-load muzzle or thermobaric heat-baffle muzzle collar
+    const std::string& convModel = modelOf(Slot::ConversionKit);
+    const bool thermobarKit = convModel == "rpg_thermobaric";
+    if (convModel == "speedloader") {
         b.cylinderZ({0.0f, y0, tubeFront - 0.028f}, 0.057f, 0.018f, RPG_DARK);
         b.bare({0.0f, y0 + 0.031f, tubeFront - 0.028f}, {0.014f, 0.007f, 0.030f}, RPG_PIN);
         b.bare({-0.028f, y0, tubeFront - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_PIN);
         b.bare({0.028f, y0, tubeFront - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_PIN);
+    } else if (thermobarKit) {
+        // Heavy TBG-7V thermal baffle collar + ignition stabilizer fins around launcher muzzle
+        b.cylinderZ({0.0f, y0, tubeFront - 0.024f}, 0.062f, 0.030f, RPG_DARK);
+        b.cylinderZ({0.0f, y0, tubeFront - 0.024f}, 0.064f, 0.008f, 0xE85828); // hazard ring
+        for (float sx : {-1.0f, 1.0f}) {
+            b.steel({sx * 0.031f, y0, tubeFront - 0.022f}, {0.008f, 0.016f, 0.038f}, STEEL_RING);
+        }
     }
 
     // --- 2. Long reddish-brown wooden heatshield on rear half of tube --------
@@ -347,10 +356,13 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
         const bool thermobar = ammoId == "rocket_thermobaric";
         const bool fast = ammoId == "rocket_fast";
 
-        const unsigned int headColor = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (fast ? 0x354D66 : OLIVE_HEAD));
-        const unsigned int headNeck = tandem ? 0x22262B : (thermobar ? 0x463024 : (fast ? 0x293B4E : OLIVE_HEAD_DARK));
-        const unsigned int bandColor = tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (fast ? 0x6CB6F0 : 0u));
-        const float maxD = thermobar ? 0.104f : (fast ? 0.078f : 0.092f);
+        const unsigned int headColor =
+            thermobarKit ? 0x5B3D2C : (tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (fast ? 0x354D66 : OLIVE_HEAD)));
+        const unsigned int headNeck =
+            thermobarKit ? 0x3E281C : (tandem ? 0x22262B : (thermobar ? 0x463024 : (fast ? 0x293B4E : OLIVE_HEAD_DARK)));
+        const unsigned int bandColor =
+            thermobarKit ? 0xFF6428 : (tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (fast ? 0x6CB6F0 : 0u)));
+        const float maxD = thermobarKit ? 0.114f : (thermobar ? 0.104f : (fast ? 0.078f : 0.092f));
 
         if (inserting) {
             const float shaftBack = std::max(headZ - 0.28f, tubeBack + 0.10f);
@@ -378,7 +390,18 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
             b.steel({rx, y0 + ry, headZ + 0.024f}, {0.0055f, 0.0055f, 0.026f}, headNeck, rotationZ(w), Shape::Box);
         }
 
-        if (thermobar) {
+        if (thermobarKit) {
+            // Authentic cylindrical TBG-7V thermobaric warhead: blunt wide canister + twin hazard rings + dome nose
+            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.092f, maxD, 8, headNeck);
+            b.cylinderZ({0.0f, y0, headZ + 0.194f}, maxD, 0.208f, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.128f}, maxD + 0.0035f, 0.015f, bandColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.258f}, maxD + 0.0035f, 0.015f, bandColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.194f}, maxD + 0.002f, 0.010f, RPG_DARK); // central seam band
+            // Rounded hemispherical TBG-7V nose dome & recessed contact ring fuze
+            coneZStep(b, y0, headZ + 0.296f, maxD, headZ + 0.332f, 0.074f, 6, headColor);
+            coneZStep(b, y0, headZ + 0.330f, 0.074f, headZ + 0.352f, 0.032f, 5, RPG_DARK);
+            b.cylinderZ({0.0f, y0, headZ + 0.360f}, 0.022f, 0.016f, BARE_STEEL, InstanceKind::WeaponBare);
+        } else if (thermobar) {
             coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.112f, maxD, 10, headColor);
             b.cylinderZ({0.0f, y0, headZ + 0.185f}, maxD, 0.148f, headColor);
             b.cylinderZ({0.0f, y0, headZ + 0.155f}, maxD + 0.003f, 0.016f, bandColor);

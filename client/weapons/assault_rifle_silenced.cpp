@@ -87,7 +87,9 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
         receiver = darken(plastic, 0.72f);
         b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool vssConversion = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool vssConversion = conv == "caliber";
+    const bool sr3m = conv == "val_sr3m";
 
     // --- Tall, milled AK/AS-VAL steel receiver (bottom to grip tang, rear to hinge) ----------
     const float receiverFront = 0.087f;
@@ -135,7 +137,7 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
     b.cylinderX({0.0f, -0.015f, 0.214f}, 0.014f, 0.010f, PIN, InstanceKind::WeaponBare);
     b.steel({0.0f, -0.010f, 0.214f}, {0.018f, 0.012f, 0.014f}, STEEL);
 
-    // --- Thick cylindrical integral suppressor (AS VAL trademark!) -----------
+    // --- Thick cylindrical integral suppressor (or SR-3M exposed compact barrel!) -----------
     const std::string& barrel = t.model(Slot::Barrel);
     float suppLen = 0.345f, suppThick = 0.0365f;
     if (barrel == "barrel_short") suppLen = 0.235f;
@@ -145,26 +147,79 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
     } else if (barrel == "barrel_long") suppLen = 0.445f;
     else if (barrel == "barrel_heavy") suppThick = 0.043f;
     if (vssConversion) suppLen += 0.030f;
-    const float barrelEnd = asval_parts::BARREL_START + suppLen;
-    // Rear suppressor section (dark steel) + front sleeve (slightly stepped)
-    const float split = asval_parts::BARREL_START + 0.44f * suppLen;
-    b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (asval_parts::BARREL_START + split)}, suppThick, split - asval_parts::BARREL_START, receiver);
-    b.cylinderZ({0.0f, asval_parts::BARREL_Y, split}, suppThick + 0.0025f, 0.010f, vssConversion ? BRONZE : DARK); // locking collar
-    b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (split + barrelEnd)}, suppThick - 0.001f, barrelEnd - split,
-                camoed ? plastic : 0x2B2F35);
-    // Endcap & muzzle bore
-    b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd - 0.004f}, suppThick - 0.003f, 0.008f, DARK);
-    b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.001f}, 0.013f, 0.003f, BLACK, InstanceKind::Normal);
-    model.muzzle = {0.0f, asval_parts::BARREL_Y, barrelEnd + 0.004f};
 
-    // Tangent rear sight directly on suppressor ahead of handguard + front sight tower at muzzle
+    float barrelEnd = asval_parts::BARREL_START + suppLen;
     const float rearSightZ = asval_parts::BARREL_START + 0.042f;
-    const float frontSightZ = barrelEnd - 0.022f;
+    float frontSightZ = barrelEnd - 0.022f;
     const bool lowOptic =
         t.model(Slot::Optic) == "red_dot" || t.model(Slot::Optic) == "holo" || t.model(Slot::Optic) == "optic_micro";
     const float frontSightH = lowOptic ? 0.012f : 0.018f;
-    b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.004f, rearSightZ}, {0.020f, 0.010f, 0.034f}, DARK);
-    b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.5f * frontSightH, frontSightZ}, {0.013f, frontSightH, 0.018f}, DARK);
+    float sightTopRef = asval_parts::BARREL_Y + 0.5f * suppThick;
+
+    if (sr3m) {
+        // SR-3M CQB conversion: vented steel front trunnion, compact exposed barrel, gas tube,
+        // raised front sight block & slotted CQB flash hider (no integral suppressor!).
+        float expLen = 0.165f;
+        float expDiam = 0.017f;
+        if (barrel == "barrel_short") expLen = 0.125f;
+        else if (barrel == "barrel_carbon") {
+            expLen = 0.145f;
+            expDiam = 0.019f;
+        } else if (barrel == "barrel_long") expLen = 0.240f;
+        else if (barrel == "barrel_heavy") expDiam = 0.023f;
+        barrelEnd = asval_parts::BARREL_START + expLen;
+        frontSightZ = barrelEnd - 0.038f;
+
+        // Reinforced vented SR-3M handguard front ferrule & side slots
+        b.steel({0.0f, 0.008f, asval_parts::BARREL_START + 0.006f}, {0.043f, 0.038f, 0.020f}, DARK);
+        // Exposed barrel + upper gas tube
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, asval_parts::BARREL_START + 0.5f * expLen}, expDiam, expLen,
+                    barrel == "barrel_carbon" ? 0x22252A : DARK);
+        const float gasLen = std::max(expLen - 0.040f, 0.075f);
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y + 0.017f, asval_parts::BARREL_START + 0.5f * gasLen}, 0.014f, gasLen,
+                    receiver);
+        // Compact tangent rear sight bridge on upper gas block
+        b.steel({0.0f, asval_parts::BARREL_Y + 0.025f, rearSightZ - 0.010f}, {0.020f, 0.011f, 0.032f}, DARK);
+        // Signature SR-3M combination gas block & front sight tower near muzzle
+        b.steel({0.0f, asval_parts::BARREL_Y + 0.010f, frontSightZ}, {0.022f, 0.038f, 0.026f}, DARK);
+        b.steel({0.0f, asval_parts::BARREL_Y + 0.028f + 0.5f * frontSightH, frontSightZ}, {0.013f, frontSightH, 0.018f},
+                DARK);
+        sightTopRef = asval_parts::BARREL_Y + 0.028f;
+        // Slotted SR-3M CQB flash hider
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.015f}, expDiam + 0.007f, 0.034f, STEEL);
+        b.part({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.018f}, {expDiam + 0.0085f, 0.005f, 0.018f}, BLACK, Mat4{},
+               InstanceKind::Normal);
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.033f}, 0.010f, 0.003f, BLACK, InstanceKind::Normal);
+        model.muzzle = {0.0f, asval_parts::BARREL_Y, barrelEnd + 0.036f};
+        // Integrated SR-3M folding foregrip under handguard (hidden if another underbarrel is equipped)
+        if (t.model(Slot::Underbarrel).empty()) {
+            b.steel({0.0f, -0.018f, 0.188f}, {0.026f, 0.014f, 0.034f}, DARK); // folding hinge lug
+            b.cylinderX({0.0f, -0.022f, 0.188f}, 0.008f, 0.030f, PIN, InstanceKind::WeaponBare);
+            b.polymer({0.0f, -0.056f, 0.194f}, {0.024f, 0.068f, 0.030f}, plastic, rotationX(-0.18f));
+            for (int r = 0; r < 3; ++r) {
+                b.polymer({0.0f, -0.042f - 0.014f * static_cast<float>(r), 0.192f + 0.0025f * static_cast<float>(r)},
+                          {0.026f, 0.004f, 0.024f}, b.tone(plastic, 0.72f), rotationX(-0.18f), Shape::Box);
+            }
+        }
+    } else {
+        // Rear suppressor section (dark steel) + front sleeve (slightly stepped)
+        const float split = asval_parts::BARREL_START + 0.44f * suppLen;
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (asval_parts::BARREL_START + split)}, suppThick,
+                    split - asval_parts::BARREL_START, receiver);
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, split}, suppThick + 0.0025f, 0.010f,
+                    vssConversion ? BRONZE : DARK); // locking collar
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (split + barrelEnd)}, suppThick - 0.001f, barrelEnd - split,
+                    camoed ? plastic : 0x2B2F35);
+        // Endcap & muzzle bore
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd - 0.004f}, suppThick - 0.003f, 0.008f, DARK);
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.001f}, 0.013f, 0.003f, BLACK, InstanceKind::Normal);
+        model.muzzle = {0.0f, asval_parts::BARREL_Y, barrelEnd + 0.004f};
+
+        // Tangent rear sight directly on suppressor ahead of handguard + front sight tower at muzzle
+        b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.004f, rearSightZ}, {0.020f, 0.010f, 0.034f}, DARK);
+        b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.5f * frontSightH, frontSightZ},
+                {0.013f, frontSightH, 0.018f}, DARK);
+    }
 
     // --- Stock: default = folding stock, no_stock = folded, stock_heavy = VSS wood stock ---
     const std::string& stock = t.model(Slot::Stock);
@@ -232,11 +287,10 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
     // --- Optic (via Russian side mount) or open AS-VAL iron sights -------------
     const std::string& optic = t.model(Slot::Optic);
     if (optic.empty()) {
-        const float frontY = asval_parts::BARREL_Y + 0.5f * suppThick + frontSightH;
-        b.steel({-0.0065f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.011f, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK,
-                Mat4{}, Shape::Box);
-        b.steel({0.0065f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.011f, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK,
-                Mat4{}, Shape::Box);
+        const float frontY = sightTopRef + frontSightH;
+        const float rearY = sr3m ? (asval_parts::BARREL_Y + 0.031f) : (sightTopRef + 0.011f);
+        b.steel({-0.0065f, rearY, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK, Mat4{}, Shape::Box);
+        b.steel({0.0065f, rearY, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK, Mat4{}, Shape::Box);
         b.steel({0.0f, frontY - 0.002f, frontSightZ}, {0.0028f, 0.009f, 0.004f}, DARK, Mat4{}, Shape::Box);
         // White front sight dot 0.6 mm in front of post (toward eye) to avoid Z-fighting
         b.part({0.0f, frontY + 0.002f, frontSightZ - 0.0012f}, {0.0024f, 0.0022f, 0.0028f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
@@ -297,21 +351,29 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
         b.resetBasis();
     }
 
-    // --- Underbarrel (clamp ring on suppressor), side rail, charm --------------
+    // --- Underbarrel (clamp ring on suppressor / SR-3M handguard), side rail, charm --------------
+    const Vec3 ubAnchor = sr3m ? Vec3{0.0f, -0.018f, 0.245f} : asval_parts::UNDERBARREL;
+    const Vec3 sideAnchor = sr3m ? Vec3{-0.025f, 0.012f, 0.255f} : asval_parts::SIDE;
     if (t.has(Slot::Underbarrel) || t.has(Slot::SideRail)) {
-        // Tactical 3-side barrel clamp around integral suppressor (as on modern AS VAL / SR-3M)
+        // Tactical 3-side barrel clamp around integral suppressor (or SR-3M barrel & gas block)
         const bool isBipod = t.model(Slot::Underbarrel) == "bipod";
-        const float clampZ = isBipod ? 0.340f : 0.285f;
-        const float railL = isBipod ? 0.145f : 0.088f;
-        b.cylinderZ({0.0f, asval_parts::BARREL_Y, clampZ}, suppThick + 0.008f, 0.056f, DARK);
-        b.steel({0.0f, -0.014f, 0.5f * (0.285f + clampZ)}, {0.022f, 0.010f, railL}, STEEL);
+        const float clampZ = sr3m ? 0.255f : (isBipod ? 0.340f : 0.285f);
+        const float railL = sr3m ? 0.086f : (isBipod ? 0.145f : 0.088f);
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, clampZ}, sr3m ? 0.036f : (suppThick + 0.008f), 0.056f, DARK);
+        b.steel({0.0f, -0.014f, 0.5f * (ubAnchor.z + clampZ)}, {0.022f, 0.012f, railL}, STEEL);
+        if (sr3m) {
+            // Vertical web tying clamp ring cleanly into barrel & gas tube
+            b.steel({0.0f, asval_parts::BARREL_Y + 0.008f, clampZ}, {0.022f, 0.032f, 0.052f}, DARK);
+        }
     }
-    b.setBasis(offsetBox(M4_UNDERBARREL, asval_parts::UNDERBARREL));
+    b.setBasis(offsetBox(M4_UNDERBARREL, ubAnchor));
     Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), pose.bipodRatio, plastic));
-    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.024f, 0.165f};
+    if (t.model(Slot::Underbarrel).empty()) {
+        leftHand = sr3m ? Vec3{-0.004f, -0.056f, 0.194f} : Vec3{-0.004f, -0.024f, 0.165f};
+    }
     const std::string& side = t.model(Slot::SideRail);
     model.hasSideRail = !side.empty();
-    b.setBasis(offsetBox(M4_SIDE, asval_parts::SIDE));
+    b.setBasis(offsetBox(M4_SIDE, sideAnchor));
     model.sideRail = b.point(drawSideRail(b, side));
     b.resetBasis();
     if (t.has(Slot::Charm)) {

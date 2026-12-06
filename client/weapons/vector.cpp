@@ -38,7 +38,9 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     }
     const unsigned int polymerLight = camo ? b.tone(polymer, 0.88f) : 0x2B2F37;
     const unsigned int seam = camo ? BLACK : 0x111316;
-    const bool caliber = !parts.model(Slot::ConversionKit).empty();
+    const std::string& conv = parts.model(Slot::ConversionKit);
+    const bool caliber = conv == "caliber";
+    const bool hyperBurst = conv == "vector_burst";
 
     // Helper: recessed KRISS receiver pins / hollow rivets
     auto receiverPin = [&](float y, float z, float outerD, float innerD, bool hollow) {
@@ -170,6 +172,17 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
 
     if (caliber) {
         b.steel({0.0f, -0.042f, 0.056f}, {0.0476f, 0.016f, 0.088f}, BRONZE, magTilt);
+    } else if (hyperBurst) {
+        // SDP 2-Round Hyper-Burst selector housing & competition receiver collar
+        for (float side : {-1.0f, 1.0f}) {
+            b.steel({side * 0.0235f, 0.036f, 0.040f}, {0.0055f, 0.022f, 0.038f}, STEEL);
+            b.steel({side * 0.0258f, 0.040f, 0.036f}, {0.0035f, 0.0075f, 0.022f}, YELLOW); // competition burst paddle
+            // Twin amber hyper-burst indicator bars
+            b.part({side * 0.0265f, 0.029f, 0.036f}, {0.0014f, 0.0035f, 0.0040f}, YELLOW, Mat4{}, InstanceKind::Emissive);
+            b.part({side * 0.0265f, 0.029f, 0.044f}, {0.0014f, 0.0035f, 0.0040f}, YELLOW, Mat4{}, InstanceKind::Emissive);
+        }
+        // Machined lower Super-V stabilizer plate
+        b.steel({0.0f, -0.042f, 0.056f}, {0.0468f, 0.014f, 0.082f}, STEEL, magTilt);
     }
 
     // --- 3) Low-mounted, ergonomically angled pistol grip & large bridge ------
@@ -236,9 +249,30 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     }
     const std::string& muzzle = parts.model(Slot::Muzzle);
     if (!muzzle.empty()) {
+        if (hyperBurst) {
+            // Compact competition barrel lock collar behind equipped muzzle
+            b.steel({0.0f, vector_parts::BARREL_Y, vector_parts::BARREL_START + 0.007f}, {0.028f, 0.026f, 0.014f},
+                    STEEL);
+        }
         b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, vector_parts::BARREL_Y, barrelEnd}));
         model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzle, barrelEnd)});
         b.resetBasis();
+    } else if (hyperBurst) {
+        // Twin-port competition muzzle brake (machined angular block with dual expansion chambers)
+        b.cylinderZ({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.004f}, 0.024f, 0.010f, STEEL);
+        b.steel({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.032f}, {0.030f, 0.028f, 0.052f}, DARK);
+        // Twin lateral blast baffles + top anti-climb gas vents
+        b.part({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.021f}, {0.0315f, 0.012f, 0.011f}, BLACK, Mat4{},
+               InstanceKind::Normal);
+        b.part({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.041f}, {0.0315f, 0.012f, 0.011f}, BLACK, Mat4{},
+               InstanceKind::Normal);
+        b.part({0.0f, vector_parts::BARREL_Y + 0.0144f, barrelEnd + 0.021f}, {0.012f, 0.002f, 0.009f}, BLACK, Mat4{},
+               InstanceKind::Normal);
+        b.part({0.0f, vector_parts::BARREL_Y + 0.0144f, barrelEnd + 0.041f}, {0.012f, 0.002f, 0.009f}, BLACK, Mat4{},
+               InstanceKind::Normal);
+        b.steel({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.031f}, {0.032f, 0.026f, 0.006f}, STEEL); // mid baffle rib
+        b.cylinderZ({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.0585f}, 0.012f, 0.003f, BLACK, InstanceKind::Normal);
+        model.muzzle = {0.0f, vector_parts::BARREL_Y, barrelEnd + 0.061f};
     } else {
         // Characteristic short KRISS Vector muzzle with knurled thread protector
         b.cylinderZ({0.0f, vector_parts::BARREL_Y, barrelEnd + 0.002f}, barrelThick + 0.0025f, 0.005f, STEEL);

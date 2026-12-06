@@ -298,11 +298,15 @@ struct AttachmentValues {
     // special behavior
     OpticKind optic = OpticKind::None;
     UnderbarrelKind underbarrel = UnderbarrelKind::None;
-    bool suppressor = false, noTracer = false, laser = false, flashlight = false, fireModes = false;
+    bool suppressor = false, removeSuppressor = false, noTracer = false, laser = false, flashlight = false, fireModes = false;
     float bipodRecoil = 0;       // relative, applies only when deployed (0 = no bipod)
     float fastReload = 0;        // relative, applies to every second reload
     float burstFireRate = 0;     // relative, applies in burst mode
+    int burstCount = 0;          // flat: rounds per burst (0 = default 3)
+    bool forceBurst = false;     // conversion kit: forces burst fire mode as default
+    float headFactor = 0;        // relative: headshot multiplier modifier
     float burnDamagePerSec = 0, burnDuration = 0;
+    bool fireZone = false;       // leaves a lingering ground fire zone on impact / gel stream
     bool hasColor = false;
     std::uint32_t color = 0; // 0xRRGGBB (camo or color tag)
 
@@ -319,8 +323,9 @@ struct AttachmentValues {
     float cameraKick = 0;           // relative: ADS/scope camera kick
     bool helmetPenetration = false; // penetrates armored helmet (e.g. L115A3 AP ammo)
 
-    float explosionRadius = 0;  // relative: explosion radius for projectile weapons
-    float projectileSpeed = 0;  // relative: projectile velocity
+    float explosionRadius = 0;   // relative: explosion radius for projectile weapons
+    float projectileSpeed = 0;   // relative: projectile velocity
+    float projectileGravity = 0; // relative: projectile gravity (negative = flatter arc)
     bool noSingleReload = false; // speedloader cylinder: loads all chambers at once
     bool semiAuto = false;       // conversion kit: forces semi-auto fire mode (e.g. SCAR-H SSR)
 

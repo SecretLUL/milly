@@ -86,7 +86,7 @@ WeaponState Game::fullWeapon(int slot) const {
     ws.underbarrelMag = ws.underbarrelAmmo = w.underbarrel == UnderbarrelKind::GrenadeLauncher
                                                  ? values_->grenadeLauncher.magazine
                                                  : (w.underbarrel == UnderbarrelKind::Shotgun ? values_->underbarrelShotgun.magazine : 0);
-    ws.fireMode = w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
+    ws.fireMode = w.forceBurst ? FIRE_MODE_BURST : (w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
     ws.muzzleFlashStrength = w.muzzleFlashFactor;
     if (map_.waves || map_.pvp) {
         const AmmoValues& m = values_->ammo;
@@ -367,7 +367,7 @@ void Game::handleWeapon(const Input& e) {
     ws.underbarrelMag = underbarrelMag();
     ws.muzzleFlashStrength = w.muzzleFlashFactor;
     if (w.underbarrel == UnderbarrelKind::None) ws.underbarrelActive = false;
-    const int baseMode = w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
+    const int baseMode = w.forceBurst ? FIRE_MODE_BURST : (w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
     if (!w.fireModes) ws.fireMode = baseMode;
     ws.weaponClass = static_cast<int>(w.weaponClass);
 
@@ -614,7 +614,7 @@ void Game::handleWeapon(const Input& e) {
         if (ws.fireMode != FIRE_MODE_AUTO) {
             const bool canBuffer = !w.pumpAction || p_.shotTimer <= 0.15f;
             if (fireNew && p_.shotQueued <= 0 && canAct && !ws.reloading && canBuffer) {
-                p_.shotQueued = ws.fireMode == FIRE_MODE_BURST ? 3 : 1;
+                p_.shotQueued = ws.fireMode == FIRE_MODE_BURST ? std::max(w.burstCount, 1) : 1;
             }
             if (!fireHeld && !readyToFire && p_.sprintShotBuffer <= 0.0f) p_.shotQueued = 0;
             wants = p_.shotQueued > 0;
@@ -642,7 +642,12 @@ void Game::handleWeapon(const Input& e) {
                 if (!fireHeld) wants = false;
             } else {
                 p_.shotQueued = std::max(p_.shotQueued - 1, 0);
-                if (p_.shotQueued <= 0) wants = false;
+                if (p_.shotQueued <= 0) {
+                    if (ws.fireMode == FIRE_MODE_BURST && w.forceBurst) {
+                        p_.shotTimer = std::max(p_.shotTimer, 60.0f / std::max(w.fireRate, 60.0f) * 2.2f);
+                    }
+                    wants = false;
+                }
             }
         }
         if (ws.ammo == 0) {
@@ -1076,6 +1081,7 @@ void Game::fire(float offset) {
             g.limbFactor = w.limbFactor;
             g.helmetPenetration = w.helmetPenetration;
             g.fuse = w.projectileFuse;
+            g.fireZone = w.fireZone;
             s_.grenades.push_back(g);
         }
     } else {

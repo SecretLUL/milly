@@ -34,7 +34,9 @@ void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
         receiver = darken(plastic, 0.72f);
         b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool repeater = !t.model(Slot::ConversionKit).empty();
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool repeater = conv == "caliber";
+    const bool overdraw = conv == "crossbow_compound";
 
     // --- Tactical crossbow frame, long arrow rail & front foot stirrup -------
     b.polymer({0.0f, -0.004f, 0.025f}, {0.042f, 0.044f, 0.340f}, plastic);     // main body
@@ -57,7 +59,7 @@ void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
     model.muzzle = {0.0f, crossbow_parts::RAIL_Y, 0.540f};
     model.ejectionPort = {0.0f, crossbow_parts::RAIL_Y, 0.220f};
 
-    // --- Curved limbs (compact / standard / long / compound with cams) -------
+    // --- Curved limbs (compact / standard / long / compound / heavy split-limb overdraw) ---
     const std::string& barrel = t.model(Slot::Barrel);
     float span = 0.235f;
     bool compound = false;
@@ -68,22 +70,51 @@ void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
         span = 0.255f;
         compound = true;
     }
+    if (overdraw) {
+        span = std::max(span, 0.245f);
+        // Heavy machined compound riser overdraw brace & cable slide bar under flight track
+        b.steel({0.0f, 0.014f, 0.472f}, {0.098f, 0.048f, 0.052f}, DARK);
+        b.steel({0.0f, 0.002f, 0.365f}, {0.022f, 0.010f, 0.195f}, STEEL); // cable slide track under rail
+    }
     const float tipZ = 0.355f - 0.03f * (span - 0.235f);
     for (float s : {-1.0f, 1.0f}) {
-        // Curved carbon limb from riser pocket outward & backward
         const Vec3 a{s * 0.038f, 0.014f, 0.468f};
         const Vec3 e{s * span, 0.014f, tipZ};
         const Vec3 d = e - a;
         const float l = std::hypot(d.x, d.z);
         const float w = std::atan2(d.x, d.z);
-        b.polymer((a + e) * 0.5f, {0.014f, 0.026f, l}, plastic, rotationY(w));
-        b.steel((a + e) * 0.5f + Vec3{0.0f, 0.014f, 0.0f}, {0.010f, 0.004f, l * 0.85f}, receiver, rotationY(w));
-        if (compound) {
-            // Compound cams at limb tips
-            b.cylinderY(e, 0.044f, 0.014f, BRONZE, InstanceKind::WeaponBare);
-            b.cylinderY(e, 0.014f, 0.032f, DARK);
+        if (overdraw) {
+            // Heavy split twin limbs (upper + lower carbon limbs) bridged into reinforced cam forks
+            for (float dy : {-0.012f, 0.012f}) {
+                b.polymer((a + e) * 0.5f + Vec3{0.0f, dy, 0.0f}, {0.015f, 0.011f, l}, plastic, rotationY(w));
+                b.steel((a + e) * 0.5f + Vec3{0.0f, dy + (dy > 0 ? 0.006f : -0.006f), 0.0f},
+                        {0.010f, 0.003f, l * 0.85f}, receiver, rotationY(w));
+            }
+            // Limb pocket reinforcement & twin-limb spacer post
+            b.steel(lerp(a, e, 0.45f), {0.012f, 0.028f, 0.014f}, DARK, rotationY(w));
+            // Twin eccentric cam pulley wheel (oversized dual-track machined pulley + eccentric lobe + vertical axle)
+            b.cylinderY(e, 0.062f, 0.012f, BRONZE, InstanceKind::WeaponBare);
+            b.cylinderY(e + Vec3{-s * 0.008f, 0.0f, 0.006f}, 0.044f, 0.016f, DARK);
+            b.cylinderY(e, 0.014f, 0.038f, STEEL); // axle bushing connecting both split limbs
+            b.cylinderY(e, 0.007f, 0.044f, PIN, InstanceKind::WeaponBare);
+            // Secondary power cable from eccentric cam inward to central cable slide
+            const Vec3 cableEnd{0.0f, 0.003f, 0.340f};
+            const Vec3 cd = cableEnd - (e + Vec3{0.0f, -0.006f, 0.0f});
+            const float cl = std::hypot(cd.x, cd.z);
+            const float cw = std::atan2(cd.x, cd.z);
+            b.steel((e + Vec3{0.0f, -0.006f, 0.0f} + cableEnd) * 0.5f, {0.0028f, 0.0028f, cl}, 0x8E96A0,
+                    rotationY(cw), Shape::Box);
         } else {
-            b.steel(e, {0.018f, 0.030f, 0.018f}, DARK);
+            // Curved carbon limb from riser pocket outward & backward
+            b.polymer((a + e) * 0.5f, {0.014f, 0.026f, l}, plastic, rotationY(w));
+            b.steel((a + e) * 0.5f + Vec3{0.0f, 0.014f, 0.0f}, {0.010f, 0.004f, l * 0.85f}, receiver, rotationY(w));
+            if (compound) {
+                // Compound cams at limb tips
+                b.cylinderY(e, 0.044f, 0.014f, BRONZE, InstanceKind::WeaponBare);
+                b.cylinderY(e, 0.014f, 0.032f, DARK);
+            } else {
+                b.steel(e, {0.018f, 0.030f, 0.018f}, DARK);
+            }
         }
     }
 

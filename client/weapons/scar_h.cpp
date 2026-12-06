@@ -123,13 +123,30 @@ float drawScarFlashHider(WeaponBuilder& b, float barrelEnd) {
     return barrelEnd + 0.064f;
 }
 
-// Straight 7.62x51mm SCAR-H magazine variants (default 20-rd, compact 12-rd, extended 30-rd, dual, 50-rd drum).
+// Straight 7.62x51mm SCAR-H magazine variants, or curved 30-rd 5.56mm STANAG mag for SCAR-L conversion.
 // Returns bottom Y coordinate of magazine body (for ammo color band).
-float drawScarMagazine(WeaponBuilder& b, const std::string& mag, Vec3 offset, unsigned int magCol, bool ssr) {
+float drawScarMagazine(WeaponBuilder& b, const std::string& mag, Vec3 offset, unsigned int magCol, bool ssr,
+                       bool scarL) {
     const unsigned int ribCol = b.tone(magCol, 0.88f);
     const float magTop = -0.050f;
-    const float magZ = 0.068f;
+    const float magZ = scarL ? 0.064f : 0.068f;
     const Mat4 magRot = rotationX(-0.02f);
+
+    if (scarL && mag != "drum" && mag != "dual_mag") {
+        // Curved 5.56mm STANAG steel magazine (slimmer 60 mm depth, smooth forward curve via arc())
+        const bool compact = (mag == "mag_compact");
+        const bool extended = (mag == "mag_extended");
+        const float magH = compact ? 0.088f : (extended ? 0.172f : 0.132f);
+        const float fwdCurve = compact ? 0.014f : (extended ? 0.040f : 0.026f);
+        const Vec3 p0 = Vec3{0.0f, magTop + 0.004f, magZ} + offset;
+        const Vec3 p1 = Vec3{0.0f, magTop - 0.52f * magH, magZ + 0.28f * fwdCurve} + offset;
+        const Vec3 p2 = Vec3{0.0f, magTop - magH, magZ + fwdCurve} + offset;
+        b.arc(p0, p1, p2, 0.024f, 0.058f, 5, magCol, InstanceKind::WeaponSteel, Shape::Bevel);
+        // STANAG floorplate angled cleanly with bottom tangent
+        const Mat4 padRot = rotationX(compact ? -0.20f : -0.30f);
+        b.steel(p2 + Vec3{0.0f, -0.004f, 0.002f}, {0.027f, 0.008f, 0.062f}, DARK, padRot);
+        return magTop - magH - 0.008f;
+    }
 
     if (mag == "drum") {
         // Heavy 7.62 steel feed neck docked into magwell + wide drum housing
@@ -197,8 +214,11 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
         magCol = b.tone(light, 0.84f);
     }
 
-    const bool ssr = !t.model(Slot::ConversionKit).empty();
-    const float upperFront = ssr ? scar_parts::UPPER_FRONT + 0.115f : scar_parts::UPPER_FRONT;
+    const std::string& conv = t.model(Slot::ConversionKit);
+    const bool ssr = conv == "ssr";
+    const bool scarL = conv == "scar_556";
+    const float upperFront = ssr ? scar_parts::UPPER_FRONT + 0.115f
+                                 : (scarL ? scar_parts::UPPER_FRONT - 0.018f : scar_parts::UPPER_FRONT);
     const float upperLen = upperFront - scar_parts::UPPER_BACK;
     const float upperCenterZ = 0.5f * (scar_parts::UPPER_BACK + upperFront);
 
@@ -262,11 +282,21 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
 
     // --- 2. Polymer lower receiver, magwell & ambidextrous controls ---------
     const PartBox lowerBody = b.polymer({0.0f, -0.023f, -0.003f}, {0.041f, 0.032f, 0.244f}, lowerCol);
-    // Tall straight-walled 7.62 magwell (z = +0.020 .. +0.115)
-    const PartBox magwell = b.polymer({0.0f, -0.046f, 0.068f}, {0.043f, 0.050f, 0.095f}, lowerCol);
+    // Tall straight-walled 7.62 magwell (or slimmed 5.56 STANAG magwell for SCAR-L conversion)
+    const float mwZ = scarL ? 0.064f : 0.068f;
+    const float mwLen = scarL ? 0.072f : 0.095f;
+    const float mwW = scarL ? 0.039f : 0.043f;
+    const PartBox magwell = b.polymer({0.0f, -0.046f, mwZ}, {mwW, 0.050f, mwLen}, lowerCol);
     // Subtle angled lower magwell lip & slim front magwell chamfer
-    b.polymer({0.0f, -0.068f, 0.068f}, {0.045f, 0.007f, 0.098f}, b.tone(lowerCol, 0.90f), rotationX(-0.02f));
-    b.wedge({0.0f, -0.041f, 0.118f}, {0.040f, 0.028f, 0.010f}, lowerCol, rotationX(PI), InstanceKind::WeaponPolymer);
+    b.polymer({0.0f, -0.068f, mwZ}, {mwW + 0.002f, 0.007f, mwLen + 0.003f}, b.tone(lowerCol, 0.90f),
+              rotationX(scarL ? -0.08f : -0.02f));
+    b.wedge({0.0f, -0.041f, mwZ + 0.5f * mwLen + 0.003f}, {mwW - 0.003f, 0.028f, 0.010f}, lowerCol, rotationX(PI),
+            InstanceKind::WeaponPolymer);
+    if (scarL) {
+        // SCAR-L 5.56 receiver collar trim & slim STANAG magazine guide sleeve
+        b.steel({0.0f, -0.066f, mwZ}, {0.035f, 0.014f, 0.066f}, DARK);
+        b.steel({0.0f, 0.020f, 0.065f}, {0.0454f, 0.006f, 0.145f}, b.tone(upperCol, 0.80f), Mat4{}, Shape::Box);
+    }
 
     // Left & right ambidextrous mag release, left ping-pong bolt catch, and takedown pins
     b.steel({-0.0218f, -0.012f, 0.022f}, {0.005f, 0.024f, 0.011f}, DARK); // bolt catch paddle left
@@ -335,7 +365,7 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
         b.steel({-0.0224f, -0.032f, -0.004f}, {0.004f, 0.005f, 0.016f}, 0xC8372B, Mat4{}, Shape::Box);
     }
 
-    // --- 5. Straight 7.62x51mm magazine & ammo ------------------------------
+    // --- 5. Straight 7.62x51mm magazine (or curved 5.56 STANAG) & ammo ------
     const float drop = pose.magDrop;
     const Vec3 magPivot{0.0f, -0.050f, 0.068f};
     const Vec3 magOffset{0.0f, -0.22f * drop, 0.025f * drop};
@@ -343,13 +373,18 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
     const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     const std::size_t beforeMag = model.parts.size();
     if (magMoving) b.setBasis(magMat);
-    const float magBottom = scar_parts::drawScarMagazine(b, t.model(Slot::Magazine), Vec3{}, magCol, ssr);
+    const float magBottom = scar_parts::drawScarMagazine(b, t.model(Slot::Magazine), Vec3{}, magCol, ssr, scarL);
     if (pose.magRemoved) model.parts.resize(beforeMag);
     if (t.has(Slot::Ammo)) {
         const unsigned int ammoCol = t.colorOf(Slot::Ammo, 0xC8A23C);
         if (!pose.magRemoved && t.model(Slot::Magazine) != "drum") {
-            b.polymer(Vec3{0.0f, magBottom + 0.022f, 0.068f}, {0.0315f, 0.012f, 0.085f}, ammoCol,
-                      rotationX(-0.02f));
+            if (scarL && t.model(Slot::Magazine) != "dual_mag") {
+                b.polymer(Vec3{0.0f, magBottom + 0.030f, 0.082f}, {0.028f, 0.011f, 0.061f}, ammoCol,
+                          rotationX(-0.26f));
+            } else {
+                b.polymer(Vec3{0.0f, magBottom + 0.022f, 0.068f}, {0.0315f, 0.012f, 0.085f}, ammoCol,
+                          rotationX(-0.02f));
+            }
         }
         if (magMoving) b.resetBasis();
         WeaponBuilder ab{model};
@@ -399,8 +434,8 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
     b.cylinderX({0.0f, -0.005f, gasStart + 0.016f}, 0.010f, 0.026f, DARK);
 
     const std::string& barrel = t.model(Slot::Barrel);
-    float barrelLen = ssr ? 0.110f : 0.046f;
-    float barrelThick = ssr ? 0.024f : 0.020f;
+    float barrelLen = ssr ? 0.110f : (scarL ? 0.038f : 0.046f);
+    float barrelThick = ssr ? 0.024f : (scarL ? 0.017f : 0.020f);
     if (barrel == "barrel_short") barrelLen = ssr ? 0.055f : 0.022f;
     else if (barrel == "barrel_carbon") {
         barrelLen = ssr ? 0.080f : 0.040f;

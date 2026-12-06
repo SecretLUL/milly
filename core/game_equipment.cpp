@@ -1227,6 +1227,15 @@ void Game::detonateGrenade(const Grenade& g) {
                 break;
             }
         }
+        if (g.fireZone && !g.fromEnemy) {
+            Vec3 groundPos = g.pos;
+            const RayHit ground = physics_.raycast(g.pos + Vec3{0.0f, 0.55f, 0.0f}, {0.0f, -1.0f, 0.0f}, 5.5f);
+            if (ground.hit) groundPos = ground.pos;
+            const float zoneRadius = std::clamp(rad * 0.50f, 3.2f, 6.0f);
+            const float zoneDur = std::max(g.burnDuration, 4.5f);
+            const float zoneDps = std::max(g.burnDamage, 28.0f);
+            spawnFireZoneWithValues(groundPos, g.owner, zoneRadius, zoneDur, zoneDps);
+        }
         break;
     }
     case GRENADE_MOLOTOV: {
