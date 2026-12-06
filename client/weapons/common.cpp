@@ -843,8 +843,8 @@ void drawLongGunHands(WeaponBuilder& b, Vec3 rightHand, Vec3 leftHand) {
     b.polymer(leftHand, {0.058f, 0.042f, 0.088f}, GLOVE);
     b.polymer(leftHand + Vec3{-0.029f, 0.004f, 0.014f}, {0.008f, 0.024f, 0.046f}, KNUCKLE);
     b.polymer(leftHand + Vec3{-0.022f, 0.022f, -0.010f}, {0.018f, 0.016f, 0.046f}, GLOVE, rotationX(0.20f));
-    drawPlayerForearm(b, leftHand + Vec3{-0.085f, -0.090f, -0.150f}, rotationY(0.52f) * rotationX(-0.52f), 0.34f, 0.062f,
-                      true);
+    drawPlayerForearm(b, leftHand + Vec3{-0.1195f, -0.1298f, -0.2102f}, rotationY(0.52f) * rotationX(-0.52f), 0.50f,
+                      0.062f, true);
 }
 
 } // namespace milly

@@ -52,6 +52,14 @@ struct WeaponPose {
     // --- M5b, Step 10 ---
     float charmSwing = 0.0f;         // lateral charm swing (radians, from moving/looking)
     float charmTilt = 0.0f;          // slight forward/backward swing
+    // --- Primary reload articulation (all 0.0f at rest: workbench & enemy weapons unchanged) ---
+    float magTilt = 0.0f;            // magazine pitch rock angle in radians (negative = bottom rocks forward)
+    float magLift = 0.0f;            // secondary mag lift/slide factor (P90 top-mag unseat height)
+    float topCover = 0.0f;           // hinged feed-tray top cover open ratio 0..1 (M249 LMG)
+    float beltFeed = 0.0f;           // belt-feed lift/unseat ratio 0..1 (M249 LMG: 0 = seated, 1 = off tray)
+    float boltLift = 0.0f;           // independent bolt-handle rotation lift 0..1 (L115A3 sniper)
+    float handAux = 0.0f;            // weapon-specific auxiliary hand/mechanism blend 0..1 (bolt catch, top cover, HK lock, P90 slap, Vector unfold, shotgun loop)
+    float handAuxAlt = 0.0f;         // secondary auxiliary phase/depth (bolt-catch press, HK slap windup, LMG belt hand, shotgun return)
 
     bool operator==(const WeaponPose&) const = default;
 };

@@ -47,11 +47,23 @@ void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
             b.cylinderX({side * 0.0325f, 0.004f, z}, 0.0065f, 0.004f, PIN, InstanceKind::WeaponBare);
         }
     }
-    // Stepped upper feed cover with rear release latches
+    // Stepped upper feed cover with rear release latches (pivots open around front hinge during reload!)
+    const float coverOpen = std::clamp(pose.topCover, 0.0f, 1.0f);
+    const Vec3 coverHinge{0.0f, 0.044f, 0.115f};
+    const Mat4 coverMat =
+        coverOpen > 1.0e-5f ? (translation(coverHinge) * rotationX(1.12f * coverOpen) * translation(-coverHinge)) : Mat4{};
+    if (coverOpen > 1.0e-5f) {
+        // Front hinge pin & recessed internal feed tray revealed when top cover lifts open.
+        b.cylinderX(coverHinge, 0.009f, 0.058f, PIN, InstanceKind::WeaponBare);
+        b.part({0.0f, 0.0365f, 0.010f}, {0.048f, 0.003f, 0.195f}, BLACK, Mat4{}, InstanceKind::Normal);
+        b.steel({0.0f, 0.0372f, 0.025f}, {0.044f, 0.0025f, 0.056f}, DARK, Mat4{}, Shape::Box); // feed tray plate
+        b.setBasis(coverMat);
+    }
     b.steel({0.0f, 0.042f, -0.005f}, {0.056f, 0.018f, 0.240f}, b.tone(receiver, 0.88f));
     b.steel({0.0f, 0.044f, -0.130f}, {0.042f, 0.012f, 0.018f}, DARK); // rear cover latch
     b.steel({0.0f, 0.055f, -0.005f}, {0.026f, 0.009f, 0.228f}, DARK); // Picatinny rail
     drawRailNotches(b, 0.0605f, -0.105f, 0.095f, 0.022f);
+    if (coverOpen > 1.0e-5f) b.resetBasis();
 
     // Right ejection port + bolt + right-side charging handle (typical M249)
     model.ejectionPort = {0.035f, 0.006f, 0.035f};
@@ -142,10 +154,13 @@ void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     const std::string& optic = t.model(Slot::Optic);
     const float frontSightZ = std::min(barrelEnd - 0.04f, 0.45f);
     if (optic.empty()) {
+        // Rear sight sits on the hinged feed-tray cover (pivots open with topCover).
+        if (coverOpen > 1.0e-5f) b.setBasis(coverMat);
         b.steel({0.0f, 0.063f, -0.105f}, {0.030f, 0.010f, 0.026f}, DARK);
         b.steel({-0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DARK);
         b.steel({0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DARK);
         b.cylinderX({0.018f, 0.066f, -0.105f}, 0.010f, 0.006f, PIN, InstanceKind::WeaponBare);
+        if (coverOpen > 1.0e-5f) b.resetBasis();
         // Front sight tower
         b.steel({0.0f, 0.046f, frontSightZ}, {0.020f, 0.044f, 0.022f}, STEEL);
         b.steel({-0.011f, 0.072f, frontSightZ}, {0.0038f, 0.022f, 0.014f}, DARK);
@@ -156,61 +171,85 @@ void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     } else {
         // Low front sight base stays low so it never intrudes into optic window.
         b.steel({0.0f, 0.038f, frontSightZ}, {0.018f, 0.028f, 0.020f}, STEEL);
-        b.setBasis(offsetBox(M4_OPTIC, lmg::OPTIC));
-        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        const Mat4 opticBase = offsetBox(M4_OPTIC, lmg::OPTIC);
+        b.setBasis(coverOpen > 1.0e-5f ? (coverMat * opticBase) : opticBase);
+        const float opticY = drawOptic(b, optic);
+        model.sightHeight = transformPoint(opticBase, {0.0f, opticY, 0.0f}).y;
         b.resetBasis();
     }
 
     // --- Ammo box / cloth pouch + visible brass ammo belt --------------------
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.02f * drop};
+    const Vec3 magPivot{0.0f, -0.036f, 0.030f};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.02f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
+    const float beltOff = std::clamp(pose.beltFeed, 0.0f, 1.0f);
     const std::string& mag = t.model(Slot::Magazine);
     float boxBottom = -0.155f;
     if (!pose.magRemoved) {
+        if (magMoving) b.setBasis(magMat);
         if (mag == "belt_small") {
             // Compact 60-round cloth pouch (nylon bag)
-            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + offset, {0.070f, 0.092f, 0.086f}, lmg::POUCH_TAN);
-            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + offset, {0.073f, 0.014f, 0.088f}, DARK); // strap
-            b.steel(Vec3{0.0f, -0.044f, 0.030f} + offset, {0.056f, 0.012f, 0.078f}, DARK);
+            b.polymer({0.0f, -0.088f, 0.030f}, {0.070f, 0.092f, 0.086f}, lmg::POUCH_TAN);
+            b.polymer({0.0f, -0.088f, 0.030f}, {0.073f, 0.014f, 0.088f}, DARK); // strap
+            b.steel({0.0f, -0.044f, 0.030f}, {0.056f, 0.012f, 0.078f}, DARK);
             boxBottom = -0.134f;
         } else if (mag == "belt_large") {
             // Large 200-round ammo box with reinforcement ribs
-            b.polymer(Vec3{0.0f, -0.114f, 0.030f} + offset, {0.118f, 0.146f, 0.126f}, darken(lmg::BOX_GREEN, 0.85f));
+            b.polymer({0.0f, -0.114f, 0.030f}, {0.118f, 0.146f, 0.126f}, darken(lmg::BOX_GREEN, 0.85f));
             for (int i = -1; i <= 1; ++i) {
-                b.polymer(Vec3{0.0f, -0.114f, 0.030f + 0.034f * static_cast<float>(i)} + offset,
+                b.polymer({0.0f, -0.114f, 0.030f + 0.034f * static_cast<float>(i)},
                           {0.122f, 0.126f, 0.009f}, darken(lmg::BOX_GREEN, 0.70f), Mat4{}, Shape::Box);
             }
-            b.steel(Vec3{0.0f, -0.043f, 0.030f} + offset, {0.088f, 0.014f, 0.110f}, DARK);
+            b.steel({0.0f, -0.043f, 0.030f}, {0.088f, 0.014f, 0.110f}, DARK);
             boxBottom = -0.187f;
         } else if (mag == "mag_extended") {
             // 150-round box
-            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + offset, {0.098f, 0.134f, 0.114f}, lmg::BOX_GREEN);
-            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + offset, {0.101f, 0.014f, 0.116f}, darken(lmg::BOX_GREEN, 0.75f));
-            b.steel(Vec3{0.0f, -0.042f, 0.030f} + offset, {0.074f, 0.012f, 0.100f}, DARK);
+            b.polymer({0.0f, -0.106f, 0.030f}, {0.098f, 0.134f, 0.114f}, lmg::BOX_GREEN);
+            b.polymer({0.0f, -0.106f, 0.030f}, {0.101f, 0.014f, 0.116f}, darken(lmg::BOX_GREEN, 0.75f));
+            b.steel({0.0f, -0.042f, 0.030f}, {0.074f, 0.012f, 0.100f}, DARK);
             boxBottom = -0.173f;
         } else {
             // Classic green 100-round M249 box
-            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + offset, {0.086f, 0.116f, 0.102f}, lmg::BOX_GREEN);
-            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + offset, {0.089f, 0.012f, 0.104f}, darken(lmg::BOX_GREEN, 0.75f));
-            b.steel(Vec3{0.0f, -0.042f, 0.030f} + offset, {0.066f, 0.012f, 0.090f}, DARK);
+            b.polymer({0.0f, -0.098f, 0.030f}, {0.086f, 0.116f, 0.102f}, lmg::BOX_GREEN);
+            b.polymer({0.0f, -0.098f, 0.030f}, {0.089f, 0.012f, 0.104f}, darken(lmg::BOX_GREEN, 0.75f));
+            b.steel({0.0f, -0.042f, 0.030f}, {0.066f, 0.012f, 0.090f}, DARK);
             boxBottom = -0.156f;
         }
-        // Visible brass ammo belt on left side feeding from box up into feed tray
+        if (t.has(Slot::Ammo)) {
+            b.polymer({0.0f, boxBottom + 0.016f, 0.030f}, {0.092f, 0.012f, 0.072f}, t.colorOf(Slot::Ammo, 0xC8A23C));
+        }
+        if (magMoving) b.resetBasis();
+
+        // Visible brass ammo belt on left side feeding from box up into feed tray (drapes cleanly during reload!)
         const unsigned int tipColor = t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xB86D3A) : 0xB86D3A;
-        b.steel(Vec3{-0.036f, -0.024f, 0.025f} + offset * 0.5f, {0.016f, 0.054f, 0.044f}, DARK); // belt chute
+        const Vec3 beltDropOff = magOffset * 0.5f + Vec3{-0.008f * beltOff, -0.032f * beltOff, 0.0f};
+        b.steel(Vec3{-0.036f, -0.024f, 0.025f} + beltDropOff, {0.016f, 0.054f, 0.044f}, DARK); // belt chute
         for (int i = 0; i < 4; ++i) {
             const float f = static_cast<float>(i);
-            const Vec3 p = Vec3{-0.041f + 0.0025f * f, -0.042f + 0.015f * f, 0.025f} + offset * (1.0f - 0.15f * f);
+            const Vec3 p = Vec3{-0.041f + 0.0025f * f, -0.042f + 0.015f * f, 0.025f} +
+                           magOffset * (1.0f - 0.15f * f) +
+                           Vec3{-0.012f * beltOff * (0.25f + 0.25f * f), -0.038f * beltOff * (0.3f + 0.22f * f), 0.0f};
             b.cylinderZ(p, 0.0085f, 0.038f, lmg::BRASS, InstanceKind::WeaponBare);
             b.cylinderZ(p + Vec3{0.0f, 0.0f, 0.024f}, 0.0055f, 0.014f, tipColor, InstanceKind::WeaponBare);
             b.steel(p + Vec3{-0.003f, 0.0f, -0.004f}, {0.005f, 0.009f, 0.012f}, DARK, Mat4{}, Shape::Box); // link
         }
+        // Seated brass links visible across the open feed tray once belt is draped onto tray!
+        if (coverOpen > 0.10f && beltOff < 0.85f) {
+            const float seat = 1.0f - std::clamp(beltOff / 0.85f, 0.0f, 1.0f);
+            for (int i = 0; i < 3; ++i) {
+                const float x = lerp(-0.034f, -0.016f + 0.012f * static_cast<float>(i), seat);
+                const float y = lerp(0.026f, 0.0405f, seat);
+                const Vec3 tp{x, y, 0.025f};
+                b.cylinderZ(tp, 0.0082f, 0.038f, lmg::BRASS, InstanceKind::WeaponBare);
+                b.cylinderZ(tp + Vec3{0.0f, 0.0f, 0.024f}, 0.0052f, 0.014f, tipColor, InstanceKind::WeaponBare);
+                b.steel(tp + Vec3{0.0f, 0.002f, -0.004f}, {0.008f, 0.006f, 0.012f}, DARK, Mat4{}, Shape::Box);
+            }
+        }
     }
     if (t.has(Slot::Ammo)) {
         const unsigned int color = t.colorOf(Slot::Ammo, 0xC8A23C);
-        if (!pose.magRemoved) {
-            b.polymer(Vec3{0.0f, boxBottom + 0.016f, 0.030f} + offset, {0.092f, 0.012f, 0.072f}, color);
-        }
         b.setBasis(offsetBox(M4_AMMO_TAG, lmg::AMMO_TAG));
         drawAmmoTag(b, color);
         b.resetBasis();
@@ -233,9 +272,20 @@ void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
         Vec3 rightHand = lmg::GRIP + Vec3{0.004f, 0.002f, -0.003f};
-        Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.14f * drop};
         if (pose.handCharging > 0.0f) {
             rightHand = lerp(rightHand, chargingHandle + Vec3{0.016f, -0.010f, -0.010f}, pose.handCharging);
+        }
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handAux > 0.0f || pose.handAuxAlt > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magMat, {-0.038f, boxBottom + 0.045f, 0.030f}) +
+                                 Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            const Vec3 coverTarget = transformPoint(coverMat, {-0.032f, 0.056f, -0.095f});
+            const Vec3 beltTarget{-0.034f + 0.018f * (1.0f - beltOff), 0.044f - 0.046f * beltOff, 0.025f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, coverTarget, pose.handAux, beltTarget, pose.handAuxAlt);
+        } else if (drop > 0.0f) {
+            hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.14f * drop};
         }
         drawLongGunHands(b, rightHand, hand);
     }

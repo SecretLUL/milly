@@ -36,6 +36,27 @@ inline Mat4 offsetBox(Vec3 fromM4, Vec3 to, float scale = 1.0f, const Mat4& rot 
     return translation(to) * rot * scaling({scale, scale, scale}) * translation(-fromM4);
 }
 
+// Rigid magazine reload transform: rocks magazine around `pivot` by `magTilt` (radians) and translates by `offset`.
+inline Mat4 magReloadTransform(Vec3 pivot, Vec3 offset, float magTilt) {
+    return translation(pivot + offset) * rotationX(magTilt) * translation(-pivot);
+}
+
+// Smoothly blends a hand across its rest position and up to three reload targets (mag, aux, charge)
+// without detouring back to rest when transitioning directly between two reload phases.
+inline Vec3 blendReloadHand(Vec3 rest, Vec3 magTarget, float wMag, Vec3 auxTarget, float wAux,
+                            Vec3 chargeTarget, float wCharge) {
+    wMag = std::max(wMag, 0.0f);
+    wAux = std::max(wAux, 0.0f);
+    wCharge = std::max(wCharge, 0.0f);
+    const float sum = wMag + wAux + wCharge;
+    if (sum <= 1.0e-5f) return rest;
+    if (sum >= 1.0f) {
+        const float inv = 1.0f / sum;
+        return magTarget * (wMag * inv) + auxTarget * (wAux * inv) + chargeTarget * (wCharge * inv);
+    }
+    return rest * (1.0f - sum) + magTarget * wMag + auxTarget * wAux + chargeTarget * wCharge;
+}
+
 // Assault rifle mount points: shared attachments sit here.
 inline constexpr Vec3 M4_OPTIC{0.0f, 0.049f, -0.01f};     // top of rail, center of optic
 inline constexpr Vec3 M4_UNDERBARREL{0.0f, -0.024f, 0.24f}; // bottom of handguard

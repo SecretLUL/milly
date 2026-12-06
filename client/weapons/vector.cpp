@@ -97,11 +97,17 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
         b.part({side * 0.0220f, 0.022f, 0.050f}, {0.0014f, 0.0020f, 0.0020f}, 0xD8DCE0, Mat4{}, InstanceKind::Normal);
     }
 
-    // Left-side folding charging handle in guide track (-X)
+    // Left-side folding charging handle in guide track (-X); unfolds smoothly during empty rack
     b.part({-0.0220f, 0.020f, 0.114f}, {0.0018f, 0.0085f, 0.068f}, BLACK, Mat4{}, InstanceKind::Normal);
     const Vec3 chargingHandle{-0.0285f, 0.020f, 0.136f - 0.048f * pose.chargingHandle};
+    const float unfold = std::clamp(pose.handAux, 0.0f, 1.0f);
+    if (unfold > 0.001f) {
+        const Vec3 chHinge{-0.023f, 0.020f, chargingHandle.z + 0.012f};
+        b.setBasis(translation(chHinge) * rotationY(0.55f * unfold) * translation(-chHinge));
+    }
     b.steel(chargingHandle, {0.012f, 0.0085f, 0.028f}, DARK);
     b.cylinderY(chargingHandle + Vec3{-0.004f, 0.0f, 0.010f}, 0.0065f, 0.010f, STEEL);
+    if (unfold > 0.001f) b.resetBasis();
 
     // --- 2) Iconic deep, sharply angled Super-V receiver block ---------------
     // Exact parallelogram with ~23 deg slope on front & rear edges and nearly horizontal bottom edge:
@@ -395,9 +401,16 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     }
 
     if (pose.hands) {
-        Vec3 hand = leftHand + offset * 0.78f;
-        if (pose.handCharging > 0.0f) {
-            hand = lerp(hand, chargingHandle + Vec3{-0.016f, -0.004f, -0.010f}, pose.handCharging);
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = magExit + magDir * 0.088f + offset + Vec3{-0.014f, 0.0f, 0.0f} +
+                                 Vec3{-0.085f, -0.20f, -0.055f} * hPouch;
+            const Vec3 chTarget = chargingHandle + Vec3{-0.022f - 0.008f * unfold, -0.004f, -0.008f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, leftHand, 0.0f, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
+            hand = leftHand + offset * 0.78f;
         }
         drawLongGunHands(b, vector_parts::GRIP + Vec3{0.004f, 0.002f, 0.002f}, hand);
     }

@@ -224,16 +224,20 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     const float magL = magFront - magBack;
     const float magCenterZ = 0.5f * (magFront + magBack);
     const float magY = 0.0395f;
-    const float magLift = smoothstep(drop / 0.25f);
-    const float magPull = smoothstep((drop - 0.14f) / 0.86f);
-    const float magFree = smoothstep((drop - 0.56f) / 0.44f);
+    const bool customMagPose = pose.magLift > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const bool magMoving = drop > 1.0e-5f || customMagPose;
+    const float magLift = customMagPose ? pose.magLift : smoothstep(drop / 0.25f);
+    const float magPull = customMagPose ? drop : smoothstep((drop - 0.14f) / 0.86f);
+    const float magFree = smoothstep((drop - 0.45f) / 0.55f);
     const Vec3 magPivot{0.0f, magY, magFront - 0.016f};
-    const Vec3 magOffset{-0.026f * magFree, 0.004f * magLift + 0.015f * magFree, -0.255f * magPull};
-    const float magTilt = 0.085f * magLift + 0.045f * magFree;
-    const Mat4 magTransform = translation(magPivot + magOffset) * rotationY(-0.08f * magFree) * rotationX(magTilt) *
-                              translation(-magPivot);
+    const Vec3 magOffset{-0.032f * magFree, 0.022f * magLift + 0.012f * magFree, -0.245f * magPull};
+    const float magTilt = customMagPose ? (pose.magTilt + 0.05f * magFree) : (0.085f * magLift + 0.045f * magFree);
+    const Mat4 magTransform = magMoving
+                                  ? (translation(magPivot + magOffset) * rotationY(-0.08f * magFree) *
+                                     rotationX(magTilt) * translation(-magPivot))
+                                  : Mat4{};
     if (!pose.magRemoved) {
-        if (drop > 0.0f) b.setBasis(magTransform);
+        if (magMoving) b.setBasis(magTransform);
         const unsigned int magSmoke = 0x4A4033;
         const unsigned int magCore = 0x262018;
         const unsigned int brass = 0xC89638;
@@ -280,10 +284,11 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         if (longMag) {
             b.polymer({0.0f, magY + 0.0180f, magCenterZ - 0.024f}, {0.036f, 0.009f, magL - 0.072f}, magSmoke);
         }
-        if (drop > 0.0f) b.resetBasis();
+        if (magMoving) b.resetBasis();
     }
     // Black magazine release latch right behind top magazine
-    const float latchZ = magBack - 0.010f - 0.006f * std::sin(PI * std::clamp(drop / 0.35f, 0.0f, 1.0f));
+    const float latchAct = std::clamp(std::max(drop / 0.35f, pose.magLift), 0.0f, 1.0f);
+    const float latchZ = magBack - 0.010f - 0.006f * std::sin(PI * latchAct);
     b.steel({0.0f, 0.033f, latchZ}, {0.044f, 0.015f, 0.022f}, DARK);
     for (int i = 0; i < 3; ++i) {
         b.part({0.0f, 0.033f, latchZ - 0.006f + 0.0045f * static_cast<float>(i)}, {0.0452f, 0.011f, 0.0018f},
@@ -356,7 +361,15 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
 
     if (pose.hands) {
         Vec3 leftHand{-0.004f, -0.044f, 0.160f};
-        if (drop > 0.0f) {
+        if (pose.handDrop >= 0.0f || pose.handAux > 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magTransform, {-0.028f, magY + 0.012f, magCenterZ - 0.048f}) +
+                                 Vec3{-0.075f, -0.175f, -0.045f} * hPouch;
+            const Vec3 slapTarget{-0.022f, magY + 0.026f + 0.056f * pose.handAuxAlt, magBack + 0.055f};
+            const Vec3 chTarget{-0.034f, 0.010f, chZ};
+            leftHand = blendReloadHand(leftHand, magGrip, hMag, slapTarget, pose.handAux, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
             Vec3 gripPoint = transformPoint(magTransform, Vec3{-0.026f, magY + 0.008f, magCenterZ - 0.052f});
             if (pose.magRemoved) {
                 gripPoint = gripPoint + Vec3{-0.048f, -0.068f, -0.025f};

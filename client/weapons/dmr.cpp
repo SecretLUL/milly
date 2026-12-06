@@ -297,11 +297,15 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     b.steel({0.0f, -0.042f, 0.039f}, {0.0095f, 0.016f, 0.0065f}, DARK, rotationX(-0.12f));
 
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.04f * drop};
+    const Vec3 magPivot{0.0f, -0.024f, 0.106f};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.04f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     const std::string& mag = t.model(Slot::Magazine);
     Vec3 bottomPos{0.0f, -0.150f, 0.125f};
     float bottomAngle = -0.46f;
     if (!pose.magRemoved) {
+        if (magMoving) b.setBasis(magMat);
         // Draws a seamlessly curved polymer magazine seated deep in the chassis (y = -0.018) — zero air gap!
         auto drawCurvedMag = [&](float x, float startY, float startZ, float width, unsigned int color,
                                  std::initializer_list<std::pair<float, float>> segments, bool floorplate,
@@ -313,18 +317,18 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
                 const Vec3 down{0.0f, -std::cos(w), -std::sin(w)};
                 const Vec3 center = top + down * (0.5f * len);
                 const Mat4 rot = rotationX(w);
-                b.polymer(center + offset, {width, len, 0.056f}, color, rot);
+                b.polymer(center, {width, len, 0.056f}, color, rot);
                 // Fine waffle/cross ribs on visible areas below chassis
                 const unsigned int rib = (color == dmr::SKS_MAG) ? 0x262930 : darken(color, 0.85f);
                 if (idx == 0 && startY >= -0.030f) {
-                    b.polymer(top + down * (len * 0.72f) + offset, {width + 0.0018f, 0.0036f, 0.050f}, rib, rot,
+                    b.polymer(top + down * (len * 0.72f), {width + 0.0018f, 0.0036f, 0.050f}, rib, rot,
                               Shape::Box);
                 } else {
                     for (float tRib : {0.28f, 0.68f}) {
-                        b.polymer(top + down * (len * tRib) + offset, {width + 0.0018f, 0.0036f, 0.050f}, rib, rot,
+                        b.polymer(top + down * (len * tRib), {width + 0.0018f, 0.0036f, 0.050f}, rib, rot,
                                   Shape::Box);
                     }
-                    b.polymer(center + offset, {width + 0.0014f, len * 0.84f, 0.006f}, rib, rot, Shape::Box);
+                    b.polymer(center, {width + 0.0014f, len * 0.84f, 0.006f}, rib, rot, Shape::Box);
                 }
                 const Vec3 bottom = top + down * len;
                 top = bottom - down * 0.010f; // 10 mm overlap against joint gaps
@@ -335,17 +339,17 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
             angleOut = lastA;
             if (floorplate) {
                 const Vec3 down{0.0f, -std::cos(lastA), -std::sin(lastA)};
-                b.polymer(endOut + down * 0.002f + offset, {width + 0.004f, 0.0085f, 0.061f}, 0x24272D,
+                b.polymer(endOut + down * 0.002f, {width + 0.004f, 0.0085f, 0.061f}, 0x24272D,
                           rotationX(lastA));
             }
         };
 
         if (mag == "drum") {
-            b.steel(Vec3{0.0f, -0.046f, dmr::MAGAZINE.z} + offset, {0.028f, 0.060f, 0.054f}, DARK);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f} + offset, 0.118f, 0.054f, STEEL);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f} + offset, 0.094f, 0.058f, DARK);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f} + offset, 0.042f, 0.064f, STEEL);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f} + offset, 0.018f, 0.068f, PIN,
+            b.steel(Vec3{0.0f, -0.046f, dmr::MAGAZINE.z}, {0.028f, 0.060f, 0.054f}, DARK);
+            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.118f, 0.054f, STEEL);
+            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.094f, 0.058f, DARK);
+            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.042f, 0.064f, STEEL);
+            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.018f, 0.068f, PIN,
                         InstanceKind::WeaponBare);
             bottomPos = {0.0f, -0.186f, dmr::MAGAZINE.z + 0.004f};
             bottomAngle = 0.0f;
@@ -356,8 +360,8 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
             float spareA = -0.48f;
             drawCurvedMag(0.023f, -0.042f, dmr::MAGAZINE.z + 0.003f, 0.024f, STEEL,
                           {{0.054f, -0.18f}, {0.052f, -0.34f}, {0.048f, -0.48f}}, true, spareEnd, spareA);
-            b.polymer(Vec3{0.0085f, -0.096f, 0.097f} + offset, {0.058f, 0.022f, 0.062f}, 0x454A42, rotationX(-0.34f));
-            b.cylinderX(Vec3{-0.021f, -0.096f, 0.097f} + offset, 0.007f, 0.004f, PIN, InstanceKind::WeaponBare);
+            b.polymer(Vec3{0.0085f, -0.096f, 0.097f}, {0.058f, 0.022f, 0.062f}, 0x454A42, rotationX(-0.34f));
+            b.cylinderX(Vec3{-0.021f, -0.096f, 0.097f}, 0.007f, 0.004f, PIN, InstanceKind::WeaponBare);
         } else if (mag == "mag_extended") {
             drawCurvedMag(0.0f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.026f, dmr::SKS_MAG,
                           {{0.058f, -0.18f}, {0.056f, -0.32f}, {0.056f, -0.46f}, {0.052f, -0.58f}}, true, bottomPos,
@@ -371,9 +375,10 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         }
         if (t.has(Slot::Ammo)) {
             const Vec3 down{0.0f, -std::cos(bottomAngle), -std::sin(bottomAngle)};
-            b.polymer(bottomPos + down * 0.0085f + offset, {0.026f, 0.0065f, 0.052f},
+            b.polymer(bottomPos + down * 0.0085f, {0.026f, 0.0065f, 0.052f},
                       t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(bottomAngle));
         }
+        if (magMoving) b.resetBasis();
     }
     if (t.has(Slot::Ammo)) {
         b.setBasis(offsetBox(M4_AMMO_TAG, dmr::AMMO_TAG));
@@ -402,8 +407,18 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
-        Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.12f * drop};
-        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{0.008f, -0.015f, -0.020f}, pose.handCharging);
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magMat, {-0.012f, std::max(bottomPos.y + 0.036f, -0.145f), bottomPos.z - 0.015f}) +
+                                 Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            // Under-reach right-side SKS bolt rack keeps left forearm cleanly below the receiver.
+            const Vec3 chTarget = chargingHandle + Vec3{0.014f, -0.020f, -0.014f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, leftHand, 0.0f, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
+            hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.12f * drop};
+        }
         drawLongGunHands(b, dmr::GRIP + Vec3{0.004f, 0.004f, 0.008f}, hand);
     }
 }

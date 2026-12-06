@@ -143,18 +143,25 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
         model.sightHeight = drawOptic(b, optic);
     }
 
-    // --- Magazine (moves during reload) and ammo -------------------------------
+    // --- Magazine (moves & rocks during reload) and ammo -----------------------
     const float drop = pose.magDrop;
-    const Vec3 offset{0.0f, -0.22f * drop, 0.03f * drop};
+    const Vec3 magPivot{0.0f, -0.040f, 0.038f};
+    const Vec3 magOffset{0.0f, -0.22f * drop, 0.03f * drop};
+    const bool magMoving = drop > 1.0e-5f || std::fabs(pose.magTilt) > 1.0e-5f;
+    const Mat4 magMat = magMoving ? magReloadTransform(magPivot, magOffset, pose.magTilt) : Mat4{};
     const std::size_t beforeMag = model.parts.size();
-    const float magBottom = drawMagazine(b, t.model(Slot::Magazine), offset);
+    if (magMoving) b.setBasis(magMat);
+    const float magBottom = drawMagazine(b, t.model(Slot::Magazine), Vec3{});
     if (pose.magRemoved) model.parts.resize(beforeMag);
     if (t.has(Slot::Ammo)) {
         const unsigned int color = t.colorOf(Slot::Ammo, 0xC8A23C);
         if (!pose.magRemoved) {
-            b.polymer(Vec3{0.0f, magBottom + 0.018f, 0.049f} + offset, {0.034f, 0.012f, 0.060f}, color, rotationX(-0.22f));
+            b.polymer(Vec3{0.0f, magBottom + 0.018f, 0.049f}, {0.034f, 0.012f, 0.060f}, color, rotationX(-0.22f));
         }
+        if (magMoving) b.resetBasis();
         drawAmmoTag(b, color);
+    } else if (magMoving) {
+        b.resetBasis();
     }
 
     // --- Underbarrel, side rail, charm -----------------------------------------
@@ -169,8 +176,18 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
 
     // --- Hands and forearms ----------------------------------------------------
     if (pose.hands) {
-        Vec3 hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.12f * drop};
-        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{-0.012f, 0.030f, -0.020f}, pose.handCharging);
+        Vec3 hand = leftHand;
+        if (pose.handDrop >= 0.0f || pose.handAux > 0.0f || pose.handCharging > 0.0f) {
+            const float hMag = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const float hPouch = std::max(pose.handDrop - 1.0f, 0.0f);
+            const Vec3 magGrip = transformPoint(magMat, {-0.012f, std::max(magBottom + 0.038f, -0.145f), 0.044f}) +
+                                 Vec3{-0.085f, -0.22f, -0.055f} * hPouch;
+            const Vec3 boltCatch{-0.046f + 0.014f * pose.handAuxAlt, -0.006f, 0.020f};
+            const Vec3 chTarget = chargingHandle + Vec3{-0.012f, 0.030f, -0.020f};
+            hand = blendReloadHand(leftHand, magGrip, hMag, boltCatch, pose.handAux, chTarget, pose.handCharging);
+        } else if (drop > 0.0f) {
+            hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.12f * drop};
+        }
         drawLongGunHands(b, {0.004f, -0.078f, -0.078f}, hand);
     }
 }
