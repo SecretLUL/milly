@@ -1041,6 +1041,7 @@ std::string Game::damageSourceLabel(DownedCause cause, EnemyType enemy, bool min
     switch (cause) {
     case DownedCause::EnemyGunfire:
     case DownedCause::EnemyMelee:
+    case DownedCause::EnemyK9:
     case DownedCause::EnemyGrenade:
     case DownedCause::EnemyBomber:
     case DownedCause::EnemyFlamethrower:
