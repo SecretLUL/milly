@@ -174,6 +174,18 @@ enum class CamoPattern : std::uint8_t {
     StreakEnergy,
     Leopard,
     LeopardPink,
+    MulticamArid,
+    NightOps,
+    Sakura,
+    CrimsonCarbon,
+    Synthwave,
+    Sapphire,
+    Platinum,
+    Cobalt,
+    Aurora,
+    VoidRift,
+    Frostbite,
+    Bloodlust,
 };
 
 // Categories for weapon skins in the cosmetic slot.

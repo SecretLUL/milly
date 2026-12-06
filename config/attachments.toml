@@ -1789,6 +1789,26 @@ model       = "camo"
 pattern       = "hazard"
 color        = "#D8A320"
 
+[camo_multicam_arid]
+name         = "Multicam Arid"
+slot         = "cosmetic"
+category    = "tactical"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Multi-tone arid desert, tan, and earth-brown organic tactical patches. Cosmetic only."
+model       = "camo"
+pattern       = "multicam_arid"
+color        = "#B89E72"
+
+[camo_night_ops]
+name         = "Night Ops Digital"
+slot         = "cosmetic"
+category    = "tactical"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Stealth charcoal, slate, and midnight micro-digital tactical grid. Cosmetic only."
+model       = "camo"
+pattern       = "night_ops"
+color        = "#2C384B"
+
 # --- Neue Skins: Design ---
 
 [camo_topography]
@@ -1871,6 +1891,36 @@ model       = "camo"
 pattern       = "leopard_pink"
 color        = "#FFB6D1"
 
+[camo_sakura]
+name         = "Sakura Blossom"
+slot         = "cosmetic"
+category    = "design"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Deep indigo lacquer with crisp white branches and soft pink cherry blossom petals. Cosmetic only."
+model       = "camo"
+pattern       = "sakura"
+color        = "#F28CB1"
+
+[camo_synthwave]
+name         = "Synthwave Grid"
+slot         = "cosmetic"
+category    = "design"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Dark retrowave violet base with crisp neon magenta and cyan perspective grid accents. Cosmetic only."
+model       = "camo"
+pattern       = "synthwave"
+color        = "#E828B8"
+
+[camo_crimson_carbon]
+name         = "Crimson Carbon"
+slot         = "cosmetic"
+category    = "design"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Woven diagonal carbon fiber laced with deep crimson-red racing accents. Cosmetic only."
+model       = "camo"
+pattern       = "crimson_carbon"
+color        = "#A81822"
+
 # --- Neue Skins: Metall & Kristall ---
 
 [camo_chrome]
@@ -1942,6 +1992,36 @@ description = "Deep green crystal facets with a cool sparkle. Cosmetic only."
 model       = "camo"
 pattern       = "emerald"
 color        = "#1FA862"
+
+[camo_sapphire]
+name         = "Sapphire"
+slot         = "cosmetic"
+category    = "metal"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Deep royal-blue faceted gemstone metallic finish. Cosmetic only."
+model       = "camo"
+pattern       = "sapphire"
+color        = "#2058D8"
+
+[camo_platinum]
+name         = "Brushed Platinum"
+slot         = "cosmetic"
+category    = "metal"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Ultra-clean bright brushed platinum metallic sheen with fine horizontal grain. Cosmetic only."
+model       = "camo"
+pattern       = "platinum"
+color        = "#E4E8EE"
+
+[camo_cobalt]
+name         = "Anodized Cobalt"
+slot         = "cosmetic"
+category    = "metal"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Rich anodized cobalt-blue metallic sheen with electric cyan edge highlights. Cosmetic only."
+model       = "camo"
+pattern       = "cobalt"
+color        = "#1C62E0"
 
 # --- Neue Skins: Animiert ---
 
@@ -2045,6 +2125,26 @@ model       = "camo"
 pattern       = "dark_matter"
 color        = "#9A28FF"
 
+[camo_aurora]
+name         = "Aurora Borealis"
+slot         = "cosmetic"
+category    = "animated"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Smoothly flowing northern lights ribbons shifting between emerald, teal, and violet. Cosmetic only."
+model       = "camo"
+pattern       = "aurora"
+color        = "#24E0A8"
+
+[camo_void_rift]
+name         = "Void Rift"
+slot         = "cosmetic"
+category    = "animated"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Dark obsidian space laced with slowly pulsing cosmic violet and white energy rifts. Cosmetic only."
+model       = "camo"
+pattern       = "void_rift"
+color        = "#8B38F0"
+
 # --- Neue Skins: Reaktiv ---
 
 [camo_overheated]
@@ -2066,6 +2166,26 @@ description = "Reactive: charges up more with your killstreak. Cosmetic only."
 model       = "camo"
 pattern       = "streak_energy"
 color        = "#3AA8FF"
+
+[camo_frostbite]
+name         = "Frostbite"
+slot         = "cosmetic"
+category    = "reactive"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Reactive: crystalline frost veins and glacial blue glow expand as your killstreak rises. Cosmetic only."
+model       = "camo"
+pattern       = "frostbite"
+color        = "#4AD2FF"
+
+[camo_bloodlust]
+name         = "Bloodlust"
+slot         = "cosmetic"
+category    = "reactive"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h"]
+description = "Reactive: pulsing crimson-molten veins intensify brighter across dark gunmetal as your killstreak rises. Cosmetic only."
+model       = "camo"
+pattern       = "bloodlust"
+color        = "#D81824"
 
 [charm_crosshair]
 name         = "Charm"

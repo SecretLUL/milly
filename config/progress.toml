@@ -482,11 +482,14 @@ count  = 20
 [skins_player_level]
 camo_arctic      = 2
 camo_splinter    = 14
+camo_multicam_arid = 19
 camo_hex        = 27
 camo_carbon      = 39
+camo_night_ops   = 45
 camo_topography  = 52
 camo_prototype    = 65
 camo_chrome       = 80
+camo_platinum    = 88
 camo_mercury = 95
 
 [camos.camo_woodland]
@@ -542,6 +545,18 @@ count  = 15
 challenge = "streak"
 count  = 5
 
+[camos.camo_sakura]
+challenge = "headshots"
+count  = 40
+
+[camos.camo_synthwave]
+challenge = "on_the_move"
+count  = 30
+
+[camos.camo_crimson_carbon]
+challenge = "kills"
+count  = 150
+
 [camos.camo_copper]
 challenge = "kills"
 count  = 200
@@ -565,6 +580,14 @@ count  = 75
 [camos.camo_emerald]
 challenge = "specialists"
 count  = 35
+
+[camos.camo_sapphire]
+challenge = "heavies"
+count  = 25
+
+[camos.camo_cobalt]
+challenge = "sniper"
+count  = 20
 
 [camos.camo_magma]
 challenge = "kills"
@@ -598,6 +621,14 @@ count  = 20
 challenge = "sniper"
 count  = 15
 
+[camos.camo_aurora]
+challenge = "on_the_move"
+count  = 50
+
+[camos.camo_void_rift]
+challenge = "infiltrator"
+count  = 25
+
 [camos.camo_overheated]
 challenge = "juggernaut"
 count  = 8
@@ -605,6 +636,16 @@ count  = 8
 [camos.camo_streak_energy]
 challenge = "streak"
 count  = 35
+
+[camos.camo_frostbite]
+challenge = "streak"
+count  = 25
+
+# Integration note: currently uses "rushers" so this branch builds and passes tests cleanly;
+# wire to K9-kills challenge during integration once the `k9` branch merges.
+[camos.camo_bloodlust]
+challenge = "rushers"
+count  = 40
 
 [camos.camo_dark_matter]
 challenge = "gold_alle"

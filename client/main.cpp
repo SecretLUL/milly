@@ -1650,7 +1650,7 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
     if (a.wb.open && a.values) {
         const bool skinsActive = a.menu->workbenchPage() == WorkbenchPage::Skins;
         std::vector<SkinPreviewRequest> skinRequests;
-        skinRequests.reserve(48);
+        skinRequests.reserve(64);
         skinRequests.push_back(SkinPreviewRequest{"", 0x2B2F36u, InstanceKind::WeaponSteel, false});
         for (const AttachmentValues* att : partsFor(*a.values, a.wb.weapon)) {
             if (!att || att->slot != Slot::Cosmetic) continue;

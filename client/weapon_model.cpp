@@ -105,6 +105,18 @@ InstanceKind camoPatternToInstanceKind(CamoPattern pattern) {
     case CamoPattern::StreakEnergy: return InstanceKind::StreakEnergy;
     case CamoPattern::Leopard: return InstanceKind::Leopard;
     case CamoPattern::LeopardPink: return InstanceKind::LeopardPink;
+    case CamoPattern::MulticamArid: return InstanceKind::MulticamArid;
+    case CamoPattern::NightOps: return InstanceKind::NightOps;
+    case CamoPattern::Sakura: return InstanceKind::Sakura;
+    case CamoPattern::CrimsonCarbon: return InstanceKind::CrimsonCarbon;
+    case CamoPattern::Synthwave: return InstanceKind::Synthwave;
+    case CamoPattern::Sapphire: return InstanceKind::Sapphire;
+    case CamoPattern::Platinum: return InstanceKind::Platinum;
+    case CamoPattern::Cobalt: return InstanceKind::Cobalt;
+    case CamoPattern::Aurora: return InstanceKind::Aurora;
+    case CamoPattern::VoidRift: return InstanceKind::VoidRift;
+    case CamoPattern::Frostbite: return InstanceKind::Frostbite;
+    case CamoPattern::Bloodlust: return InstanceKind::Bloodlust;
     }
     return InstanceKind::Normal;
 }
