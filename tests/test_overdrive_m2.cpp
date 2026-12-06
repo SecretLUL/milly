@@ -80,20 +80,20 @@ void clearWaveByKnife(Game& g) {
 
 } // namespace
 
-TEST_CASE("Overdrive M2 Vote Cadence & Solo Instant Choice (W9 no vote, W10 vote, W11-14 no vote, W15 vote)") {
+TEST_CASE("Overdrive M2 Vote Cadence & Solo Instant Choice (W6 no vote, W7 vote, W8-11 no vote, W12 vote)") {
     const auto values = fastOverdriveTestValues();
     Game g(buildIndustrialMap(), values, 2026);
     g.setInvulnerable(true);
 
-    // Wave 9 clear must NOT open Overdrive vote.
-    g.startWave(9);
+    // Wave 6 clear must NOT open Overdrive vote.
+    g.startWave(6);
     clearWaveByKnife(g);
     REQUIRE(g.state().waves.phase == WavePhase::Break);
     CHECK_FALSE(g.state().overdrive.evacVoteActive);
     CHECK_FALSE(g.state().overdrive.active);
 
-    // Wave 10 VEX clear MUST open the 20s Evacuate vs. Overdrive vote.
-    g.startWave(10);
+    // Wave 7 clear MUST open the 20s Evacuate vs. Overdrive vote.
+    g.startWave(7);
     clearWaveByKnife(g);
     REQUIRE(g.state().waves.phase == WavePhase::Break);
     CHECK(g.state().overdrive.evacVoteActive);
@@ -110,8 +110,8 @@ TEST_CASE("Overdrive M2 Vote Cadence & Solo Instant Choice (W9 no vote, W10 vote
     REQUIRE(findEvent(g, EventKind::OverdriveEngaged, &engagedEv));
     CHECK(engagedEv.value == 1); // first activation
 
-    // Waves 11..14 must stay in Overdrive without opening a vote.
-    for (int w = 11; w <= 14; ++w) {
+    // Waves 8..11 must stay in Overdrive without opening a vote.
+    for (int w = 8; w <= 11; ++w) {
         g.startWave(w);
         clearWaveByKnife(g);
         REQUIRE(g.state().waves.phase == WavePhase::Break);
@@ -119,8 +119,8 @@ TEST_CASE("Overdrive M2 Vote Cadence & Solo Instant Choice (W9 no vote, W10 vote
         CHECK_FALSE(g.state().overdrive.evacVoteActive);
     }
 
-    // Wave 15 opens the repeatable vote again; picking Choice 2 emits value == 2 (continuing).
-    g.startWave(15);
+    // Wave 12 opens the repeatable vote again; picking Choice 2 emits value == 2 (continuing).
+    g.startWave(12);
     clearWaveByKnife(g);
     REQUIRE(g.state().waves.phase == WavePhase::Break);
     CHECK(g.state().overdrive.evacVoteActive);

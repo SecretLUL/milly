@@ -288,7 +288,7 @@ TEST_CASE("Audit #3 & #14: Wave-end preserves VEX Mode, prompts queue without ov
     {
         Game g(map, values, 8503);
         g.setInvulnerable(true);
-        g.startWave(15);
+        g.startWave(12);
         g.sandboxSetOverdriveActive(true);
         g.sandboxTriggerUpgradeDraft();
         REQUIRE(g.state().player.overdrive.promptKind == OverdrivePromptKind::UpgradeCards);

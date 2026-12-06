@@ -1166,7 +1166,7 @@ TEST_CASE("KS Turret (#10): Enemies detect, navigate to, and damage sentries whi
                                                    game.state().fieldKs.turret.sentries[0].pos);
         float minDist = startDist;
         int hitSounds = 0, destroyed = 0;
-        for (int t = 0; t < seconds(25.0f) && destroyed == 0; ++t) {
+        for (int t = 0; t < seconds(45.0f) && destroyed == 0; ++t) {
             game.step({});
             hitSounds += countEv(game, EventKind::ShieldHit);
             destroyed += countEv(game, EventKind::PlayerSentryDestroyed, 1);

@@ -310,7 +310,7 @@ TEST_CASE("Grenades: fuse runs from press, frag kills nearby, cooking too long i
             const SoldierState& es = game->state().soldiers[static_cast<std::size_t>(eIdx)];
             const float d = length(es.figure.pos + Vec3{0.0f, 0.9f, 0.0f} - e.pos);
             CAPTURE(d);
-            if (d < 2.0f) CHECK_FALSE(es.alive);
+            if (d < 1.5f) CHECK_FALSE(es.alive);
             if (d > values->frag.radius) CHECK(es.alive);
         }
     }

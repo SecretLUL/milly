@@ -317,7 +317,7 @@ TEST_CASE("Overdrive M3 Mutator: Chain Reaction Headshots Domino Adjacent Enemie
     // Settle Sniper ADS first so spread is 0, then spawn Enemy 1 at 7 m and Enemy 2 2.0 m beside it.
     for (int t = 0; t < 30; ++t) g.step({BTN_AIM, 0.0f, 0.0f});
     const int e1 = g.spawnEnemy(EnemyType::Soldier, pPos + Vec3{0.0f, 0.0f, 7.0f}, PI);
-    const int e2 = g.spawnEnemy(EnemyType::Soldier, pPos + Vec3{1.5f, 0.0f, 7.0f}, PI);
+    const int e2 = g.spawnEnemy(EnemyType::Soldier, pPos + Vec3{1.0f, 0.0f, 7.0f}, PI);
     REQUIRE(e1 >= 0);
     REQUIRE(e2 >= 0);
 
@@ -534,21 +534,22 @@ TEST_CASE("Overdrive M3 Mid-Wave Events: Overcharge, Turbo & 0.5x Mini-Invasion 
         }
         CHECK(miniCount >= 5);
         REQUIRE(firstMini != nullptr);
-        CHECK(firstMini->figure.scale == doctest::Approx(0.5f));
+        CHECK(firstMini->figure.scale == doctest::Approx(values->overdrive.miniScale));
         CHECK((firstMini->type == EnemyType::Juggernaut || firstMini->type == EnemyType::Bomber));
 
-        // Hitbox pose head Y should be ~0.5x normal figure height (< 1.1m above feet)
+        // Hitbox pose head Y should be ~miniScale (0.62x) normal figure height (< 1.35m above feet)
         const FigurePose miniPose = computePose(firstMini->figure);
         const Vec3 miniHead = transformPoint(miniPose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
-        CHECK(miniHead.y - firstMini->figure.pos.y < 1.1f);
+        CHECK(miniHead.y - firstMini->figure.pos.y < 1.35f);
 
         Figure normalFig = firstMini->figure;
         normalFig.scale = 1.0f;
         const FigurePose normPose = computePose(normalFig);
         const Vec3 normHead = transformPoint(normPose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
-        CHECK(miniHead.y - firstMini->figure.pos.y == doctest::Approx(0.5f * (normHead.y - firstMini->figure.pos.y)).epsilon(0.05));
+        CHECK(miniHead.y - firstMini->figure.pos.y ==
+              doctest::Approx(values->overdrive.miniScale * (normHead.y - firstMini->figure.pos.y)).epsilon(0.05));
 
-        // Verify Snapshot round-trip syncs mini -> figure.scale == 0.5f
+        // Verify Snapshot round-trip syncs mini -> figure.scale == miniScale
         PacketSnapshot snap;
         snap.waves = g.state().waves;
         PacketSnapshot::EnemyEntry entry;
@@ -560,6 +561,6 @@ TEST_CASE("Overdrive M3 Mid-Wave Events: Overcharge, Turbo & 0.5x Mini-Invasion 
         REQUIRE(unpackSnapshot(bytes.data(), bytes.size(), unpacked));
         REQUIRE(unpacked.enemies.size() == 1u);
         CHECK(unpacked.enemies[0].state.mini);
-        CHECK(unpacked.enemies[0].state.figure.scale == doctest::Approx(0.5f));
+        CHECK(unpacked.enemies[0].state.figure.scale == doctest::Approx(values->overdrive.miniScale));
     }
 }

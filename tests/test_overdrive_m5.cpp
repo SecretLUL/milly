@@ -32,6 +32,7 @@ std::shared_ptr<const Values> m5Values() {
     v.waves.pyroFromWave = 1000;
     v.waves.phantomFromWave = 1000;
     v.waves.technicianFromWave = 1000;
+    v.waves.k9FromWave = 1000;
     v.specialWaves.fromWave = 1000;
     v.bossWave.startDelay = 0.0f;
     v.soldier.health = 100.0f;
@@ -254,8 +255,10 @@ TEST_CASE("Overdrive M5: Forbidden Minigun (Explosive M134) & Forbidden RPG (4x 
     CHECK(g.state().soldiers[static_cast<std::size_t>(e0)].health < 100.0f);
     CHECK(g.state().soldiers[static_cast<std::size_t>(e1)].health < 100.0f);
 
-    // Wave ends -> temp weapon restored cleanly to custom DMR
+    // Wave ends -> temp weapon restored cleanly to custom DMR (clear mutators in case wave rolled WeaponRoulette)
     g.startWave(14);
+    g.sandboxSetMutator(0, ChaosMutator::None);
+    g.sandboxSetMutator(1, ChaosMutator::None);
     CHECK(g.state().player.overdrive.tempWeapon == OverdriveTempWeapon::None);
     CHECK(g.state().weapon.weaponClass == static_cast<int>(WeaponClass::Dmr));
 
@@ -277,6 +280,8 @@ TEST_CASE("Overdrive M5: Forbidden Minigun (Explosive M134) & Forbidden RPG (4x 
     CHECK(g.state().weapon.weaponClass == static_cast<int>(WeaponClass::Rpg));
 
     g.startWave(15);
+    g.sandboxSetMutator(0, ChaosMutator::None);
+    g.sandboxSetMutator(1, ChaosMutator::None);
     CHECK(g.state().player.overdrive.tempWeapon == OverdriveTempWeapon::None);
     CHECK(g.state().weapon.weaponClass == static_cast<int>(WeaponClass::Dmr));
 }

@@ -343,7 +343,9 @@ TEST_CASE("Medal DirectHit: one frag grenade, multiple kills; with only one kill
     };
     {
         auto game = wavesGame(values);
-        for (float z = 6.0f; z <= 18.0f; z += 2.0f) game->spawnEnemy(EnemyType::Soldier, {0.6f, 0.0f, z}, 0.0f);
+        game->spawnEnemy(EnemyType::Soldier, {0.4f, 0.0f, 12.4f}, 0.0f);
+        game->spawnEnemy(EnemyType::Soldier, {-0.4f, 0.0f, 12.9f}, 0.0f);
+        game->spawnEnemy(EnemyType::Soldier, {0.6f, 0.0f, 12.7f}, 0.0f);
         REQUIRE(throwGrenade(*game) == 1);
         REQUIRE(game->state().hud.kills >= 2);
         CHECK(game->state().hud.killFeed.back().source == KillSource::Grenade);

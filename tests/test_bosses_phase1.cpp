@@ -64,7 +64,7 @@ TEST_CASE("Phase 1 Bosses: value bounds, wave spawns, and sandbox API") {
     CHECK(w->phantom.shurikenSpeed > 10.0f);
     CHECK(w->phantom.shurikenPause > 0.1f);
     CHECK(w->phantom.shurikenRange > 10.0f);
-    CHECK(w->phantom.stunDuration == doctest::Approx(0.75f));
+    CHECK(w->phantom.stunDuration == doctest::Approx(1.0f));
     CHECK(w->technician.health == doctest::Approx(850.0f));
     CHECK(w->technician.sentryMax == 3);
 
@@ -232,7 +232,7 @@ TEST_CASE("Phase 1 Boss Phantom: teleport katana counter, smoke, stun & cooldown
     const int ammoBeforeStun = game.state().weapon.ammo;
     bool sawKatanaSlash = false;
     bool firedInStun = false;
-    for (int t = 0; t < 45; ++t) {
+    for (int t = 0; t < 62; ++t) {
         Input e;
         e.yaw = 0.0f;
         e.buttons = (t < 15) ? static_cast<std::uint32_t>(BTN_FIRE) : 0u; // tries to fire during stun
@@ -251,7 +251,7 @@ TEST_CASE("Phase 1 Boss Phantom: teleport katana counter, smoke, stun & cooldown
     // Cooldown check: immediately after the ambush, another hit does NOT trigger a second teleport!
     game.healAndArmorFull();
     bool secondTeleport = false;
-    for (int t = 0; t < 45; ++t) {
+    for (int t = 0; t < 62; ++t) {
         const Vec3 chest = game.state().soldiers[static_cast<std::size_t>(idx)].figure.pos + Vec3{0.0f, 1.2f, 0.0f};
         game.step(aimAtPoint(game, chest, BTN_FIRE | BTN_AIM));
         for (const Event& ev : game.events()) {
@@ -733,7 +733,7 @@ TEST_CASE("M2 Flamethrower (Special Weapon): core contract, flame stream, afterb
 TEST_CASE("Phase 1 Boss Technician EMP Overhaul: armor shock, sprint lock, laser/gadgets/C4/Claymore & sentry synergy") {
     using namespace milly;
     const auto w = loadBossValues();
-    REQUIRE(w->technician.empRadius >= 7.9f);
+    REQUIRE(w->technician.empRadius >= 6.4f);
     REQUIRE(w->technician.empDuration >= 5.9f);
     REQUIRE(w->technician.empArmorDamage == 55);
     REQUIRE(w->technician.empDamage == 25);

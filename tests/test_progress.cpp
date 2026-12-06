@@ -1091,7 +1091,8 @@ TEST_CASE("Kill source: weapon in hand, knife, hand grenade, barrel, grenade lau
         game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 6.0f}, 0.0f);
         runTicks(*game, 0, 2);
         const AimAngles aim = aimAt(*game, {0.0f, 1.62f, 6.0f});
-        const auto e = runUntilKill(*game, BTN_FIRE, seconds(3.0f), aim.yaw, aim.pitch);
+        runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 2, aim.yaw, aim.pitch);
+        const auto e = runUntilKill(*game, BTN_AIM | BTN_FIRE, seconds(3.0f), aim.yaw, aim.pitch);
         REQUIRE(e.size() == 1);
         CHECK(e[0].source == KillSource::Weapon);
         CHECK(e[0].weapon == static_cast<int>(SMG));

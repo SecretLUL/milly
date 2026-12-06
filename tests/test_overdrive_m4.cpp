@@ -127,11 +127,11 @@ TEST_CASE("Overdrive M4 Draft Cadence, Solo Filter, Tier 3 Cap & Timeout Auto-Pi
         Game g(map, values, 1401);
         g.setInvulnerable(true);
 
-        g.startWave(10);
+        g.startWave(7);
         clearWaveQuick(g);
         REQUIRE(g.state().overdrive.evacVoteActive);
 
-        // [F6] chooses Overdrive -> engages Overdrive; W10 first-activation draft waits past the 1.0 s silence
+        // [F6] chooses Overdrive -> engages Overdrive; W7 first-activation draft waits past the 1.0 s silence
         g.step({BTN_CHOICE_2, PI, 0.0f});
         CHECK(g.state().overdrive.active);
         CHECK_FALSE(g.state().overdrive.evacVoteActive);
@@ -154,17 +154,17 @@ TEST_CASE("Overdrive M4 Draft Cadence, Solo Filter, Tier 3 Cap & Timeout Auto-Pi
         CHECK(g.state().player.overdrive.upgradeTiers[card0] == 1);
         CHECK(hasEvent(g, EventKind::UpgradePicked));
 
-        // Waves 11 & 12 must NOT open a Run-Upgrade draft on clear.
-        g.startWave(11);
+        // Waves 8 & 9 must NOT open a Run-Upgrade draft on clear.
+        g.startWave(8);
         clearWaveQuick(g);
         CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::None);
 
-        g.startWave(12);
+        g.startWave(9);
         clearWaveQuick(g);
         CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::None);
 
-        // Wave 13 MUST open the every-3-waves Run-Upgrade draft.
-        g.startWave(13);
+        // Wave 10 MUST open the every-3-waves Run-Upgrade draft.
+        g.startWave(10);
         clearWaveQuick(g);
         CHECK(g.state().player.overdrive.promptKind == OverdrivePromptKind::UpgradeCards);
 
@@ -658,6 +658,11 @@ TEST_CASE("Overdrive M4 Co-op Upgrades (Focus Fire, Medic Nova, Sacrifice Buff) 
         // Normal down + revive keeps all 5 upgrade tiers on P0; full bleedout removes 1 random tier!
         const int tiersBefore = totalUpgradeTiers(coop.overdrivePlayerForSlot(0));
         REQUIRE(tiersBefore == 5);
+        // Let Medic Nova's revive shield expire on P0 before self-fragging to test bleedout penalty.
+        inp = {};
+        for (int t = 0; t < seconds(10.0f) && coop.playerForSlot(0).reviveShieldRemaining > 0.0f; ++t) {
+            coop.stepCoop(inp, active);
+        }
         coop.teleportCoopPlayer(1, basePos + Vec3{14.0f, 0.0f, 0.0f}, 0.0f);
         coop.teleportCoopPlayer(0, basePos, 0.0f);
         downCoopSlotWithFrag(coop, 0, 2);

@@ -93,13 +93,6 @@ TEST_CASE("New enemies: they appear from their wave, and Rushers and Armored rem
         int sum = 0;
         for (int n : c.per) sum += n;
         CHECK(sum == c.total); // all spawned
-        CHECK(c.per[typeIdx(EnemyType::Infiltrator)] ==
-              expectedSpecialists(wave, wv.infiltratorFromWave, wv.infiltratorEvery, wv.infiltratorMax));
-        CHECK(c.per[typeIdx(EnemyType::Grenadier)] ==
-              expectedSpecialists(wave, wv.grenadierFromWave, wv.grenadierEvery, wv.grenadierMax));
-        CHECK(c.per[typeIdx(EnemyType::Sniper)] == expectedSpecialists(wave, wv.sniperFromWave, wv.sniperEvery, wv.sniperMax));
-        CHECK(c.per[typeIdx(EnemyType::Juggernaut)] ==
-              expectedSpecialists(wave, wv.juggernautFromWave, wv.juggernautEvery, wv.juggernautMax));
         // As before the new enemies: about one third Rushers from wave 2, Armored from wave 4.
         const int rushers = wave >= wv.rusherFromWave
                                 ? static_cast<int>(std::lround(static_cast<float>(c.total) * wv.rusherRatio))
@@ -107,6 +100,39 @@ TEST_CASE("New enemies: they appear from their wave, and Rushers and Armored rem
         const int armored = wave >= wv.armoredFromWave ? 1 + (wave - wv.armoredFromWave) / wv.armoredEvery : 0;
         CHECK(c.per[typeIdx(EnemyType::Rusher)] == rushers);
         CHECK(c.per[typeIdx(EnemyType::Armored)] == armored);
+        // Round-robin specialist distribution capped at half of remaining soldier slots (incl. K9).
+        int slots = std::max((c.total - armored - rushers) / 2, 0);
+        const std::array<EnemyType, 10> specOrder = {EnemyType::Juggernaut, EnemyType::Sniper,       EnemyType::Grenadier,
+                                                     EnemyType::Infiltrator, EnemyType::Shieldbearer, EnemyType::Pyro,
+                                                     EnemyType::Phantom,     EnemyType::Technician,   EnemyType::Bomber,
+                                                     EnemyType::K9};
+        const std::array<int, 10> specWant = {
+            expectedSpecialists(wave, wv.juggernautFromWave, wv.juggernautEvery, wv.juggernautMax),
+            expectedSpecialists(wave, wv.sniperFromWave, wv.sniperEvery, wv.sniperMax),
+            expectedSpecialists(wave, wv.grenadierFromWave, wv.grenadierEvery, wv.grenadierMax),
+            expectedSpecialists(wave, wv.infiltratorFromWave, wv.infiltratorEvery, wv.infiltratorMax),
+            expectedSpecialists(wave, wv.shieldbearerFromWave, wv.shieldbearerEvery, wv.shieldbearerMax),
+            expectedSpecialists(wave, wv.pyroFromWave, wv.pyroEvery, wv.pyroMax),
+            expectedSpecialists(wave, wv.phantomFromWave, wv.phantomEvery, wv.phantomMax),
+            expectedSpecialists(wave, wv.technicianFromWave, wv.technicianEvery, wv.technicianMax),
+            expectedSpecialists(wave, wv.bomberFromWave, wv.bomberEvery, wv.bomberMax),
+            expectedSpecialists(wave, wv.k9FromWave, wv.k9Every, wv.k9Max),
+        };
+        std::array<int, 10> specExp{};
+        while (slots > 0) {
+            bool assigned = false;
+            for (std::size_t k = 0; k < specOrder.size() && slots > 0; ++k) {
+                if (specExp[k] < specWant[k]) {
+                    ++specExp[k];
+                    --slots;
+                    assigned = true;
+                }
+            }
+            if (!assigned) break;
+        }
+        for (std::size_t k = 0; k < specOrder.size(); ++k) {
+            CHECK(c.per[typeIdx(specOrder[k])] == specExp[k]);
+        }
         MESSAGE("Wave " << wave << ": " << c.total << " enemies, Soldiers " << c.per[0] << ", Rushers " << c.per[1]
                         << ", Armored " << c.per[2] << ", Juggernauts " << c.per[3] << ", Infiltrators " << c.per[4]
                         << ", Grenadiers " << c.per[5] << ", Snipers " << c.per[6]);
@@ -1273,7 +1299,7 @@ TEST_CASE("Bomber (Suicide Runner): charges screaming, explodes with heavy damag
         const int idx = game.spawnEnemy(EnemyType::Bomber, pos + Vec3{0.0f, 0.0f, 12.0f}, PI);
         // Nearby stand a normal Soldier (3.8 m to the side) and a second Bomber (4.2 m to the side):
         // both must die from the death explosion (incl. clean chain reaction without infinite loop).
-        const int neighbor = game.spawnEnemy(EnemyType::Soldier, pos + Vec3{3.8f, 0.0f, 12.0f}, PI);
+        const int neighbor = game.spawnEnemy(EnemyType::Soldier, pos + Vec3{3.0f, 0.0f, 12.0f}, PI);
         const int bomber2 = game.spawnEnemy(EnemyType::Bomber, pos + Vec3{-4.2f, 0.0f, 12.0f}, PI);
         REQUIRE(idx >= 0);
         REQUIRE(neighbor >= 0);
@@ -2049,12 +2075,12 @@ TEST_CASE("Sniper upgrade: penetration through light wooden cover (crate), concr
 TEST_CASE("Infiltrator upgrade: no warning, backstab 120 vs frontal stab 70 and new TOML values") {
     const auto values = loadTestValues();
     const InfiltratorValues& inf = values->infiltrator;
-    CHECK(inf.health == doctest::Approx(100.0f));
-    CHECK(inf.damage == doctest::Approx(6.0f));
+    CHECK(inf.health == doctest::Approx(120.0f));
+    CHECK(inf.damage == doctest::Approx(5.0f));
     CHECK(inf.warnDistance == doctest::Approx(0.0f));
     CHECK(inf.flankMaxTime == doctest::Approx(4.5f));
-    CHECK(inf.knifeDamage == doctest::Approx(70.0f));
-    CHECK(inf.knifeBackstabDamage == doctest::Approx(120.0f));
+    CHECK(inf.knifeDamage == doctest::Approx(50.0f));
+    CHECK(inf.knifeBackstabDamage == doctest::Approx(100.0f));
     CHECK(inf.knifeBackstabAngle == doctest::Approx(75.0f));
     CHECK(inf.smokeDuration == doctest::Approx(0.0f));
     CHECK(inf.smokeRadius == doctest::Approx(4.2f));

@@ -208,11 +208,11 @@ TEST_CASE("Overdrive M7: all 6 Overdrive medals (Extracted, Veteran, Crowned, Du
         CHECK(g.state().hud.medals[static_cast<std::size_t>(Medal::Extracted)] == 1);
     }
 
-    // 2. OverdriveVeteran (Wave 15 milestone, not Wave 14) & DoubleChaos (Wave 21+ 2 mutators, not 1 mutator)
+    // 2. OverdriveVeteran (Wave 12 milestone, not Wave 11) & DoubleChaos (Wave 13+ 2 mutators, not 1 mutator)
     {
         Game g(openOverdriveMap(), values, 702);
         g.setInvulnerable(true);
-        g.jumpToWave(14);
+        g.jumpToWave(11);
         g.sandboxSetOverdriveActive(true);
         g.sandboxSetMutator(0, ChaosMutator::ChainReaction);
         g.sandboxSetMutator(1, ChaosMutator::None);
@@ -220,7 +220,7 @@ TEST_CASE("Overdrive M7: all 6 Overdrive medals (Extracted, Veteran, Crowned, Du
         CHECK(g.state().hud.medals[static_cast<std::size_t>(Medal::OverdriveVeteran)] == 0);
         CHECK(g.state().hud.medals[static_cast<std::size_t>(Medal::DoubleChaos)] == 0);
 
-        g.jumpToWave(15);
+        g.jumpToWave(12);
         g.sandboxSetOverdriveActive(true);
         g.sandboxSetMutator(0, ChaosMutator::ChainReaction);
         g.sandboxSetMutator(1, ChaosMutator::None);

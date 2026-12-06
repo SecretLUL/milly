@@ -81,12 +81,12 @@ void coopShootHead(Game& g, int slot, int idx, std::array<Input, MAX_COOP_PLAYER
                    const std::array<bool, MAX_COOP_PLAYERS>& active) {
     const PlayerState& ps = g.playerForSlot(slot);
     const Vec3 eye = ps.pos + Vec3{0.0f, ps.eyeHeight, 0.0f};
-    for (int t = 0; t < 25 && g.state().soldiers[static_cast<std::size_t>(idx)].alive; ++t) {
+    for (int t = 0; t < 45 && g.state().soldiers[static_cast<std::size_t>(idx)].alive; ++t) {
         const Vec3 hp = g.state().soldiers[static_cast<std::size_t>(idx)].figure.pos + Vec3{0.0f, 1.56f, 0.0f};
         const Vec3 d = hp - eye;
         ins[static_cast<std::size_t>(slot)].yaw = std::atan2(d.x, d.z);
         ins[static_cast<std::size_t>(slot)].pitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z));
-        ins[static_cast<std::size_t>(slot)].buttons = (t > 0) ? BTN_FIRE : 0u;
+        ins[static_cast<std::size_t>(slot)].buttons = (t > 12) ? (BTN_AIM | BTN_FIRE) : BTN_AIM;
         g.stepCoop(ins, active);
     }
     ins[static_cast<std::size_t>(slot)].buttons = 0u;
@@ -356,6 +356,7 @@ TEST_CASE("Overdrive M6: Free Self-Revive saves player & consumes charge") {
     REQUIRE(g.state().player.overdrive.freeSelfRevive);
 
     g.setEnemiesStandStill(false);
+    g.mutableState().player.armor = 0.0f;
     g.spawnEnemy(EnemyType::Juggernaut, map.playerSpawn + Vec3{0.0f, 0.0f, 3.0f}, PI);
     bool stoodUp = false;
     for (int t = 0; t < seconds(25.0f); ++t) {

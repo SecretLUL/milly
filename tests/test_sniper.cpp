@@ -19,6 +19,7 @@ namespace {
 
 constexpr WeaponClass SNIPER = WeaponClass::Sniper, ASSAULT = WeaponClass::AssaultRifle;
 const Vec3 CHEST{0.0f, 1.25f, 0.0f};
+const Vec3 HEAD{0.0f, 1.66f, 0.0f};
 
 template <typename Change>
 std::shared_ptr<const Values> valuesWith(Change change) {
@@ -123,8 +124,9 @@ TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml"
     CHECK(g.damage * g.bodyFactor >= w.soldier.health);
     CHECK(g.damage * g.bodyFactor >= w.rusher.health);
     CHECK(g.damage * g.headFactor >= w.armored.health);
-    // Behind an enemy, remaining damage still kills a second soldier (chest).
-    CHECK(g.damage * g.bodyFactor * g.enemyPenetrationFactor >= w.soldier.health);
+    // Behind an enemy, remaining damage still kills a second rusher (chest) or soldier (headshot).
+    CHECK(g.damage * g.bodyFactor * g.enemyPenetrationFactor >= w.rusher.health);
+    CHECK(g.damage * g.headFactor * g.enemyPenetrationFactor >= w.soldier.health);
 
     // Naked: the built-in scope with its zoom.
     const WeaponValues naked = computeWeapon(w, Build{}, SNIPER);
@@ -315,7 +317,7 @@ TEST_CASE("Sniper: bullet passes through an enemy, two kills award Collateral") 
         return map;
     };
     Game game(twoDummies(), values, 1, withWeapon(SNIPER));
-    const AimAngles aim = aimAt(game, Vec3{0.0f, 0.0f, 20.0f} + CHEST);
+    const AimAngles aim = aimAt(game, Vec3{0.0f, 0.0f, 20.0f} + HEAD);
     runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
     game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
     CHECK_FALSE(isAlive(game, 0));

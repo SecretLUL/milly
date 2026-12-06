@@ -461,7 +461,7 @@ TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; 
     };
     while (elapsed < nv.warningTime - 0.1f) tick();
     CHECK(impacts == 0);
-    CHECK(enemy(game, center).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, center).health == doctest::Approx(values->soldier.health));
     CHECK(enemy(game, center).burning == doctest::Approx(0.0f));
 
     // Impact, fire front, 3 s burn.
@@ -471,10 +471,10 @@ TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; 
     CHECK_FALSE(enemy(game, center).alive);
     CHECK_FALSE(enemy(game, back).alive);
     CHECK(enemy(game, beside).alive);
-    CHECK(enemy(game, beside).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, beside).health == doctest::Approx(values->soldier.health));
     CHECK(enemy(game, beside).burning == doctest::Approx(0.0f));
     CHECK(enemy(game, behind).alive);
-    CHECK(enemy(game, behind).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, behind).health == doctest::Approx(values->soldier.health));
     CHECK(enemy(game, jugger).alive); // Boss with high HP burns, but survives 3 s
     CHECK(enemy(game, jugger).burning > 0.0f);
     CHECK(enemy(game, jugger).health < juggerHp);
@@ -555,7 +555,7 @@ TEST_CASE("KS Airstrike: Napalm tablet confirms over roofs (lands on roof top); 
     runTicks(game, 0, seconds(values->killstreaks.napalm.warningTime + NAPALM_IGNITE_DURATION + 3.0f), nb.yaw, nb.pitch);
     CHECK_FALSE(enemy(game, inOpen).alive);
     CHECK(enemy(game, underRoof).alive);
-    CHECK(enemy(game, underRoof).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, underRoof).health == doctest::Approx(values->soldier.health));
 }
 
 TEST_CASE("KS Airstrike: designator disappears on EMP and when downed; game remains deterministic") {
