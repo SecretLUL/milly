@@ -372,8 +372,8 @@ bool drawFirstPersonKsJuggernaut(const World& world, const GameState& sView, con
         heat = 0.0f;
         return false;
     }
-    // The mortar targeting device (own killstreak) has priority; the Minigun hangs out of view then.
-    if (p.mortarAiming) return false;
+    // Mortar targeter and Napalm tactical tablet have priority; the Minigun hangs out of view then.
+    if (p.mortarAiming || p.ksAirstrike.napalmAiming) return false;
     const double dt = lastTime < 0.0 ? 0.0 : std::clamp(targetTime - lastTime, 0.0, 0.1);
     lastTime = targetTime;
     if (!wasActive) {
@@ -382,25 +382,30 @@ bool drawFirstPersonKsJuggernaut(const World& world, const GameState& sView, con
     }
     const float equipDuration = world.values() ? std::max(world.values()->killstreaks.juggernaut.equipTime, 0.05f) : 0.8f;
     const float equip = smoothstep(std::clamp(static_cast<float>((targetTime - equipStart) / equipDuration), 0.0f, 1.0f));
-    angle = std::fmod(angle + 24.0f * std::clamp(j.spinUp, 0.0f, 1.0f) * static_cast<float>(dt), 2.0f * PI);
+    const float spinClamped = std::clamp(j.spinUp, 0.0f, 1.0f);
+    // Ease-in rotational speed so the heavy 6-barrel cluster feels weighty while spinning up.
+    angle = std::fmod(angle + 24.0f * (spinClamped * spinClamped) * static_cast<float>(dt), 2.0f * PI);
     // Barrels heat up only after sustained fire (full after ~10 s, whole Minigun lasts ~14 s).
     heat = j.firing ? std::min(heat + static_cast<float>(dt) / 10.0f, 1.0f) : std::max(heat - static_cast<float>(dt) / 4.0f, 0.0f);
 
-    // Hip stance bottom right; walk bob, look sway, sprint, recoil jitter, equip gesture.
+    // Hip stance bottom right; walk bob, look sway, sprint, recoil jitter, equip gesture, slight RMB brace.
     const ViewState& v = sView.view;
     const float spr = smoothstep(std::clamp(p.sprintRatio, 0.0f, 1.0f));
+    const float zoom = smoothstep(std::clamp(p.adsRatio, 0.0f, 1.0f));
+    const float swayScale = lerp(1.0f, 0.55f, zoom);
     const float time = static_cast<float>(targetTime);
-    Vec3 pos{0.22f, -0.285f, 0.42f};
-    pos.x += 0.012f * std::sin(v.bobPhase) * v.bobStrength + 0.20f * v.swayYaw + 0.05f * spr;
-    pos.y += 0.010f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing - 0.07f * spr - 0.42f * (1.0f - equip);
+    Vec3 pos{lerp(0.22f, 0.175f, zoom), lerp(-0.285f, -0.258f, zoom), lerp(0.42f, 0.39f, zoom)};
+    pos.x += (0.012f * std::sin(v.bobPhase) * v.bobStrength + 0.20f * v.swayYaw) * swayScale + 0.05f * spr;
+    pos.y += (0.010f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing) * swayScale - 0.07f * spr -
+             0.42f * (1.0f - equip);
     pos.z -= 0.014f * v.weaponKick + 0.03f * spr;
     if (j.firing) {
         pos.x += 0.0030f * std::sin(time * 97.0f);
         pos.y += 0.0030f * std::sin(time * 83.0f + 1.3f);
     }
-    const float yaw = -0.10f - 0.40f * spr + 1.0f * v.swayYaw;
-    const float pitch = -0.11f + 0.55f * (1.0f - equip) + 0.12f * spr + 0.9f * v.swayPitch;
-    const float roll = 0.08f + 0.10f * spr;
+    const float yaw = lerp(-0.10f, -0.065f, zoom) - 0.40f * spr + swayScale * v.swayYaw;
+    const float pitch = lerp(-0.11f, -0.095f, zoom) + 0.55f * (1.0f - equip) + 0.12f * spr + 0.9f * swayScale * v.swayPitch;
+    const float roll = lerp(0.08f, 0.05f, zoom) + 0.10f * spr;
     const Mat4 transform = cameraTransform(camera) * translation(pos) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll);
 
     const MinigunParts& t = minigunParts(true);
@@ -416,7 +421,7 @@ bool drawFirstPersonForbiddenMinigun(const GameState& sView, const CameraData& c
     static double equipStart = 0.0, lastTime = -1.0;
     static float spinSpeed = 0.0f, angle = 0.0f, heat = 0.25f;
     if (p.overdrive.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun || p.ksJuggernaut.suitActive ||
-        p.mortarAiming) {
+        p.mortarAiming || p.ksAirstrike.napalmAiming) {
         wasActive = false;
         return false;
     }
@@ -435,18 +440,21 @@ bool drawFirstPersonForbiddenMinigun(const GameState& sView, const CameraData& c
 
     const ViewState& v = sView.view;
     const float spr = smoothstep(std::clamp(p.sprintRatio, 0.0f, 1.0f));
+    const float zoom = smoothstep(std::clamp(p.adsRatio, 0.0f, 1.0f));
+    const float swayScale = lerp(1.0f, 0.55f, zoom);
     const float time = static_cast<float>(targetTime);
-    Vec3 pos{0.20f, -0.24f, 0.44f};
-    pos.x += 0.012f * std::sin(v.bobPhase) * v.bobStrength + 0.20f * v.swayYaw + 0.05f * spr;
-    pos.y += 0.010f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing - 0.07f * spr - 0.11f * (1.0f - equip);
+    Vec3 pos{lerp(0.20f, 0.158f, zoom), lerp(-0.24f, -0.215f, zoom), lerp(0.44f, 0.41f, zoom)};
+    pos.x += (0.012f * std::sin(v.bobPhase) * v.bobStrength + 0.20f * v.swayYaw) * swayScale + 0.05f * spr;
+    pos.y += (0.010f * std::cos(2.0f * v.bobPhase) * v.bobStrength - 0.03f * v.landing) * swayScale - 0.07f * spr -
+             0.11f * (1.0f - equip);
     pos.z -= 0.014f * v.weaponKick + 0.03f * spr;
     if (firing) {
         pos.x += 0.0032f * std::sin(time * 97.0f);
         pos.y += 0.0032f * std::sin(time * 83.0f + 1.3f);
     }
-    const float yaw = -0.10f - 0.40f * spr + 1.0f * v.swayYaw;
-    const float pitch = -0.09f + 0.18f * (1.0f - equip) + 0.12f * spr + 0.9f * v.swayPitch;
-    const float roll = 0.08f + 0.10f * spr;
+    const float yaw = lerp(-0.10f, -0.065f, zoom) - 0.40f * spr + swayScale * v.swayYaw;
+    const float pitch = lerp(-0.09f, -0.075f, zoom) + 0.18f * (1.0f - equip) + 0.12f * spr + 0.9f * swayScale * v.swayPitch;
+    const float roll = lerp(0.08f, 0.05f, zoom) + 0.10f * spr;
     const Mat4 transform = cameraTransform(camera) * translation(pos) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll);
 
     const MinigunParts& t = minigunParts(true);
@@ -459,7 +467,8 @@ bool drawFirstPersonVexCannon(const GameState& sView, const CameraData& camera, 
     const PlayerState& p = sView.player;
     static bool wasActive = false;
     static double equipStart = 0.0;
-    if (p.overdrive.tempWeapon != OverdriveTempWeapon::VexCannon || p.ksJuggernaut.suitActive || p.mortarAiming) {
+    if (p.overdrive.tempWeapon != OverdriveTempWeapon::VexCannon || p.ksJuggernaut.suitActive || p.mortarAiming ||
+        p.ksAirstrike.napalmAiming) {
         wasActive = false;
         return false;
     }
@@ -621,20 +630,22 @@ void drawHudKsJuggernaut(const HudContext& ctx) {
                                   j.remaining / maxDur, critical ? REDWARN : AMBER, m, ctx.smallFont);
     }
 
-    // --- Bottom-center hints: equipping / firing / empty ---
+    // --- Bottom-center hints: equipping / firing / empty (yield to Mortar/Napalm targeting HUDs) ---
     const int full = values ? std::max(values->killstreaks.juggernaut.ammo, 1) : 450;
     const float margin = 24.0f * m;
     std::string hint;
     Color hc = Color{235, 235, 235, 255};
-    if (equip < 0.999f) {
-        hint = T("events.suit_being_equipped", "Suit being equipped …");
-        hc = AMBER;
-    } else if (j.ammo <= 0) {
-        hint = T("events.minigun_empty_suit_being_removed", "MINIGUN EMPTY – Suit being removed");
-        hc = REDWARN;
-    } else if (j.spinUp <= 0.01f && j.ammo == full) {
-        hint = Tf("events.hold_barrels_spin_up_then", "[{0}] hold: barrels spin up, then sustained fire  ·  No sprinting in suit",
-                  {keyFor(ctx.extras, KeyAction::Fire)});
+    if (!p.mortarAiming && !p.ksAirstrike.napalmAiming) {
+        if (equip < 0.999f) {
+            hint = T("events.suit_being_equipped", "Suit being equipped …");
+            hc = AMBER;
+        } else if (j.ammo <= 0) {
+            hint = T("events.minigun_empty_suit_being_removed", "MINIGUN EMPTY – Suit being removed");
+            hc = REDWARN;
+        } else if (j.spinUp <= 0.01f && j.ammo == full) {
+            hint = Tf("events.hold_barrels_spin_up_then", "[{0}] hold: barrels spin up, then sustained fire  ·  No sprinting in suit",
+                      {keyFor(ctx.extras, KeyAction::Fire)});
+        }
     }
     if (!hint.empty()) {
         const float g = 0.86f * ctx.smallFont;
@@ -714,13 +725,13 @@ bool generateTrackSoundKsJuggernaut(SoundId sound, SoundPcm& out) {
         return true;
     }
     case SoundId::MinigunSpinup:
-        // Electric motor spins up (0.45 s), barrel cluster begins to rattle.
-        motor(out, 0.50, [](double u) { return 140.0 + 760.0 * u * u * (3.0 - 2.0 * u); }, 0.45, 0.95, 0.55, 0x1111u);
+        // Heavy electric motor spins up (0.82 s, matched to spinup_time = 0.80 s), barrel cluster accelerates.
+        motor(out, 0.82, [](double u) { return 120.0 + 780.0 * u * u * (3.0 - 2.0 * u); }, 0.42, 0.95, 0.58, 0x1111u);
         normalizePcm(out.data, 0.82f);
         return true;
     case SoundId::MinigunSpindown:
-        // Barrels spin down after release (0.9 s), whine drops off.
-        motor(out, 0.95, [](double u) { return 120.0 + 780.0 * (1.0 - u) * (1.0 - u); }, 0.95, 0.10, 0.45, 0x2222u);
+        // Barrels spin down after release (0.78 s, matched to spindown_time = 0.75 s), whine drops off.
+        motor(out, 0.78, [](double u) { return 120.0 + 780.0 * (1.0 - u) * (1.0 - u); }, 0.95, 0.10, 0.45, 0x2222u);
         normalizePcm(out.data, 0.78f);
         return true;
     case SoundId::MinigunEmpty: {
@@ -803,6 +814,10 @@ bool playTrackEventKsJuggernaut(const Event& e, const SoundEventContext& ctx) {
         play(SoundId::SuitEquip, 1.0f, 1.0f);
         return true;
     case EventKind::SuitOff:
+        if (own) {
+            ctx.audio.stop(SoundId::MinigunSpinup);
+            ctx.audio.stop(SoundId::MinigunSpindown);
+        }
         play(SoundId::SuitUnequip, 0.9f, 1.0f);
         return true;
     case EventKind::SuitHit:
@@ -814,15 +829,21 @@ bool playTrackEventKsJuggernaut(const Event& e, const SoundEventContext& ctx) {
         }
         return true;
     case EventKind::MinigunSpinup:
-        play(SoundId::MinigunSpinup, 0.95f, 1.0f);
+        if (own) ctx.audio.stop(SoundId::MinigunSpindown);
+        play(SoundId::MinigunSpinup, 0.95f, 1.0f + 0.12f * std::clamp(e.strength, 0.0f, 0.85f));
         return true;
     case EventKind::MinigunShot:
         play(SoundId::MinigunShot, 1.0f, ctx.pitch(0.05f), e.delay);
         return true;
     case EventKind::MinigunSpindown:
+        if (own) ctx.audio.stop(SoundId::MinigunSpinup);
         play(SoundId::MinigunSpindown, 0.55f + 0.40f * std::clamp(e.strength, 0.0f, 1.0f), 1.0f);
         return true;
     case EventKind::MinigunEmpty:
+        if (own) {
+            ctx.audio.stop(SoundId::MinigunSpinup);
+            ctx.audio.stop(SoundId::MinigunSpindown);
+        }
         play(SoundId::MinigunEmpty, 0.95f, 1.0f);
         return true;
     default:

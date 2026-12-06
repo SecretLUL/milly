@@ -2,9 +2,13 @@
 // crouching, and sprinting; plus live mouse look per frame.
 #include "client/main_internal.h"
 
+#include "client/hud_extras.h"
 #include "client/keys.h"
 #include "client/raw_mouse.h"
+#include "client/renderer.h"
 #include "client/settings.h"
+#include "core/game.h"
+#include "core/ks_airstrike.h"
 
 #include <algorithm>
 #include <cmath>
@@ -102,6 +106,68 @@ std::uint32_t newlyPressedKeys(const Settings& s, bool isProbe, ToggleState& ts)
 
 // Live look: mouse takes effect immediately every frame, not next tick; record newly pressed keys.
 void updateLook(AppState& a, double runtime) {
+    const bool tabletOpen = a.live && a.isNapalmTabletOpen();
+    if (tabletOpen && !a.napalmTabletWasOpen) {
+        a.napalmTabletDir = a.world->state().game.player.yaw;
+        a.napalmOrderPending = false;
+        a.napalmCancelPending = false;
+        a.keysRemembered = 0;
+        a.clickAnglesRemembered = false;
+        a.toggle.clear();
+    } else if (!tabletOpen && a.napalmTabletWasOpen) {
+        a.napalmOrderPending = false;
+        a.napalmCancelPending = false;
+        a.keysRemembered = 0;
+        a.clickAnglesRemembered = false;
+    }
+    a.napalmTabletWasOpen = tabletOpen;
+
+    if (tabletOpen) {
+        a.toggle.clear();
+        const float winW = static_cast<float>(std::max(GetScreenWidth(), 1));
+        const float winH = static_cast<float>(std::max(GetScreenHeight(), 1));
+        const float renW = a.renderer ? static_cast<float>(std::max(a.renderer->width(), 1)) : winW;
+        const float renH = a.renderer ? static_cast<float>(std::max(a.renderer->height(), 1)) : winH;
+        const Vector2 mp = GetMousePosition();
+        a.napalmCursorX = mp.x * (renW / winW);
+        a.napalmCursorY = mp.y * (renH / winH);
+
+        if (IsWindowFocused()) {
+            const float wheel = GetMouseWheelMove();
+            if (std::fabs(wheel) > 0.01f) {
+                a.napalmTabletDir += (wheel > 0.0f ? 1.0f : -1.0f) * degToRad(15.0f);
+            }
+            if (IsKeyPressed(KEY_R)) {
+                a.napalmTabletDir += degToRad(15.0f);
+            }
+            const NapalmMapBounds bounds =
+                a.world->game() ? napalmMapBounds(a.world->game()->map()) : NapalmMapBounds{};
+            const NapalmTabletLayout layout =
+                computeNapalmTabletLayout(static_cast<int>(renW), static_cast<int>(renH), a.settings.hudScale, bounds);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && layout.insideMap(a.napalmCursorX, a.napalmCursorY)) {
+                const Vec3 target = layout.screenToWorld(a.napalmCursorX, a.napalmCursorY);
+                a.napalmOrderPending = true;
+                a.napalmOrderX = target.x;
+                a.napalmOrderZ = target.z;
+                a.napalmOrderDir = a.napalmTabletDir;
+            } else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+                a.napalmCancelPending = true;
+            } else {
+                // Allow re-pressing streak keys or weapon select keys to cancel the tablet cleanly
+                // (never mouse wheel / BTN_WEAPON_SWAP, which rotates the strike angle).
+                ToggleState dummyToggle;
+                const std::uint32_t pressed = newlyPressedKeys(a.settings, false, dummyToggle);
+                constexpr std::uint32_t CANCEL_BITS =
+                    BTN_STREAK_1 | BTN_STREAK_2 | BTN_STREAK_3 | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 |
+                    BTN_EQUIP_KNIFE;
+                if ((pressed & CANCEL_BITS) != 0u) {
+                    a.napalmCancelPending = true;
+                }
+            }
+        }
+        return;
+    }
+
     if (a.live && !a.isOverlayOpen()) {
         // Right after locking the cursor (startup, menu closed, window refocused) the cursor jumps
         // once to window center. Ignore that jump.
@@ -118,7 +184,7 @@ void updateLook(AppState& a, double runtime) {
                     a.toggle.crouch = false;
                     a.toggle.sprint = false;
                 }
-                if (ps.knifeEquipped || ps.mortarAiming) {
+                if (ps.knifeEquipped) {
                     a.toggle.aim = false;
                 }
             }
@@ -128,22 +194,35 @@ void updateLook(AppState& a, double runtime) {
             --a.mouseLockFrames;
         } else {
             float sens = MOUSE_BASE_SENS * a.settings.mouseSensitivity;
-            if (a.isGame && a.world->weapon()) {
-                const WeaponValues& wv = *a.world->weapon();
-                const float aimRatio = a.world->state().game.player.adsRatio;
-                const float zoomFactor = a.settings.zoomFactor(wv.zoom);
-                if (wv.optic == OpticKind::Scope || wv.optic == OpticKind::Thermal) {
-                    // Zoom-matched sensitivity (focal length ratio tan(curFov/2) / tan(hipFov/2)).
+            if (a.isGame) {
+                const PlayerState& ps = a.world->state().game.player;
+                const float aimRatio = ps.adsRatio;
+                const bool customZoom = ps.mortarAiming || ps.ksJuggernaut.suitActive ||
+                                        ps.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+                if (customZoom) {
+                    const float customAdsFov = ps.mortarAiming ? 0.78f : 0.84f;
                     const float ease = aimRatio * aimRatio * (3.0f - 2.0f * aimRatio);
                     const float baseFov = degToRad(verticalFov(a.settings.fov, a.aspectRatio));
-                    const float zoomNow = std::pow(std::clamp(wv.adsFov, 0.05f, 1.0f), ease);
+                    const float zoomNow = std::pow(customAdsFov, ease);
                     const float curFov = std::clamp(baseFov * zoomNow, 0.03f, 2.9f);
                     const float fovScale = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * baseFov), 0.01f);
-                    const float adsTotal = a.settings.adsSensitivity * zoomFactor;
-                    sens *= fovScale * lerp(1.0f, adsTotal, ease);
-                } else {
-                    const float adsFactor = wv.adsSensitivity * a.settings.adsSensitivity * zoomFactor;
-                    sens *= lerp(1.0f, adsFactor, aimRatio);
+                    sens *= fovScale * lerp(1.0f, a.settings.adsSensitivity, ease);
+                } else if (a.world->weapon()) {
+                    const WeaponValues& wv = *a.world->weapon();
+                    const float zoomFactor = a.settings.zoomFactor(wv.zoom);
+                    if (wv.optic == OpticKind::Scope || wv.optic == OpticKind::Thermal) {
+                        // Zoom-matched sensitivity (focal length ratio tan(curFov/2) / tan(hipFov/2)).
+                        const float ease = aimRatio * aimRatio * (3.0f - 2.0f * aimRatio);
+                        const float baseFov = degToRad(verticalFov(a.settings.fov, a.aspectRatio));
+                        const float zoomNow = std::pow(std::clamp(wv.adsFov, 0.05f, 1.0f), ease);
+                        const float curFov = std::clamp(baseFov * zoomNow, 0.03f, 2.9f);
+                        const float fovScale = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * baseFov), 0.01f);
+                        const float adsTotal = a.settings.adsSensitivity * zoomFactor;
+                        sens *= fovScale * lerp(1.0f, adsTotal, ease);
+                    } else {
+                        const float adsFactor = wv.adsSensitivity * a.settings.adsSensitivity * zoomFactor;
+                        sens *= lerp(1.0f, adsFactor, aimRatio);
+                    }
                 }
             }
             const float yDir = a.settings.invertMouse ? -1.0f : 1.0f;

@@ -945,7 +945,7 @@ void Game::detonateBomber(std::size_t index) {
     const float blastRadius = g.mini ? (b.radius * 0.65f) : b.radius;
     const float blastDamage = (g.mini ? (b.damage * 0.30f) : b.damage) * hcFactor;
     {
-        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber, -1, false, g.mini});
         explode(explPos, blastRadius, blastDamage, 1.0f, true);
     }
     source_ = prev;
@@ -980,8 +980,7 @@ void Game::fightBomber(std::size_t index, float distance) {
         }
         intern.fuseTimer += DT;
         turnEnemyToward(index, p.pos, values_->soldier.turnSpeed);
-        const float fuseLimit = g.mini ? (b.detonateTime * 1.65f) : b.detonateTime;
-        if (intern.fuseTimer >= fuseLimit) {
+        if (intern.fuseTimer >= b.detonateTime) {
             detonateBomber(index);
         }
         return;

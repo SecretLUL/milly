@@ -568,7 +568,7 @@ TEST_CASE("PvP progression: separate PvP stats, XP/camos granted, and save.toml 
 
 TEST_CASE("Protocol v17: PvP packets roundtrip and stay well under 1350 B MTU") {
     using namespace milly;
-    CHECK(NET_PROTOCOL_VERSION == 19);
+    CHECK(NET_PROTOCOL_VERSION == 20);
 
     // 1. PacketHello: wantPvp1v1 = false adds 0 bytes; wantPvp1v1 = true roundtrips (+2 bytes).
     PacketHello hCoop;

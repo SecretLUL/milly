@@ -85,6 +85,7 @@ public:
     void setValues(std::shared_ptr<const Values> values);
     // Direct access to the Game rules (for tests), otherwise nullptr.
     Game* game() { return game_.get(); }
+    const Game* game() const { return game_.get(); }
     // Current values of the Game scene, otherwise nullptr.
     const Values* values() const;
     // New build from the workbench (Game and Range only).

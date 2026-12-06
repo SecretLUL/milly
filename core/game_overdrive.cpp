@@ -35,6 +35,7 @@ void Game::resetPlayerOverdriveInternal(PlayerInternal& pi) {
     pi.savedTempReloadCounter = 0;
     pi.forbiddenMinigunSpin = 0.0f;
     pi.forbiddenMinigunSpinning = false;
+    pi.forbiddenMinigunSoundCooldown = 0.0f;
     pi.forbiddenMinigunShotTimer = 0.0f;
     pi.forbiddenMinigunShotCounter = 0;
     pi.vexArmorApplied = false;
@@ -875,12 +876,7 @@ float Game::overdriveEnemySpeedFactor(const SoldierState& g) const {
         mult *= std::max(values_->overdrive.turboSpeedFactor, 1.0f);
     }
     if (g.mini) {
-        if (g.type == EnemyType::Bomber) {
-            // Keep Mini-Bombers kiteable (~5 m/s) instead of hyper-sprinting onto the player.
-            mult *= 0.80f;
-        } else {
-            mult *= std::max(values_->overdrive.miniSpeedFactor, 1.0f);
-        }
+        mult *= std::max(values_->overdrive.miniSpeedFactor, 1.0f);
     }
     return mult;
 }
@@ -1515,14 +1511,20 @@ void Game::updateOverdrivePlayerTick() {
         if (drain > 0.0f) {
             if (p.ksJuggernaut.suitActive) {
                 // Drain Juggernaut Suit armor at the normal Bloodlust rate without 60 Hz damagePlayer/hit-arrow spam.
+                const float armorBefore = p.armor + p.ksJuggernaut.armor;
+                const float hpBefore = p.health;
                 const float suitLoss = std::min(p.ksJuggernaut.armor, drain);
                 p.ksJuggernaut.armor -= suitLoss;
                 s_.hud.damageTaken += suitLoss;
                 p_.waveDamageTaken = true;
+                recordPlayerDamageLog({DownedCause::Bloodlust, EnemyType::Soldier}, suitLoss, suitLoss, 0.0f,
+                                      armorBefore, p.armor + p.ksJuggernaut.armor, hpBefore, p.health, false, true);
                 if (p.ksJuggernaut.armor <= 0.5f) {
                     ksJuggernautDamage(1.0f);
                 }
             } else {
+                const float armorBefore = p.armor;
+                const float hpBefore = p.health;
                 const float loss = std::min(p.health, drain);
                 p.health -= loss;
                 s_.hud.damageTaken += loss;
@@ -1531,6 +1533,9 @@ void Game::updateOverdrivePlayerTick() {
                     p.health = 0.01f;
                     const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::Bloodlust, EnemyType::Soldier});
                     damagePlayer(1.0f, p.pos);
+                } else {
+                    recordPlayerDamageLog({DownedCause::Bloodlust, EnemyType::Soldier}, loss, 0.0f, loss,
+                                          armorBefore, p.armor, hpBefore, p.health, false, true);
                 }
             }
         }

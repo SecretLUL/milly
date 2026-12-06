@@ -96,6 +96,7 @@ void Game::stopWaves() {
     wavesPaused_ = false;
     objectiveWaitTimer_ = 0.0f;
     objectiveStartedForWave_ = false;
+    clearWaveDamageLogs();
     queue_.clear();
     s_.mortarTargets.clear();
     resetVexState();
@@ -474,6 +475,7 @@ void Game::startWaveInternal(int number) {
     ws.contractProgress = 0.0f;
     objectiveWaitTimer_ = 0.0f;
     objectiveStartedForWave_ = false;
+    clearWaveDamageLogs();
     // Clear any transient Evacuate vote or active Evacuation when starting a regular wave (e.g. jumpToWave).
     s_.overdrive.evacVoteActive = false;
     s_.overdrive.evacVoteRemaining = 0.0f;

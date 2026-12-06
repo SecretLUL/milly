@@ -329,11 +329,15 @@ namespace scene_internal {
 
 CameraData gameCameraInternal(const World& world, const GameState& s, const Settings& settings,
                               float aspectRatio, const LiveLook& live) {
+    constexpr float MORTAR_ZOOM_FOV = 0.78f;
+    constexpr float MINIGUN_ZOOM_FOV = 0.84f;
     const PlayerState& p = s.player;
     const ViewState& v = s.view;
     const Values* values = world.values();
     const WeaponValues* weapon = world.weapon();
-    const float adsFov = weapon ? weapon->adsFov : 0.8f;
+    const bool ownMinigun = p.ksJuggernaut.suitActive || p.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+    const float adsFov = p.mortarAiming ? MORTAR_ZOOM_FOV
+                                        : (ownMinigun ? MINIGUN_ZOOM_FOV : (weapon ? weapon->adsFov : 0.8f));
     const float respawnDelay = values ? values->player.restartAfterDeath : 3.0f;
 
     CameraData c;
@@ -344,7 +348,8 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
     const float rollSign = v.cameraRoll < 0.0f ? -1.0f : 1.0f;
     c.roll = 0.0035f * v.cameraRoll + 0.0014f * kickClamped * rollSign;
     // Sniper bolt-action: tactile asymmetric 2-stage camera motion when cycling (lift -> pull back -> lock).
-    if (weapon && weapon->weaponClass == WeaponClass::Sniper && s.weapon.pumpRatio > 0.0f && !p.knifeEquipped) {
+    if (weapon && weapon->weaponClass == WeaponClass::Sniper && s.weapon.pumpRatio > 0.0f && !p.knifeEquipped &&
+        !p.mortarAiming && !ownMinigun) {
         const float pr = std::clamp(s.weapon.pumpRatio, 0.0f, 1.0f);
         const float ads = smoothstep(p.adsRatio);
         const float lift = std::pow(pr, 0.72f);
@@ -379,8 +384,11 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     const float specSlide = sp.sliding ? smoothstep(sp.crouchRatio) : 0.0f;
                     c.roll = 0.0035f * sv.cameraRoll + 0.0014f * zKick * zRollS -
                              0.042f * specSlide * (1.0f - 0.65f * smoothstep(sp.adsRatio));
+                    const bool specMinigun =
+                        sp.ksJuggernaut.suitActive || sp.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
                     const WeaponClass zCl = static_cast<WeaponClass>(std::clamp(sw.weaponClass, 0, WEAPON_COUNT - 1));
-                    if (zCl == WeaponClass::Sniper && sw.pumpRatio > 0.0f && !sp.knifeEquipped) {
+                    if (zCl == WeaponClass::Sniper && sw.pumpRatio > 0.0f && !sp.knifeEquipped && !sp.mortarAiming &&
+                        !specMinigun) {
                         const float pr = std::clamp(sw.pumpRatio, 0.0f, 1.0f);
                         const float ads = smoothstep(sp.adsRatio);
                         const float lift = std::pow(pr, 0.72f);
@@ -397,11 +405,15 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                         c.eye = sp.pos + Vec3{0.0f, sp.eyeHeight - 0.10f * sv.landing - 0.11f * specSlide, 0.0f};
                     }
                     float spectatorAimFov = 0.78f;
-                    if (values && !sp.knifeEquipped && !sp.mortarAiming) {
+                    if (sp.mortarAiming) {
+                        spectatorAimFov = MORTAR_ZOOM_FOV;
+                    } else if (specMinigun) {
+                        spectatorAimFov = MINIGUN_ZOOM_FOV;
+                    } else if (values && !sp.knifeEquipped) {
                         const WeaponValues swW = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
                         spectatorAimFov = swW.adsFov;
                     }
-                    spectatorZoom = (sp.knifeEquipped || sp.mortarAiming)
+                    spectatorZoom = (sp.knifeEquipped || sp.ksAirstrike.napalmAiming)
                                         ? 1.0f
                                         : std::pow(std::clamp(spectatorAimFov, 0.05f, 1.0f), smoothstep(sp.adsRatio));
                     activeSprintRatio = sp.sprintRatio;
@@ -416,7 +428,10 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     c.pitch = std::clamp(m->pitch, -1.52f, 1.52f);
                     c.roll = m->downed ? 0.18f : 0.0f;
                     float spectatorAimFov = 0.78f;
-                    if (values && !m->knifeEquipped && !m->downed) {
+                    const bool mateMinigun = (m->ksJuggernautBits & 1u) != 0u;
+                    if (mateMinigun) {
+                        spectatorAimFov = MINIGUN_ZOOM_FOV;
+                    } else if (values && !m->knifeEquipped && !m->downed) {
                         const WeaponValues sw = computeTeammateWeapon(*values, *m, live.coopLobby);
                         spectatorAimFov = sw.adsFov;
                     }
@@ -456,7 +471,7 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
         activeFlatSpeed = 0.0f;
     }
     // Smooth exponential optical zoom: consistent magnification feel even on 4x/8x scopes!
-    const float ownZoom = p.knifeEquipped
+    const float ownZoom = (p.knifeEquipped || p.ksAirstrike.napalmAiming)
                               ? 1.0f
                               : std::pow(std::clamp(adsFov, 0.05f, 1.0f), smoothstep(p.adsRatio));
     const float zoom = p.bledOut ? spectatorZoom : ownZoom;
@@ -515,21 +530,27 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     }
 
     // --- Optic and flashlight (incl. 1st-person spectator in co-op) -------------------
-    const float opticImage = (weapon && !p.knifeEquipped && !p.mortarAiming) ? opticImageRatio(*weapon, p.adsRatio) : 0.0f;
+    const bool ownNoOptic = p.knifeEquipped || p.mortarAiming || p.ksAirstrike.napalmAiming ||
+                            p.ksJuggernaut.suitActive ||
+                            p.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+    const float opticImage = (weapon && !ownNoOptic) ? opticImageRatio(*weapon, p.adsRatio) : 0.0f;
     WeaponValues spectatorWeapon{};
     bool hasSpectatorWeapon = false;
     float spectatorOpticImage = 0.0f;
     if (p.bledOut && live.spectatorFirstPerson && spectatorTarget && values) {
         if (hasFullSpectator) {
             const PlayerState& sp = s.spectator.player;
-            if (!sp.knifeEquipped && !sp.mortarAiming) {
+            const bool spNoOptic = sp.knifeEquipped || sp.mortarAiming || sp.ksAirstrike.napalmAiming ||
+                                   sp.ksJuggernaut.suitActive ||
+                                   sp.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+            if (!spNoOptic) {
                 spectatorWeapon = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
                 hasSpectatorWeapon = true;
                 if (!sp.downed) {
                     spectatorOpticImage = opticImageRatio(spectatorWeapon, sp.adsRatio);
                 }
             }
-        } else if (!spectatorTarget->knifeEquipped) {
+        } else if (!spectatorTarget->knifeEquipped && (spectatorTarget->ksJuggernautBits & 1u) == 0u) {
             spectatorWeapon = computeTeammateWeapon(*values, *spectatorTarget, live.coopLobby);
             hasSpectatorWeapon = true;
             if (!spectatorTarget->downed) {
@@ -539,9 +560,9 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     }
     const bool empOut = !p.dead && p.empRemaining > 0.01f;
     frame.effects.thermal =
-        (weapon && !p.knifeEquipped && weapon->optic == OpticKind::Thermal && opticImage > 0.5f && !p.dead && !empOut) ||
+        (weapon && !ownNoOptic && weapon->optic == OpticKind::Thermal && opticImage > 0.5f && !p.dead && !empOut) ||
         (hasSpectatorWeapon && spectatorWeapon.optic == OpticKind::Thermal && spectatorOpticImage > 0.5f);
-    if (weapon && !p.knifeEquipped && weapon->flashlight && !p.dead && !empOut) {
+    if (weapon && !ownNoOptic && weapon->flashlight && !p.dead && !empOut) {
         frame.effects.flashlight = true;
         frame.effects.flashlightDir = lookDirection(c.yaw, c.pitch);
         frame.effects.flashlightPos = c.eye + frame.effects.flashlightDir * 0.3f;

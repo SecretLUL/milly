@@ -405,13 +405,17 @@ void drawLastThreeEnemies(const HudFrame& f) {
 // --- Crosshair: always dynamic for normal weapons; fixed spread-accurate reticle for Juggernaut Minigun (off in hardcore) ---
 void drawCrosshair(const HudFrame& f) {
     const bool juggernautSuit = f.hs.ksJuggernaut.suitActive;
-    const float chAds = juggernautSuit ? 0.0f : f.hs.adsRatio;
+    const bool forbiddenMinigun = !juggernautSuit && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+    const float chAds = (juggernautSuit || forbiddenMinigun) ? 0.0f : f.hs.adsRatio;
     const float chSprint = juggernautSuit ? 0.0f : f.hs.sprintRatio;
     const float chSpread =
         (f.spectatorView && !f.hasFullSpectator) ? 1.6f : (f.hs.knifeEquipped ? 1.1f : f.hw.spreadDeg);
     const float visible = (1.0f - smoothstep(chAds * 1.7f)) * (1.0f - 0.75f * smoothstep(chSprint)) *
                           ((!f.spectatorView || f.hasFullSpectator) && !juggernautSuit && f.hw.reloading ? 0.45f : 1.0f) *
-                          ((!f.spectatorView || f.hasFullSpectator) && (f.hs.mantling || f.hs.mortarAiming) ? 0.0f : 1.0f) *
+                          ((!f.spectatorView || f.hasFullSpectator) &&
+                                   (f.hs.mantling || f.hs.mortarAiming || f.hs.ksAirstrike.napalmAiming)
+                               ? 0.0f
+                               : 1.0f) *
                           (1.0f - f.opticImage);
     if (f.hc || visible <= 0.02f) return;
 

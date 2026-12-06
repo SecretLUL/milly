@@ -434,6 +434,7 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
         p_.tempWepSaved = false;
         p_.forbiddenMinigunSpin = 0.0f;
         p_.forbiddenMinigunSpinning = false;
+        p_.forbiddenMinigunSoundCooldown = 0.0f;
         p_.forbiddenMinigunShotTimer = 0.0f;
         p_.forbiddenMinigunShotCounter = 0;
         p_.vexCannonShotTimer = 0.0f;
@@ -574,6 +575,7 @@ void Game::restoreOverdriveTempWeapon() {
     op.tempWeaponRemaining = 0.0f;
     p_.forbiddenMinigunSpin = 0.0f;
     p_.forbiddenMinigunSpinning = false;
+    p_.forbiddenMinigunSoundCooldown = 0.0f;
     p_.forbiddenMinigunShotTimer = 0.0f;
     p_.forbiddenMinigunShotCounter = 0;
     p_.vexCannonShotTimer = 0.0f;
@@ -615,12 +617,22 @@ bool Game::handleOverdriveTempWeapon(const Input& e) {
 
     WeaponState& ws = s_.weapon;
     const WeaponValues& w = weapon_;
+    constexpr float ZOOM_TIME = 0.18f;
+    constexpr float SPIN_SOUND_COOLDOWN = 0.35f;
+    constexpr float SPINUP_SOUND_MAX_PREV = 0.85f;
+    constexpr float SPINDOWN_SOUND_MIN_PREV = 0.25f;
+
     p_.sprinting = false;
     p_.sprintShotBuffer = DT;
     p_.breathWant = false;
     s.holdingBreath = false;
     s.knifeEquipped = false;
-    s.adsRatio = approach(s.adsRatio, 0.0f, DT / 0.12f);
+    const bool mortarZoom = s.mortarAiming && !s.dead && !s.downed && !s.bledOut && !s.mantling &&
+                            s.stunRemaining <= 0.0f && s.sprintRatio < 0.5f;
+    const bool minigunZoom = !s.mortarAiming && actionable() && s.sprintRatio <= 0.001f &&
+                             !s.ksAirstrike.napalmAiming && !s.ksTurret.sentryPreview;
+    const bool aiming = (e.buttons & BTN_AIM) != 0 && (mortarZoom || minigunZoom);
+    s.adsRatio = approach(s.adsRatio, aiming ? 1.0f : 0.0f, DT / ZOOM_TIME);
     s.sprintRatio = std::max(s.sprintRatio - DT / 0.20f, 0.0f);
     ws.reloading = false;
     ws.reloadRatio = 0.0f;
@@ -636,6 +648,7 @@ bool Game::handleOverdriveTempWeapon(const Input& e) {
     if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);
     else s.breath = std::min(s.breath + DT / BREATH_RECOVERY, 1.0f);
 
+    p_.forbiddenMinigunSoundCooldown = std::max(p_.forbiddenMinigunSoundCooldown - DT, 0.0f);
     const bool trigger = (e.buttons & BTN_FIRE) != 0;
     const bool wants = trigger && actionable() && s.sprintRatio <= 0.001f && !s.ksAirstrike.napalmAiming;
     const float prevSpin = p_.forbiddenMinigunSpin;
@@ -647,10 +660,16 @@ bool Game::handleOverdriveTempWeapon(const Input& e) {
     const Vec3 muzz = eye() + look * 0.95f + right * 0.14f + Vec3{0.0f, -0.32f, 0.0f};
     if (wants && !p_.forbiddenMinigunSpinning) {
         p_.forbiddenMinigunSpinning = true;
-        emit(EventKind::MinigunSpinup, muzz);
+        if (prevSpin < SPINUP_SOUND_MAX_PREV && p_.forbiddenMinigunSoundCooldown <= 0.0f) {
+            p_.forbiddenMinigunSoundCooldown = SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpinup, muzz, prevSpin);
+        }
     } else if (!wants && p_.forbiddenMinigunSpinning) {
         p_.forbiddenMinigunSpinning = false;
-        emit(EventKind::MinigunSpindown, muzz, std::max(prevSpin, 0.05f));
+        if (prevSpin > SPINDOWN_SOUND_MIN_PREV && p_.forbiddenMinigunSoundCooldown <= 0.0f) {
+            p_.forbiddenMinigunSoundCooldown = SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpindown, muzz, std::max(prevSpin, 0.05f));
+        }
     }
 
     if (wants && p_.forbiddenMinigunSpin >= 1.0f) {
@@ -725,18 +744,29 @@ bool Game::handleOverdriveTempWeaponClientPrediction(const Input& e) {
         return false;
     }
 
+    constexpr float ZOOM_TIME = 0.18f;
+    constexpr float SPIN_SOUND_COOLDOWN = 0.35f;
+    constexpr float SPINUP_SOUND_MAX_PREV = 0.85f;
+    constexpr float SPINDOWN_SOUND_MIN_PREV = 0.25f;
+
     WeaponState& ws = s_.weapon;
     p_.sprinting = false;
     p_.sprintShotBuffer = DT;
     p_.breathWant = false;
     s.holdingBreath = false;
     s.knifeEquipped = false;
-    s.adsRatio = approach(s.adsRatio, 0.0f, DT / 0.12f);
+    const bool mortarZoom = s.mortarAiming && !s.dead && !s.downed && !s.bledOut && !s.mantling &&
+                            s.stunRemaining <= 0.0f && s.sprintRatio < 0.5f;
+    const bool minigunZoom = !s.mortarAiming && actionable() && s.sprintRatio <= 0.001f &&
+                             !s.ksAirstrike.napalmAiming && !s.ksTurret.sentryPreview;
+    const bool aiming = (e.buttons & BTN_AIM) != 0 && (mortarZoom || minigunZoom);
+    s.adsRatio = approach(s.adsRatio, aiming ? 1.0f : 0.0f, DT / ZOOM_TIME);
     s.sprintRatio = std::max(s.sprintRatio - DT / 0.20f, 0.0f);
     ws.reloading = false;
     ws.reloadRatio = 0.0f;
     ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
 
+    p_.forbiddenMinigunSoundCooldown = std::max(p_.forbiddenMinigunSoundCooldown - DT, 0.0f);
     const bool wants = (e.buttons & BTN_FIRE) != 0 && actionable() && s.sprintRatio <= 0.001f &&
                        !s.ksAirstrike.napalmAiming;
     const float prevSpin = p_.forbiddenMinigunSpin;
@@ -748,10 +778,16 @@ bool Game::handleOverdriveTempWeaponClientPrediction(const Input& e) {
     const Vec3 muzz = eye() + look * 0.95f + right * 0.14f + Vec3{0.0f, -0.32f, 0.0f};
     if (wants && !p_.forbiddenMinigunSpinning) {
         p_.forbiddenMinigunSpinning = true;
-        emit(EventKind::MinigunSpinup, muzz);
+        if (prevSpin < SPINUP_SOUND_MAX_PREV && p_.forbiddenMinigunSoundCooldown <= 0.0f) {
+            p_.forbiddenMinigunSoundCooldown = SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpinup, muzz, prevSpin);
+        }
     } else if (!wants && p_.forbiddenMinigunSpinning) {
         p_.forbiddenMinigunSpinning = false;
-        emit(EventKind::MinigunSpindown, muzz, std::max(prevSpin, 0.05f));
+        if (prevSpin > SPINDOWN_SOUND_MIN_PREV && p_.forbiddenMinigunSoundCooldown <= 0.0f) {
+            p_.forbiddenMinigunSoundCooldown = SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpindown, muzz, std::max(prevSpin, 0.05f));
+        }
     }
 
     if (wants && p_.forbiddenMinigunSpin >= 1.0f) {

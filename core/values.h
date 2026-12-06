@@ -304,14 +304,14 @@ struct JuggernautSuitValues {         // [ks_juggernaut]
     int ammo = 450;                   // minigun rounds
     float damage = 30.0f;             // per shot
     float fireRate = 1400.0f;         // rounds per minute
-    float spinupTime = 0.45f;         // seconds spin-up
+    float spinupTime = 0.80f;         // seconds spin-up
     float spread = 1.8f;              // degrees
     float bonusArmor = 750.0f;        // heavy bonus armor (absorbs before plates & HP)
     float speedFactor = 0.80f;        // move speed multiplier
     float damageFactor = 0.6f;        // incoming damage multiplier
     float duration = 0.0f;            // seconds (0 = until minigun is empty)
     float equipTime = 0.8f;           // seconds equip gesture (cannot fire yet)
-    float spindownTime = 0.9f;        // seconds until barrels stop spinning
+    float spindownTime = 0.75f;       // seconds until barrels stop spinning
     float headFactor = 2.0f;          // headshot multiplier
     float limbFactor = 0.8f;          // arms/legs multiplier
     float rangeFull = 35.0f;          // meters full damage
@@ -865,7 +865,7 @@ struct OverdriveValues {
     int rouletteKills = 4;
     float chainRadius = 5.5f;
     float chainDamage = 165.0f;
-    int oneshotPlayerHits = 2;
+    int oneshotPlayerHits = 3;
     float bloodlustDrainDps = 8.0f;
     float bloodlustKillHealShare = 0.25f;
     float bloodlustSpeedBonus = 0.30f;

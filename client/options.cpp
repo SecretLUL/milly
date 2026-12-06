@@ -95,6 +95,7 @@ const char* helpText() {
            "  --test-enemy-center N         place enemy N centered in crosshair (0 = juggernaut .. 3 = sniper)\n"
            "  --test-smoke x,y,z            spawn smoke cloud at position (wave mode)\n"
            "  --test-armor X                starting player armor (wave mode, for test images)\n"
+           "  --test-killstreaks-ready      sandbox/test wave mode: all 3 killstreak slots ready at start\n"
            "  --warmup SECONDS              warmup duration excluded from frame-time stats (default: 5)\n"
            "Tools:\n"
            "  --create-recording FILE [--ticks N]   generate synthetic bot recording\n"
@@ -351,6 +352,8 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             o.testBlackout = true;
         } else if (name == "--test-mortar-target") {
             o.testMortarTarget = true;
+        } else if (name == "--test-killstreaks-ready") {
+            o.testKillstreaksReady = true;
         } else if (name == "--test-popup") {
             o.testToast = true;
         } else if (name == "--test-hud-busy") {

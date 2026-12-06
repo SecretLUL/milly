@@ -49,7 +49,9 @@ namespace milly {
 //      (bit 7 of snapshot phase; 0 extra bytes when Overdrive is inactive), 1-bit mini scale flag in enemy block.
 // v19 (05.12.2026): Juggernaut helmetHpFraction (1 B in mini-boss enemy block) and Crossbow GRENADE_BOLT variant byte
 //      (boltEffect + helmetPenetration flag in snapshot grenade block).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 19;
+// v20 (06.12.2026): Napalm Tactical Map Tablet: conditional 6-byte strike order (x*16, z*16, angle16) in
+//      PacketClientInput (using unused upper bits of nHist header; 0 extra bytes on normal ticks).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 20;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;
@@ -64,7 +66,7 @@ inline constexpr std::size_t NET_WIRE_STATUS_RESPONSE_BYTES = 13;
 inline constexpr std::size_t NET_WIRE_ROUND_START_BYTES = 15;
 inline constexpr std::size_t NET_WIRE_LOBBY_ACTION_BYTES = 12;
 inline constexpr std::size_t NET_WIRE_APPEARANCE_UPDATE_BYTES = 8;
-inline constexpr std::size_t NET_WIRE_CLIENT_INPUT_MAX_BYTES = 87;
+inline constexpr std::size_t NET_WIRE_CLIENT_INPUT_MAX_BYTES = 111;
 
 static_assert(NET_WIRE_STATUS_REQUEST_BYTES < NET_MTU_BUDGET_BYTES, "StatusRequest exceeds ENet MTU budget");
 static_assert(NET_WIRE_STATUS_RESPONSE_BYTES < NET_MTU_BUDGET_BYTES, "StatusResponse exceeds ENet MTU budget");

@@ -374,6 +374,8 @@ public:
     // occluded == true: wall between listener and pos -> muffled and quieter.
     void play(SoundId sound, const Vec3* pos = nullptr, float volume = 1.0f, float pitch = 1.0f,
               float delay = 0.0f, bool occluded = false);
+    // Stops all active voices (normal and muffled) for a given sound immediately.
+    void stop(SoundId sound);
 
     AudioStatus status();
 

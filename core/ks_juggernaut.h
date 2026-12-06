@@ -49,6 +49,7 @@ struct KsJuggernautPlayerInternal {
     float emptyRem = -1.0f;  // minigun empty: seconds until unequipping (-1 = not empty)
     bool spinning = false;   // trigger held and barrels spinning
     int shotCounter = 0;     // for tracer cadence (every n-th shot)
+    float spinSoundCooldown = 0.0f; // deterministic anti-spam cooldown for spinup/spindown audio events
     // Co-op client (0-ms prediction): locally computed values; snapshot overwrites PlayerState::ksJuggernaut,
     // so prediction stores its state here and writes it back each tick.
     bool clientActive = false;
@@ -56,6 +57,7 @@ struct KsJuggernautPlayerInternal {
     float clientSpinUp = 0.0f;
     float clientShotTimer = 0.0f;
     bool clientSpinning = false;
+    float clientSpinSoundCooldown = 0.0f;
     bool clientEmptyReported = false;
 };
 

@@ -172,6 +172,7 @@ void Game::setLoadout(const Loadout& loadout) {
     p_.savedTempReloadCounter = 0;
     p_.forbiddenMinigunSpin = 0.0f;
     p_.forbiddenMinigunSpinning = false;
+    p_.forbiddenMinigunSoundCooldown = 0.0f;
     p_.forbiddenMinigunShotTimer = 0.0f;
     p_.forbiddenMinigunShotCounter = 0;
     p_.vexArmorApplied = false;
@@ -390,12 +391,21 @@ void Game::handleWeapon(const Input& e) {
     const bool reloadNew = newlyPressed(e.buttons, p_.prevButtons, BTN_RELOAD);
     const bool canAct = this->actionable();
 
-    // Combat knife, mortar designator, or sentry placement mode active: no firing, reloading, ADS, or laser.
+    // Combat knife, mortar designator, or sentry placement mode active: no firing, reloading, or laser.
+    // Mortar designator allows slight RMB zoom via adsRatio; knife and sentry keep adsRatio at 0.
     if (s.knifeEquipped || s.mortarAiming || s.ksTurret.sentryPreview) {
         p_.sprintShotBuffer = 0.0f;
         p_.breathWant = false;
         s.holdingBreath = false;
-        s.adsRatio = approach(s.adsRatio, 0.0f, DT / std::max(w.adsTime, 0.05f));
+        if (s.mortarAiming) {
+            const bool mortarZoom = (e.buttons & BTN_AIM) != 0 && !s.dead && !s.downed && !s.bledOut &&
+                                    !s.mantling && p_.knifeTime < 0.0f && s.grenadeInHand == 0 &&
+                                    s.plateRatio <= 0.0f && s.revivingRatio <= 0.0f && s.stunRemaining <= 0.0f &&
+                                    s.sprintRatio < 0.5f;
+            s.adsRatio = approach(s.adsRatio, mortarZoom ? 1.0f : 0.0f, DT / 0.18f);
+        } else {
+            s.adsRatio = approach(s.adsRatio, 0.0f, DT / std::max(w.adsTime, 0.05f));
+        }
         if (p_.sprinting && canAct) s.sprintRatio = std::min(s.sprintRatio + DT / 0.15f, 1.0f);
         else s.sprintRatio = std::max(s.sprintRatio - DT / 0.12f, 0.0f);
         ws.reloading = false;

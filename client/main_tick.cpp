@@ -20,6 +20,103 @@
 
 namespace milly::main_internal {
 
+namespace {
+
+const char* mysteryOutcomeLabel(MysteryOutcome oc) {
+    switch (oc) {
+    case MysteryOutcome::None: return "None";
+    case MysteryOutcome::ForbiddenMinigun: return "Forbidden Minigun";
+    case MysteryOutcome::ForbiddenRpg: return "Forbidden RPG";
+    case MysteryOutcome::GodModeStim: return "God Mode Stim";
+    case MysteryOutcome::InstantUpgrade: return "Instant Upgrade";
+    case MysteryOutcome::HonorDrop: return "Honor Drop";
+    case MysteryOutcome::ClownTrap: return "Clown Trap";
+    case MysteryOutcome::AggroMagnet: return "Aggro Magnet";
+    case MysteryOutcome::SelfishDeal: return "Selfish Deal";
+    case MysteryOutcome::PeaShooter: return "Pea Shooter";
+    }
+    return "Unknown";
+}
+
+const char* waveRiskLabel(WaveRisk r) {
+    switch (r) {
+    case WaveRisk::None: return "None";
+    case WaveRisk::MoreSpecialists: return "More Specialists";
+    case WaveRisk::Aggressive: return "Aggressive";
+    case WaveRisk::NoRegen: return "No Regen";
+    }
+    return "None";
+}
+
+const char* specialWaveLabel(SpecialWave sw) {
+    switch (sw) {
+    case SpecialWave::None: return "None";
+    case SpecialWave::Blackout: return "Blackout";
+    case SpecialWave::Ambush: return "Ambush";
+    case SpecialWave::JuggernautDeploy: return "Juggernaut Deploy";
+    }
+    return "None";
+}
+
+std::string formatMutatorsText(const std::array<ChaosMutator, 2>& muts) {
+    std::string out;
+    for (ChaosMutator m : muts) {
+        if (m == ChaosMutator::None) continue;
+        if (!out.empty()) out += ", ";
+        out += chaosMutatorName(m);
+    }
+    return out.empty() ? std::string("None") : out;
+}
+
+void logDeathDamageSummary(AppState& a, const DeathDamageSummary& dr, std::uint64_t worldTick) {
+    const std::string fatalSrc = Game::damageSourceLabel(dr.fatalCause, dr.fatalEnemy, dr.fatalMini);
+    const std::string mutText = formatMutatorsText(dr.mutators);
+    a.log.line("=== %s (Wave %d, Tick %llu, t=%.1f s) ===",
+               dr.fatalDownedOnly ? "DOWNED REPORT" : "DEATH REPORT", dr.wave,
+               static_cast<unsigned long long>(worldTick),
+               static_cast<double>(dr.tick) * TICK_DURATION);
+    a.log.line("Fatal blow: %s (%s), raw %.1f dmg | Before hit: HP %.1f/%.0f, Armor %.1f/%.0f",
+               fatalSrc.c_str(), downedCauseName(dr.fatalCause), dr.fatalRawDamage, dr.hpBeforeFatal,
+               dr.hpMax, dr.armorBeforeFatal, dr.armorMax);
+    a.log.line("Context: Overdrive=%s, Hardcore=%s, Mutators=[%s], MidEvent=%s, Duel=%s%s, Risk=%s, Special=%s",
+               dr.overdriveActive ? "ON" : "OFF", dr.hardcore ? "ON" : "OFF", mutText.c_str(),
+               midWaveEventName(dr.midWaveEvent), dr.duelActive ? duelKindName(dr.duelKind) : "None",
+               dr.duelActive ? " (active)" : "", waveRiskLabel(dr.waveRisk), specialWaveLabel(dr.specialWave));
+
+    if (!dr.recentBySource.empty()) {
+        a.log.line("Top damage (last 10 s before %s):", dr.fatalDownedOnly ? "down" : "death");
+        const std::size_t limit = std::min<std::size_t>(dr.recentBySource.size(), 6u);
+        for (std::size_t idx = 0; idx < limit; ++idx) {
+            const DamageSourceTotal& st = dr.recentBySource[idx];
+            a.log.line("  #%zu%s %s: %.1f dmg (HP %.1f, Armor %.1f, %d %s)", idx + 1u,
+                       idx == 0u ? " [MOST DAMAGE]" : "", st.label.c_str(), st.totalDamage, st.healthDamage,
+                       st.armorDamage, st.hits, st.hits == 1 ? "hit" : "hits");
+        }
+    }
+    if (!dr.waveBySource.empty()) {
+        a.log.line("Top damage (entire Wave %d):", dr.wave);
+        const std::size_t limit = std::min<std::size_t>(dr.waveBySource.size(), 8u);
+        for (std::size_t idx = 0; idx < limit; ++idx) {
+            const DamageSourceTotal& st = dr.waveBySource[idx];
+            a.log.line("  #%zu%s %s: %.1f dmg (HP %.1f, Armor %.1f, %d %s)", idx + 1u,
+                       idx == 0u ? " [MOST DAMAGE]" : "", st.label.c_str(), st.totalDamage, st.healthDamage,
+                       st.armorDamage, st.hits, st.hits == 1 ? "hit" : "hits");
+        }
+    }
+    if (!dr.lastHits.empty()) {
+        a.log.line("Last %zu hit(s) before %s:", dr.lastHits.size(), dr.fatalDownedOnly ? "down" : "death");
+        for (const DamageLogEntry& h : dr.lastHits) {
+            const std::string src = Game::damageSourceLabel(h.cause, h.enemy, h.mini);
+            a.log.line("  t=%.2f s (tick %llu): %s (%s) %.1f dmg (HP %.1f->%.1f, Armor %.1f->%.1f)%s",
+                       static_cast<double>(h.tick) * TICK_DURATION, static_cast<unsigned long long>(h.tick),
+                       src.c_str(), downedCauseName(h.cause), h.armorDamage + h.healthDamage, h.hpBefore, h.hpAfter,
+                       h.armorBefore, h.armorAfter, h.lethal ? " [LETHAL]" : "");
+        }
+    }
+}
+
+} // namespace
+
 // Game core: step due ticks for this frame (stops after screenshot tick).
 void runTickLoop(AppState& a, FrameContext& f, int due) {
     for (int i = 0; i < due && !a.done; ++i) {
@@ -32,9 +129,25 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 if (change.tick == tick) a.world->setLoadout(loadoutFromText(change.build));
             }
         } else {
-            const bool controllable = a.live && !a.isOverlayOpen();
+            const bool tabletOpen = a.live && a.isNapalmTabletOpen();
+            const bool controllable = a.live && !a.isOverlayOpen() && !tabletOpen;
             bool useClickAngles = false;
-            if (controllable) {
+            if (tabletOpen) {
+                // Freeze movement, fire, and ADS while picking a target on the Napalm tactical map.
+                if (a.napalmCancelPending) {
+                    input.buttons = BTN_AIM;
+                    a.napalmCancelPending = false;
+                    a.napalmOrderPending = false;
+                } else if (a.napalmOrderPending) {
+                    input.hasNapalmOrder = true;
+                    input.napalmX = a.napalmOrderX;
+                    input.napalmZ = a.napalmOrderZ;
+                    input.napalmDir = a.napalmOrderDir;
+                    a.napalmOrderPending = false;
+                }
+                a.keysRemembered = 0;
+                a.clickAnglesRemembered = false;
+            } else if (controllable) {
                 input.buttons = mergeInputChoice(heldKeys(a.settings, *a.scene == Scene::Probe, a.toggle), a.keysRemembered);
                 if (a.clickAnglesRemembered && (a.keysRemembered & BTN_FIRE)) {
                     useClickAngles = true;
@@ -500,7 +613,79 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 } else if (ev.kind == EventKind::TacticalNukeDetonate) {
                     a.banner.lastNukeDetonateTime = tickTime;
                     a.banner.lastNukeDetonateKills = ev.value;
-                } else if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
+                }
+
+                // Detailed wave / Overdrive / Boss / Death timeline logging into protokoll.txt.
+                const std::uint64_t wTick = a.world->state().tick;
+                const GameState& logGs = a.world->state().game;
+                if (ev.kind == EventKind::WaveStart) {
+                    const int wNum = std::max(static_cast<int>(std::lround(ev.strength)), logGs.waves.wave);
+                    a.log.line("Wave %d start (tick %llu): HP %.0f/%.0f, Armor %.0f/%.0f, Overdrive=%s, Risk=%s, Special=%s",
+                               wNum, static_cast<unsigned long long>(wTick), logGs.player.health,
+                               logGs.player.healthMax, logGs.player.armor, logGs.player.armorMax,
+                               logGs.overdrive.active ? "ON" : "OFF", waveRiskLabel(logGs.waves.riskActive),
+                               specialWaveLabel(logGs.waves.specialActive));
+                } else if (ev.kind == EventKind::OverdriveEngaged) {
+                    a.log.line("Overdrive engaged at Wave %d (kind=%d, tick %llu)",
+                               static_cast<int>(std::lround(ev.strength)), ev.value,
+                               static_cast<unsigned long long>(wTick));
+                } else if (ev.kind == EventKind::ChaosMutatorAnnounce) {
+                    const ChaosMutator m0 = static_cast<ChaosMutator>(ev.value & 0xFF);
+                    const ChaosMutator m1 = static_cast<ChaosMutator>((ev.value >> 8) & 0xFF);
+                    a.log.line("Chaos Mutators (Wave %d, tick %llu): [%s]", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick), formatMutatorsText({m0, m1}).c_str());
+                } else if (ev.kind == EventKind::MidWaveEventStart) {
+                    a.log.line("Mid-Wave Event START (Wave %d, tick %llu): %s (%.1f s)", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick),
+                               midWaveEventName(static_cast<MidWaveEvent>(ev.value)), ev.strength);
+                } else if (ev.kind == EventKind::MidWaveEventEnd) {
+                    a.log.line("Mid-Wave Event END (Wave %d, tick %llu): %s", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick),
+                               midWaveEventName(static_cast<MidWaveEvent>(ev.value)));
+                } else if (ev.kind == EventKind::UpgradePicked && (!f.coopInGame || ev.player == ownHudSlot)) {
+                    const RunUpgrade upg = static_cast<RunUpgrade>(ev.value & 0xFF);
+                    const int tier = (ev.value >> 8) & 0xFF;
+                    a.log.line("Run-Upgrade picked (tick %llu): %s T%d", static_cast<unsigned long long>(wTick),
+                               runUpgradeName(upg), tier);
+                } else if (ev.kind == EventKind::MysteryCrateResult) {
+                    a.log.line("Mystery Crate resolved (Wave %d, tick %llu, slot %d): %s", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick), static_cast<int>(ev.player),
+                               mysteryOutcomeLabel(static_cast<MysteryOutcome>(ev.value)));
+                } else if (ev.kind == EventKind::DuelStart) {
+                    const DuelKind dk = static_cast<DuelKind>(ev.value & 0xFF);
+                    const DuelReward dr = static_cast<DuelReward>((ev.value >> 8) & 0xFF);
+                    a.log.line("Duel START (Wave %d, tick %llu): %s -> Reward: %s", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick), duelKindName(dk), duelRewardName(dr));
+                } else if (ev.kind == EventKind::DuelEnd) {
+                    const DuelReward dr = static_cast<DuelReward>(ev.value & 0xFF);
+                    const bool won = (ev.value & 256) != 0;
+                    a.log.line("Duel END (Wave %d, tick %llu): won=%s, reward=%s, winnerSlot=%d", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick), won ? "yes" : "no", duelRewardName(dr),
+                               static_cast<int>(ev.player));
+                } else if (ev.kind == EventKind::TacticalNukeDetonate) {
+                    a.log.line("Tactical Nuke DETONATED (Wave %d, tick %llu): %d hostiles vaporized",
+                               logGs.waves.wave, static_cast<unsigned long long>(wTick), ev.value);
+                } else if (ev.kind == EventKind::VexAnnounce) {
+                    a.log.line("Commander VEX incoming (Wave %d, tick %llu)", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick));
+                } else if (ev.kind == EventKind::VexPhaseChange) {
+                    a.log.line("Commander VEX Phase %d (Wave %d, tick %llu)", ev.value, logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick));
+                } else if (ev.kind == EventKind::VexDefeated) {
+                    a.log.line("Commander VEX defeated (Wave %d, tick %llu)", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick));
+                } else if (f.coopInGame && (ev.kind == EventKind::PlayerDeath || ev.kind == EventKind::PlayerDowned) &&
+                           (ev.player < 0 || ev.player == ownHudSlot)) {
+                    a.log.line("Co-op %s (Wave %d, tick %llu): cause=%s, Mutators=[%s], MidEvent=%s",
+                               ev.kind == EventKind::PlayerDowned ? "DOWNED" : "DEATH", logGs.waves.wave,
+                               static_cast<unsigned long long>(wTick),
+                               downedCauseName(static_cast<DownedCause>(ev.value)),
+                               formatMutatorsText(logGs.overdrive.mutators).c_str(),
+                               midWaveEventName(logGs.overdrive.midWaveEvent));
+                    a.log.save(a.output + "/protokoll.txt");
+                }
+
+                if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
                            (ev.kind == EventKind::UavActive || ev.kind == EventKind::OverdriveActive ||
                             (ev.kind == EventKind::MortarIncoming && ev.strength >= 0.99f))) {
                     a.banner.lastTeamStreakTime = tickTime;
@@ -548,6 +733,21 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                         }
                     }
                     a.banner.lastFfName = otherName.empty() ? (Tw("Player ") + std::to_string(otherSlot + 1)) : otherName;
+                }
+            }
+        }
+        if (const Game* gm = a.world->game()) {
+            if (const DeathDamageSummary* dr = gm->lastDeathSummary(); dr && dr->seq != a.lastLoggedDeathSeq) {
+                a.lastLoggedDeathSeq = dr->seq;
+                logDeathDamageSummary(a, *dr, a.world->state().tick);
+                a.log.save(a.output + "/protokoll.txt");
+                if (a.o.record && !f.coopInGame && !a.recording.ticks.empty()) {
+                    if (saveRecording(a.recording, a.output + "/recording.txt")) {
+                        a.recordingSavedThisSession = true;
+                        a.log.line("Recording saved on %s: %s (%zu ticks)", dr->fatalDownedOnly ? "down" : "death",
+                                   (a.output + "/recording.txt").c_str(), a.recording.ticks.size());
+                        a.log.save(a.output + "/protokoll.txt");
+                    }
                 }
             }
         }

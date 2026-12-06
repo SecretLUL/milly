@@ -632,12 +632,14 @@ void buildMortarTargeter(const GameState& s, const CameraData& camera, double ga
                                              KNUCKLE, InstanceKind::Normal, Shape::Bevel));
     };
 
-    Vec3 p{0.155f, -0.140f, 0.345f};
-    p.x += 0.010f * std::sin(v.bobPhase) * v.bobStrength + 0.18f * v.swayYaw;
-    p.y += (0.008f * std::cos(2.0f * v.bobPhase) - 0.003f) * v.bobStrength - 0.028f * v.landing;
-    const float yaw = -0.09f + 1.15f * v.swayYaw;
-    const float pitch = 0.02f + 1.05f * v.swayPitch;
-    const float roll = 0.05f;
+    const float zoom = smoothstep(std::clamp(s.player.adsRatio, 0.0f, 1.0f));
+    const float swayScale = lerp(1.0f, 0.45f, zoom);
+    Vec3 p{lerp(0.155f, 0.095f, zoom), lerp(-0.140f, -0.105f, zoom), lerp(0.345f, 0.305f, zoom)};
+    p.x += (0.010f * std::sin(v.bobPhase) * v.bobStrength + 0.18f * v.swayYaw) * swayScale;
+    p.y += ((0.008f * std::cos(2.0f * v.bobPhase) - 0.003f) * v.bobStrength - 0.028f * v.landing) * swayScale;
+    const float yaw = lerp(-0.09f, -0.04f, zoom) + 1.15f * swayScale * v.swayYaw;
+    const float pitch = lerp(0.02f, 0.01f, zoom) + 1.05f * swayScale * v.swayPitch;
+    const float roll = lerp(0.05f, 0.015f, zoom);
     const Mat4 devLocal = translation(p) * rotationY(yaw) * rotationX(pitch) * rotationZ(roll);
     const Mat4 devWorld = camera0 * devLocal;
 

@@ -90,7 +90,10 @@ void writeShutdownReport(AppState& a, double totalTime) {
 
     if (a.o.record) {
         const std::string file = a.output + "/recording.txt";
-        if (saveRecording(a.recording, file)) {
+        if (a.recording.ticks.empty() && a.recordingSavedThisSession) {
+            a.log.line("Recording preserved from earlier active scene (current scene had 0 ticks): %s", file.c_str());
+        } else if (saveRecording(a.recording, file)) {
+            a.recordingSavedThisSession = true;
             a.log.line("Recording saved: %s (%zu ticks)", file.c_str(), a.recording.ticks.size());
             if (a.valuesChangedDuringRecording) {
                 a.log.line("NOTE: Values were changed during recording. "

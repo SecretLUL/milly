@@ -887,7 +887,7 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
     case KillstreakKind::Napalm:
         return {kind, "napalm", "events.napalm_strike", "events.napalm",
                 "workbench.laser_marked_fire_carpet_12", "streak_napalm", 11, "Napalm Strike", "Napalm",
-                "Fire carpet placed by laser (12 s)", 0xFF5A24};
+                "Tactical map fire carpet (12 s)", 0xFF5A24};
     case KillstreakKind::JuggernautSuit:
         return {kind, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
                 "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 20, "Juggernaut Suit", "Juggernaut",

@@ -454,6 +454,8 @@ struct AppState {
     SceneFrame frame;
     Recording recording;
     bool valuesChangedDuringRecording = false;
+    bool recordingSavedThisSession = false;
+    std::uint32_t lastLoggedDeathSeq = 0;
     TickClock tickClock;
     float liveYaw = 0.0f;
     float livePitch = 0.0f;
@@ -468,6 +470,16 @@ struct AppState {
     float clickYaw = 0.0f;
     float clickPitch = 0.0f;
     ToggleState toggle;
+    // Napalm Tactical Map Tablet (live interactive overlay, does not pause simulation)
+    bool napalmTabletWasOpen = false;
+    float napalmCursorX = 0.0f;
+    float napalmCursorY = 0.0f;
+    float napalmTabletDir = 0.0f;
+    bool napalmOrderPending = false;
+    float napalmOrderX = 0.0f;
+    float napalmOrderZ = 0.0f;
+    float napalmOrderDir = 0.0f;
+    bool napalmCancelPending = false;
 
     // Lifecycle & Focus
     bool firstFrame = true;
@@ -499,6 +511,7 @@ struct AppState {
     void finishRound(const char* reason);
     void setSandbox(bool on);
     bool isOverlayOpen() const;
+    bool isNapalmTabletOpen() const;
     bool isPaused() const;
 };
 

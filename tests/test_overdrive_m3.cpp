@@ -370,12 +370,21 @@ TEST_CASE("Overdrive M3 Mutator: One-Shot Fiesta (Armored 1-Hit Kill, 0 Armor, 2
         // Juggernaut dies from 1 single Pistol hit!
         CHECK_FALSE(g.state().soldiers[static_cast<std::size_t>(jugg)].alive);
 
-        // Player has 0 armor and dies in exactly 2 hits
+        // Player has 0 armor, 0.70 s hit-grace, and dies in exactly 3 hits
         CHECK(g.state().player.armorMax == doctest::Approx(0.0f));
         CHECK(g.state().player.armor == doctest::Approx(0.0f));
+        const float hit1Before = g.state().player.health;
         g.damagePlayer(5.0f, pPos + Vec3{0.0f, 0.0f, 5.0f});
         CHECK_FALSE(g.state().player.dead);
-        for (int t = 0; t < 15; ++t) g.step({}); // clear 0.15s multi-pellet grace
+        const float afterHit1 = g.state().player.health;
+        CHECK(afterHit1 < hit1Before);
+        for (int t = 0; t < 15; ++t) g.step({}); // within 0.70 s grace -> blocked
+        g.damagePlayer(5.0f, pPos + Vec3{0.0f, 0.0f, 5.0f});
+        CHECK(g.state().player.health == doctest::Approx(afterHit1));
+        for (int t = 0; t < 35; ++t) g.step({}); // clear remaining 0.70 s grace
+        g.damagePlayer(5.0f, pPos + Vec3{0.0f, 0.0f, 5.0f});
+        CHECK_FALSE(g.state().player.dead);
+        for (int t = 0; t < 45; ++t) g.step({}); // clear 0.70 s grace before 3rd hit
         g.damagePlayer(5.0f, pPos + Vec3{0.0f, 0.0f, 5.0f});
         CHECK(g.state().player.dead);
     }

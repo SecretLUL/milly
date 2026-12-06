@@ -1406,9 +1406,15 @@ void Hud::drawGame(const GameState& s, const WeaponValues& weapon, const CameraD
     const float empJitterY = empActive ? std::cos(empTick * 9.3f) * 3.0f * m * empStrength : 0.0f;
     const bool empDropout = empActive && (std::sin(empTick * 7.13f) > 0.66f);
 
+    const bool hsNoOptic = hs.knifeEquipped || hs.mortarAiming || hs.ksAirstrike.napalmAiming ||
+                           hs.ksJuggernaut.suitActive ||
+                           hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+    const bool psNoOptic = ps.knifeEquipped || ps.mortarAiming || ps.ksAirstrike.napalmAiming ||
+                           ps.ksJuggernaut.suitActive ||
+                           ps.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
     const bool spectatorView =
-        spectatorHud && extras.spectatorFirstPerson && extras.hasSpectatorWeapon && !hs.knifeEquipped && !hs.mortarAiming;
-    const bool sightActive = spectatorView || (!ps.dead && !ps.knifeEquipped && !ps.mortarAiming);
+        spectatorHud && extras.spectatorFirstPerson && extras.hasSpectatorWeapon && !hsNoOptic;
+    const bool sightActive = spectatorView || (!ps.dead && !psNoOptic);
     const float opticImage = sightActive ? opticImageRatio(hwValues, hs.adsRatio) : 0.0f;
 
     const hud_internal::HudFrame frame{

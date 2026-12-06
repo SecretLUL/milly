@@ -12,6 +12,7 @@ namespace milly {
 
 class Game;
 struct Input;
+struct Map;
 
 namespace net_bytes {
 struct Writer;
@@ -19,17 +20,17 @@ struct Reader;
 } // namespace net_bytes
 
 // --- Visible state per player: PlayerState::ksAirstrike (own player's snapshot, Protocol v14+) ---
-// Napalm is placed with a laser designator like the mortar (left-click confirms, right-click cancels).
+// Napalm is placed via a tactical map tablet (click map to deploy, scroll/R to rotate, RMB/ESC to cancel).
 struct KsAirstrikePlayer {
-    bool napalmAiming = false;      // holding the napalm designator
-    bool napalmTargetValid = false; // ray hits a target in range
-    bool napalmRoofBlocked = false; // roof above target point
+    bool napalmAiming = false;      // tactical Napalm map tablet is open
+    bool napalmTargetValid = false; // target coordinate valid (always true while tablet open)
+    bool napalmRoofBlocked = false; // unused in tablet mode (kept for wire layout compatibility)
     Vec3 napalmTargetPos{};         // center of the carpet
-    float napalmDir = 0.0f;         // yaw of the carpet (view direction when aiming)
+    float napalmDir = 0.0f;         // yaw of the carpet (flight direction)
 
     bool operator==(const KsAirstrikePlayer&) const = default;
 };
-// Teammate bits (TeammateState::ksAirstrikeBits, 2 bits): bit 0 = aiming napalm laser.
+// Teammate bits (TeammateState::ksAirstrikeBits, 2 bits): bit 0 = holding Napalm tablet.
 std::uint8_t ksAirstrikeTeammateBits(const KsAirstrikePlayer& s);
 bool hasKsAirstrikePlayer(const KsAirstrikePlayer& s);
 void writeKsAirstrikePlayer(net_bytes::Writer& w, const KsAirstrikePlayer& s);
@@ -83,6 +84,15 @@ bool inNapalmCarpet(const NapalmZone& z, Vec3 point, float margin = 0.0f);
 float napalmIgniteFraction(const NapalmZone& z);
 // Is the carpet burning at this point (impact occurred, fire front passed, not yet extinguished)?
 bool napalmBurningAt(const NapalmZone& z, Vec3 point);
+// Playable X/Z bounds for Napalm tactical map tablet (shared identically by core clamping and client 2D map).
+struct NapalmMapBounds {
+    float minX = -60.0f;
+    float maxX = 60.0f;
+    float minZ = -45.0f;
+    float maxZ = 45.0f;
+};
+NapalmMapBounds napalmMapBounds(const Map& map);
+
 // Carpet grid dimensions (cells along x across) and center of a cell (horizontal, y = z.center.y).
 int napalmCellsAlong(const NapalmZone& z);
 int napalmCellsAcross(const NapalmZone& z);

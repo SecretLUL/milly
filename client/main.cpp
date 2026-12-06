@@ -227,6 +227,12 @@ bool AppState::isOverlayOpen() const {
            coop->phase() == CoopClient::Phase::Lobby;
 }
 
+bool AppState::isNapalmTabletOpen() const {
+    if (!isGame || isOverlayOpen() || !world) return false;
+    const PlayerState& ps = world->state().game.player;
+    return !ps.dead && !ps.downed && !ps.bledOut && ps.ksAirstrike.napalmAiming;
+}
+
 bool AppState::isPaused() const {
     const bool coopOverlay =
         ui.coopConnectOpen || coop->phase() == CoopClient::Phase::Connecting || coop->phase() == CoopClient::Phase::Lobby;
@@ -341,8 +347,8 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
     }
 
     testSwitches = o.testWorkbench || o.testWeaponBench || o.testMenu || o.testResults || o.testResultsCoop ||
-                   o.testWaveRisk > 0 || !o.testOverdrive.empty() || o.testBlackout || o.testWorkbenchCoords ||
-                   o.testCamera ||
+                   o.testWaveRisk > 0 || !o.testOverdrive.empty() || o.testBlackout || o.testKillstreaksReady ||
+                   o.testWorkbenchCoords || o.testCamera ||
                    o.testEnemies || o.testEnemiesNew || o.testBosses || !o.testBossEffect.empty() || o.testVex ||
                    !o.testVexEffect.empty() || o.testLastEnemies || o.testShapes || !o.testImage.empty() || o.testPosSet ||
                    o.testLook || o.testKeys != 0 || o.testKeysAfter != 0 || o.testCrash || o.testFreeze ||
@@ -760,6 +766,10 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         a.world->game()->testActivateMortarTarget(0.42f);
         a.world->refreshState();
     }
+    if (a.world->game() && *a.scene == Scene::Waves && o.testKillstreaksReady && (a.sandbox || a.test.testRun)) {
+        a.world->game()->mutableState().player.streakReadyMask = 0x7u;
+        a.world->refreshState();
+    }
     a.prev = a.world->state();
     a.effects = std::make_unique<Effects>();
     a.effects->reset(a.seed);
@@ -1023,6 +1033,9 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
             a.wb.rangeTest.back = true;
             a.sceneSwitch = 4;
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
+        } else if (a.isNapalmTabletOpen()) {
+            a.napalmCancelPending = true;
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
         } else {
             a.ui.pauseOpen = !a.ui.pauseOpen;
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
@@ -1117,6 +1130,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
             a.log.line("Round over: Wave %d, %d Kills (tick %llu)", a.world->state().game.waves.wave,
                        a.world->state().game.hud.kills, static_cast<unsigned long long>(a.world->state().tick));
         }
+        a.log.save(a.output + "/protokoll.txt");
     }
 
     if (o.testCrash && f.runtime > 0.5) {
@@ -1277,6 +1291,10 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
         hudExtras.perks = a.world->game()->loadout().perks;
         hudExtras.killstreaks = a.world->game()->loadout().killstreaks;
     }
+    hudExtras.napalmTabletCursorValid = a.live && a.isNapalmTabletOpen();
+    hudExtras.napalmCursorX = a.napalmCursorX;
+    hudExtras.napalmCursorY = a.napalmCursorY;
+    hudExtras.napalmTabletDir = a.isNapalmTabletOpen() ? a.napalmTabletDir : a.liveYaw;
     if (f.coopInGame && hudExtras.scoreboardOpen) {
         for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
             const LobbyPlayerInfo& info = a.coop->lobby().players[static_cast<std::size_t>(p)];
@@ -1741,10 +1759,10 @@ void closeOverlaysAndSwitchScene(AppState& a, const FrameContext& f) {
     if (a.sceneSwitch != 0) switchScene(a, f.runtime);
     if (f.quitRequested) a.done = true;
 
-    // Cursor: free while a menu is open or the window is unfocused.
+    // Cursor: free while a menu or the Napalm tactical tablet is open, or the window is unfocused.
     if (a.live) {
         const bool focusOk = a.o.testUnfocusAfter >= 0.0 || IsWindowFocused();
-        const bool free = a.isOverlayOpen() || !focusOk;
+        const bool free = a.isOverlayOpen() || a.isNapalmTabletOpen() || !focusOk;
         if (free != a.cursorFree || a.stats.frames == 0) {
             a.cursorFree = free;
             if (free) {

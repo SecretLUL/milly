@@ -94,6 +94,60 @@ const char* medalId(Medal m) {
     return "?";
 }
 
+const char* enemyTypeName(EnemyType type) {
+    switch (type) {
+    case EnemyType::Soldier: return "Soldier";
+    case EnemyType::Rusher: return "Rusher";
+    case EnemyType::Armored: return "Heavy";
+    case EnemyType::Juggernaut: return "Juggernaut";
+    case EnemyType::Infiltrator: return "Infiltrator";
+    case EnemyType::Grenadier: return "Grenadier";
+    case EnemyType::Sniper: return "Sniper";
+    case EnemyType::Bomber: return "Bomber";
+    case EnemyType::Shieldbearer: return "Shieldbearer";
+    case EnemyType::Pyro: return "Pyromaniac";
+    case EnemyType::Phantom: return "Phantom";
+    case EnemyType::Technician: return "Technician";
+    case EnemyType::CommanderVex: return "Commander VEX";
+    }
+    return "Unknown";
+}
+
+const char* downedCauseName(DownedCause cause) {
+    switch (cause) {
+    case DownedCause::Unknown: return "Unknown";
+    case DownedCause::EnemyGunfire: return "Gunfire";
+    case DownedCause::EnemyMelee: return "Melee";
+    case DownedCause::EnemyGrenade: return "Grenade";
+    case DownedCause::EnemyBomber: return "Bomber Blast";
+    case DownedCause::EnemyFlamethrower: return "Flamethrower";
+    case DownedCause::EnemyPyroTank: return "Pyro Tank";
+    case DownedCause::EnemyShuriken: return "Shuriken";
+    case DownedCause::EnemyEmp: return "EMP";
+    case DownedCause::EnemySentry: return "Sentry";
+    case DownedCause::EnemyFire: return "Enemy Fire";
+    case DownedCause::VexLaser: return "VEX Laser";
+    case DownedCause::VexRocket: return "VEX Rocket";
+    case DownedCause::VexShockwave: return "VEX Shockwave";
+    case DownedCause::VexNapalm: return "VEX Napalm";
+    case DownedCause::Barrel: return "Explosive Barrel";
+    case DownedCause::SelfGrenade: return "Self Grenade";
+    case DownedCause::SelfFire: return "Self Molotov";
+    case DownedCause::SelfC4: return "Self C4";
+    case DownedCause::SelfClaymore: return "Self Claymore";
+    case DownedCause::SelfLauncher: return "Self Launcher";
+    case DownedCause::SelfRocket: return "Self RPG";
+    case DownedCause::SelfMortar: return "Self Mortar";
+    case DownedCause::SelfNapalm: return "Self Napalm";
+    case DownedCause::FriendlyFire: return "Friendly Fire";
+    case DownedCause::BledOut: return "Bled Out";
+    case DownedCause::ToxicFog: return "Toxic Fog";
+    case DownedCause::ArtilleryPanic: return "Artillery Panic";
+    case DownedCause::Bloodlust: return "Bloodlust";
+    }
+    return "Unknown";
+}
+
 MedalTier medalTier(Medal m) {
     switch (m) {
     case Medal::Collateral:

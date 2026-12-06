@@ -132,7 +132,7 @@ TEST_CASE("Overdrive sandbox & state: mutator conflicts, tier cap, and clean res
 }
 
 TEST_CASE("Overdrive networking: Protocol v18 OverdriveWorld and SoldierState::mini roundtrip") {
-    CHECK(NET_PROTOCOL_VERSION == 19);
+    CHECK(NET_PROTOCOL_VERSION == 20);
 
     // 1. Minimal OverdriveWorld packet roundtrip
     PacketOverdriveWorld minPkt;
@@ -175,4 +175,62 @@ TEST_CASE("Overdrive networking: Protocol v18 OverdriveWorld and SoldierState::m
     CHECK_FALSE(snapOut.enemies[0].state.shieldWindow);
     CHECK(snapOut.enemies[1].state.shieldWindow);
     CHECK_FALSE(snapOut.enemies[1].state.mini);
+}
+
+TEST_CASE("Combat death damage summary tracks top damaging troop, mini flag, and leaves checksum unchanged") {
+    CHECK(Game::damageSourceLabel(DownedCause::EnemyBomber, EnemyType::Bomber, false) == "Bomber");
+    CHECK(Game::damageSourceLabel(DownedCause::EnemyBomber, EnemyType::Bomber, true) == "Mini-Bomber");
+    CHECK(Game::damageSourceLabel(DownedCause::EnemyGunfire, EnemyType::Juggernaut, true) == "Mini-Juggernaut");
+    CHECK(Game::damageSourceLabel(DownedCause::ToxicFog, EnemyType::Soldier, false) == "Toxic Fog");
+    CHECK(Game::damageSourceLabel(DownedCause::ArtilleryPanic, EnemyType::Soldier, false) == "Artillery Panic");
+
+    const auto values = loadTestValues();
+    REQUIRE(values);
+    const Map map = buildIndustrialMap();
+
+    auto runScenario = [&](Game& g) {
+        g.sandboxSetOverdriveActive(true);
+        g.startWave(8);
+        g.setWavesPaused(true);
+        g.removeAllEnemies();
+        g.setArmor(0.0f);
+        REQUIRE(g.spawnEnemyInSandbox(EnemyType::Bomber) >= 0);
+        REQUIRE(g.spawnEnemyInSandbox(EnemyType::Soldier) >= 0);
+
+        for (int t = 0; t < 480 && !g.state().player.dead; ++t) {
+            g.step(Input{});
+        }
+        // If enemies didn't finish the player yet (e.g. One-Shot Fiesta 3-hit cap + 0.70s grace), apply lethal follow-up hits.
+        for (int hit = 0; hit < 4 && !g.state().player.dead; ++hit) {
+            g.damagePlayer(500.0f, g.state().player.pos + Vec3{0.0f, 0.0f, 2.0f});
+            for (int k = 0; k < 50 && !g.state().player.dead; ++k) {
+                g.step(Input{});
+            }
+        }
+    };
+
+    Game a(map, values, 4242);
+    Game b(map, values, 4242);
+    runScenario(a);
+    runScenario(b);
+
+    CHECK(a.checksum() == b.checksum());
+    REQUIRE(a.state().player.dead);
+
+    const DeathDamageSummary* dr = a.lastDeathSummary();
+    REQUIRE(dr != nullptr);
+    CHECK(dr->seq >= 1u);
+    CHECK(dr->wave == 8);
+    CHECK(dr->overdriveActive);
+    CHECK(dr->mutators == a.state().overdrive.mutators);
+    CHECK_FALSE(dr->lastHits.empty());
+    CHECK(dr->lastHits.back().lethal);
+    REQUIRE_FALSE(dr->waveBySource.empty());
+    REQUIRE_FALSE(dr->recentBySource.empty());
+    for (std::size_t i = 1; i < dr->waveBySource.size(); ++i) {
+        CHECK(dr->waveBySource[i - 1].totalDamage >= dr->waveBySource[i].totalDamage);
+    }
+    for (std::size_t i = 1; i < dr->recentBySource.size(); ++i) {
+        CHECK(dr->recentBySource[i - 1].totalDamage >= dr->recentBySource[i].totalDamage);
+    }
 }

@@ -342,7 +342,7 @@ void drawXpChain(const HudFrame& f) {
     const float g = f.mediumFont * pop;
     float y = f.cy + 38.0f * f.m;
     // If breath bar is centered below crosshair (sniper ADS), shift list to the left.
-    const bool breathBar = f.weapon.sway > 0.0f && f.s.player.adsRatio > 0.5f;
+    const bool breathBar = f.sightActive && f.weapon.sway > 0.0f && f.s.player.adsRatio > 0.5f;
     auto xLeft = [&](float w) { return breathBar ? f.cx - 14.0f * f.m - w : f.cx - 0.5f * w; };
     f.hud.text(sum, xLeft(f.hud.textWidth(sum, g)), y - 0.5f * (g - f.mediumFont), g,
                withAlpha(Color{255, 236, 170, 255}, visibleXp));
@@ -1698,7 +1698,7 @@ void drawControlHints(const HudFrame& f) {
     const PlayerState& ps = f.s.player;
     const WaveState& ws = f.s.waves;
     const WeaponState& w = f.s.weapon;
-    if (!f.extras.hints || ps.dead || f.extras.scoreboardOpen || ps.mortarAiming) return;
+    if (!f.extras.hints || ps.dead || f.extras.scoreboardOpen || ps.mortarAiming || ps.ksJuggernaut.suitActive) return;
 
     struct Hint {
         std::string key, text;

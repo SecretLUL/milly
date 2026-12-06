@@ -250,11 +250,15 @@ TEST_CASE("KS Juggernaut: Minigun consumes exact ammo rounds, then suit ends and
     CHECK(normalShots > 0);
 }
 
-TEST_CASE("KS Juggernaut: weapon swap, reload, ADS, and knife are locked in suit") {
+TEST_CASE("KS Juggernaut: weapon swap, reload, and knife are locked in suit; RMB zooms slightly after equip") {
     Offline o(loadTestValues());
     REQUIRE(o.game.state().activeWeapon == 0);
     equipSuit(o.game);
     REQUIRE(o.suit().suitActive);
+    // During equip gesture: RMB does not zoom yet.
+    o.game.step({BTN_AIM, 0.0f, 0.0f});
+    CHECK(o.game.state().player.adsRatio == doctest::Approx(0.0f));
+
     for (std::uint32_t key : {BTN_WEAPON_2, BTN_WEAPON_SWAP, BTN_EQUIP_KNIFE, BTN_RELOAD}) {
         o.game.step({key, 0.0f, 0.0f});
         runTicks(o.game, 0, 30);
@@ -263,9 +267,12 @@ TEST_CASE("KS Juggernaut: weapon swap, reload, ADS, and knife are locked in suit
         CHECK_FALSE(o.game.state().player.knifeEquipped);
         CHECK_FALSE(o.game.state().weapon.reloading);
     }
-    runTicks(o.game, BTN_AIM, 40);
-    CHECK(o.game.state().player.adsRatio == doctest::Approx(0.0f));
+    // After equip completes: holding RMB smoothly ramps slight zoom (adsRatio -> 1) and releasing returns to 0.
+    runTicks(o.game, BTN_AIM, 20);
+    CHECK(o.game.state().player.adsRatio == doctest::Approx(1.0f));
     CHECK(o.suit().suitActive);
+    runTicks(o.game, 0, 20);
+    CHECK(o.game.state().player.adsRatio == doctest::Approx(0.0f));
 
     // After the suit (bonus armor empty), swapping works again.
     o.game.damagePlayer(o.j().bonusArmor / std::max(o.j().damageFactor, 0.01f) + 1.0f,
@@ -610,10 +617,10 @@ TEST_CASE("KS Juggernaut: client prediction - suit arrives mid-swap, Minigun sti
     CHECK(client.state().player.ksJuggernaut.firing);
 }
 
-TEST_CASE("KS Juggernaut: Napalm designator in hand - Minigun does not spin up") {
-    // Integration (after merging with group luftschlag): with a real Napalm slot instead of a manually set bit
-    // (Napalm code clears it immediately without a slot). In suit, the designator is drawn; while it is in hand
-    // and when confirming with left-click, the Minigun does not spin up.
+TEST_CASE("KS Juggernaut: Napalm tactical tablet open - Minigun does not spin up or zoom, RMB cancels, order deploys") {
+    // Cross-feature integration: with Juggernaut Suit active and a ready Napalm slot, opening the Napalm tactical
+    // map tablet gives the tablet priority (no Minigun spin-up/firing or RMB zoom while open), RMB cancels cleanly,
+    // and confirming with a tactical map order deploys Napalm without spinning up the Minigun.
     const auto values = loadTestValues();
     const JuggernautSuitValues& j = values->killstreaks.juggernaut;
     Loadout lo;
@@ -640,14 +647,34 @@ TEST_CASE("KS Juggernaut: Napalm designator in hand - Minigun does not spin up")
         spinup += countKind(game.events(), EventKind::MinigunSpinup);
         request += countKind(game.events(), EventKind::NapalmCall);
     };
-    // Aiming without click: device stays in hand, Minigun stays silent.
+    // While tablet is open, even holding BTN_FIRE does not spin up or fire the Minigun.
     for (int t = 0; t < 30; ++t) {
-        tick(0);
+        tick(BTN_FIRE);
         count();
     }
     CHECK(game.state().player.ksAirstrike.napalmAiming);
-    // Left-click confirms Napalm; Minigun does not spin up (not even shortly after).
-    tick(BTN_FIRE);
+    CHECK(game.state().player.ksJuggernaut.spinUp == doctest::Approx(0.0f));
+    CHECK(shots == 0);
+    CHECK(spinup == 0);
+
+    // RMB cancels the Napalm tablet cleanly without engaging Minigun zoom.
+    tick(BTN_AIM);
+    count();
+    CHECK_FALSE(game.state().player.ksAirstrike.napalmAiming);
+    CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
+    CHECK(request == 0);
+    // Let cancel cooldown expire, then re-open Napalm tablet and deploy via tactical map order.
+    for (int t = 0; t < 15; ++t) tick(0);
+    tick(BTN_STREAK_2);
+    tick(0);
+    REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+
+    Input order{0, b.yaw, b.pitch};
+    order.hasNapalmOrder = true;
+    order.napalmX = 4.0f;
+    order.napalmZ = 14.0f;
+    order.napalmDir = b.yaw;
+    game.step(order);
     count();
     for (int t = 0; t < 10; ++t) {
         tick(0);
@@ -936,5 +963,204 @@ TEST_CASE("KS Juggernaut: armor plates cannot be inserted while in suit") {
         CHECK(dones == 0);
         CHECK(game.stateForPlayer(0).player.sparePlates == sparesBefore);
         CHECK(game.stateForPlayer(0).player.armor == doctest::Approx(armorBefore));
+    }
+}
+
+TEST_CASE("KS Juggernaut: weighty spinup time and rapid-click spinup/spindown audio anti-spam") {
+    Offline o(loadTestValues());
+    CHECK(o.j().spinupTime == doctest::Approx(0.80f));
+    CHECK(o.j().spindownTime == doctest::Approx(0.75f));
+
+    equipSuit(o.game);
+    runTicks(o.game, 0, seconds(o.j().equipTime) + 2);
+
+    // Rapid LMB tapping (2 ticks on, 2 ticks off x 15 = 1.0 s) must NOT spam MinigunSpinup or MinigunSpindown.
+    int spinupEvents = 0, spindownEvents = 0, shots = 0;
+    for (int cycle = 0; cycle < 15; ++cycle) {
+        for (int t = 0; t < 2; ++t) {
+            o.game.step({BTN_FIRE, 0.0f, 0.0f});
+            spinupEvents += countKind(o.game.events(), EventKind::MinigunSpinup);
+            spindownEvents += countKind(o.game.events(), EventKind::MinigunSpindown);
+            shots += countKind(o.game.events(), EventKind::MinigunShot);
+        }
+        for (int t = 0; t < 2; ++t) {
+            o.game.step({});
+            spinupEvents += countKind(o.game.events(), EventKind::MinigunSpinup);
+            spindownEvents += countKind(o.game.events(), EventKind::MinigunSpindown);
+            shots += countKind(o.game.events(), EventKind::MinigunShot);
+        }
+    }
+    CHECK(spinupEvents >= 1);
+    CHECK(spinupEvents <= 3); // 0.35 s cooldown limits to at most 3 over 1.0 s (vs 15 before!)
+    CHECK(spindownEvents == 0); // short taps never cross 0.25 spinUp threshold
+    CHECK(shots == 0);
+
+    // Co-op client prediction mirrors the same anti-spam behavior.
+    Game client(buildTestMap(), o.values, 77, Loadout{});
+    client.mutableState().player.ksJuggernaut.suitActive = true;
+    client.mutableState().player.ksJuggernaut.ammo = 450;
+    client.mutableState().player.ksJuggernaut.armor = 750.0f;
+    client.mutableState().player.ksJuggernaut.armorMax = 750.0f;
+    for (int t = 0; t < seconds(o.j().equipTime) + 2; ++t) client.stepClientPrediction({});
+    int predSpinup = 0, predSpindown = 0;
+    for (int cycle = 0; cycle < 15; ++cycle) {
+        for (int t = 0; t < 2; ++t) {
+            client.stepClientPrediction({BTN_FIRE, 0.0f, 0.0f});
+            predSpinup += countKind(client.events(), EventKind::MinigunSpinup);
+            predSpindown += countKind(client.events(), EventKind::MinigunSpindown);
+        }
+        for (int t = 0; t < 2; ++t) {
+            client.stepClientPrediction({});
+            predSpinup += countKind(client.events(), EventKind::MinigunSpinup);
+            predSpindown += countKind(client.events(), EventKind::MinigunSpindown);
+        }
+    }
+    CHECK(predSpinup >= 1);
+    CHECK(predSpinup <= 3);
+    CHECK(predSpindown == 0);
+}
+
+TEST_CASE("Overdrive ForbiddenMinigun: RMB slight zoom and rapid-click audio anti-spam") {
+    Offline o(loadTestValues());
+    o.game.sandboxEquipTempWeapon(OverdriveTempWeapon::ForbiddenMinigun);
+    REQUIRE(o.game.state().player.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun);
+
+    // RMB slight zoom ramps smoothly to 1.0 and back to 0.0.
+    runTicks(o.game, BTN_AIM, 20);
+    CHECK(o.game.state().player.adsRatio == doctest::Approx(1.0f));
+    runTicks(o.game, 0, 20);
+    CHECK(o.game.state().player.adsRatio == doctest::Approx(0.0f));
+
+    // Rapid clicking does not spam spinup/spindown sounds.
+    int spinupEvents = 0, spindownEvents = 0;
+    for (int cycle = 0; cycle < 15; ++cycle) {
+        for (int t = 0; t < 2; ++t) {
+            o.game.step({BTN_FIRE, 0.0f, 0.0f});
+            spinupEvents += countKind(o.game.events(), EventKind::MinigunSpinup);
+            spindownEvents += countKind(o.game.events(), EventKind::MinigunSpindown);
+        }
+        for (int t = 0; t < 2; ++t) {
+            o.game.step({});
+            spinupEvents += countKind(o.game.events(), EventKind::MinigunSpinup);
+            spindownEvents += countKind(o.game.events(), EventKind::MinigunSpindown);
+        }
+    }
+    CHECK(spinupEvents >= 1);
+    CHECK(spinupEvents <= 3);
+    CHECK(spindownEvents <= 2); // gated by 0.35 s cooldown & 0.25 spin threshold (vs 15 before!)
+}
+
+TEST_CASE("KS Juggernaut: blocks all tacticals, lethals, stim, C4 detonate, quick knife, and field upgrades in suit") {
+    const auto values = loadTestValues();
+
+    SUBCASE("Frag, Molotov, Claymore, Flash, Smoke, Quick Knife, and Field Upgrades blocked") {
+        auto testLoadout = [&](LethalKind lethal, TacticalKind tactical, FieldUpgradeKind field) {
+            Loadout lo = loadoutWithSuit();
+            lo.lethal = lethal;
+            lo.tactical = tactical;
+            lo.smoke = (tactical == TacticalKind::Smoke);
+            lo.field = field;
+            Game game(openWaveMapJugg(), values, 41, lo);
+            game.stopWaves();
+            game.step({});
+            game.mutableState().player.fragGrenades = 2;
+            game.mutableState().player.tacticalGrenades = 2;
+            game.mutableState().player.fieldCharge = 1.0f;
+            game.mutableState().player.health = 50.0f;
+
+            equipSuit(game);
+            REQUIRE(game.state().player.ksJuggernaut.suitActive);
+            const std::size_t worldObjsBefore = game.state().worldObjects.size();
+            const std::size_t stationsBefore = game.state().fieldKs.field.stations.size();
+
+            // Lethal [G]
+            game.step({BTN_GRENADE, 0.0f, 0.0f});
+            CHECK(countKind(game.events(), EventKind::GrenadePin) == 0);
+            CHECK(countKind(game.events(), EventKind::GrenadeThrow) == 0);
+            CHECK(countKind(game.events(), EventKind::ClaymorePlace) == 0);
+            CHECK(game.state().player.grenadeInHand == 0);
+            CHECK(game.state().player.fragGrenades == 2);
+            CHECK(game.state().grenades.empty());
+            CHECK(game.state().worldObjects.size() == worldObjsBefore);
+            game.step({});
+
+            // Tactical [Q] (Flash, Smoke, or Stim)
+            game.step({BTN_TACTICAL, 0.0f, 0.0f});
+            CHECK(countKind(game.events(), EventKind::GrenadePin) == 0);
+            CHECK(countKind(game.events(), EventKind::StimUse) == 0);
+            CHECK(game.state().player.grenadeInHand == 0);
+            CHECK(game.state().player.stimRatio == doctest::Approx(0.0f));
+            CHECK(game.state().player.tacticalGrenades == 2);
+            CHECK(game.state().player.health == doctest::Approx(50.0f));
+            game.step({});
+
+            // Quick Knife [F]
+            game.step({BTN_KNIFE, 0.0f, 0.0f});
+            CHECK(countKind(game.events(), EventKind::KnifeSwing) == 0);
+            CHECK(game.state().player.knifeRatio == doctest::Approx(0.0f));
+            game.step({});
+
+            // Field Upgrade [C]
+            game.step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+            CHECK(countKind(game.events(), EventKind::FieldCratePlace) == 0);
+            CHECK(countKind(game.events(), EventKind::MedicStationPlaced) == 0);
+            CHECK(countKind(game.events(), EventKind::ReloadStart) == 0);
+            CHECK(game.state().player.fieldCharge == doctest::Approx(1.0f));
+            CHECK(game.state().worldObjects.size() == worldObjsBefore);
+            CHECK(game.state().fieldKs.field.stations.size() == stationsBefore);
+        };
+
+        testLoadout(LethalKind::Frag, TacticalKind::Flash, FieldUpgradeKind::AmmoBox);
+        testLoadout(LethalKind::Molotov, TacticalKind::Smoke, FieldUpgradeKind::PlateBox);
+        testLoadout(LethalKind::Claymore, TacticalKind::Stim, FieldUpgradeKind::MedicStation);
+        testLoadout(LethalKind::C4, TacticalKind::Stim, FieldUpgradeKind::SpecialMagazine);
+    }
+
+    SUBCASE("Placed C4 remote detonate blocked in suit; passive stim decay & field recharge continue; other killstreaks still work") {
+        Loadout lo = loadoutWithSuit();
+        lo.lethal = LethalKind::C4;
+        lo.tactical = TacticalKind::Stim;
+        lo.field = FieldUpgradeKind::AmmoBox;
+        Game game(openWaveMapJugg(), values, 42, lo);
+        game.stopWaves();
+        game.step({});
+        game.mutableState().player.fragGrenades = 2;
+
+        // Place C4 before equipping suit.
+        game.step({BTN_GRENADE, 0.0f, -0.35f});
+        runTicks(game, 0, seconds(1.5f));
+        REQUIRE(game.state().player.hasC4Active);
+
+        // Pre-existing active stim buff and partial field charge during combat wave.
+        game.mutableState().player.stimRemaining = 3.0f;
+        game.mutableState().player.fieldCharge = 0.25f;
+        game.mutableState().waves.phase = WavePhase::Combat;
+
+        equipSuit(game);
+        REQUIRE(game.state().player.ksJuggernaut.suitActive);
+
+        // C4 remote detonate [J] and double-G must be blocked in suit.
+        game.step({BTN_DETONATE_C4, 0.0f, 0.0f});
+        CHECK(countKind(game.events(), EventKind::C4Detonate) == 0);
+        CHECK(game.state().player.hasC4Active);
+        game.step({BTN_GRENADE, 0.0f, 0.0f});
+        CHECK(countKind(game.events(), EventKind::C4Detonate) == 0);
+        CHECK(game.state().player.hasC4Active);
+
+        // Passive stim decay and passive field recharge keep running.
+        runTicks(game, 0, seconds(0.5f));
+        CHECK(game.state().player.stimRemaining < 2.6f);
+        CHECK(game.state().player.fieldCharge > 0.25f);
+
+        // Other killstreaks (UAV in slot 2, Mortar in slot 3) remain usable during suit.
+        game.mutableState().player.streakReadyMask |= (1u << 1) | (1u << 2);
+        game.step({BTN_STREAK_2, 0.0f, 0.0f});
+        CHECK(game.state().waves.uavRemaining > 0.0f);
+        game.step({BTN_STREAK_3, 0.0f, -0.15f});
+        CHECK(game.state().player.mortarAiming);
+        // Mortar slight RMB zoom works even while wearing Juggernaut Suit.
+        runTicks(game, BTN_AIM, 15, 0.0f, -0.15f);
+        CHECK(game.state().player.mortarAiming);
+        CHECK(game.state().player.adsRatio == doctest::Approx(1.0f));
     }
 }

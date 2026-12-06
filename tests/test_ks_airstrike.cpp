@@ -43,15 +43,25 @@ const SoldierState& enemy(const Game& game, int index) {
     return game.state().soldiers[static_cast<std::size_t>(index)];
 }
 
-// Pulls out the Napalm designator (slot 2 = BTN_STREAK_2) with fixed aim and returns the input helper.
-struct NapalmAim {
+// Opens the Napalm tactical map tablet (slot 2 = BTN_STREAK_2) and builds Input helpers.
+struct NapalmTablet {
     float yaw = 0.0f, pitch = 0.0f;
+    Vec3 target{};
+    float dir = 0.0f;
     Input e(std::uint32_t keys) const { return {keys, yaw, pitch}; }
+    Input order(Vec3 pos, float angle) const {
+        Input in{0, yaw, pitch};
+        in.hasNapalmOrder = true;
+        in.napalmX = pos.x;
+        in.napalmZ = pos.z;
+        in.napalmDir = angle;
+        return in;
+    }
+    Input confirm() const { return order(target, dir); }
 };
 
-NapalmAim aimNapalm(Game& game, Vec3 target) {
-    const AimAngles b = aimAt(game, target);
-    NapalmAim nb{b.yaw, b.pitch};
+NapalmTablet openNapalmTablet(Game& game, Vec3 target, float dir = 0.0f) {
+    NapalmTablet nb{0.0f, 0.0f, target, dir};
     game.step(nb.e(0));
     game.step(nb.e(BTN_STREAK_2));
     game.step(nb.e(0));
@@ -258,7 +268,7 @@ TEST_CASE("KS Airstrike: Jammer Pulse briefly stuns all enemies, then 15 s less 
     CHECK(game.state().fieldKs.empty());
 }
 
-TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm consumes, weapon does not fire") {
+TEST_CASE("KS Airstrike: Napalm tactical tablet - cancel consumes nothing, map order confirms at custom coords/angle") {
     const auto values = loadTestValues();
     Game game(airWaveMap(), values, 43, airLoadout());
     game.setInvulnerable(true);
@@ -266,21 +276,23 @@ TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm co
     game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
     game.step({});
     game.mutableState().player.streakReadyMask = 0x7u;
-    const Vec3 target{0.0f, 0.0f, 14.0f};
+    const Vec3 target{18.5f, 0.0f, -22.25f};
+    const float strikeDir = 1.05f;
     const PlayerState& s = game.state().player;
     const KsAirstrikePlayer& k = s.ksAirstrike;
 
-    NapalmAim nb = aimNapalm(game, target);
+    NapalmTablet nb = openNapalmTablet(game, target, strikeDir);
     REQUIRE(k.napalmAiming);
-    CHECK((s.streakReadyMask & 2u) != 0u); // Pulling out consumes nothing
+    CHECK((s.streakReadyMask & 2u) != 0u); // Opening tablet consumes nothing
     CHECK(k.napalmTargetValid);
     CHECK_FALSE(k.napalmRoofBlocked);
-    CHECK(std::hypot(k.napalmTargetPos.x - target.x, k.napalmTargetPos.z - target.z) < 0.4f);
-    CHECK(k.napalmDir == doctest::Approx(nb.yaw).epsilon(0.001));
-    // While aiming: no weapon in ADS, no shot.
+    // While tablet is open: no weapon in ADS, no shot even if BTN_FIRE is pressed without a map order.
     const int ammo0 = game.state().weapon.ammo;
     for (int i = 0; i < 10; ++i) game.step(nb.e(0));
+    game.step(nb.e(BTN_FIRE));
+    CHECK(k.napalmAiming);
     CHECK(game.state().weapon.ammo == ammo0);
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
 
     // 1) Right-click cancels.
     game.step(nb.e(BTN_AIM));
@@ -311,14 +323,14 @@ TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm co
     game.step(nb.e(BTN_WEAPON_1));
     runTicks(game, 0, 120, nb.yaw, nb.pitch);
 
-    // 4) Left-click confirms: slot consumed, carpet requested, weapon does not fire.
-    nb = aimNapalm(game, target);
+    // 4) Tactical map order confirms at arbitrary map (x, z) and angle even while player faces away.
+    nb = openNapalmTablet(game, target, strikeDir);
     REQUIRE(k.napalmAiming);
     for (int i = 0; i < 20; ++i) game.step(nb.e(0));
     const int ammo = game.state().weapon.ammo;
     REQUIRE(ammo > 0);
     const int xpBefore = game.state().hud.xpTotal;
-    game.step(nb.e(BTN_FIRE));
+    game.step(nb.confirm());
     CHECK_FALSE(k.napalmAiming);
     CHECK((s.streakReadyMask & 2u) == 0u);
     CHECK(countEvents(game, EventKind::NapalmCall) == 1);
@@ -330,8 +342,9 @@ TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm co
     const auto& list = game.state().fieldKs.airstrike.napalm;
     REQUIRE(list.size() == 1u);
     CHECK(list[0].owner == 0);
-    CHECK(std::hypot(list[0].center.x - target.x, list[0].center.z - target.z) < 0.4f);
-    CHECK(list[0].dir == doctest::Approx(nb.yaw).epsilon(0.001));
+    CHECK(list[0].center.x == doctest::Approx(target.x).epsilon(0.05));
+    CHECK(list[0].center.z == doctest::Approx(target.z).epsilon(0.05));
+    CHECK(list[0].dir == doctest::Approx(strikeDir).epsilon(0.001));
     CHECK(list[0].length == doctest::Approx(values->killstreaks.napalm.length));
     CHECK(list[0].width == doctest::Approx(values->killstreaks.napalm.width));
     CHECK(list[0].warning > 0.0f);
@@ -341,10 +354,59 @@ TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm co
     runTicks(game, BTN_FIRE, 20, nb.yaw, nb.pitch);
     CHECK(game.state().weapon.ammo < ammo);
 
-    // Without ready slot, the key does not pull out the designator.
+    // Without ready slot, the key does not open the tablet.
     game.step(nb.e(0));
     game.step(nb.e(BTN_STREAK_2));
     CHECK_FALSE(k.napalmAiming);
+}
+
+TEST_CASE("KS Airstrike: Napalm map bounds clamping (Industrial Compound and test map) and Recording round-trip") {
+    const auto values = loadTestValues();
+    // Industrial map clamps out-of-bounds orders cleanly to [-FENCE_X, +FENCE_X] x [-FENCE_Z, +FENCE_Z].
+    {
+        Map ind = buildIndustrialMap();
+        const NapalmMapBounds b = napalmMapBounds(ind);
+        CHECK(b.minX == doctest::Approx(-industrial::FENCE_X));
+        CHECK(b.maxX == doctest::Approx(industrial::FENCE_X));
+        CHECK(b.minZ == doctest::Approx(-industrial::FENCE_Z));
+        CHECK(b.maxZ == doctest::Approx(industrial::FENCE_Z));
+
+        Game game(ind, values, 44, airLoadout());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.step({});
+        game.mutableState().player.streakReadyMask = 0x2u;
+        NapalmTablet nb = openNapalmTablet(game, {250.0f, 0.0f, -180.0f}, -0.75f);
+        game.step(nb.confirm());
+        REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
+        const NapalmZone& z = game.state().fieldKs.airstrike.napalm[0];
+        CHECK(z.center.x == doctest::Approx(industrial::FENCE_X));
+        CHECK(z.center.z == doctest::Approx(-industrial::FENCE_Z));
+        CHECK(z.dir == doctest::Approx(-0.75f).epsilon(0.001));
+    }
+    // Recording text round-trip preserves hasNapalmOrder cleanly and stays backward compatible.
+    {
+        Recording rec;
+        rec.scene = "waves";
+        rec.seed = 7;
+        Input normal{BTN_FORWARD, 0.25f, -0.1f};
+        Input ordered{0, 0.25f, -0.1f};
+        ordered.hasNapalmOrder = true;
+        ordered.napalmX = -14.5f;
+        ordered.napalmZ = 22.25f;
+        ordered.napalmDir = 1.2f;
+        rec.ticks = {normal, ordered};
+        const std::string txt = toText(rec);
+        std::string err;
+        const auto parsed = recordingFromText(txt, &err);
+        REQUIRE_MESSAGE(parsed.has_value(), err);
+        REQUIRE(parsed->ticks.size() == 2u);
+        CHECK_FALSE(parsed->ticks[0].hasNapalmOrder);
+        CHECK(parsed->ticks[1].hasNapalmOrder);
+        CHECK(parsed->ticks[1].napalmX == doctest::Approx(-14.5f));
+        CHECK(parsed->ticks[1].napalmZ == doctest::Approx(22.25f));
+        CHECK(parsed->ticks[1].napalmDir == doctest::Approx(1.2f));
+    }
 }
 
 TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; kills count as killstreak") {
@@ -370,10 +432,10 @@ TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; 
     const float juggerHp = enemy(game, jugger).health;
 
     game.mutableState().player.streakReadyMask = 0x2u;
-    NapalmAim nb = aimNapalm(game, target);
+    NapalmTablet nb = openNapalmTablet(game, target, 0.0f);
     REQUIRE(game.state().player.ksAirstrike.napalmAiming);
     REQUIRE(game.state().player.ksAirstrike.napalmTargetValid);
-    game.step(nb.e(BTN_FIRE));
+    game.step(nb.confirm());
     REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
     const int streakBefore = game.state().player.killstreak;
 
@@ -438,10 +500,10 @@ TEST_CASE("KS Airstrike: Napalm does not damage players (playerDamageFactor 0), 
         game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
         game.step({});
         game.mutableState().player.streakReadyMask = 0x2u;
-        // 8 m ahead: the 22 m long carpet reaches behind the player, standing in the middle of the fire.
-        NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 8.0f});
+        // 8 m ahead: the 28 m long carpet reaches behind the player, standing in the middle of the fire.
+        NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 8.0f}, 0.0f);
         REQUIRE(game.state().player.ksAirstrike.napalmTargetValid);
-        game.step(nb.e(BTN_FIRE));
+        game.step(nb.confirm());
         REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
         REQUIRE(inNapalmCarpet(game.state().fieldKs.airstrike.napalm[0], game.state().player.pos));
         const float before = game.state().player.health + game.state().player.armor;
@@ -455,7 +517,7 @@ TEST_CASE("KS Airstrike: Napalm does not damage players (playerDamageFactor 0), 
     }
 }
 
-TEST_CASE("KS Airstrike: Napalm under a roof cannot be confirmed; under the roof it does not burn") {
+TEST_CASE("KS Airstrike: Napalm tablet confirms over roofs (lands on roof top); sheltered enemies underneath do not burn") {
     const auto values = loadTestValues();
     Map m = airWaveMap();
     m.blocks.push_back(wall({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f})); // Roof over z = 10 .. 20 at 4 m height
@@ -467,35 +529,28 @@ TEST_CASE("KS Airstrike: Napalm under a roof cannot be confirmed; under the roof
     game.step({});
     game.mutableState().player.streakReadyMask = 0x2u;
 
-    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 15.0f});
-    const KsAirstrikePlayer& ks = game.state().player.ksAirstrike;
-    REQUIRE(ks.napalmAiming);
-    CHECK(ks.napalmTargetValid);
-    CHECK(ks.napalmRoofBlocked);
-    game.step(nb.e(BTN_FIRE));
-    CHECK(countEvents(game, EventKind::DryFire) == 1);
-    CHECK(ks.napalmAiming); // stays drawn, nothing consumed
-    CHECK((game.state().player.streakReadyMask & 2u) != 0u);
-    CHECK(game.state().fieldKs.airstrike.napalm.empty());
-    game.step(nb.e(BTN_AIM));
-    CHECK_FALSE(ks.napalmAiming);
-
-    // Target in the open in front of the roof: carpet reaches under the roof, where napalm lands on top of the roof.
     const int inOpen = game.spawnEnemy(EnemyType::Soldier, {1.0f, 0.0f, 5.0f}, PI);
     const int underRoof = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 13.0f}, PI);
     REQUIRE(inOpen >= 0);
     REQUIRE(underRoof >= 0);
-    game.step(nb.e(0));
-    nb = aimNapalm(game, {0.0f, 0.0f, 6.0f});
-    REQUIRE(ks.napalmTargetValid);
-    REQUIRE_FALSE(ks.napalmRoofBlocked);
-    game.step(nb.e(BTN_FIRE));
+
+    // Ordering directly over the roof succeeds without roof-block rejection; cells over the roof impact on top of the roof.
+    NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 12.0f}, 0.0f);
+    const KsAirstrikePlayer& ks = game.state().player.ksAirstrike;
+    REQUIRE(ks.napalmAiming);
+    CHECK(ks.napalmTargetValid);
+    CHECK_FALSE(ks.napalmRoofBlocked);
+    game.step(nb.confirm());
+    CHECK_FALSE(ks.napalmAiming);
+    CHECK((game.state().player.streakReadyMask & 2u) == 0u);
     REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
     const NapalmZone f = game.state().fieldKs.airstrike.napalm[0];
+    CHECK(f.center.y > 4.0f); // center resolved on top of roof
+    REQUIRE(inNapalmCarpet(f, enemy(game, inOpen).figure.pos));
     REQUIRE(inNapalmCarpet(f, enemy(game, underRoof).figure.pos));
     const std::vector<float> h = KsAirstrikeLogic::napalmHeights(game, 0);
     REQUIRE(h.size() == static_cast<std::size_t>(napalmCellsAlong(f) * napalmCellsAcross(f)));
-    CHECK(*std::max_element(h.begin(), h.end()) > 4.0f);  // Cells under the roof: impact on top of roof
+    CHECK(*std::max_element(h.begin(), h.end()) > 4.0f);  // Cells over the roof: impact on top of roof
     CHECK(*std::min_element(h.begin(), h.end()) < 0.5f);  // Cells in the open: on the ground
     runTicks(game, 0, seconds(values->killstreaks.napalm.warningTime + NAPALM_IGNITE_DURATION + 3.0f), nb.yaw, nb.pitch);
     CHECK_FALSE(enemy(game, inOpen).alive);
@@ -512,7 +567,7 @@ TEST_CASE("KS Airstrike: designator disappears on EMP and when downed; game rema
         game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
         game.step({});
         game.mutableState().player.streakReadyMask = 0x3u;
-        NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 12.0f});
+        NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 12.0f}, 0.0f);
         REQUIRE(game.state().player.ksAirstrike.napalmAiming);
         if (withEmp) {
             game.testSetBossEffects(2.0f, 0.0f);
@@ -529,13 +584,13 @@ TEST_CASE("KS Airstrike: designator disappears on EMP and when downed; game rema
     CHECK(run(false) == run(false));
     CHECK(run(true) == run(true));
 
-    // Death: designator also disappears without consuming the slot.
+    // Death: tablet also disappears without consuming the slot.
     Game game(airWaveMap(), values, 62, airLoadout());
     game.stopWaves();
     game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
     game.step({});
     game.mutableState().player.streakReadyMask = 0x2u;
-    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 12.0f});
+    NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 12.0f}, 0.0f);
     REQUIRE(game.state().player.ksAirstrike.napalmAiming);
     game.damagePlayer(99999.0f, {0.0f, 0.0f, 10.0f});
     game.step(nb.e(0));
@@ -544,16 +599,15 @@ TEST_CASE("KS Airstrike: designator disappears on EMP and when downed; game rema
     CHECK(game.state().fieldKs.airstrike.napalm.empty());
 }
 
-TEST_CASE("KS Airstrike: co-op client prediction (0 ms) - pull out, cancel, confirm without shot, roof, mortar key") {
+TEST_CASE("KS Airstrike: co-op client prediction (0 ms) - open tablet, map order confirm without shot, cancel, mortar key") {
     const auto values = loadTestValues();
-    // 1) Pull out, confirm (locally just stow), right-click
+    // 1) Open tablet, confirm via map order (locally just stow), right-click cancel
     {
         Game game(airWaveMap(), values, 67, airLoadout());
         game.stopWaves();
         game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
         game.mutableState().player.streakReadyMask = 0x2u;
-        const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
-        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, b.yaw, b.pitch}); };
+        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, 0.0f, 0.0f}); };
         const KsAirstrikePlayer& k = game.state().player.ksAirstrike;
         vs(0);
         vs(BTN_STREAK_2);
@@ -564,7 +618,17 @@ TEST_CASE("KS Airstrike: co-op client prediction (0 ms) - pull out, cancel, conf
         CHECK_FALSE(k.napalmRoofBlocked);
         const int ammo = game.state().weapon.ammo;
         for (int i = 0; i < 10; ++i) vs(0);
+        // Raw BTN_FIRE without map order does not close tablet or shoot.
         vs(BTN_FIRE);
+        CHECK(k.napalmAiming);
+        CHECK(game.state().weapon.ammo == ammo);
+        // Map order stows tablet locally at 0 ms without shooting.
+        Input ord{0, 0.0f, 0.0f};
+        ord.hasNapalmOrder = true;
+        ord.napalmX = 12.0f;
+        ord.napalmZ = 14.0f;
+        ord.napalmDir = 0.5f;
+        game.stepClientPrediction(ord);
         CHECK_FALSE(k.napalmAiming);
         CHECK((game.state().player.streakReadyMask & 2u) != 0u); // Bit comes from server
         CHECK(game.state().fieldKs.airstrike.napalm.empty());    // Zone comes from server
@@ -579,26 +643,7 @@ TEST_CASE("KS Airstrike: co-op client prediction (0 ms) - pull out, cancel, conf
         CHECK_FALSE(k.napalmAiming);
         CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
     }
-    // 2) Roof: confirming is also rejected locally (empty click audible), device stays drawn.
-    {
-        Map md = airWaveMap();
-        md.blocks.push_back(wall({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f}));
-        Game game(md, values, 68, airLoadout());
-        game.stopWaves();
-        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
-        game.mutableState().player.streakReadyMask = 0x2u;
-        const AimAngles b = aimAt(game, {0.0f, 0.0f, 15.0f});
-        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, b.yaw, b.pitch}); };
-        vs(0);
-        vs(BTN_STREAK_2);
-        vs(0);
-        REQUIRE(game.state().player.ksAirstrike.napalmAiming);
-        CHECK(game.state().player.ksAirstrike.napalmRoofBlocked);
-        vs(BTN_FIRE);
-        CHECK(game.state().player.ksAirstrike.napalmAiming);
-        CHECK(countEvents(game, EventKind::DryFire) == 1);
-    }
-    // 3) Mortar key while aiming Napalm: client and server both switch to Mortar designator.
+    // 2) Mortar key while Napalm tablet is open: client and server both switch to Mortar designator.
     Loadout lo;
     lo.killstreaks = {KillstreakKind::JammerPulse, KillstreakKind::Napalm, KillstreakKind::MortarStrike};
     for (const bool client : {true, false}) {
@@ -636,11 +681,11 @@ TEST_CASE("KS Airstrike: Napalm with knife equipped - no stab on confirm, weapon
     runTicks(game, 0, 90, b.yaw, b.pitch);
     REQUIRE(game.state().player.knifeEquipped);
     game.mutableState().player.streakReadyMask = 0x2u;
-    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 14.0f});
+    NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 14.0f}, 0.0f);
     REQUIRE(game.state().player.ksAirstrike.napalmAiming);
-    CHECK_FALSE(game.state().player.knifeEquipped); // Knife stowed, device is in hand
+    CHECK_FALSE(game.state().player.knifeEquipped); // Knife stowed, tablet is open
     int stabs = 0;
-    game.step(nb.e(BTN_FIRE));
+    game.step(nb.confirm());
     stabs += countEvents(game, EventKind::KnifeSwing);
     CHECK(game.state().fieldKs.airstrike.napalm.size() == 1u);
     for (int i = 0; i < 40; ++i) {
@@ -717,12 +762,8 @@ TEST_CASE("KS Airstrike: co-op core - player 2 (non-host) triggers both, all see
     CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(g1)) ==
           doctest::Approx(w->killstreaks.jammerPulse.accuracyFactor));
 
-    // Napalm: player 2 aims (teammates see it via bit), confirms; carpet is there for everyone.
-    const Vec3 eye1 = o1 + Vec3{0.0f, game.stateForPlayer(1).player.eyeHeight, 0.0f};
+    // Napalm: player 2 opens tablet (teammates see it via bit), confirms map coords; carpet is there for everyone.
     const Vec3 target = o1 + Vec3{0.0f, 0.0f, 14.0f};
-    const Vec3 d = target - eye1;
-    e[1].yaw = std::atan2(d.x, d.z);
-    e[1].pitch = std::atan2(d.y, std::hypot(d.x, d.z));
     game.stepCoop(e, active);
     e[1].buttons = BTN_STREAK_2;
     game.stepCoop(e, active);
@@ -734,9 +775,12 @@ TEST_CASE("KS Airstrike: co-op core - player 2 (non-host) triggers both, all see
         if (m.slot == 1) bitAtHost = (m.ksAirstrikeBits & 1u) != 0u;
     }
     CHECK(bitAtHost);
-    e[1].buttons = BTN_FIRE;
+    e[1].hasNapalmOrder = true;
+    e[1].napalmX = target.x;
+    e[1].napalmZ = target.z;
+    e[1].napalmDir = 0.0f;
     game.stepCoop(e, active);
-    e[1].buttons = 0;
+    e[1].hasNapalmOrder = false;
     CHECK((game.stateForPlayer(1).player.streakReadyMask & 2u) == 0u);
     REQUIRE(game.stateForPlayer(0).fieldKs.airstrike.napalm.size() == 1u);
     CHECK(game.stateForPlayer(0).fieldKs.airstrike.napalm[0].owner == 1);
@@ -917,41 +961,35 @@ TEST_CASE("KS Airstrike: real co-op against local CoopServer (port 27972) - non-
     }
     CHECK(stunInSnapshot);
 
-    // Napalm over the network: find target in the open (looking down, various directions).
-    bool targetFound = false;
-    for (int attempt = 0; attempt < 8 && !targetFound; ++attempt) {
-        guest.input.yaw = yawGuest + static_cast<float>(attempt) * (PI / 4.0f);
-        guest.input.pitch = -0.2f;
-        wait(2);
-        guest.input.buttons = BTN_STREAK_2;
-        tick();
-        guest.input.buttons = 0;
-        wait(10);
-        const KsAirstrikePlayer& ks = guest.latest.player.ksAirstrike;
-        if (ks.napalmAiming && ks.napalmTargetValid && !ks.napalmRoofBlocked) {
-            targetFound = true;
-        } else if (ks.napalmAiming) {
-            guest.input.buttons = BTN_AIM;
-            tick();
-            guest.input.buttons = 0;
-            wait(15);
-        }
-    }
-    REQUIRE(targetFound);
+    // Napalm over the network: open tactical tablet, send map strike order (x, z, dir) in PacketClientInput.
+    guest.input.buttons = BTN_STREAK_2;
+    tick();
+    guest.input.buttons = 0;
+    wait(10);
+    REQUIRE(guest.latest.player.ksAirstrike.napalmAiming);
     bool bitAtHost = false;
     for (const TeammateState& m : host.latest.teammates) {
         if (m.slot == guest.slot) bitAtHost = (m.ksAirstrikeBits & 1u) != 0u;
     }
     CHECK(bitAtHost);
-    guest.input.buttons = BTN_FIRE;
+    const float orderX = 14.25f;
+    const float orderZ = -18.5f;
+    const float orderDir = 0.85f;
+    guest.input.hasNapalmOrder = true;
+    guest.input.napalmX = orderX;
+    guest.input.napalmZ = orderZ;
+    guest.input.napalmDir = orderDir;
     tick();
-    guest.input.buttons = 0;
+    guest.input.hasNapalmOrder = false;
     wait(12);
     CHECK((guest.latest.player.streakReadyMask & 2u) == 0u);
     CHECK_FALSE(guest.latest.player.ksAirstrike.napalmAiming);
     REQUIRE(host.fieldKs.world.airstrike.napalm.size() == 1u);
     REQUIRE(guest.fieldKs.world.airstrike.napalm.size() == 1u);
     CHECK(host.fieldKs.world.airstrike.napalm[0].owner == guest.slot);
+    CHECK(host.fieldKs.world.airstrike.napalm[0].center.x == doctest::Approx(orderX).epsilon(0.1));
+    CHECK(host.fieldKs.world.airstrike.napalm[0].center.z == doctest::Approx(orderZ).epsilon(0.1));
+    CHECK(host.fieldKs.world.airstrike.napalm[0].dir == doctest::Approx(orderDir).epsilon(0.01));
     CHECK(countKind(host.events, EventKind::NapalmCall) == 1);
     wait(seconds(w->killstreaks.napalm.warningTime) + 12);
     CHECK(countKind(host.events, EventKind::NapalmImpact) == 1);
@@ -1033,8 +1071,8 @@ TEST_CASE("KS Airstrike: Napalm 1.5s real afterburn continues dealing damage aft
     REQUIRE(jug >= 0);
 
     game.mutableState().player.streakReadyMask = 0x2u;
-    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 14.0f});
-    game.step(nb.e(BTN_FIRE));
+    NapalmTablet nb = openNapalmTablet(game, {0.0f, 0.0f, 14.0f}, 0.0f);
+    game.step(nb.confirm());
     REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
 
     // Run until the carpet itself expires.

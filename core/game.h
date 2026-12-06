@@ -32,11 +32,63 @@
 #include "core/random.h"
 #include "core/values.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace milly {
+
+struct DamageLogEntry {
+    std::uint64_t tick = 0;
+    int wave = 0;
+    DownedCause cause = DownedCause::Unknown;
+    EnemyType enemy = EnemyType::Soldier;
+    bool mini = false;
+    float rawDamage = 0.0f;
+    float armorDamage = 0.0f;
+    float healthDamage = 0.0f;
+    float armorBefore = 0.0f;
+    float armorAfter = 0.0f;
+    float hpBefore = 0.0f;
+    float hpAfter = 0.0f;
+    bool lethal = false;
+};
+
+struct DamageSourceTotal {
+    std::string label;
+    float totalDamage = 0.0f;
+    float armorDamage = 0.0f;
+    float healthDamage = 0.0f;
+    int hits = 0;
+};
+
+struct DeathDamageSummary {
+    std::uint32_t seq = 0;
+    std::uint64_t tick = 0;
+    int wave = 0;
+    DownedCause fatalCause = DownedCause::Unknown;
+    EnemyType fatalEnemy = EnemyType::Soldier;
+    bool fatalMini = false;
+    bool fatalDownedOnly = false;
+    float fatalRawDamage = 0.0f;
+    float hpBeforeFatal = 0.0f;
+    float hpMax = 100.0f;
+    float armorBeforeFatal = 0.0f;
+    float armorMax = 0.0f;
+    std::array<ChaosMutator, 2> mutators{ChaosMutator::None, ChaosMutator::None};
+    MidWaveEvent midWaveEvent = MidWaveEvent::None;
+    DuelKind duelKind = DuelKind::None;
+    bool duelActive = false;
+    WaveRisk waveRisk = WaveRisk::None;
+    SpecialWave specialWave = SpecialWave::None;
+    bool overdriveActive = false;
+    bool hardcore = false;
+    std::vector<DamageSourceTotal> recentBySource; // last 600 ticks (10 s), sorted descending by totalDamage
+    std::vector<DamageSourceTotal> waveBySource;   // entire current wave, sorted descending by totalDamage
+    std::vector<DamageLogEntry> lastHits;          // up to last 16 hits chronologically
+};
 
 class Game {
 public:
@@ -276,6 +328,10 @@ public:
 
     std::uint64_t checksum() const;
 
+    // Diagnostic telemetry for client protokoll.txt (excluded from GameState & checksum).
+    const DeathDamageSummary* lastDeathSummary() const;
+    static std::string damageSourceLabel(DownedCause cause, EnemyType enemy, bool mini);
+
 private:
     enum class Ai : std::uint8_t { Search, Investigate, Combat };
     // Who is currently dealing damage: determines what a kill counts toward.
@@ -298,6 +354,7 @@ private:
         EnemyType enemy = EnemyType::Soldier;
         int attackerSlot = -1;     // co-op friendly fire attacker slot (-1 = none)
         bool suppressFeed = false; // true for PvP opponent damage (emits its own PvP kill-feed entry)
+        bool mini = false;         // true when dealt by a Mini-Invasion mini enemy
     };
     struct PlayerDamageScope {
         PlayerDamageContext& target;
@@ -609,6 +666,7 @@ private:
         int savedTempReloadCounter = 0;
         float forbiddenMinigunSpin = 0.0f;
         bool forbiddenMinigunSpinning = false;
+        float forbiddenMinigunSoundCooldown = 0.0f;
         float forbiddenMinigunShotTimer = 0.0f;
         int forbiddenMinigunShotCounter = 0;
 
@@ -621,6 +679,11 @@ private:
         bool dictatorPromptQueued = false;
         int upgradePromptsQueued = 0;
         float clownSurvivorRem = 0.0f;
+
+        // Per-player damage ledger & death summary (excluded from GameState & checksum)
+        std::vector<DamageLogEntry> recentDamageHits;
+        std::vector<DamageSourceTotal> waveDamageBySource;
+        DeathDamageSummary lastDeathReport;
     };
 
     // Co-op: complete state of a player slot (0..9).
@@ -1205,6 +1268,14 @@ private:
     std::uint64_t duelSeqCounter_ = 0;
     int duelLastLeader_ = -1;
     int duelLastFinalSec_ = 6;
+    std::uint64_t simTick_ = 0;
+    std::uint32_t deathReportSeq_ = 0;
+    void recordPlayerDamageLog(const PlayerDamageContext& ctx, float rawDmg, float armorDmg, float hpDmg,
+                               float armorBefore, float armorAfter, float hpBefore, float hpAfter, bool lethal,
+                               bool mergeContinuous = false);
+    void captureDeathDamageSummary(const PlayerDamageContext& ctx, float rawDmg, float armorBefore, float hpBefore,
+                                   bool downedOnly);
+    void clearWaveDamageLogs();
     ChaosMutator dictatorMutatorPending_ = ChaosMutator::None;
 };
 

@@ -211,6 +211,15 @@ void switchScene(AppState& a, double runtime) {
     a.progressPhase = a.world->state().game.waves.phase;
     a.liveYaw = a.world->state().game.player.yaw;
     a.livePitch = a.world->state().game.player.pitch;
+    a.lastLoggedDeathSeq = 0;
+    if (a.o.record && !a.recording.ticks.empty()) {
+        const std::string recFile = a.output + "/recording.txt";
+        if (saveRecording(a.recording, recFile)) {
+            a.recordingSavedThisSession = true;
+            a.log.line("Recording preserved before scene switch: %s (%zu ticks)", recFile.c_str(),
+                       a.recording.ticks.size());
+        }
+    }
     // Recording starts fresh in the new scene.
     a.recording.scene = a.sceneName;
     a.recording.seed = a.seed;

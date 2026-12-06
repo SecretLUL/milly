@@ -43,11 +43,14 @@ TEST_CASE("Workbench practical stats: computed dynamically for all weapons and r
     // Concrete check for M4A1 (naked vs silencer + hollow point):
     const WeaponValues m4Naked = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
     const PracticalStats pNaked = computePracticalStats(values, m4Naked);
-    // M4A1: 28 damage vs 100 HP soldier -> 4 body hits close, 1 headshot close (28 * 3.6 = 100.8).
-    CHECK(pNaked.bodyHitsClose == 4);
-    CHECK(pNaked.headHitsClose == 1);
-    CHECK(pNaked.ttkHead25m == doctest::Approx(0.0f));
-    CHECK(pNaked.ttkBody25m == doctest::Approx(3.0f * (60.0f / m4Naked.fireRate)));
+    // M4A1: 28 damage vs configured soldier HP (120 HP -> 5 body hits close, 2 headshots close).
+    const int expectedBody = std::max(1, static_cast<int>(std::ceil(values.soldier.health / m4Naked.damage - 1.0e-4f)));
+    const int expectedHead =
+        std::max(1, static_cast<int>(std::ceil(values.soldier.health / (m4Naked.damage * m4Naked.headFactor) - 1.0e-4f)));
+    CHECK(pNaked.bodyHitsClose == expectedBody);
+    CHECK(pNaked.headHitsClose == expectedHead);
+    CHECK(pNaked.ttkHead25m == doctest::Approx(static_cast<float>(expectedHead - 1) * (60.0f / m4Naked.fireRate)));
+    CHECK(pNaked.ttkBody25m == doctest::Approx(static_cast<float>(expectedBody - 1) * (60.0f / m4Naked.fireRate)));
     CHECK(pNaked.dps == doctest::Approx(m4Naked.damage * m4Naked.fireRate / 60.0f));
     CHECK(pNaked.hearRangeMeters == doctest::Approx(values.perception.hearRangeShot * m4Naked.loudness));
     CHECK(pNaked.reloadEmpty == doctest::Approx(m4Naked.reloadTime + m4Naked.reloadEmpty));

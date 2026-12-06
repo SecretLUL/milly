@@ -395,16 +395,39 @@ bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAc
     return true;
 }
 
+namespace {
+
+std::int16_t packNapalmCoord16(float meters) {
+    const float clamped = std::isfinite(meters) ? std::clamp(meters, -2000.0f, 2000.0f) : 0.0f;
+    return static_cast<std::int16_t>(std::clamp(std::lround(clamped * 16.0f), -32000l, 32000l));
+}
+
+float unpackNapalmCoord16(std::int16_t v) {
+    return static_cast<float>(v) * (1.0f / 16.0f);
+}
+
+} // namespace
+
 std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
     Writer w(PacketKind::ClientInput);
     const std::uint8_t nHist = static_cast<std::uint8_t>(std::min<std::size_t>(p.history.size(), 3));
-    w.u8(nHist);
+    std::uint8_t header = nHist & 0x03u;
+    if (p.input.hasNapalmOrder) header |= 0x04u;
+    for (std::size_t i = 0; i < nHist; ++i) {
+        if (p.history[i].input.hasNapalmOrder) header |= static_cast<std::uint8_t>(0x08u << i);
+    }
+    w.u8(header);
     w.u32(p.seq);
     w.u32(p.targetTick);
     w.u8(p.targetTickFrac);
     w.u32(p.input.buttons);
     w.f(p.input.yaw);
     w.f(p.input.pitch);
+    if (p.input.hasNapalmOrder) {
+        w.i16(packNapalmCoord16(p.input.napalmX));
+        w.i16(packNapalmCoord16(p.input.napalmZ));
+        w.i16(packAngle16(p.input.napalmDir));
+    }
     for (std::size_t i = 0; i < nHist; ++i) {
         const ClientInputEntry& e = p.history[i];
         w.u32(e.seq);
@@ -413,6 +436,11 @@ std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
         w.u32(e.input.buttons);
         w.f(e.input.yaw);
         w.f(e.input.pitch);
+        if (e.input.hasNapalmOrder) {
+            w.i16(packNapalmCoord16(e.input.napalmX));
+            w.i16(packNapalmCoord16(e.input.napalmZ));
+            w.i16(packAngle16(e.input.napalmDir));
+        }
     }
     if (p.spectatorSlot >= 0) w.i8(p.spectatorSlot);
     return w.buf;
@@ -421,20 +449,40 @@ std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
 bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientInput& p) {
     Reader r(data, size, PacketKind::ClientInput);
     p.spectatorSlot = -1;
-    std::uint8_t nHist = 0;
-    if (!r.u8(nHist) || nHist > 3) return false;
+    p.input = Input{};
+    std::uint8_t header = 0;
+    if (!r.u8(header)) return false;
+    const std::uint8_t nHist = header & 0x03u;
+    if (nHist > 3 || (header & 0xC0u) != 0u) return false;
     if (!r.u32(p.seq) || !r.u32(p.targetTick) || !r.u8(p.targetTickFrac) || !r.u32(p.input.buttons) ||
         !r.f(p.input.yaw) || !r.f(p.input.pitch) ||
         !std::isfinite(p.input.yaw) || !std::isfinite(p.input.pitch)) {
         return false;
     }
+    if ((header & 0x04u) != 0u) {
+        std::int16_t nx = 0, nz = 0, nd = 0;
+        if (!r.i16(nx) || !r.i16(nz) || !r.i16(nd)) return false;
+        p.input.hasNapalmOrder = true;
+        p.input.napalmX = unpackNapalmCoord16(nx);
+        p.input.napalmZ = unpackNapalmCoord16(nz);
+        p.input.napalmDir = unpackAngle16(nd);
+    }
     p.history.resize(nHist);
     for (std::size_t i = 0; i < nHist; ++i) {
         ClientInputEntry& e = p.history[i];
+        e.input = Input{};
         if (!r.u32(e.seq) || !r.u32(e.targetTick) || !r.u8(e.targetTickFrac) || !r.u32(e.input.buttons) ||
             !r.f(e.input.yaw) || !r.f(e.input.pitch) ||
             !std::isfinite(e.input.yaw) || !std::isfinite(e.input.pitch)) {
             return false;
+        }
+        if ((header & static_cast<std::uint8_t>(0x08u << i)) != 0u) {
+            std::int16_t nx = 0, nz = 0, nd = 0;
+            if (!r.i16(nx) || !r.i16(nz) || !r.i16(nd)) return false;
+            e.input.hasNapalmOrder = true;
+            e.input.napalmX = unpackNapalmCoord16(nx);
+            e.input.napalmZ = unpackNapalmCoord16(nz);
+            e.input.napalmDir = unpackAngle16(nd);
         }
     }
     if (r.pos < r.end && !r.i8(p.spectatorSlot)) return false;

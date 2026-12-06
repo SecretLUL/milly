@@ -67,6 +67,32 @@ void drawHudBosses(const HudContext& ctx);
 void drawHudVex(const HudContext& ctx);
 
 // --- New field upgrades & killstreaks (each group in its scene file) ---
+struct NapalmTabletLayout {
+    Rectangle tabletRect{};
+    Rectangle mapRect{};
+    NapalmMapBounds bounds{};
+
+    Vector2 worldToScreen(float wx, float wz) const {
+        const float spanX = std::max(bounds.maxX - bounds.minX, 1.0f);
+        const float spanZ = std::max(bounds.maxZ - bounds.minZ, 1.0f);
+        const float u = (wx - bounds.minX) / spanX;
+        const float v = (wz - bounds.minZ) / spanZ;
+        return {mapRect.x + u * mapRect.width, mapRect.y + v * mapRect.height};
+    }
+    bool insideMap(float sx, float sy) const {
+        return sx >= mapRect.x && sx <= mapRect.x + mapRect.width &&
+               sy >= mapRect.y && sy <= mapRect.y + mapRect.height;
+    }
+    Vec3 screenToWorld(float sx, float sy) const {
+        const float u = std::clamp((sx - mapRect.x) / std::max(mapRect.width, 1.0f), 0.0f, 1.0f);
+        const float v = std::clamp((sy - mapRect.y) / std::max(mapRect.height, 1.0f), 0.0f, 1.0f);
+        return {bounds.minX + u * (bounds.maxX - bounds.minX), 0.0f,
+                bounds.minZ + v * (bounds.maxZ - bounds.minZ)};
+    }
+};
+NapalmTabletLayout computeNapalmTabletLayout(int renderWidth, int renderHeight, float hudScale,
+                                             const NapalmMapBounds& bounds);
+
 void drawHudFieldNew(const HudContext& ctx);     // client/scene_field_new.cpp
 void drawHudKsAirstrike(const HudContext& ctx);  // client/scene_ks_airstrike.cpp
 void drawHudKsTurret(const HudContext& ctx);     // client/scene_ks_turret.cpp

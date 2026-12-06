@@ -938,23 +938,28 @@ TEST_CASE("Events: Mortar designator (Variant A cancel, sky check, roof warning 
     game.stopWaves();
     game.mutableState().player.streakReadyMask = (1u << 1); // Mortar slot ready
 
-    // 1) [5] activates designator without consuming; right-click, [5] again, and weapon swap cancel without consuming.
+    // 1) [5] activates designator without consuming; RMB zooms slightly (does not cancel); [5] again and weapon swap cancel without consuming.
     game.step({BTN_STREAK_2, 0.0f, -0.10f});
     CHECK(game.state().player.mortarAiming);
     CHECK((game.state().player.streakReadyMask & 2u) != 0);
     CHECK(game.state().weapon.shotNumber == 0);
     game.step({0, 0.0f, -0.10f});
 
-    game.step({BTN_AIM, 0.0f, -0.10f});
-    CHECK_FALSE(game.state().player.mortarAiming);
+    // Holding RMB while mortar aiming zooms smoothly via adsRatio without cancelling mortarAiming.
+    runTicks(game, BTN_AIM, 15, 0.0f, -0.10f);
+    CHECK(game.state().player.mortarAiming);
     CHECK((game.state().player.streakReadyMask & 2u) != 0);
-    game.step({0, 0.0f, -0.10f});
+    CHECK(game.state().player.adsRatio == doctest::Approx(1.0f));
+    runTicks(game, 0, 15, 0.0f, -0.10f);
+    CHECK(game.state().player.mortarAiming);
+    CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
 
-    game.step({BTN_STREAK_2, 0.0f, -0.10f});
-    REQUIRE(game.state().player.mortarAiming);
-    game.step({0, 0.0f, -0.10f});
+    // Re-pressing streak key cancels even while zooming and resets adsRatio.
+    runTicks(game, BTN_AIM, 15, 0.0f, -0.10f);
+    REQUIRE(game.state().player.adsRatio > 0.8f);
     game.step({BTN_STREAK_2, 0.0f, -0.10f});
     CHECK_FALSE(game.state().player.mortarAiming);
+    CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
     CHECK((game.state().player.streakReadyMask & 2u) != 0);
     game.step({0, 0.0f, -0.10f});
 

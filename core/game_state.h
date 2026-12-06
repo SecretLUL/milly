@@ -298,6 +298,8 @@ const char* medalId(Medal m);
 MedalTier medalTier(Medal m);
 // Streak name: 2 = Double Kill, 3 = Triple Kill, 4 = Quad Kill, 5 = Rampage, 6+ = Unstoppable.
 const char* streakName(int kills);
+const char* enemyTypeName(EnemyType type);
+const char* downedCauseName(DownedCause cause);
 
 struct ProgressEvent {
     enum class Kind : std::uint8_t {

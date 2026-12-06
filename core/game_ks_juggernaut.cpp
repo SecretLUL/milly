@@ -23,9 +23,15 @@ struct KsJuggernautLogic {
         return gm.eye() + dir * 0.95f + right * 0.14f + Vec3{0.0f, -0.32f, 0.0f};
     }
 
-    // Housekeeping normally handled by handleWeapon(): no ADS, no reload, no laser; recoil and sway decay.
+    static constexpr float ZOOM_TIME = 0.18f;
+    static constexpr float SPIN_SOUND_COOLDOWN = 0.35f;
+    static constexpr float SPINUP_SOUND_MAX_PREV = 0.85f;
+    static constexpr float SPINDOWN_SOUND_MIN_PREV = 0.25f;
+
+    // Housekeeping normally handled by handleWeapon(): no reload, no laser; recoil and sway decay.
+    // Slight RMB zoom is allowed for the minigun (once equipped) and for the mortar laser targeter.
     // No sprinting while in the suit: keeping sprintShotBuffer > 0 prevents movePlayer() from sprinting.
-    static void housekeeping(Game& gm) {
+    static void housekeeping(Game& gm, const Input& e, float equipRem, bool empty) {
         PlayerState& s = gm.s_.player;
         WeaponState& ws = gm.s_.weapon;
         const WeaponValues& w = gm.weapon_;
@@ -33,7 +39,12 @@ struct KsJuggernautLogic {
         gm.p_.sprintShotBuffer = DT;
         gm.p_.breathWant = false;
         s.holdingBreath = false;
-        s.adsRatio = approach(s.adsRatio, 0.0f, DT / 0.12f);
+        const bool mortarZoom = s.mortarAiming && !s.dead && !s.downed && !s.bledOut && !s.mantling &&
+                                s.stunRemaining <= 0.0f && s.sprintRatio < 0.5f;
+        const bool minigunZoom = !s.mortarAiming && gm.actionable() && equipRem <= 0.0f && !empty &&
+                                 s.sprintRatio <= 0.001f && !s.ksAirstrike.napalmAiming && !s.ksTurret.sentryPreview;
+        const bool aiming = (e.buttons & BTN_AIM) != 0 && (mortarZoom || minigunZoom);
+        s.adsRatio = approach(s.adsRatio, aiming ? 1.0f : 0.0f, DT / ZOOM_TIME);
         s.sprintRatio = std::max(s.sprintRatio - DT / 0.20f, 0.0f);
         ws.reloading = false;
         ws.reloadRatio = 0.0f;
@@ -125,7 +136,7 @@ bool Game::ksJuggernautActivate(KillstreakKind kind, int slot) {
     if (j.suitActive) return false;
     const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && p_.knifeTime < 0.0f &&
                       s.grenadeInHand == 0 && s.plateRatio <= 0.0f && s.stimRatio <= 0.0f &&
-                      s.revivingRatio <= 0.0f && !s.mortarAiming;
+                      s.revivingRatio <= 0.0f && !s.mortarAiming && !s.ksAirstrike.napalmAiming;
     if (!free) return false;
     const JuggernautSuitValues& w = KsJuggernautLogic::values(*this);
     j = KsJuggernautPlayer{};
@@ -194,8 +205,9 @@ bool Game::ksJuggernautWeapon(const Input& e) {
     if (!j.suitActive) return false;
     KsJuggernautPlayerInternal& in = p_.ksJuggernaut;
     const JuggernautSuitValues& w = KsJuggernautLogic::values(*this);
-    KsJuggernautLogic::housekeeping(*this);
+    KsJuggernautLogic::housekeeping(*this, e, in.equipRem, in.emptyRem >= 0.0f);
 
+    in.spinSoundCooldown = std::max(in.spinSoundCooldown - DT, 0.0f);
     const bool trigger = (e.buttons & BTN_FIRE) != 0;
     const bool wants = trigger && KsJuggernautLogic::canFire(*this, in.equipRem, in.emptyRem >= 0.0f);
     const float prev = j.spinUp;
@@ -203,11 +215,17 @@ bool Game::ksJuggernautWeapon(const Input& e) {
     else j.spinUp = std::max(j.spinUp - DT / std::max(w.spindownTime, DT), 0.0f);
     if (wants && !in.spinning) {
         in.spinning = true;
-        emit(EventKind::MinigunSpinup, KsJuggernautLogic::muzzle(*this, lookDirection(s.yaw, s.pitch)));
+        if (prev < KsJuggernautLogic::SPINUP_SOUND_MAX_PREV && in.spinSoundCooldown <= 0.0f) {
+            in.spinSoundCooldown = KsJuggernautLogic::SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpinup, KsJuggernautLogic::muzzle(*this, lookDirection(s.yaw, s.pitch)), prev);
+        }
     } else if (!wants && in.spinning) {
         in.spinning = false;
-        emit(EventKind::MinigunSpindown, KsJuggernautLogic::muzzle(*this, lookDirection(s.yaw, s.pitch)),
-             std::max(prev, 0.05f));
+        if (prev > KsJuggernautLogic::SPINDOWN_SOUND_MIN_PREV && in.spinSoundCooldown <= 0.0f) {
+            in.spinSoundCooldown = KsJuggernautLogic::SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpindown, KsJuggernautLogic::muzzle(*this, lookDirection(s.yaw, s.pitch)),
+                 std::max(prev, 0.05f));
+        }
     }
 
     j.firing = false;
@@ -280,7 +298,8 @@ bool Game::ksJuggernautClientPrediction(const Input& e) {
         p_.pumpTimer = -1.0f;
     }
     in.clientEquipRem = std::max(in.clientEquipRem - DT, 0.0f);
-    KsJuggernautLogic::housekeeping(*this);
+    in.clientSpinSoundCooldown = std::max(in.clientSpinSoundCooldown - DT, 0.0f);
+    KsJuggernautLogic::housekeeping(*this, e, in.clientEquipRem, j.ammo <= 0);
 
     const bool trigger = (e.buttons & BTN_FIRE) != 0;
     const bool wants = trigger && KsJuggernautLogic::canFire(*this, in.clientEquipRem, false);
@@ -295,10 +314,16 @@ bool Game::ksJuggernautClientPrediction(const Input& e) {
     }
     if (wants && !in.clientSpinning) {
         in.clientSpinning = true;
-        emit(EventKind::MinigunSpinup, KsJuggernautLogic::muzzle(*this, look));
+        if (prev < KsJuggernautLogic::SPINUP_SOUND_MAX_PREV && in.clientSpinSoundCooldown <= 0.0f) {
+            in.clientSpinSoundCooldown = KsJuggernautLogic::SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpinup, KsJuggernautLogic::muzzle(*this, look), prev);
+        }
     } else if (!wants && in.clientSpinning) {
         in.clientSpinning = false;
-        emit(EventKind::MinigunSpindown, KsJuggernautLogic::muzzle(*this, look), std::max(prev, 0.05f));
+        if (prev > KsJuggernautLogic::SPINDOWN_SOUND_MIN_PREV && in.clientSpinSoundCooldown <= 0.0f) {
+            in.clientSpinSoundCooldown = KsJuggernautLogic::SPIN_SOUND_COOLDOWN;
+            emit(EventKind::MinigunSpindown, KsJuggernautLogic::muzzle(*this, look), std::max(prev, 0.05f));
+        }
     }
     bool firing = false;
     if (wants && in.clientSpinUp >= 1.0f) {

@@ -373,6 +373,7 @@ void Game::step(const Input& input) {
     events_.clear();
     progress_.clear();
     sounds_.clear();
+    ++simTick_;
 
     if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
         return;
@@ -710,7 +711,10 @@ void Game::movePlayer(const Input& in) {
         float target = w.walkSpeed;
         if (crouched) target = w.crouchSpeed;
         else if (wantsSprint) target = w.sprintSpeed;
-        const float aimSpeed = std::clamp(w.adsSpeedFactor * weapon_.adsMoveSpeedFactor, 0.25f, 1.05f);
+        const bool customZoomMode = p.mortarAiming || p.ksJuggernaut.suitActive ||
+                                    p.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+        const float aimSpeed = customZoomMode ? 0.88f
+                                              : std::clamp(w.adsSpeedFactor * weapon_.adsMoveSpeedFactor, 0.25f, 1.05f);
         float weaponSpeed = weapon_.moveSpeedFactor;
         if (p.knifeEquipped) {
             float knifeBuffSpeed = 1.0f;
@@ -889,13 +893,30 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     if (p.dead || p.downed || p.bledOut || damage <= 0.0f) return;
     s_.hud.damage.push_back({yawTo(p.pos, fromPos), 0.0f});
     if (invulnerable_ || fieldNewDamageShield() || p.overdrive.godModeRemaining > 0.0f) return;
+
+    const float armorBefore = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+    const float hpBefore = p.health;
     // Skeleton 29.11.2026 (group "juggernaut"): suit & bonus armor absorb first.
+    const float rawBeforeSuit = damage;
     damage = ksJuggernautDamage(damage);
-    if (damage <= 0.0f) return;
+    const float suitAbsorbed = std::max(rawBeforeSuit - damage, 0.0f);
+    if (damage <= 0.0f) {
+        const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+        recordPlayerDamageLog(playerDamage_, rawBeforeSuit, suitAbsorbed, 0.0f, armorBefore, armorAfter, hpBefore,
+                              p.health, false);
+        return;
+    }
     // Co-op revive protection: helper and revived player take less (or no) damage briefly.
     if (p.reviveShieldRemaining > 0.0f) {
         damage *= std::clamp(values_->coop.reviveShieldFactor, 0.0f, 1.0f);
-        if (damage <= 0.0f) return;
+        if (damage <= 0.0f) {
+            if (suitAbsorbed > 0.0f) {
+                const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+                recordPlayerDamageLog(playerDamage_, rawBeforeSuit, suitAbsorbed, 0.0f, armorBefore, armorAfter,
+                                      hpBefore, p.health, false);
+            }
+            return;
+        }
     }
     p_.withoutHit = 0.0f;
     p_.waveDamageTaken = true;
@@ -906,19 +927,21 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         playerDamage_.cause != DownedCause::ToxicFog &&
         playerDamage_.cause != DownedCause::Bloodlust) {
         if (p_.oneShotGraceRem > 0.0f) return;
-        p_.oneShotGraceRem = 0.15f;
+        p_.oneShotGraceRem = 0.70f;
         const int hits = std::max(values_->overdrive.oneshotPlayerHits, 1);
         damage = std::max(p.healthMax / static_cast<float>(hits), 1.0f);
     }
+    const float rawEffective = suitAbsorbed + damage;
+    float plateAbsorbed = 0.0f;
     // Armor absorbs first (M3). If a plate breaks, you hear it.
     if (!bypassArmor && p.armor > 0.0f) {
         const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
         const float perPlate = std::max(values_->armor.pointsPerPlate * armorFactor, 1.0f);
         const float before = p.armor;
-        const float absorbed = std::min(p.armor, damage);
-        p.armor -= absorbed;
-        damage -= absorbed;
-        s_.hud.damageTaken += absorbed;
+        plateAbsorbed = std::min(p.armor, damage);
+        p.armor -= plateAbsorbed;
+        damage -= plateAbsorbed;
+        s_.hud.damageTaken += plateAbsorbed;
         if (std::ceil(before / perPlate - 1.0e-4f) > std::ceil(p.armor / perPlate - 1.0e-4f)) {
             emit(EventKind::PlateBreak, p.pos);
         }
@@ -931,6 +954,9 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         if (damage <= 0.0f) {
             s_.hud.damageFlash = std::max(s_.hud.damageFlash, 0.5f);
             emit(EventKind::PlayerDamage, p.pos, 0.6f);
+            const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+            recordPlayerDamageLog(playerDamage_, rawEffective, suitAbsorbed + plateAbsorbed, 0.0f, armorBefore,
+                                  armorAfter, hpBefore, p.health, false);
             return;
         }
     }
@@ -940,8 +966,24 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
     s_.hud.damageFlash = 1.0f;
     emit(EventKind::PlayerDamage, p.pos);
     // Skeleton 29.11.2026 (group "field"): emergency adrenaline can prevent down/death.
-    if (p.health <= 0.0f && fieldNewBeforeDownOrDeath()) return;
-    if (p.health <= 0.0f && tryOverdriveFreeSelfRevive()) return;
+    if (p.health <= 0.0f && fieldNewBeforeDownOrDeath()) {
+        const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+        recordPlayerDamageLog(playerDamage_, rawEffective, suitAbsorbed + plateAbsorbed,
+                              std::max(hpBefore - p.health, 0.0f), armorBefore, armorAfter, hpBefore, p.health, false);
+        return;
+    }
+    if (p.health <= 0.0f && tryOverdriveFreeSelfRevive()) {
+        const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+        recordPlayerDamageLog(playerDamage_, rawEffective, suitAbsorbed + plateAbsorbed,
+                              std::max(hpBefore - p.health, 0.0f), armorBefore, armorAfter, hpBefore, p.health, false);
+        return;
+    }
+    const bool lethal = (p.health <= 0.0f);
+    const float hpAfterClamped = lethal ? 0.0f : p.health;
+    const float armorAfter = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
+    recordPlayerDamageLog(playerDamage_, rawEffective, suitAbsorbed + plateAbsorbed,
+                          std::max(hpBefore - hpAfterClamped, 0.0f), armorBefore, armorAfter, hpBefore,
+                          hpAfterClamped, lethal);
     if (p.health <= 0.0f) {
         p.health = 0.0f;
         p.reviveShieldRemaining = 0.0f;
@@ -983,6 +1025,7 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
             emit(EventKind::PlayerDowned, p.pos);
             events_.back().value = static_cast<int>(playerDamage_.cause);
             pushPlayerDownedFeed(activePlayer_, false, playerDamage_);
+            captureDeathDamageSummary(playerDamage_, rawEffective, armorBefore, hpBefore, true);
             return;
         }
         p.dead = true;
@@ -990,7 +1033,171 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         emit(EventKind::PlayerDeath, p.pos);
         events_.back().value = static_cast<int>(playerDamage_.cause);
         pushPlayerDownedFeed(activePlayer_, true, playerDamage_);
+        captureDeathDamageSummary(playerDamage_, rawEffective, armorBefore, hpBefore, false);
     }
+}
+
+std::string Game::damageSourceLabel(DownedCause cause, EnemyType enemy, bool mini) {
+    switch (cause) {
+    case DownedCause::EnemyGunfire:
+    case DownedCause::EnemyMelee:
+    case DownedCause::EnemyGrenade:
+    case DownedCause::EnemyBomber:
+    case DownedCause::EnemyFlamethrower:
+    case DownedCause::EnemyPyroTank:
+    case DownedCause::EnemyShuriken:
+    case DownedCause::EnemyEmp:
+    case DownedCause::EnemySentry:
+    case DownedCause::EnemyFire:
+    case DownedCause::VexLaser:
+    case DownedCause::VexRocket:
+    case DownedCause::VexShockwave:
+    case DownedCause::VexNapalm:
+        return (mini ? std::string("Mini-") : std::string()) + enemyTypeName(enemy);
+    case DownedCause::Barrel:
+    case DownedCause::SelfGrenade:
+    case DownedCause::SelfFire:
+    case DownedCause::SelfC4:
+    case DownedCause::SelfClaymore:
+    case DownedCause::SelfLauncher:
+    case DownedCause::SelfRocket:
+    case DownedCause::SelfMortar:
+    case DownedCause::SelfNapalm:
+    case DownedCause::FriendlyFire:
+    case DownedCause::BledOut:
+    case DownedCause::ToxicFog:
+    case DownedCause::ArtilleryPanic:
+    case DownedCause::Bloodlust:
+    case DownedCause::Unknown:
+        return std::string(downedCauseName(cause));
+    }
+    return std::string(downedCauseName(cause));
+}
+
+void Game::recordPlayerDamageLog(const PlayerDamageContext& ctx, float rawDmg, float armorDmg, float hpDmg,
+                                 float armorBefore, float armorAfter, float hpBefore, float hpAfter, bool lethal,
+                                 bool mergeContinuous) {
+    if (rawDmg <= 0.0f && armorDmg <= 0.0f && hpDmg <= 0.0f) return;
+    const std::string lbl = damageSourceLabel(ctx.cause, ctx.enemy, ctx.mini);
+    const float totalTaken = armorDmg + hpDmg;
+    bool mergedHit = false;
+    if (mergeContinuous && !lethal && !p_.recentDamageHits.empty()) {
+        DamageLogEntry& prev = p_.recentDamageHits.back();
+        if (!prev.lethal && prev.cause == ctx.cause && prev.enemy == ctx.enemy && prev.mini == ctx.mini &&
+            prev.wave == s_.waves.wave && (simTick_ - prev.tick) <= 15u) {
+            prev.tick = simTick_;
+            prev.rawDamage += rawDmg;
+            prev.armorDamage += armorDmg;
+            prev.healthDamage += hpDmg;
+            prev.armorAfter = armorAfter;
+            prev.hpAfter = hpAfter;
+            mergedHit = true;
+        }
+    }
+    if (!mergedHit) {
+        DamageLogEntry e;
+        e.tick = simTick_;
+        e.wave = s_.waves.wave;
+        e.cause = ctx.cause;
+        e.enemy = ctx.enemy;
+        e.mini = ctx.mini;
+        e.rawDamage = rawDmg;
+        e.armorDamage = armorDmg;
+        e.healthDamage = hpDmg;
+        e.armorBefore = armorBefore;
+        e.armorAfter = armorAfter;
+        e.hpBefore = hpBefore;
+        e.hpAfter = hpAfter;
+        e.lethal = lethal;
+        p_.recentDamageHits.push_back(e);
+        if (p_.recentDamageHits.size() > 128u) {
+            p_.recentDamageHits.erase(p_.recentDamageHits.begin());
+        }
+    }
+
+    auto it = std::find_if(p_.waveDamageBySource.begin(), p_.waveDamageBySource.end(),
+                           [&](const DamageSourceTotal& dst) { return dst.label == lbl; });
+    if (it == p_.waveDamageBySource.end()) {
+        p_.waveDamageBySource.push_back({lbl, totalTaken, armorDmg, hpDmg, 1});
+    } else {
+        it->totalDamage += totalTaken;
+        it->armorDamage += armorDmg;
+        it->healthDamage += hpDmg;
+        if (!mergedHit) ++it->hits;
+    }
+}
+
+void Game::captureDeathDamageSummary(const PlayerDamageContext& ctx, float rawDmg, float armorBefore, float hpBefore,
+                                     bool downedOnly) {
+    DeathDamageSummary rep;
+    rep.seq = ++deathReportSeq_;
+    rep.tick = simTick_;
+    rep.wave = s_.waves.wave;
+    rep.fatalCause = ctx.cause;
+    rep.fatalEnemy = ctx.enemy;
+    rep.fatalMini = ctx.mini;
+    rep.fatalDownedOnly = downedOnly;
+    rep.fatalRawDamage = rawDmg;
+    rep.hpBeforeFatal = hpBefore;
+    rep.hpMax = s_.player.healthMax;
+    rep.armorBeforeFatal = armorBefore;
+    rep.armorMax = s_.player.armorMax + (s_.player.ksJuggernaut.suitActive ? s_.player.ksJuggernaut.armorMax : 0.0f);
+    rep.mutators = s_.overdrive.mutators;
+    rep.midWaveEvent = s_.overdrive.midWaveEvent;
+    rep.duelKind = s_.overdrive.duelKind;
+    rep.duelActive = s_.overdrive.duelActive;
+    rep.waveRisk = s_.waves.riskActive;
+    rep.specialWave = s_.waves.specialActive;
+    rep.overdriveActive = s_.overdrive.active;
+    rep.hardcore = s_.waves.hardcore;
+
+    for (const DamageLogEntry& e : p_.recentDamageHits) {
+        if (e.tick + 600u < simTick_) continue;
+        const std::string lbl = damageSourceLabel(e.cause, e.enemy, e.mini);
+        const float dmg = e.armorDamage + e.healthDamage;
+        auto it = std::find_if(rep.recentBySource.begin(), rep.recentBySource.end(),
+                               [&](const DamageSourceTotal& dst) { return dst.label == lbl; });
+        if (it == rep.recentBySource.end()) {
+            rep.recentBySource.push_back({lbl, dmg, e.armorDamage, e.healthDamage, 1});
+        } else {
+            it->totalDamage += dmg;
+            it->armorDamage += e.armorDamage;
+            it->healthDamage += e.healthDamage;
+            ++it->hits;
+        }
+    }
+    auto sortTotals = [](std::vector<DamageSourceTotal>& v) {
+        std::sort(v.begin(), v.end(), [](const DamageSourceTotal& a, const DamageSourceTotal& b) {
+            if (a.totalDamage != b.totalDamage) return a.totalDamage > b.totalDamage;
+            return a.label < b.label;
+        });
+    };
+    sortTotals(rep.recentBySource);
+
+    rep.waveBySource = p_.waveDamageBySource;
+    sortTotals(rep.waveBySource);
+
+    const std::size_t nHits = p_.recentDamageHits.size();
+    const std::size_t startIdx = (nHits > 16u) ? (nHits - 16u) : 0u;
+    rep.lastHits.assign(p_.recentDamageHits.begin() + static_cast<std::ptrdiff_t>(startIdx), p_.recentDamageHits.end());
+    p_.lastDeathReport = std::move(rep);
+}
+
+void Game::clearWaveDamageLogs() {
+    auto clearOne = [](PlayerInternal& pi) {
+        pi.recentDamageHits.clear();
+        pi.waveDamageBySource.clear();
+    };
+    clearOne(p_);
+    if (coopActive_) {
+        for (PlayerSlot& sl : slots_) {
+            clearOne(sl.internal);
+        }
+    }
+}
+
+const DeathDamageSummary* Game::lastDeathSummary() const {
+    return p_.lastDeathReport.seq > 0 ? &p_.lastDeathReport : nullptr;
 }
 
 void Game::pushPlayerDownedFeed(int victimSlot, bool lethalDeath, const PlayerDamageContext& ctx) {
@@ -1046,6 +1253,9 @@ void Game::restart() {
     resetPlayerOverdriveInternal(p_);
     p_.downedBackupPistolActive = false;
     p_.weaponBeforeDown = 0;
+    p_.recentDamageHits.clear();
+    p_.waveDamageBySource.clear();
+    p_.lastDeathReport = DeathDamageSummary{};
     computeWeapons();
 
     const int shotsSoFar = s_.weapon.shotNumber; // counter persists across death

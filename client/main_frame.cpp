@@ -181,10 +181,22 @@ void appendFrameExtras(AppState& a, const FrameContext& f, const HudExtras& hudE
                        ? state.game.spectator.player.adsRatio
                        : f.spectatorTargetPtr->adsRatio)
                 : 0.0f;
+        const PlayerState& ownPs = state.game.player;
+        const bool ownNoOptic = ownPs.knifeEquipped || ownPs.mortarAiming || ownPs.ksAirstrike.napalmAiming ||
+                                ownPs.ksJuggernaut.suitActive ||
+                                ownPs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
+        const bool spectatorNoOptic =
+            (a.online.spectatorFirstPerson && f.spectatorTargetPtr) &&
+            ((state.game.spectator.active && state.game.spectator.slot == f.spectatorTargetPtr->slot)
+                 ? (state.game.spectator.player.knifeEquipped || state.game.spectator.player.mortarAiming ||
+                    state.game.spectator.player.ksAirstrike.napalmAiming ||
+                    state.game.spectator.player.ksJuggernaut.suitActive ||
+                    state.game.spectator.player.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun)
+                 : (f.spectatorTargetPtr->knifeEquipped || (f.spectatorTargetPtr->ksJuggernautBits & 1u) != 0u));
         // No flying casings when looking through a scope (including 1st-person spectator).
         const bool throughOptic =
-            (a.world->weapon() && opticImageRatio(*a.world->weapon(), state.game.player.adsRatio) >= 0.6f) ||
-            (a.online.spectatorFirstPerson && hudExtras.hasSpectatorWeapon &&
+            (a.world->weapon() && !ownNoOptic && opticImageRatio(*a.world->weapon(), ownPs.adsRatio) >= 0.6f) ||
+            (a.online.spectatorFirstPerson && hudExtras.hasSpectatorWeapon && !spectatorNoOptic &&
              opticImageRatio(hudExtras.spectatorWeapon, spectatorAdsRatio) >= 0.6f);
         a.effects->draw(f.visualTime, a.frame.world, !throughOptic);
         a.stats.effectBoxesInFrame = static_cast<int>(a.frame.world.size() - beforeEffects);

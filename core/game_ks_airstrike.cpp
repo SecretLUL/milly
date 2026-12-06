@@ -1,4 +1,4 @@
-// Jammer Pulse (EMP flyover, 6 kills) and Napalm Strike (10 kills, laser-designated like mortar) killstreaks.
+// Jammer Pulse (EMP flyover, 6 kills) and Napalm Strike (11 kills, tactical map tablet) killstreaks.
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -80,6 +80,32 @@ Vec3 napalmCellCenter(const NapalmZone& z, int i, int j) {
     return {z.center.x + along * dx - across * dz, z.center.y, z.center.z + along * dz + across * dx};
 }
 
+NapalmMapBounds napalmMapBounds(const Map& map) {
+    // Industrial Compound: exact playable yard inside the perimeter fence ([-60, +60] x [-45, +45]).
+    if (map.waves && !map.buildings.empty()) {
+        return {-industrial::FENCE_X, industrial::FENCE_X, -industrial::FENCE_Z, industrial::FENCE_Z};
+    }
+    // Derive bounds from floor blocks (inset by 5 m matching addFloorAndPerimeter) or wall extents for other/test maps.
+    bool hasFloor = false;
+    float minX = 1.0e9f, maxX = -1.0e9f, minZ = 1.0e9f, maxZ = -1.0e9f;
+    for (const Block& b : map.blocks) {
+        if (b.kind != BlockKind::Floor) continue;
+        const float hx = 0.5f * std::fabs(b.size.x);
+        const float hz = 0.5f * std::fabs(b.size.z);
+        minX = std::min(minX, b.center.x - hx);
+        maxX = std::max(maxX, b.center.x + hx);
+        minZ = std::min(minZ, b.center.z - hz);
+        maxZ = std::max(maxZ, b.center.z + hz);
+        hasFloor = true;
+    }
+    if (hasFloor && (maxX - minX) > 12.0f && (maxZ - minZ) > 12.0f) {
+        const float insetX = (maxX - minX) > 20.0f ? 5.0f : 1.0f;
+        const float insetZ = (maxZ - minZ) > 20.0f ? 5.0f : 1.0f;
+        return {minX + insetX, maxX - insetX, minZ + insetZ, maxZ - insetZ};
+    }
+    return {-40.0f, 40.0f, -40.0f, 40.0f};
+}
+
 bool jamPulseAffected(const KsAirstrikeWorld& w, std::size_t enemy) {
     return maskBit(w.jammerMask, enemy);
 }
@@ -131,25 +157,11 @@ void KsAirstrikeLogic::updateTarget(Game& game) {
         k.napalmRoofBlocked = false;
         return;
     }
-    const NapalmValues& nw = game.values_->killstreaks.napalm;
+    const NapalmMapBounds b = napalmMapBounds(game.map_);
+    k.napalmTargetPos = {std::clamp(s.pos.x, b.minX, b.maxX), s.pos.y, std::clamp(s.pos.z, b.minZ, b.maxZ)};
     k.napalmDir = s.yaw;
-    const Vec3 look = lookDirection(s.yaw, s.pitch);
-    const RayHit hit = game.physics_.raycast(game.eye(), look, std::max(nw.targetRange, 5.0f));
-    if (!hit.hit || hit.distance < 2.0f) {
-        k.napalmTargetValid = false;
-        k.napalmRoofBlocked = false;
-        return;
-    }
-    Vec3 target = hit.pos;
-    if (hit.normal.y < 0.45f) {
-        const Vec3 inFront = hit.pos + hit.normal * 0.25f + Vec3{0.0f, 0.45f, 0.0f};
-        const RayHit ground = game.physics_.raycast(inFront, Vec3{0.0f, -1.0f, 0.0f}, 24.0f);
-        if (ground.hit) target = ground.pos;
-    }
-    k.napalmTargetPos = target;
     k.napalmTargetValid = true;
-    const RayHit sky = game.physics_.raycast(target + Vec3{0.0f, 0.35f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, 50.0f);
-    k.napalmRoofBlocked = sky.hit;
+    k.napalmRoofBlocked = false;
 }
 
 void KsAirstrikeLogic::endAiming(Game& game, float cooldown) {
@@ -229,7 +241,7 @@ bool KsAirstrikeLogic::handleAiming(Game& game, const Input& e) {
         return true;
     }
     const std::uint32_t prev = game.p_.prevButtons;
-    if (newlyPressed(e.buttons, prev, BTN_FIELD_UPGRADE) &&
+    if (!s.ksJuggernaut.suitActive && newlyPressed(e.buttons, prev, BTN_FIELD_UPGRADE) &&
         (s.fieldCharge >= 0.999f || game.p_.ksAirstrike.prevFieldCharge - s.fieldCharge > 0.5f)) {
         endAiming(game, 0.0f);
         return false;
@@ -254,13 +266,19 @@ bool KsAirstrikeLogic::handleAiming(Game& game, const Input& e) {
         game.emit(EventKind::WeaponDraw, game.eye());
         return true;
     }
-    if (newlyPressed(e.buttons, prev, BTN_FIRE)) {
-        const KsAirstrikePlayer& k = s.ksAirstrike;
-        if (k.napalmTargetValid && !k.napalmRoofBlocked) {
-            confirm(game, slot);
-        } else {
-            game.emit(EventKind::DryFire, game.eye());
-        }
+    if (e.hasNapalmOrder) {
+        const NapalmMapBounds b = napalmMapBounds(game.map_);
+        const float tx = std::clamp(std::isfinite(e.napalmX) ? e.napalmX : s.pos.x, b.minX, b.maxX);
+        const float tz = std::clamp(std::isfinite(e.napalmZ) ? e.napalmZ : s.pos.z, b.minZ, b.maxZ);
+        const float dir = std::isfinite(e.napalmDir) ? e.napalmDir : s.yaw;
+        float ty = 0.0f;
+        const RayHit ground = game.physics_.raycast(Vec3{tx, 35.0f, tz}, Vec3{0.0f, -1.0f, 0.0f}, 70.0f);
+        if (ground.hit) ty = ground.pos.y;
+        s.ksAirstrike.napalmTargetPos = {tx, ty, tz};
+        s.ksAirstrike.napalmDir = dir;
+        s.ksAirstrike.napalmTargetValid = true;
+        s.ksAirstrike.napalmRoofBlocked = false;
+        confirm(game, slot);
     }
     return true;
 }
@@ -560,7 +578,8 @@ void Game::ksAirstrikeClientPrediction(const Input& e) {
             KsAirstrikeLogic::endAiming(*this, 0.0f);
             return;
         }
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_FIELD_UPGRADE) && s.fieldCharge >= 0.999f) {
+        if (!s.ksJuggernaut.suitActive && newlyPressed(e.buttons, p_.prevButtons, BTN_FIELD_UPGRADE) &&
+            s.fieldCharge >= 0.999f) {
             KsAirstrikeLogic::endAiming(*this, 0.0f);
             return;
         }
@@ -578,12 +597,8 @@ void Game::ksAirstrikeClientPrediction(const Input& e) {
             emit(EventKind::WeaponDraw, eye());
             return;
         }
-        if (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE)) {
-            if (k.napalmTargetValid && !k.napalmRoofBlocked) {
-                KsAirstrikeLogic::endAiming(*this, 0.25f);
-            } else {
-                emit(EventKind::DryFire, eye());
-            }
+        if (e.hasNapalmOrder) {
+            KsAirstrikeLogic::endAiming(*this, 0.25f);
         }
         return;
     }

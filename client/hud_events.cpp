@@ -1000,7 +1000,7 @@ void drawMortarDanger(const HudContext& ctx) {
 // 8. Mortar targeter laser HUD (laser reticle, distance, roof warning & control bar)
 void drawMortarTargeter(const HudContext& ctx) {
     const PlayerState& ps = ctx.s.player;
-    if (ps.dead || ps.downed || ps.bledOut || !ps.mortarAiming) return;
+    if (ps.dead || ps.downed || ps.bledOut || !ps.mortarAiming || ps.ksAirstrike.napalmAiming) return;
 
     Icons& ico = icons();
     const float m = ctx.m;
@@ -1071,9 +1071,22 @@ void drawMortarTargeter(const HudContext& ctx) {
 
     // Control bar bottom-center
     const std::string kFire = keyFor(ctx.extras, KeyAction::Fire);
-    const std::string kCancel = keyFor(ctx.extras, KeyAction::Aim);
+    const std::string kZoom = keyFor(ctx.extras, KeyAction::Aim);
+    KeyAction mortarCancelAction = KeyAction::Weapon1;
+    static constexpr std::array<KeyAction, KILLSTREAK_SLOTS> STREAK_ACTIONS = {
+        KeyAction::Killstreak1,
+        KeyAction::Killstreak2,
+        KeyAction::Killstreak3,
+    };
+    for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
+        if (ctx.extras.killstreaks[static_cast<std::size_t>(i)] == KillstreakKind::MortarStrike) {
+            mortarCancelAction = STREAK_ACTIONS[static_cast<std::size_t>(i)];
+            break;
+        }
+    }
+    const std::string kCancel = keyFor(ctx.extras, mortarCancelAction);
     const std::string ctrlTxt =
-        Tf("events.call_in_cancel", "[{0}] Call in  ·  [{1}] Cancel", {kFire, kCancel});
+        Tf("events.call_in_zoom_cancel", "[{0}] Call in  ·  [{1}] Zoom  ·  [{2}] Cancel", {kFire, kZoom, kCancel});
     const float gb = 0.86f * ctx.smallFont;
     const float icoH = std::round(20.0f * m);
     const float tw = ctx.hud.textWidth(ctrlTxt, gb);

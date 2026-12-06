@@ -224,13 +224,42 @@ TEST_CASE("ENet MTU budget: fixed-layout packets match wire-size constants and s
         e.input = ci.input;
         ci.history.push_back(e);
     }
+    // Normal ticks (no Napalm order): 0 extra wire bytes (87 B).
+    const auto ciNormalRaw = packClientInput(ci);
+    CHECK(ciNormalRaw.size() == 87u);
+    checkUnderMtu("ClientInput (normal ticks, 3 history + spectator)", ciNormalRaw);
+    PacketClientInput ciNormalOut;
+    REQUIRE(unpackClientInput(ciNormalRaw.data(), ciNormalRaw.size(), ciNormalOut));
+    CHECK_FALSE(ciNormalOut.input.hasNapalmOrder);
+    CHECK(ciNormalOut.history.size() == 3);
+    CHECK(ciNormalOut.spectatorSlot == MAX_COOP_PLAYERS - 1);
+
+    // Worst-case ticks (Napalm tactical map order in current + all 3 history entries): 111 B.
+    ci.input.hasNapalmOrder = true;
+    ci.input.napalmX = -42.5f;
+    ci.input.napalmZ = 31.25f;
+    ci.input.napalmDir = 1.15f;
+    for (ClientInputEntry& e : ci.history) {
+        e.input.hasNapalmOrder = true;
+        e.input.napalmX = 18.75f;
+        e.input.napalmZ = -24.0f;
+        e.input.napalmDir = -0.65f;
+    }
     const auto ciRaw = packClientInput(ci);
     CHECK(ciRaw.size() == NET_WIRE_CLIENT_INPUT_MAX_BYTES);
-    checkUnderMtu("ClientInput (max 3 history + spectator)", ciRaw);
+    checkUnderMtu("ClientInput (max 3 history + napalm orders + spectator)", ciRaw);
     PacketClientInput ciOut;
     REQUIRE(unpackClientInput(ciRaw.data(), ciRaw.size(), ciOut));
     CHECK(ciOut.history.size() == 3);
     CHECK(ciOut.spectatorSlot == MAX_COOP_PLAYERS - 1);
+    CHECK(ciOut.input.hasNapalmOrder);
+    CHECK(ciOut.input.napalmX == doctest::Approx(-42.5f).epsilon(0.07));
+    CHECK(ciOut.input.napalmZ == doctest::Approx(31.25f).epsilon(0.07));
+    CHECK(ciOut.input.napalmDir == doctest::Approx(1.15f).epsilon(0.001));
+    CHECK(ciOut.history[0].input.hasNapalmOrder);
+    CHECK(ciOut.history[0].input.napalmX == doctest::Approx(18.75f).epsilon(0.07));
+    CHECK(ciOut.history[0].input.napalmZ == doctest::Approx(-24.0f).epsilon(0.07));
+    CHECK(ciOut.history[0].input.napalmDir == doctest::Approx(-0.65f).epsilon(0.001));
 }
 
 TEST_CASE("ENet MTU budget: worst-case PacketSnapshot scenarios stay strictly under 1350 B") {

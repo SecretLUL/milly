@@ -73,6 +73,11 @@ struct Input {
     std::uint32_t buttons = 0;
     float yaw = 0.0f;   // horizontal look angle (radians)
     float pitch = 0.0f; // vertical look angle (radians)
+    // Tactical map strike order (Napalm tablet, Protocol v20+): 0 extra wire bytes when false.
+    bool hasNapalmOrder = false;
+    float napalmX = 0.0f;   // world X target coordinate (meters)
+    float napalmZ = 0.0f;   // world Z target coordinate (meters)
+    float napalmDir = 0.0f; // carpet flight yaw (radians)
 
     bool operator==(const Input&) const = default;
 };

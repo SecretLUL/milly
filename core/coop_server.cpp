@@ -1074,6 +1074,12 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 c.inputQueue.pop_front();
                 c.inputQueue.front().input.buttons =
                     mergeInputChoice(c.inputQueue.front().input.buttons, old.input.buttons & ACTION_KEYS);
+                if (old.input.hasNapalmOrder && !c.inputQueue.front().input.hasNapalmOrder) {
+                    c.inputQueue.front().input.hasNapalmOrder = true;
+                    c.inputQueue.front().input.napalmX = old.input.napalmX;
+                    c.inputQueue.front().input.napalmZ = old.input.napalmZ;
+                    c.inputQueue.front().input.napalmDir = old.input.napalmDir;
+                }
             }
         }
     }

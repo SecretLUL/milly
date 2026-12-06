@@ -1138,6 +1138,7 @@ void Game::handleKillstreaks(const Input& e) {
         s.mortarAiming = false;
         s.mortarTargetValid = false;
         s.mortarRoofBlocked = false;
+        s.adsRatio = 0.0f;
         if (cooldown > 0.0f) p_.equipmentCooldown = std::max(p_.equipmentCooldown, cooldown);
     };
 
@@ -1162,7 +1163,6 @@ void Game::handleKillstreaks(const Input& e) {
         updateMortarTarget();
 
         const bool cancel =
-            newlyPressed(e.buttons, p_.prevButtons, BTN_AIM) ||
             newlyPressed(e.buttons, p_.prevButtons, STREAK_KEYS[static_cast<std::size_t>(mortarSlot)]) ||
             newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_1) ||
             newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_2) ||

@@ -877,6 +877,7 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                     const std::array<std::uint8_t, MAX_COOP_PLAYERS>& lagFrac) {
     if (!coopActive_) return;
     ++coopTick_;
+    ++simTick_;
     events_.clear();
     progress_.clear();
     sounds_.clear();
@@ -1443,7 +1444,6 @@ void Game::stepClientPrediction(const Input& inputIn) {
                         BTN_STREAK_3,
                     };
                     const bool cancel =
-                        newlyPressed(input.buttons, p_.prevButtons, BTN_AIM) ||
                         newlyPressed(input.buttons, p_.prevButtons, STREAK_BTNS[static_cast<std::size_t>(mortarSlot)]) ||
                         newlyPressed(input.buttons, p_.prevButtons, BTN_WEAPON_1) ||
                         newlyPressed(input.buttons, p_.prevButtons, BTN_WEAPON_2) ||
@@ -1456,6 +1456,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
                         s_.player.mortarAiming = false;
                         s_.player.mortarTargetValid = false;
                         s_.player.mortarRoofBlocked = false;
+                        s_.player.adsRatio = 0.0f;
                         p_.equipmentCooldown = std::max(p_.equipmentCooldown, confirm ? 0.25f : 0.18f);
                     }
                 }

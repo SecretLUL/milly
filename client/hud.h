@@ -140,6 +140,11 @@ struct HudExtras {
     int dictatorChosenMutator = 0;
     float nukeDetonateSince = 100.0f;
     int nukeDetonateKills = 0;
+    // Napalm Tactical Map Tablet (client/scene_ks_airstrike.cpp)
+    bool napalmTabletCursorValid = false; // true when live mouse cursor is active on the tablet
+    float napalmCursorX = 0.0f;           // render-space cursor X
+    float napalmCursorY = 0.0f;           // render-space cursor Y
+    float napalmTabletDir = 0.0f;         // carpet flight yaw (radians)
 };
 
 // Enemy faction name in one place; announcements and menus use it from here.

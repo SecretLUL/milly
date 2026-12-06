@@ -1274,7 +1274,7 @@ void Game::enemyShoots(std::size_t index, float offset) {
                              : 1.0f;
     if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
     auto hitPlayerFromEnemy = [&](float amount) {
-        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, g.type});
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, g.type, -1, false, g.mini});
         damagePlayer(amount * damageFactor, f.pos);
         if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
             soldiers_[index].lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;

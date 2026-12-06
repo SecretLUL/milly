@@ -597,7 +597,7 @@ TEST_CASE("Audit #9: Bloodlust + Juggernaut Suit drains at normal rate without 6
     CHECK(g.state().hud.damage.empty());
 }
 
-TEST_CASE("Audit #10: One-Shot Fiesta preserves VEX armor, restores full 2-hit HP on start, and does not amplify ToxicFog") {
+TEST_CASE("Audit #10: One-Shot Fiesta preserves VEX armor, restores full 3-hit HP on start, and does not amplify ToxicFog") {
     const auto values = auditValues();
     const Map map = buildIndustrialMap();
     Game g(map, values, 9201);
@@ -607,7 +607,7 @@ TEST_CASE("Audit #10: One-Shot Fiesta preserves VEX armor, restores full 2-hit H
     g.mutableState().player.health = 30.0f;
     g.sandboxSetMutator(0, ChaosMutator::OneShotFiesta);
     g.sandboxSetMutator(1, ChaosMutator::ToxicFog);
-    CHECK(g.state().player.health == doctest::Approx(100.0f));
+    CHECK(g.state().player.health == doctest::Approx(static_cast<float>(values->overdrive.oneshotPlayerHits) * 50.0f));
     CHECK(g.state().player.armor == doctest::Approx(0.0f));
 
     g.sandboxGrantDuelReward(DuelReward::CommanderVexMode, 0);

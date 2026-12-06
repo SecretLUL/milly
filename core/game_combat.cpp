@@ -536,7 +536,8 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         const int killsBefore = s_.hud.kills;
         source_ = {KillSource::Other, -1};
         {
-            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber});
+            const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber, -1, false,
+                                                           soldier.mini});
             explode(explPos, deathRad, deathDmg, playerSelfFactor, false);
         }
         source_ = prevSource;
@@ -851,7 +852,8 @@ void Game::soldierShoots(std::size_t id, float offset) {
 
     Vec3 end = target;
     if (hits) {
-        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, s_.soldiers[id].type});
+        const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyGunfire, s_.soldiers[id].type, -1, false,
+                                                       s_.soldiers[id].mini});
         damagePlayer(g.damage, f.pos);
     } else {
         const Vec3 dir = normalized(target - muzzle);

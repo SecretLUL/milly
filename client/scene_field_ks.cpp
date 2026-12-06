@@ -31,9 +31,10 @@ bool drawFirstPersonFieldKs(const World& world, const GameState& sView, const Ga
 
 void drawHudFieldKs(const HudContext& ctx) {
     drawHudFieldNew(ctx);
-    drawHudKsAirstrike(ctx);
     drawHudKsTurret(ctx);
     drawHudKsJuggernaut(ctx);
+    // Drawn last so the Napalm Tactical Map Tablet overlay renders cleanly above Juggernaut visor & turret markers.
+    drawHudKsAirstrike(ctx);
 }
 
 bool killstreakHudActive(KillstreakKind kind, const HudContext& ctx) {

@@ -105,7 +105,7 @@ void Game::handleEquipment(const Input& in) {
         // Structural guard: without an active knife timer, visible fraction is always exactly 0.
         p.knifeRatio = 0.0f;
         p.knifeStabKind = 0;
-        if (free && p.grenadeInHand == 0 && p.stimRatio <= 0.0f && !p.mortarAiming) {
+        if (free && !p.ksJuggernaut.suitActive && p.grenadeInHand == 0 && p.stimRatio <= 0.0f && !p.mortarAiming) {
             int startType = -1;
             if (p.knifeEquipped && p_.switchTarget < 0) {
                 if ((in.buttons & BTN_FIRE) != 0 || newlyPressed(in.buttons, p_.prevButtons, BTN_KNIFE)) {
@@ -176,9 +176,9 @@ void Game::handleEquipment(const Input& in) {
         emit(EventKind::PlateStart, p.pos);
     }
 
-    // --- C4 remote detonator (key H / BTN_DETONATE_C4, anytime own C4 is active and no EMP) ---
-    if (free && p.empRemaining <= 0.0f && p.hasC4Active && p_.knifeTime < 0.0f && p.grenadeInHand == 0 &&
-        p.plateRatio <= 0.0f && newlyPressed(in.buttons, p_.prevButtons, BTN_DETONATE_C4)) {
+    // --- C4 remote detonator (key H / BTN_DETONATE_C4, anytime own C4 is active and no EMP or Juggernaut suit) ---
+    if (free && !p.ksJuggernaut.suitActive && p.empRemaining <= 0.0f && p.hasC4Active && p_.knifeTime < 0.0f &&
+        p.grenadeInHand == 0 && p.plateRatio <= 0.0f && newlyPressed(in.buttons, p_.prevButtons, BTN_DETONATE_C4)) {
         p_.doubleGTimer = 0.0f;
         p_.equipmentCooldown = 0.25f;
         detonateAllC4(activePlayer_);
@@ -204,7 +204,7 @@ void Game::handleEquipment(const Input& in) {
             p.grenadeInHand = 0;
             p.grenadeCook = 0.0f;
         }
-    } else if (free && p_.knifeTime < 0.0f && p.plateRatio <= 0.0f && p.stimRatio <= 0.0f) {
+    } else if (free && !p.ksJuggernaut.suitActive && p_.knifeTime < 0.0f && p.plateRatio <= 0.0f && p.stimRatio <= 0.0f) {
         int type = 0;
         const bool infGrenades = (s_.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever);
         const LethalKind lethal =

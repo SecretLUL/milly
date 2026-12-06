@@ -425,9 +425,9 @@ const SoundPlan PLANS[] = {
     /* SuitEquip            */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Sfx, false},
     /* SuitUnequip          */ {nullptr, 0, "", 2, 0.80f, 4.0f, SoundGroup::Sfx, false},
     /* SuitStep             */ {nullptr, 0, "", 3, 0.60f, 8.0f, SoundGroup::Sfx, false},
-    /* MinigunSpinup        */ {nullptr, 0, "", 2, 0.80f, 10.0f, SoundGroup::Sfx, false},
+    /* MinigunSpinup        */ {nullptr, 0, "", 1, 0.80f, 10.0f, SoundGroup::Sfx, false},
     /* MinigunShot          */ {nullptr, 0, "", 6, 0.62f, 10.0f, SoundGroup::Sfx, false},
-    /* MinigunSpindown      */ {nullptr, 0, "", 2, 0.70f, 10.0f, SoundGroup::Sfx, false},
+    /* MinigunSpindown      */ {nullptr, 0, "", 1, 0.70f, 10.0f, SoundGroup::Sfx, false},
     /* MinigunEmpty         */ {nullptr, 0, "", 2, 0.70f, 4.0f, SoundGroup::Sfx, false},
     /* BossJuggernautSpawn  */ {"boss_juggernaut_spawn", 1, ".wav", 1, 0.96f, 26.0f, SoundGroup::Sfx, true},
     /* BossJuggernautMinigun*/ {"boss_juggernaut_minigun", 2, ".wav", 1, 0.96f, 24.0f, SoundGroup::Sfx, true},
@@ -1455,6 +1455,27 @@ void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, floa
         if (sound == SoundId::TestTone) {
             voice.testToneRan = true;
             ++impl_->status.tonesStarted;
+        }
+    }
+}
+
+void Audio::stop(SoundId sound) {
+    if (!impl_) return;
+    const int k = static_cast<int>(sound);
+    if (k < 0 || k >= static_cast<int>(SoundId::COUNT)) return;
+    SoundData& data = impl_->sounds[k];
+    for (auto& variant : data.voices) {
+        for (auto& voice : variant) {
+            if (!voice || !voice->ready) continue;
+            ma_sound_stop(&voice->sound);
+            ma_sound_seek_to_pcm_frame(&voice->sound, 0);
+        }
+    }
+    for (auto& variant : data.muffledVoices) {
+        for (auto& voice : variant) {
+            if (!voice || !voice->ready) continue;
+            ma_sound_stop(&voice->sound);
+            ma_sound_seek_to_pcm_frame(&voice->sound, 0);
         }
     }
 }

@@ -105,8 +105,8 @@ void drawHudEquipment(const HudContext& ctx) {
         hud.occupyBelowCrosshairUntil(by + boxH + 6.0f * m);
     }
 
-    // --- 3. C4 remote detonator prompt (when own C4 is placed in world) ---
-    if (ps.hasC4Active) {
+    // --- 3. C4 remote detonator prompt (when own C4 is placed in world; hidden in Juggernaut Suit) ---
+    if (ps.hasC4Active && !ps.ksJuggernaut.suitActive) {
         const std::string key = keyWithoutFallback(ctx.extras, KeyAction::DetonateC4);
         const std::string label = Tf("equipment.detonate_c4", "[{0}] Detonate C4", {key});
         const float ih = std::round(22.0f * m);

@@ -65,9 +65,9 @@ void Game::handleFieldEquipment(const Input& e) {
         rechargeFieldBySeconds(DT);
     }
 
-    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && s.empRemaining <= 0.0f &&
-                      s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && p_.knifeTime < 0.0f && s.plateRatio <= 0.0f &&
-                      s.stimRatio <= 0.0f;
+    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && !s.ksJuggernaut.suitActive &&
+                      s.empRemaining <= 0.0f && s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && p_.knifeTime < 0.0f &&
+                      s.plateRatio <= 0.0f && s.stimRatio <= 0.0f;
     if (!free || s.fieldCharge < 0.999f) return;
     if (!newlyPressed(e.buttons, p_.prevButtons, BTN_FIELD_UPGRADE)) return;
 
@@ -154,7 +154,7 @@ void Game::handleStim(const Input& e) {
     }
 
     if (s.tacticalKind != GRENADE_STIM) return;
-    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling &&
+    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && !s.ksJuggernaut.suitActive &&
                       s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && p_.knifeTime < 0.0f && s.plateRatio <= 0.0f &&
                       s.stimRatio <= 0.0f;
     if (!free || s.tacticalGrenades <= 0) return;
