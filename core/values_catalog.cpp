@@ -289,7 +289,8 @@ void readCamoChallenges(const toml::table& file, const std::string& f, Values& v
                 case ChallengeKind::Sniper:
                 case ChallengeKind::Juggernaut:
                 case ChallengeKind::Streak:
-                case ChallengeKind::Moving: return true;
+                case ChallengeKind::Moving:
+                case ChallengeKind::K9: return true;
                 default: return false;
                 }
             };
@@ -762,6 +763,7 @@ const ChallengeName CHALLENGES[] = {
     {ChallengeKind::HardcoreWave, "hardcore_wave"},
     {ChallengeKind::Evacuation, "evacuation"},
     {ChallengeKind::OverdriveWave, "overdrive_wave"},
+    {ChallengeKind::K9, "k9"},
 };
 } // namespace
 

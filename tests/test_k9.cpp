@@ -371,3 +371,68 @@ TEST_CASE("K9 Dogs: determinism and Co-op network packet roundtrip (Enemy K9 + F
     CHECK(fkOut.world.k9.dogs[0].remaining == doctest::Approx(22.5f).epsilon(0.3f));
     CHECK(fkOut.world.k9.dogs[0].targetEnemy == 3);
 }
+
+TEST_CASE("K9 + New Equipment: Cryo slows K9, EMP stuns K9, and Throwing Knife 1-hit kills K9") {
+    const auto values = loadTestValues();
+    const Map map = openWaveMapK9();
+
+    // 1. Cryo Grenade chills & slows Enemy K9 cleanly.
+    {
+        Loadout lo;
+        lo.tactical = TacticalKind::Cryo;
+        Game g(map, values, 1, lo);
+        g.setWavesPaused(true);
+        g.setEnemiesStandStill(true);
+        g.removeAllEnemies();
+        g.setInvulnerable(true);
+        const Vec3 p = g.state().player.pos;
+        const int idx = g.spawnEnemy(EnemyType::K9, p + Vec3{0.0f, 0.0f, 5.5f}, PI);
+        REQUIRE(idx >= 0);
+        g.step(Input{});
+        g.step({BTN_TACTICAL, 0.0f, -0.25f});
+        runTicks(g, 0, seconds(2.5f), 0.0f, -0.25f);
+        REQUIRE(g.state().soldiers.size() == 1);
+        CHECK(g.state().soldiers[0].cryoSlow > 0.5f);
+    }
+
+    // 2. EMP Grenade stuns & disrupts Enemy K9 cleanly.
+    {
+        Loadout lo;
+        lo.tactical = TacticalKind::Emp;
+        Game g(map, values, 1, lo);
+        g.setWavesPaused(true);
+        g.setEnemiesStandStill(true);
+        g.removeAllEnemies();
+        g.setInvulnerable(true);
+        const Vec3 p = g.state().player.pos;
+        const int idx = g.spawnEnemy(EnemyType::K9, p + Vec3{0.0f, 0.0f, 5.5f}, PI);
+        REQUIRE(idx >= 0);
+        g.step(Input{});
+        g.step({BTN_TACTICAL, 0.0f, -0.25f});
+        runTicks(g, 0, seconds(2.5f), 0.0f, -0.25f);
+        REQUIRE(g.state().soldiers.size() == 1);
+        CHECK(g.state().soldiers[0].empDisrupted > 0.5f);
+        CHECK(g.state().soldiers[0].staggered);
+    }
+
+    // 3. Throwing Knife 1-hit kills Enemy K9 (low quadruped hitbox).
+    {
+        Loadout lo;
+        lo.lethal = LethalKind::ThrowingKnife;
+        Game g(map, values, 1, lo);
+        g.setWavesPaused(true);
+        g.setEnemiesStandStill(true);
+        g.removeAllEnemies();
+        g.setInvulnerable(true);
+        const Vec3 p = g.state().player.pos;
+        const Vec3 k9Pos = p + Vec3{0.0f, 0.0f, 5.0f};
+        const int idx = g.spawnEnemy(EnemyType::K9, k9Pos, PI);
+        REQUIRE(idx >= 0);
+        g.step(Input{});
+        const AimAngles aim = aimAt(g, k9Pos + Vec3{0.0f, 0.45f, 0.0f});
+        g.step({BTN_GRENADE, aim.yaw, aim.pitch});
+        runTicks(g, 0, seconds(1.0f), aim.yaw, aim.pitch);
+        REQUIRE(g.state().soldiers.size() == 1);
+        CHECK_FALSE(g.state().soldiers[0].alive);
+    }
+}

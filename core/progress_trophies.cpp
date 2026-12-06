@@ -181,6 +181,7 @@ void recordTrophies(Progress& p, const Values& values, const ProgressEvent& e,
             case ChallengeKind::Juggernaut: counts = e.enemy == EnemyType::Juggernaut; break;
             case ChallengeKind::Bomber: counts = e.enemy == EnemyType::Bomber; break;
             case ChallengeKind::Shieldbearer: counts = e.enemy == EnemyType::Shieldbearer; break;
+            case ChallengeKind::K9: counts = e.enemy == EnemyType::K9; break;
             default: break;
             }
             if (counts) {

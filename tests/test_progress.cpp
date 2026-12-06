@@ -816,6 +816,18 @@ TEST_CASE("Skins: 39 skins in 5 categories, player-level skins, new challenges a
     for (int i = 0; i < challenge("camo_splatter").target; ++i) recordProgressEvent(prog, v, moveMedal);
     CHECK(isPartUnlocked(v, prog, SMG, "camo_splatter"));
 
+    // K9 Dogs -> camo_bloodlust (counts only EnemyType::K9, not Soldiers/Rushers)
+    const CamoChallenge bloodlust = challenge("camo_bloodlust");
+    CHECK(bloodlust.kind == ChallengeKind::K9);
+    CHECK(bloodlust.target == 25);
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_bloodlust"));
+    CHECK(lockReason(v, prog, SMG, "camo_bloodlust").find("(0/25)") != std::string::npos);
+    recordProgressEvent(prog, v, kill(m, false, EnemyType::Rusher));
+    CHECK(lockReason(v, prog, SMG, "camo_bloodlust").find("(0/25)") != std::string::npos);
+    for (int i = 0; i < bloodlust.target; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::K9));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_bloodlust"));
+    CHECK_FALSE(isPartUnlocked(v, prog, ASSAULT, "camo_bloodlust"));
+
     // 5. Dark Matter: goldAll with multiple prerequisites ["camo_gold", "camo_galaxy"].
     Progress dm;
     for (int k = 0; k < WEAPON_COUNT; ++k) {

@@ -1153,12 +1153,13 @@ void Game::fightK9(std::size_t index, float distance) {
     if (intern.knifeTimer >= 0.0f) {
         intern.knifeTimer += DT;
         f.aim = approach(f.aim, 1.0f, 12.0f * DT);
-        turnEnemyToward(index, p.pos, kv.turnSpeed);
+        turnEnemyToward(index, p.pos, kv.turnSpeed * (intern.cryoTimer > 0.0f ? 0.65f : 1.0f));
         if (!enemiesStandStill_ && intern.agent >= 0) {
             float lungeSpd = kv.lungeSpeed;
             if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
                 lungeSpd *= values_->waveRisk.aggressiveSpeedFactor;
             }
+            if (intern.cryoTimer > 0.0f) lungeSpd *= std::clamp(values_->cryoGrenade.speedFactor, 0.1f, 1.0f);
             lungeSpd *= ksJamPulseSpeedFactor(index) * overdriveEnemySpeedFactor(g);
             navForSoldier(index).setSpeed(intern.agent, lungeSpd);
             navForSoldier(index).setTarget(intern.agent, p.pos);

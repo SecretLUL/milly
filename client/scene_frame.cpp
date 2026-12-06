@@ -712,7 +712,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 drawK9Dog(frame.world, vfxNoShadow, soldier.figure.pos, soldier.figure.yaw, soldier.figure.walkPhase,
                           soldier.figure.stride, soldier.figure.aim, soldier.throwRatio, soldier.hitFlash,
                           soldier.burning, soldier.blinded, soldier.figure.scale, false /* enemy */, 1.0f,
-                          sceneGameTimeF);
+                          sceneGameTimeF, soldier.cryoSlow);
                 continue;
             }
             FigurePose pose = computePose(soldier.figure);

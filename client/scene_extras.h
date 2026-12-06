@@ -184,7 +184,7 @@ void drawEnemyMinigun(std::vector<Instance>& instances, const Values* values, co
 // --- Group "k9": client/scene_ks_k9.cpp (shared quadruped 3D model for Enemy K9 & Friendly K9 Unit) ---
 void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw, float walkPhase,
                float stride, float lunge, float biteRatio, float hitFlash, float burning, float blinded, float scale,
-               bool friendly, float hpRatio, float gameTime);
+               bool friendly, float hpRatio, float gameTime, float cryoSlow = 0.0f);
 void appendSceneKsK9(const World& world, const GameState& s, const CameraData& camera, double gameTime,
                      SceneFrame& frame, std::vector<Instance>& shadowless);
 void appendKsK9Lights(const GameState& s, SceneFrame& frame, double visualTime);

@@ -36,7 +36,7 @@ Mat4 k9LimbBox(const Mat4& joint, float len, float w, float d) {
 
 void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw, float walkPhase,
                float stride, float lunge, float biteRatio, float hitFlash, float burning, float blinded, float scale,
-               bool friendly, float hpRatio, float gameTime) {
+               bool friendly, float hpRatio, float gameTime, float cryoSlow) {
     const float p = walkPhase;
     const float st = std::clamp(stride, 0.0f, 1.0f);
     const float lg = std::clamp(lunge, 0.0f, 1.0f);
@@ -56,6 +56,7 @@ void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, 
 
     auto tint = [&](unsigned int col) {
         if (burning > 0.0f) col = blendColor(col, 0xFF6A14, 0.45f);
+        if (cryoSlow > 0.01f) col = blendColor(col, 0x7CE0FF, std::clamp(cryoSlow, 0.35f, 0.60f));
         if (blinded > 0.5f) col = blendColor(col, 0xE8E8C8, 0.25f);
         if (flash > 0.05f) col = blendColor(col, 0xFFF2E0, 0.55f * flash);
         return col;

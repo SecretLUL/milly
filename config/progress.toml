@@ -645,11 +645,9 @@ count  = 35
 challenge = "streak"
 count  = 25
 
-# Integration note: currently uses "rushers" so this branch builds and passes tests cleanly;
-# wire to K9-kills challenge during integration once the `k9` branch merges.
 [camos.camo_bloodlust]
-challenge = "rushers"
-count  = 40
+challenge = "k9"
+count  = 25
 
 [camos.camo_dark_matter]
 challenge = "gold_alle"

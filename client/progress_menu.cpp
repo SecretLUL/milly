@@ -172,6 +172,7 @@ const char* challengeIcon(ChallengeKind kind) {
     case ChallengeKind::HardcoreWave: return "hardcore";
     case ChallengeKind::Evacuation: return "medal_extracted";
     case ChallengeKind::OverdriveWave: return "medal_overdrive_veteran";
+    case ChallengeKind::K9: return "enemy_k9";
     }
     return "challenge";
 }
@@ -304,6 +305,7 @@ std::string camoCondition(const Values& values, WeaponClass cls, const CamoChall
     case ChallengeKind::Juggernaut: return Tf("progress.juggernauts", "{0} Juggernauts", {n});
     case ChallengeKind::Streak: return Tf("progress.streaks", "{0} Streaks", {n});
     case ChallengeKind::Moving: return Tf("progress.kills_while_moving", "{0} kills while moving", {n});
+    case ChallengeKind::K9: return Tf("progress.k9_dogs", "{0} K9 Dogs", {n});
     default: return Tf("progress.kills", "{0} Kills", {n});
     }
 }

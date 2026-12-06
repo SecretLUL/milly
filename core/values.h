@@ -1098,6 +1098,7 @@ enum class ChallengeKind : std::uint8_t {
     HardcoreWave, // Reach a wave in Hardcore mode
     Evacuation,   // Complete an Evacuation defense
     OverdriveWave,// Reach an Overdrive wave
+    K9,           // K9 Dogs killed
 };
 const char* challengeKindId(ChallengeKind kind);
 std::optional<ChallengeKind> challengeKindFromId(const std::string& id);

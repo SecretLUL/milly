@@ -439,7 +439,8 @@ void Game::moveRocket(Grenade& g, bool& detonate) {
             if (!soldier.alive || g.fromEnemy) continue;
             const bool isVex = soldier.type == EnemyType::CommanderVex;
             const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
-            const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+            const Vec3 sCenter =
+            soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : (soldier.figure.quadruped ? 0.45f : 0.9f), 0.0f};
             if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
             for (const FigurePart& part : computePose(soldier.figure)) {
                 if (part.kind == BodyPartKind::Weapon) continue;
@@ -792,7 +793,8 @@ void Game::moveThrowingKnife(Grenade& g, bool& removeWithoutDetonation) {
         if (!soldier.alive || g.fromEnemy) continue;
         const bool isVex = soldier.type == EnemyType::CommanderVex;
         const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
-        const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+        const Vec3 sCenter =
+            soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : (soldier.figure.quadruped ? 0.45f : 0.9f), 0.0f};
         if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
         const FigurePose pose = computePose(soldier.figure);
         const bool helmetOff = soldier.type == EnemyType::Juggernaut && !soldier.helmet;
@@ -973,7 +975,8 @@ void Game::moveBolt(Grenade& g, bool& detonate) {
                 if (!soldier.alive || g.fromEnemy) continue;
                 const bool isVex = soldier.type == EnemyType::CommanderVex;
                 const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
-                const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+                const Vec3 sCenter =
+            soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : (soldier.figure.quadruped ? 0.45f : 0.9f), 0.0f};
                 if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
                 const FigurePose pose = computePose(soldier.figure);
                 const bool helmetOff = soldier.type == EnemyType::Juggernaut && !soldier.helmet;
@@ -1332,7 +1335,8 @@ void Game::moveLauncherGrenade(Grenade& g, const GrenadeLauncherValues& gl, bool
             if (!soldier.alive || g.fromEnemy) continue;
             const bool isVex = soldier.type == EnemyType::CommanderVex;
             const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
-            const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+            const Vec3 sCenter =
+            soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : (soldier.figure.quadruped ? 0.45f : 0.9f), 0.0f};
             if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
             for (const FigurePart& part : computePose(soldier.figure)) {
                 if (part.kind == BodyPartKind::Weapon) continue;
@@ -1646,7 +1650,7 @@ void Game::detonatePlayerEmpGrenade(Vec3 pos, int ownerSlot) {
     for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
         SoldierState& g = s_.soldiers[i];
         if (!g.alive) continue;
-        const Vec3 center = g.figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+        const Vec3 center = g.figure.pos + Vec3{0.0f, g.figure.quadruped ? 0.45f : 0.9f, 0.0f};
         if (!inRange(center)) continue;
         hitAny = true;
         SoldierInternal& intern = soldiers_[i];
@@ -1730,7 +1734,7 @@ void Game::detonateCryoGrenade(Vec3 pos, int ownerSlot) {
     for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
         SoldierState& g = s_.soldiers[i];
         if (!g.alive) continue;
-        const Vec3 center = g.figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+        const Vec3 center = g.figure.pos + Vec3{0.0f, g.figure.quadruped ? 0.45f : 0.9f, 0.0f};
         const float d = length(center - pos);
         if (d > cv.radius) continue;
         if (d > 2.0f) {

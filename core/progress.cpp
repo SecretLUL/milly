@@ -233,6 +233,7 @@ std::string lockReason(const Values& values, const Progress& p, WeaponClass weap
         case ChallengeKind::Juggernaut: what = countStr + (one ? " Juggernaut" : " Juggernauts"); break;
         case ChallengeKind::Streak: what = countStr + (one ? " Streak" : " Streaks"); break;
         case ChallengeKind::Moving: what = countStr + (one ? " Kill on the Move" : " Kills on the Move"); break;
+        case ChallengeKind::K9: what = countStr + (one ? " K9 Dog" : " K9 Dogs"); break;
         default: what = countStr + (one ? " Kill" : " Kills"); break;
         }
         if (!t->prerequisite.empty()) what = countStr + " more" + what.substr(countStr.size());
@@ -492,6 +493,7 @@ bool camoCounts(ChallengeKind kind, const ProgressEvent& e) {
         case ChallengeKind::Grenadier: return e.enemy == EnemyType::Grenadier;
         case ChallengeKind::Sniper: return e.enemy == EnemyType::Sniper;
         case ChallengeKind::Juggernaut: return e.enemy == EnemyType::Juggernaut;
+        case ChallengeKind::K9: return e.enemy == EnemyType::K9;
         default: return false;
         }
     }
@@ -571,6 +573,7 @@ bool challengeCounts(const ChallengeState& c, const ProgressEvent& e) {
     case ChallengeKind::Juggernaut: return e.enemy == EnemyType::Juggernaut;
     case ChallengeKind::Bomber: return e.enemy == EnemyType::Bomber;
     case ChallengeKind::Shieldbearer: return e.enemy == EnemyType::Shieldbearer;
+    case ChallengeKind::K9: return e.enemy == EnemyType::K9;
     case ChallengeKind::Wave:
     case ChallengeKind::Streak:
     case ChallengeKind::Moving:
@@ -806,6 +809,7 @@ std::vector<NextGoal> nextGoals(const Progress& p, const Values& values, std::si
             case ChallengeKind::Juggernaut: what = one ? "Juggernaut" : "Juggernauts"; break;
             case ChallengeKind::Streak: what = one ? "Streak" : "Streaks"; break;
             case ChallengeKind::Moving: what = one ? "Kill on the Move" : "Kills on the Move"; break;
+            case ChallengeKind::K9: what = one ? "K9 Dog" : "K9 Dogs"; break;
             default: break;
             }
             z.text = onlyLeft(z.remaining) + " " + what + " to " + partName(values, wc, t.partId) + " (" + name + ")";
@@ -909,6 +913,7 @@ std::string challengeText(const ChallengeState& c, const Values& values) {
     case ChallengeKind::HardcoreWave: return "Reach Wave " + num + " (Hardcore)";
     case ChallengeKind::Evacuation: return num + (n == 1 ? " Evacuation" : " Evacuations");
     case ChallengeKind::OverdriveWave: return "Reach Overdrive Wave " + num;
+    case ChallengeKind::K9: return "Eliminate " + num + (n == 1 ? " K9 Dog" : " K9 Dogs");
     }
     return num;
 }
