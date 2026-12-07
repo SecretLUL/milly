@@ -226,9 +226,9 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     b.setBasis(offsetBox(M4_TRIGGER, sniper_parts::TRIGGER));
     drawTrigger(b, t.model(Slot::Trigger));
     b.resetBasis();
-    if (t.model(Slot::Trigger) == "match_trigger") {
-        b.cylinderX({-0.0280f, -0.030f, -0.030f}, 0.014f, 0.004f, 0xC8372B);
-        b.steel({-0.0280f, -0.030f, -0.010f}, {0.004f, 0.007f, 0.026f}, 0xC8372B, Mat4{}, Shape::Box);
+    if (const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger))) {
+        b.cylinderX({-0.0280f, -0.030f, -0.030f}, 0.014f, 0.004f, triggerAccent);
+        b.steel({-0.0280f, -0.030f, -0.010f}, {0.004f, 0.007f, 0.026f}, triggerAccent, Mat4{}, Shape::Box);
     }
 
     // --- Fixed 8x precision scope with smooth transitions -----------------

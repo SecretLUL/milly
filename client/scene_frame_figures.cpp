@@ -1418,23 +1418,122 @@ const FigureWeapon& forbiddenQuadRpgFigure() {
     return fw;
 }
 
+Vec3 figureGripLocal(WeaponClass wClass) {
+    Vec3 bareGrip{0.0f, -0.055f, -0.030f};
+    switch (wClass) {
+    case WeaponClass::Pistol: bareGrip = {0.0f, -0.050f, -0.025f}; break;
+    case WeaponClass::Deagle: bareGrip = {0.0f, -0.060f, -0.022f}; break;
+    case WeaponClass::Revolver: bareGrip = {0.0f, -0.056f, -0.030f}; break;
+    case WeaponClass::Smg: bareGrip = {0.0f, -0.086f, -0.073f}; break;
+    case WeaponClass::P90: bareGrip = {0.0f, -0.044f, 0.052f}; break;
+    case WeaponClass::Vector: bareGrip = {0.0f, -0.030f, -0.072f}; break;
+    default: break;
+    }
+    return transformPoint(fitFigureWeapon(wClass), bareGrip);
+}
+
 } // namespace
 
 namespace scene_internal {
 
+AkimboFigureFrames applyAkimboFigurePose(FigurePose& pose, const SoldierState& s, const FigureMotion& m,
+                                         WeaponClass wClass, float reloadRatio) {
+    auto transformOf = [&](BodyPartKind k) -> Mat4& { return pose[static_cast<std::size_t>(k)].world; };
+
+    const Mat4& chest = transformOf(BodyPartKind::Chest);
+    const Vec3 bx = normalized({chest.m[0], chest.m[1], chest.m[2]}); // chest left (+X in figure space)
+    const Vec3 by = normalized({chest.m[4], chest.m[5], chest.m[6]}); // chest up (+Y)
+    const Vec3 bz = normalized({chest.m[8], chest.m[9], chest.m[10]}); // chest forward (+Z)
+    const Vec3 chestCenter = positionOf(chest);
+    Mat4 chestFrame;
+    chestFrame.m[0] = bx.x, chestFrame.m[1] = bx.y, chestFrame.m[2] = bx.z;
+    chestFrame.m[4] = by.x, chestFrame.m[5] = by.y, chestFrame.m[6] = by.z;
+    chestFrame.m[8] = bz.x, chestFrame.m[9] = bz.y, chestFrame.m[10] = bz.z;
+    chestFrame.m[12] = chestCenter.x, chestFrame.m[13] = chestCenter.y, chestFrame.m[14] = chestCenter.z;
+
+    const float bulk = std::clamp(s.figure.bulk, 0.0f, 1.0f);
+    const float baseScale = s.figure.bulk > 1.0f ? std::clamp(s.figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float scale = baseScale * std::clamp(s.figure.scale, 0.25f, 4.0f);
+    const float stride = std::clamp(s.figure.stride, 0.0f, 1.0f);
+    const float speed = std::hypot(m.move.x, m.move.z);
+    const float sprint = m.sprint >= 0.0f ? std::clamp(m.sprint, 0.0f, 1.0f) : smoothstep((speed - 2.6f) / 2.0f);
+    const float aim = smoothstep(std::clamp(s.figure.aim, 0.0f, 1.0f)) * (1.0f - 0.55f * sprint);
+    const float pitch = std::clamp(m.pitch, -1.0f, 1.0f);
+    constexpr float TORSO_PITCH = 0.22f;
+    const float weaponSlope = (1.0f - TORSO_PITCH) * pitch * std::clamp(m.aim, 0.0f, 1.0f);
+
+    const bool pistol = isPistol(wClass);
+    const Vec3 gripLocal = figureGripLocal(wClass);
+    const float bob = (0.014f + 0.018f * sprint) * std::sin(2.0f * s.figure.walkPhase) * stride;
+    const float swing = (0.020f + 0.036f * sprint) * std::sin(s.figure.walkPhase) * stride;
+    const float rel = reloadRatio > 0.001f
+                          ? smoothstep(reloadRatio / 0.16f) * (1.0f - smoothstep((reloadRatio - 0.82f) / 0.18f))
+                          : 0.0f;
+
+    const float shoulderWide = (0.24f + 0.15f * bulk) * scale;
+    const float shoulderHigh = (0.18f + 0.05f * bulk) * scale;
+    const Vec3 shoulderR = chestCenter + bx * -shoulderWide + by * shoulderHigh;
+    const Vec3 shoulderL = chestCenter + bx * shoulderWide + by * shoulderHigh;
+    const Vec3 right = bx * -1.0f;
+    const Vec3 left = bx;
+
+    auto computeHandWeapon = [&](float side, Mat4& outWeapon, Vec3& outHandTarget) {
+        // side = -1.0f -> right hand (-bx), side = +1.0f -> left hand (+bx).
+        const Vec3 lowPos{side * (pistol ? 0.27f : 0.29f), -0.05f + bob, 0.34f + side * swing};
+        const Vec3 aimPos{side * (pistol ? 0.25f : 0.27f), 0.11f + 0.5f * bob, 0.45f + side * 0.4f * swing};
+        Vec3 handLocal = lerp(lowPos, aimPos, aim);
+        // Sprint: slightly tucked lower-outward with alternating forward swing.
+        handLocal = handLocal + Vec3{side * 0.025f, -0.045f, -0.035f + side * 0.035f * std::sin(s.figure.walkPhase)} * sprint;
+        // Reload: both hands dip downward and inward toward belt pouches.
+        if (rel > 0.001f) {
+            handLocal = handLocal + Vec3{-side * 0.06f, -0.14f, -0.08f} * rel;
+        }
+        const Vec3 shoulderPivot{side * (0.24f + 0.08f * bulk) * scale, 0.13f * scale, 0.02f * scale};
+        const float wYaw = side * lerp(0.06f, -0.05f, aim) - side * 0.16f * sprint - side * 0.22f * rel;
+        const float wPitch = lerp(0.24f, 0.0f, aim) - 0.22f * sprint + 0.48f * rel;
+        const float wRoll = side * (lerp(-0.10f, -0.05f, aim) - 0.20f * sprint + 0.35f * rel);
+        const Mat4 base = chestFrame * translation(shoulderPivot) * rotationX(-weaponSlope) *
+                          translation(shoulderPivot * -1.0f) * translation(handLocal * scale) *
+                          rotationY(wYaw) * rotationX(wPitch) * rotationZ(wRoll);
+        outWeapon = base * translation(gripLocal * (-scale));
+        if (std::fabs(scale - 1.0f) > 1.0e-3f) {
+            outWeapon = outWeapon * scaling({scale, scale, scale});
+        }
+        outHandTarget = transformPoint(base, {0.0f, 0.0f, 0.0f});
+    };
+
+    AkimboFigureFrames frames;
+    Vec3 targetRight, targetLeft;
+    computeHandWeapon(-1.0f, frames.rightWeapon, targetRight);
+    computeHandWeapon(+1.0f, frames.leftWeapon, targetLeft);
+
+    const float wLen = pistol ? 0.28f : 0.62f;
+    transformOf(BodyPartKind::Weapon) = frames.rightWeapon * scaling({0.05f * scale, 0.11f * scale, wLen * scale});
+
+    const Vec3 elbowR = right * 0.58f - by * 0.78f - bz * 0.18f;
+    const Vec3 elbowL = left * 0.58f - by * 0.78f - bz * 0.18f;
+    const float armThickness = 1.0f + 0.72f * bulk;
+    setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, targetRight,
+             elbowR, bz, armThickness, scale);
+    setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, targetLeft,
+             elbowL, bz, armThickness, scale);
+    return frames;
+}
+
 bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& m,
                         const std::string* loadoutText, const Mat4& transform, Vec3* railWorld,
-                        OverdriveTempWeapon tempWeapon) {
+                        OverdriveTempWeapon tempWeapon, float muzzleFlashOverride) {
+    const float activeFlash = muzzleFlashOverride >= 0.0f ? muzzleFlashOverride : m.muzzleFlash;
     const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
     const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),
                                             1.0f / std::max(length(sz), 1.0e-4f)});
     if (drawTeammateWeaponKsJuggernaut(instances, m, frame, tempWeapon)) return false;
     if (tempWeapon == OverdriveTempWeapon::VexCannon && !m.downed) {
-        const bool firing = m.muzzleFlash > 0.04f;
+        const bool firing = activeFlash > 0.04f;
         const Mat4 vexFrame = frame * translation({0.0f, -0.02f, 0.14f}) * scaling({0.95f, 0.95f, 0.95f});
         drawVexComboRifle(instances, &instances, vexFrame, firing, firing, 0.0f, static_cast<double>(m.stepPhase));
         if (firing) {
-            const float f = std::clamp(m.muzzleFlash, 0.0f, 1.0f);
+            const float f = std::clamp(activeFlash, 0.0f, 1.0f);
             instances.push_back(makeInstance(vexFrame * translation({0.0f, 0.042f, 0.62f}) *
                                                  scaling({0.18f * f, 0.18f * f, 0.28f * f}),
                                              0xFF7A24, InstanceKind::Emissive));
@@ -1455,8 +1554,8 @@ bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, 
         const unsigned int col = isPea ? 0x62D832u : q.color;
         instances.push_back(makeInstance(wepFrame * q.transform, col, q.kind, q.shape));
     }
-    if (m.muzzleFlash > 0.05f) {
-        const float f = std::clamp(m.muzzleFlash, 0.0f, 1.0f);
+    if (activeFlash > 0.05f) {
+        const float f = std::clamp(activeFlash, 0.0f, 1.0f);
         instances.push_back(makeInstance(wepFrame * translation(weapon.muzzle + Vec3{0.0f, 0.0f, 0.08f}) *
                                              scaling({0.14f * f, 0.14f * f, 0.22f * f}),
                                          0xFFD884, InstanceKind::Emissive));
@@ -1550,11 +1649,26 @@ void addLobbyFigure(std::vector<Instance>& dst, const Values& values, const Load
     refineEnemyPose(pose, pseudo, {});
 
     const WeaponClass wClass = loadout.primary;
-    const WeaponModel& model = idleWeaponModel(values, loadout.buildOf(wClass), wClass);
+    const Build& primBuild = loadout.buildOf(wClass);
+    const bool akimbo = isAkimboBuild(values, primBuild, wClass);
+    AkimboFigureFrames akFrames{};
+    if (akimbo) {
+        akFrames = applyAkimboFigurePose(pose, pseudo, {}, wClass, 0.0f);
+    }
+    const WeaponModel& model = idleWeaponModel(values, primBuild, wClass);
     const Mat4& fit = fitFigureWeapon(wClass);
 
     for (const FigurePart& part : pose) {
         if (part.kind == BodyPartKind::Weapon) {
+            if (akimbo) {
+                const Mat4 rightFrame = akFrames.rightWeapon * fit;
+                const Mat4 leftFrame = akFrames.leftWeapon * fit;
+                for (const WeaponPart& q : model.parts) {
+                    dst.push_back(makeInstance(rightFrame * q.transform, q.color, q.kind, q.shape));
+                    dst.push_back(makeInstance(leftFrame * q.transform, q.color, q.kind, q.shape));
+                }
+                continue;
+            }
             const Mat4& transform = part.world;
             const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
             const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),

@@ -43,6 +43,8 @@ struct LiveLook {
     // Interpolated visual time in seconds for smooth 3D animations at 165+ FPS.
     // Default -1.0 deterministically uses state.tick / 60.0 (test images & replays stay identical).
     double visualTime = -1.0;
+    // Seconds since the local player toggled fire mode (< 0 = inactive).
+    float fireModeToggleAge = -1.0f;
 };
 
 // Vertical FOV of the weapon in hand (degrees). Fixed so the weapon does not distort when changing world FOV.
@@ -53,21 +55,22 @@ void buildSceneFrame(const World& world, const WorldState& state, const Settings
 
 // Where the weapon in hand currently ejects its casing: world position at the ejection port,
 // and camera axes (for flight direction). Computed from tick state (not mouse) so replays match.
+// For Akimbo weapons, leftHand selects left (true) vs right (false) weapon; ignored for single weapons.
 // Returns false if no weapon is in hand.
 struct EjectionPoint {
     Vec3 pos, right, up, forward;
 };
 bool ejectionPoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                   EjectionPoint* out);
+                   EjectionPoint* out, bool leftHand = false);
 
 // On reload, the old magazine drops out once reload progress reaches this threshold (0..1).
 inline constexpr float MAG_DROP_LONG_GUN = 0.36f, MAG_DROP_PISTOL = 0.20f;
 bool magazinePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                   EjectionPoint* out);
+                   EjectionPoint* out, bool leftHand = false);
 
-// Current muzzle position of the weapon in hand (for barrel smoke).
+// Current muzzle position of the weapon in hand (for barrel smoke, tracers & muzzle light).
 bool muzzlePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                 EjectionPoint* out);
+                 EjectionPoint* out, bool leftHand = false);
 
 // Number of parts in an enemy's weapon (for test run logs).
 int enemyWeaponParts(const Values* values, EnemyType type);

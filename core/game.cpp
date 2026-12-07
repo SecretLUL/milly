@@ -90,6 +90,9 @@ const Build& Game::buildAtSlot(int slot) const {
         static const Build EMPTY_BUILD{};
         return EMPTY_BUILD;
     }
+    if (p_.downedAkimboDisabled && idx == 1) {
+        return p_.downedSingleBuild;
+    }
     if (p_.loanWeaponActive && idx == std::clamp(p_.rentalWeaponSlot, 0, n - 1)) {
         return p_.loanWeaponBuild;
     }
@@ -161,7 +164,7 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         loanW.reloadTime *= perk_.reloadFactor;
         loanW.reloadEmpty *= perk_.reloadFactor;
         loanW.sprintToFire *= perk_.sprintToFireFactor;
-        if (p_.downedBackupPistolActive && lp == 1) {
+        if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && lp == 1) {
             p_.savedSecondaryWeapon = loanW;
         } else {
             weapons_[static_cast<std::size_t>(lp)] = loanW;
@@ -175,7 +178,7 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         rw.reloadTime *= perk_.reloadFactor;
         rw.reloadEmpty *= perk_.reloadFactor;
         rw.sprintToFire *= perk_.sprintToFireFactor;
-        if (p_.downedBackupPistolActive && rp == 1) {
+        if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && rp == 1) {
             p_.savedSecondaryWeapon = rw;
         } else {
             weapons_[static_cast<std::size_t>(rp)] = rw;
@@ -196,7 +199,7 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         p_.savedTempWeapon = savedW;
 
         const WeaponValues tw = buildOverdriveTempWeaponValues(*values_, perk_, s_.player.overdrive.tempWeapon);
-        if (p_.downedBackupPistolActive && tp == 1) {
+        if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && tp == 1) {
             p_.savedSecondaryWeapon = tw;
         } else {
             weapons_[static_cast<std::size_t>(tp)] = tw;
@@ -211,14 +214,32 @@ void Game::setValues(std::shared_ptr<const Values> values) {
         glock.reloadEmpty *= perk_.reloadFactor;
         glock.sprintToFire *= perk_.sprintToFireFactor;
         weapons_[1] = glock;
+    } else if (p_.downedAkimboDisabled) {
+        if (!p_.loanWeaponActive || std::clamp(p_.rentalWeaponSlot, 0, MAX_WEAPON_SLOTS - 1) != 1) {
+            p_.savedSecondaryWeapon = weapons_[1];
+        }
+        const WeaponClass wc = p_.savedSecondaryWeapon.weaponClass;
+        sanitize(p_.downedSingleBuild, *values_, wc);
+        WeaponValues singleW = computeWeapon(*values_, p_.downedSingleBuild, wc);
+        singleW.reloadTime *= perk_.reloadFactor;
+        singleW.reloadEmpty *= perk_.reloadFactor;
+        singleW.sprintToFire *= perk_.sprintToFireFactor;
+        singleW.akimbo = false;
+        weapons_[1] = singleW;
     }
     weapon_ = weapons_[static_cast<std::size_t>(std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1))];
     for (int slot = 0; slot < MAX_WEAPON_SLOTS; ++slot) {
         WeaponState& ws = s_.weaponSlots[static_cast<std::size_t>(slot)];
         const WeaponValues& wv = weapons_[static_cast<std::size_t>(slot)];
         const WeaponState newFull = fullWeapon(slot);
+        ws.akimbo = wv.akimbo;
         ws.magazine = wv.magazine;
         ws.ammo = std::min(ws.ammo, wv.magazine);
+        ws.ammoLeft = wv.akimbo ? std::min(ws.ammoLeft, wv.magazine) : 0;
+        if (!wv.akimbo) {
+            ws.muzzleFlashLeft = 0.0f;
+            ws.akimboReloadMask = 0;
+        }
         if (ws.reserveMax >= 0 && newFull.reserveMax >= 0) {
             const int delta = newFull.reserveMax - ws.reserveMax;
             ws.reserveMax = newFull.reserveMax;
@@ -238,8 +259,14 @@ void Game::setValues(std::shared_ptr<const Values> values) {
     }
     const int actSlot = std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
     const WeaponState& actFull = s_.weaponSlots[static_cast<std::size_t>(actSlot)];
+    s_.weapon.akimbo = weapon_.akimbo;
     s_.weapon.magazine = weapon_.magazine;
     s_.weapon.ammo = std::min(s_.weapon.ammo, weapon_.magazine);
+    s_.weapon.ammoLeft = weapon_.akimbo ? std::min(s_.weapon.ammoLeft, weapon_.magazine) : 0;
+    if (!weapon_.akimbo) {
+        s_.weapon.muzzleFlashLeft = 0.0f;
+        s_.weapon.akimboReloadMask = 0;
+    }
     if (actFull.reserveMax >= 0) {
         const int delta = actFull.reserveMax - s_.weapon.reserveMax;
         s_.weapon.reserveMax = actFull.reserveMax;
@@ -644,7 +671,8 @@ void Game::movePlayer(const Input& in) {
     const bool wantsCrouch = (in.buttons & BTN_CROUCH) != 0 && !stunned;
     // Sprinting only works forward and not while aiming, firing, stunned, EMP-shocked, or during brief sprint-to-fire buffer.
     const bool wantsSprint = (in.buttons & BTN_SPRINT) && fwd > 0.0f && !wantsCrouch && !stunned && !empShock &&
-                             !(in.buttons & (BTN_FIRE | BTN_AIM)) && p_.sprintShotBuffer <= 0.0f;
+                             !(in.buttons & (BTN_FIRE | BTN_AIM)) && p_.sprintShotBuffer <= 0.0f &&
+                       p_.sprintShotBufferLeft <= 0.0f;
 
     // --- Slide: crouch out of a sprint ---
     const float slideFactor =
@@ -1013,6 +1041,7 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
         p.sentryLockActive = false;
         p_.ePlateLock = false;
         p_.sprintShotBuffer = 0.0f;
+    p_.sprintShotBufferLeft = 0.0f;
         p_.breathWant = false;
         // Co-op with at least 2 players: player goes down and can be revived (never in PvP).
         if (coopActive_ && !pvpActive_ && coopPlayerCount() >= 2) {
@@ -1253,6 +1282,8 @@ void Game::restart() {
     p_.loanWeaponWave = 0;
     resetPlayerOverdriveInternal(p_);
     p_.downedBackupPistolActive = false;
+    p_.downedAkimboDisabled = false;
+    p_.downedSingleBuild = Build{};
     p_.weaponBeforeDown = 0;
     p_.recentDamageHits.clear();
     p_.waveDamageBySource.clear();
@@ -1260,10 +1291,13 @@ void Game::restart() {
     computeWeapons();
 
     const int shotsSoFar = s_.weapon.shotNumber; // counter persists across death
+    const int shotsLeftSoFar = s_.weapon.shotNumberLeft;
     s_.weapon = WeaponState{};
     s_.weapon.shotNumber = shotsSoFar;
+    s_.weapon.shotNumberLeft = shotsLeftSoFar;
     refillWeapon();
     s_.weapon.shotNumber = shotsSoFar;
+    s_.weapon.shotNumberLeft = shotsLeftSoFar;
     s_.grenades.clear();
     removeAllSentries();
     resetVexState();
@@ -1281,6 +1315,7 @@ void Game::restart() {
     p_.lungeVel = {};
     p_.ePlateLock = false;
     p_.sprintShotBuffer = 0.0f;
+    p_.sprintShotBufferLeft = 0.0f;
     p_.breathWant = false;
     p_.knifeAltHand = false;
     s_.hud.damage.clear();
@@ -1386,6 +1421,11 @@ std::uint64_t Game::checksum() const {
     num(p.health);
     integer(s_.weapon.ammo);
     integer(s_.weapon.shotNumber);
+    if (s_.weapon.akimbo) {
+        integer(1);
+        integer(s_.weapon.ammoLeft);
+        integer(s_.weapon.shotNumberLeft);
+    }
     integer(s_.weapon.fireMode);
     integer(s_.weapon.underbarrelActive ? 1 : 0);
     integer(s_.weapon.underbarrelAmmo);

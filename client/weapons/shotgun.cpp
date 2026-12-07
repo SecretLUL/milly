@@ -80,9 +80,9 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     b.strut({0.0f, -0.054f, -0.058f}, {0.0f, -0.027f, -0.024f}, 0.014f, 0.006f, DARK);
     b.cylinderX({0.0f, -0.052f, -0.090f}, 0.0065f, 0.014f, DARK);
     b.cylinderX({0.0f, -0.054f, -0.058f}, 0.0065f, 0.014f, DARK);
-    const bool matchTrigger = t.model(Slot::Trigger) == "match_trigger";
-    b.steel({0.0f, -0.038f, -0.064f}, {0.0055f, 0.024f, 0.0065f}, matchTrigger ? 0xC43A2E : PIN, rotationX(-0.24f));
-    b.cylinderX({0.0f, -0.032f, -0.092f}, 0.0060f, 0.028f, matchTrigger ? 0xC8372B : DARK);
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    b.steel({0.0f, -0.038f, -0.064f}, {0.0055f, 0.024f, 0.0065f}, triggerAccent ? triggerAccent : PIN, rotationX(-0.24f));
+    b.cylinderX({0.0f, -0.032f, -0.092f}, 0.0060f, 0.028f, triggerAccent ? triggerAccent : DARK);
 
     if (semiAuto) {
         b.steel({0.0f, 0.0365f, 0.012f}, {0.028f, 0.0055f, 0.145f}, BRONZE);

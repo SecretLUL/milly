@@ -1148,8 +1148,11 @@ bool progressFromText(const std::string& text, Progress* dst, std::string* error
             const std::optional<std::string> key = n.value<std::string>();
             if (!key || key->empty()) continue;
             constexpr std::string_view pfx = ":trophaee_prestige_stern";
-            if (key->size() >= pfx.size() &&
-                key->compare(key->size() - pfx.size(), pfx.size(), pfx) == 0) {
+            constexpr std::string_view obsoleteFireMode = ":fire_mode_conversion";
+            if ((key->size() >= pfx.size() &&
+                 key->compare(key->size() - pfx.size(), pfx.size(), pfx) == 0) ||
+                (key->size() >= obsoleteFireMode.size() &&
+                 key->compare(key->size() - obsoleteFireMode.size(), obsoleteFireMode.size(), obsoleteFireMode) == 0)) {
                 continue;
             }
             if (p.unseen.size() < 400 && !contains(p.unseen, *key)) p.unseen.push_back(*key);

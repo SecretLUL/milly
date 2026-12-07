@@ -121,6 +121,7 @@ void CoopClient::disconnect() {
     serverClockOffset_ = 0.0;
     lastWeaponActionSeq_ = 0;
     lastShotSeq_ = 0;
+    lastShotLeftSeq_ = 0;
     wasReloading_ = false;
     spectatorSlot_ = -1;
     snapBuffer_.clear();
@@ -396,9 +397,13 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     const bool weaponActionAcked =
         lastWeaponActionSeq_ == 0 ||
         static_cast<std::int32_t>(snap.ackedSeq - lastWeaponActionSeq_) >= 0;
-    const bool shotAcked =
+    const bool shotRightAcked =
         lastShotSeq_ == 0 ||
         static_cast<std::int32_t>(snap.ackedSeq - lastShotSeq_) >= 0;
+    const bool shotLeftAcked =
+        lastShotLeftSeq_ == 0 ||
+        static_cast<std::int32_t>(snap.ackedSeq - lastShotLeftSeq_) >= 0;
+    const bool shotAcked = shotRightAcked && shotLeftAcked;
     const bool phaseChanged =
         (s.waves.phase != snap.waves.phase) || (s.pvp.phase != snap.pvp.phase) || pvpRoundChanged || respawned ||
         downedChanged;
@@ -452,6 +457,7 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     const int targetSlots = std::clamp(snap.weaponCount, 2, STATE_WEAPON_SLOTS);
     bool weaponMismatch = (s.activeWeapon != snap.activeWeapon) ||
                           (s.weapon.weaponClass != snap.weapon.weaponClass) ||
+                          (s.weapon.akimbo != snap.weapon.akimbo) ||
                           (s.weaponCount != targetSlots) ||
                           rentalChanged ||
                           overdriveWeaponChanged ||
@@ -463,8 +469,9 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
             if (i == s.activeWeapon) continue;
             const WeaponState& local = s.weaponSlots[static_cast<std::size_t>(i)];
             const WeaponState& srv = snap.weaponSlots[static_cast<std::size_t>(i)];
-            if (local.weaponClass != srv.weaponClass || local.magazine != srv.magazine ||
-                local.underbarrelKind != srv.underbarrelKind || local.fireMode != srv.fireMode) {
+            if (local.weaponClass != srv.weaponClass || local.akimbo != srv.akimbo ||
+                local.magazine != srv.magazine || local.underbarrelKind != srv.underbarrelKind ||
+                local.fireMode != srv.fireMode) {
                 weaponMismatch = true;
                 break;
             }
@@ -485,20 +492,45 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         const bool reloadDrift = s.weapon.reloading && snap.weapon.reloading &&
                                  std::fabs(s.weapon.reloadRatio - snap.weapon.reloadRatio) > 0.25f;
         if (phaseChanged || (weaponActionAcked && (reloadStateMismatch || reloadDrift))) {
-            game->syncClientReload(snap.weapon.reloading, snap.weapon.reloadRatio, snap.weapon.ammo);
+            game->syncClientReload(snap.weapon.reloading, snap.weapon.reloadRatio, snap.weapon.ammo,
+                                   snap.weapon.akimbo ? snap.weapon.ammoLeft : 0);
+            if (s.weapon.akimbo && snap.weapon.akimbo && snap.weapon.reloading && snap.weapon.akimboReloadMask != 0) {
+                s.weapon.akimboReloadMask = snap.weapon.akimboReloadMask;
+            }
             if (snap.weapon.reloading && reloadStateMismatch) {
                 game->syncClientRecoil(snap.player.recoilYaw, snap.player.recoilPitch, false);
             }
         }
-        // Reconcile ammo; if client has more ammo than server (ghost magazine), also correct during sustained fire.
+        // Reconcile ammo per hand; if client has more ammo than server (ghost magazine), also correct during sustained fire.
         if (phaseChanged ||
             (weaponActionAcked && !s.weapon.reloading && !snap.weapon.reloading &&
-             (shotAcked || s.weapon.ammo > snap.weapon.ammo))) {
+             (shotRightAcked || s.weapon.ammo > snap.weapon.ammo))) {
             s.weapon.ammo = snap.weapon.ammo;
+        }
+        if (s.weapon.akimbo && snap.weapon.akimbo) {
+            if (phaseChanged ||
+                (weaponActionAcked && !s.weapon.reloading && !snap.weapon.reloading &&
+                 (shotLeftAcked || s.weapon.ammoLeft > snap.weapon.ammoLeft))) {
+                s.weapon.ammoLeft = snap.weapon.ammoLeft;
+            }
+            if (phaseChanged) {
+                s.weapon.muzzleFlashLeft = snap.weapon.muzzleFlashLeft;
+                s.weapon.shotNumberLeft = snap.weapon.shotNumberLeft;
+                if (snap.weapon.reloading && snap.weapon.akimboReloadMask != 0) {
+                    s.weapon.akimboReloadMask = snap.weapon.akimboReloadMask;
+                }
+            }
+        } else if (!s.weapon.akimbo) {
+            s.weapon.ammoLeft = 0;
+            s.weapon.muzzleFlashLeft = 0.0f;
+            s.weapon.shotNumberLeft = 0;
+            s.weapon.akimboReloadMask = 0;
         }
     }
     if (s.stowedWeapon.weaponClass == snap.stowedWeapon.weaponClass) {
+        s.stowedWeapon.akimbo = snap.stowedWeapon.akimbo;
         s.stowedWeapon.ammo = snap.stowedWeapon.ammo;
+        s.stowedWeapon.ammoLeft = snap.stowedWeapon.akimbo ? snap.stowedWeapon.ammoLeft : 0;
         s.stowedWeapon.reserve = snap.stowedWeapon.reserve;
         s.stowedWeapon.reserveMax = snap.stowedWeapon.reserveMax;
     }
@@ -509,7 +541,9 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         if (i == s.activeWeapon) {
             local = s.weapon;
         } else if (local.weaponClass == srv.weaponClass) {
+            local.akimbo = srv.akimbo;
             local.ammo = srv.ammo;
+            local.ammoLeft = srv.akimbo ? srv.ammoLeft : 0;
             local.reserve = srv.reserve;
             local.reserveMax = srv.reserveMax;
             local.underbarrelAmmo = srv.underbarrelAmmo;
@@ -767,6 +801,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 serverClockOffset_ = 0.0;
                 lastWeaponActionSeq_ = 0;
                 lastShotSeq_ = 0;
+                lastShotLeftSeq_ = 0;
                 wasReloading_ = false;
                 spectatorSlot_ = -1;
                 snapBuffer_.clear();
@@ -882,6 +917,7 @@ void CoopClient::stepInGame(World& world, const Input& input) {
 
     // 2. Locally predict own movement & weapon (0 ms input delay).
     const int ammoBefore = game->state().weapon.ammo;
+    const int ammoLeftBefore = game->state().weapon.ammoLeft;
     const int ubAmmoBefore = game->state().weapon.underbarrelAmmo;
     const bool reloadingBefore = game->state().weapon.reloading;
     const int activeBefore = game->state().activeWeapon;
@@ -894,6 +930,7 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
     game->stepClientPrediction(effectiveInput);
     const int ammoNow = game->state().weapon.ammo;
+    const int ammoLeftNow = game->state().weapon.ammoLeft;
     const int ubAmmoNow = game->state().weapon.underbarrelAmmo;
     const bool reloadingNow = game->state().weapon.reloading;
     if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||
@@ -903,10 +940,15 @@ void CoopClient::stepInGame(World& world, const Input& input) {
         game->state().player.mortarAiming != mortarBefore ||
         game->state().player.ksAirstrike.napalmAiming != napalmBefore ||
         game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore ||
-        ubAmmoNow > ubAmmoBefore) {
+        ammoLeftNow > ammoLeftBefore || ubAmmoNow > ubAmmoBefore) {
         lastWeaponActionSeq_ = seq;
-    } else if (ammoNow < ammoBefore || ubAmmoNow < ubAmmoBefore) {
-        lastShotSeq_ = seq;
+    } else {
+        if (ammoNow < ammoBefore || ubAmmoNow < ubAmmoBefore) {
+            lastShotSeq_ = seq;
+        }
+        if (ammoLeftNow < ammoLeftBefore) {
+            lastShotLeftSeq_ = seq;
+        }
     }
     wasReloading_ = reloadingNow;
     prediction_[seq % prediction_.size()] = {seq, game->state().player.pos};
@@ -1063,6 +1105,12 @@ void CoopClient::interpolateForFrame(WorldState& state, double timeSec) {
                     mb.reloadRatio = (ma.reloading && mb.reloading && ma.activeWeaponKind == mb.activeWeaponKind)
                                          ? mixFractionForward(ma.reloadRatio, mb.reloadRatio, t)
                                          : mb.reloadRatio;
+                    mb.muzzleFlash = mb.muzzleFlash > ma.muzzleFlash
+                                         ? mb.muzzleFlash
+                                         : lerp(ma.muzzleFlash, mb.muzzleFlash, t);
+                    mb.muzzleFlashLeft = mb.muzzleFlashLeft > ma.muzzleFlashLeft
+                                             ? mb.muzzleFlashLeft
+                                             : lerp(ma.muzzleFlashLeft, mb.muzzleFlashLeft, t);
                 }
                 break;
             }
@@ -1124,6 +1172,9 @@ void CoopClient::interpolateForFrame(WorldState& state, double timeSec) {
         wd.muzzleFlash = wb.muzzleFlash > wa.muzzleFlash
                              ? wb.muzzleFlash
                              : lerp(wa.muzzleFlash, wb.muzzleFlash, t);
+        wd.muzzleFlashLeft = wb.muzzleFlashLeft > wa.muzzleFlashLeft
+                                 ? wb.muzzleFlashLeft
+                                 : lerp(wa.muzzleFlashLeft, wb.muzzleFlashLeft, t);
         if (zd.activeWeapon >= 0 && zd.activeWeapon < STATE_WEAPON_SLOTS) {
             zd.weaponSlots[static_cast<std::size_t>(zd.activeWeapon)] = wd;
         }

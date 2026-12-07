@@ -91,6 +91,8 @@ void Effects::reset(std::uint64_t seed) {
     sounds_.clear();
     lastReloadRatio_ = -1.0f;
     lastReloadClass_ = -1;
+    reloadIsAkimbo_ = false;
+    reloadAkimboMask_ = 0;
     fire_.clear();
     smoke_.clear();
     scorches_.clear();
@@ -100,9 +102,12 @@ void Effects::reset(std::uint64_t seed) {
     afterburnUntil_.clear();
     juggernauts_.clear();
     heat_ = 0.0f;
+    heatLeft_ = 0.0f;
     heatClass_ = -1;
     lastShot_ = -10.0;
+    lastShotLeft_ = -10.0;
     barrelSmokeRem_ = 0.0f;
+    barrelSmokeRemLeft_ = 0.0f;
     kicks_.clear();
     lights_.clear();
     sniperTracers_.clear();
@@ -111,6 +116,7 @@ void Effects::reset(std::uint64_t seed) {
     xpChain_ = 0;
     xpChainLast_ = -100.0;
     plateBreakTime_ = -100.0;
+    fireModeSwitchTime_ = -100.0;
 }
 
 float Effects::soundRand01() {
@@ -142,52 +148,69 @@ void Effects::updateBarrelSmoke(const World& world, const Settings& settings, fl
     const GameState& gs = world.state().game;
     if (!weapon || !hasGameRules(world.scene()) || gs.player.dead || gs.player.downed || gs.player.bledOut) {
         heat_ = 0.0f;
+        heatLeft_ = 0.0f;
         barrelSmokeRem_ = 0.0f;
+        barrelSmokeRemLeft_ = 0.0f;
         return;
     }
     const int wClass = static_cast<int>(weapon->weaponClass);
     if (wClass != heatClass_) {
         heat_ = 0.0f; // different weapon in hand: its barrel is cold
+        heatLeft_ = 0.0f;
+        barrelSmokeRem_ = 0.0f;
+        barrelSmokeRemLeft_ = 0.0f;
         heatClass_ = wClass;
     }
     heat_ = std::max(heat_ - 1.8f * static_cast<float>(TICK_DURATION), 0.0f);
+    if (gs.weapon.akimbo) {
+        heatLeft_ = std::max(heatLeft_ - 1.8f * static_cast<float>(TICK_DURATION), 0.0f);
+    } else {
+        heatLeft_ = 0.0f;
+        barrelSmokeRemLeft_ = 0.0f;
+    }
     // No barrel smoke while aiming, sprinting, reloading, or during equipment animations (otherwise smoke floats in the sight).
     const bool weaponSteady = gs.player.adsRatio < 0.20f && gs.player.sprintRatio < 0.25f && !gs.weapon.reloading &&
                               gs.player.swapRatio < 0.05f && gs.player.plateRatio < 0.05f &&
                               gs.player.knifeRatio < 0.05f && gs.player.throwRatio < 0.05f &&
                               gs.player.grenadeInHand == 0;
-    // Only after roughly half a magazine of sustained fire, and only once firing stops.
-    const float excess = heat_ - 16.0f;
-    if (!weaponSteady || excess <= 0.0f || endTime - lastShot_ < 0.22) {
-        barrelSmokeRem_ = 0.0f;
-        return;
-    }
-    const float amount = std::min(excess / 16.0f, 1.0f);
-    barrelSmokeRem_ += 0.22f * amount + 0.06f;
-    while (barrelSmokeRem_ >= 1.0f) {
-        barrelSmokeRem_ -= 1.0f;
-        EjectionPoint ep;
-        if (!muzzlePoint(world, gs, settings, aspectRatio, &ep)) break;
-        Plume& w = newFire(startTime + static_cast<double>(randRange(0.0f, static_cast<float>(TICK_DURATION))));
-        w.fromBarrel = true;
-        w.duration = randRange(0.50f, 0.80f);
-        w.pos = ep.pos + ep.forward * 0.02f;
-        w.vel = ep.up * randRange(0.18f, 0.32f) + ep.right * randRange(-0.04f, 0.04f) +
-                Vec3{0.0f, randRange(0.22f, 0.42f), 0.0f} + gs.player.vel * 0.45f;
-        w.drag = 1.5f;
-        w.buoyancy = 0.28f;
-        w.r0 = 0.005f;
-        w.r1 = randRange(0.026f, 0.042f);
-        w.growth = 1.3f;
-        w.shape = {1.0f, 1.5f, 1.0f};
-        linearFrom(0xD6D8DA, w.color0);
-        linearFrom(0xE2E4E6, w.color1);
-        w.density = 0.22f * (0.4f + 0.6f * amount);
-        w.noise = 0.85f;
-        w.fadeIn = 0.14f;
-        w.fadeOut = 0.6f;
-        w.spin = randRange(0.0f, 6.28f);
-        w.spinSpeed = randRange(-0.8f, 0.8f);
+    auto emitBarrelSmoke = [&](float heatVal, double lastShotTime, float& smokeRem, bool leftHand) {
+        // Only after roughly half a magazine of sustained fire, and only once firing stops.
+        const float excess = heatVal - 16.0f;
+        if (!weaponSteady || excess <= 0.0f || endTime - lastShotTime < 0.22) {
+            smokeRem = 0.0f;
+            return;
+        }
+        const float amount = std::min(excess / 16.0f, 1.0f);
+        smokeRem += 0.22f * amount + 0.06f;
+        while (smokeRem >= 1.0f) {
+            smokeRem -= 1.0f;
+            EjectionPoint ep;
+            if (!muzzlePoint(world, gs, settings, aspectRatio, &ep, leftHand)) break;
+            Plume& w = newFire(startTime + static_cast<double>(randRange(0.0f, static_cast<float>(TICK_DURATION))));
+            w.fromBarrel = true;
+            w.duration = randRange(0.50f, 0.80f);
+            w.pos = ep.pos + ep.forward * 0.02f;
+            w.vel = ep.up * randRange(0.18f, 0.32f) + ep.right * randRange(-0.04f, 0.04f) +
+                    Vec3{0.0f, randRange(0.22f, 0.42f), 0.0f} + gs.player.vel * 0.45f;
+            w.drag = 1.5f;
+            w.buoyancy = 0.28f;
+            w.r0 = 0.005f;
+            w.r1 = randRange(0.026f, 0.042f);
+            w.growth = 1.3f;
+            w.shape = {1.0f, 1.5f, 1.0f};
+            linearFrom(0xD6D8DA, w.color0);
+            linearFrom(0xE2E4E6, w.color1);
+            w.density = 0.22f * (0.4f + 0.6f * amount);
+            w.noise = 0.85f;
+            w.fadeIn = 0.14f;
+            w.fadeOut = 0.6f;
+            w.spin = randRange(0.0f, 6.28f);
+            w.spinSpeed = randRange(-0.8f, 0.8f);
+        }
+    };
+    emitBarrelSmoke(heat_, lastShot_, barrelSmokeRem_, false);
+    if (gs.weapon.akimbo) {
+        emitBarrelSmoke(heatLeft_, lastShotLeft_, barrelSmokeRemLeft_, true);
     }
 }
 

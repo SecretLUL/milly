@@ -225,11 +225,33 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
     }
 
     const std::vector<Event>& events = world.events();
-    // Check whether an armored body hit occurred this tick (EnemyHit value & 1).
+    // Check whether an armored body hit or an own hitscan shot occurred this tick.
     bool armorHitInTick = false;
+    bool ownShotInTick = false;
     for (const Event& e : events) {
         if (e.kind == EventKind::EnemyHit && (e.value & 1) != 0) armorHitInTick = true;
+        const bool isOther = coopOwnSlot >= 0 && e.player >= 0 && e.player != coopOwnSlot;
+        if (!isOther && (e.kind == EventKind::Shot || e.kind == EventKind::ShotSuppressed ||
+                         e.kind == EventKind::ShotgunShot || e.kind == EventKind::MinigunShot ||
+                         e.kind == EventKind::PeaShooterShot)) {
+            ownShotInTick = true;
+        }
     }
+    // Pseudo bullet travel-time audio offset (28-45 ms) so hit feedback lands right after the muzzle crack
+    // instead of being masked on the exact same PCM sample (gameplay stays instant hitscan).
+    auto hitAudioDelay = [&](const Event& ev) -> float {
+        if (!ownShotInTick) return ev.delay;
+        const float dist = length(ev.pos - listenerPos);
+        const float travel = std::clamp(0.028f + dist * 0.0004f, 0.028f, 0.045f);
+        return ev.delay + travel;
+    };
+
+    // Subtle 1st-person stereo pan for Akimbo shots and dry-fire clicks (-left / +right in miniaudio).
+    constexpr float AKIMBO_STEREO_PAN = 0.26f;
+    auto akimboPan = [](int eventValue) -> float {
+        if ((eventValue & EVENT_HAND_AKIMBO) == 0) return 0.0f;
+        return (eventValue & EVENT_HAND_LEFT) != 0 ? -AKIMBO_STEREO_PAN : AKIMBO_STEREO_PAN;
+    };
 
     int medalsInTick = 0; // Stagger multiple medals in the same tick sequentially rather than overlapping
     for (const Event& e : events) {
@@ -244,25 +266,35 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                            occluded(e.pos));
                 break;
             }
-            audio.play(shotSound(e.weapon, false), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.035f), e.delay);
+            const float pan = akimboPan(e.value);
+            audio.play(shotSound(e.weapon, false), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.035f), e.delay, false,
+                       pan);
             // Last rounds in the magazine sound more metallic so the player hears it running low.
             if (hasGameRules(world.scene())) {
                 const GameState& gs = world.state().game;
                 const WeaponState& ws =
                     (gs.player.bledOut && gs.spectator.active) ? gs.spectator.weapon : gs.weapon;
+                const int handAmmo =
+                    ((e.value & EVENT_HAND_AKIMBO) != 0 && (e.value & EVENT_HAND_LEFT) != 0) ? ws.ammoLeft : ws.ammo;
                 const int threshold = std::max(2, ws.magazine / 5);
-                if (ws.magazine >= 5 && ws.ammo <= threshold) {
-                    const float progress = 1.0f - static_cast<float>(std::max(ws.ammo, 0)) / static_cast<float>(threshold);
+                if (ws.magazine >= 5 && handAmmo <= threshold) {
+                    const float progress =
+                        1.0f - static_cast<float>(std::max(handAmmo, 0)) / static_cast<float>(threshold);
                     audio.play(SoundId::MagLow, nullptr, 0.24f + 0.36f * progress, 0.95f + 0.18f * progress,
-                               e.delay + 0.008f);
+                               e.delay + 0.008f, false, pan);
                 }
             }
             break;
         }
-        case EventKind::DryFire: audio.play(SoundId::DryFire); break;
+        case EventKind::DryFire:
+            if (!otherPlayer) {
+                audio.play(SoundId::DryFire, nullptr, 1.0f, 1.0f, e.delay, false, akimboPan(e.value));
+            }
+            break;
         case EventKind::ReloadStart: {
             const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
-            const bool single = world.weapon() && world.weapon()->weaponClass == wc && world.weapon()->singleReload;
+            const bool single = world.weapon() && world.weapon()->weaponClass == wc && world.weapon()->singleReload &&
+                                (e.value & EVENT_RELOAD_AKIMBO) == 0;
             if (isPistol(wc) && !single) audio.play(SoundId::ReloadPistol);
             else if (wc != WeaponClass::Shotgun && !single) audio.play(SoundId::Reload);
             break;
@@ -271,16 +303,24 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::Impact:
             // Impacts are triggered material-dependently (concrete, metal, wood + ricochet) via effects.
             break;
-        case EventKind::HitBody:
+        case EventKind::HitBody: {
+            const float d = hitAudioDelay(e);
             audio.play(armorHitInTick ? SoundId::HitmarkerArmor : SoundId::Hitmarker, nullptr, 1.0f,
-                       jitter.pitch(0.03f), e.delay);
-            audio.play(SoundId::HitBody, &e.pos, 0.75f, jitter.pitch(0.10f), e.delay, occluded(e.pos));
+                       jitter.pitch(0.03f), d);
+            // Brief Sfx micro-ducking (~55 ms, -2.2 dB) right as the hitmarker lands so it cuts cleanly through gunfire.
+            if (ownShotInTick) audio.triggerDuck(0.055f, 0.78f, false, d);
+            audio.play(SoundId::HitBody, &e.pos, 0.75f, jitter.pitch(0.10f), d, occluded(e.pos));
             break;
-        case EventKind::HitHead:
-            audio.play(SoundId::Headshot, nullptr, 1.0f, jitter.pitch(0.025f), e.delay);
+        }
+        case EventKind::HitHead: {
+            const float d = hitAudioDelay(e);
+            audio.play(SoundId::Headshot, nullptr, 1.0f, jitter.pitch(0.025f), d);
             break;
-        case EventKind::Kill:
-            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f, jitter.pitch(0.02f), e.delay);
+        }
+        case EventKind::Kill: {
+            const float killDelay = hitAudioDelay(e);
+            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f, jitter.pitch(0.02f),
+                       killDelay);
             // If another living enemy is nearby, play a radio callout shortly after ("Man down!", etc.).
             if (hasGameRules(world.scene()) && ts.tick - ts.lastCombatRadioTick >= 330) {
                 float nearest = 26.0f;
@@ -301,6 +341,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                 }
             }
             break;
+        }
         case EventKind::EnemyShot:
             audio.play(SoundId::EnemyShot, &e.pos, 1.0f, jitter.pitch(0.05f), e.delay, occluded(e.pos));
             break;
@@ -338,16 +379,21 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                            occluded(e.pos));
                 break;
             }
-            audio.play(shotSound(e.weapon, true), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.04f), e.delay);
+            const float pan = akimboPan(e.value);
+            audio.play(shotSound(e.weapon, true), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.04f), e.delay, false,
+                       pan);
             if (hasGameRules(world.scene())) {
                 const GameState& gs = world.state().game;
                 const WeaponState& ws =
                     (gs.player.bledOut && gs.spectator.active) ? gs.spectator.weapon : gs.weapon;
+                const int handAmmo =
+                    ((e.value & EVENT_HAND_AKIMBO) != 0 && (e.value & EVENT_HAND_LEFT) != 0) ? ws.ammoLeft : ws.ammo;
                 const int threshold = std::max(2, ws.magazine / 5);
-                if (ws.magazine >= 5 && ws.ammo <= threshold) {
-                    const float progress = 1.0f - static_cast<float>(std::max(ws.ammo, 0)) / static_cast<float>(threshold);
+                if (ws.magazine >= 5 && handAmmo <= threshold) {
+                    const float progress =
+                        1.0f - static_cast<float>(std::max(handAmmo, 0)) / static_cast<float>(threshold);
                     audio.play(SoundId::MagLow, nullptr, 0.20f + 0.30f * progress, 0.95f + 0.18f * progress,
-                               e.delay + 0.008f);
+                               e.delay + 0.008f, false, pan);
                 }
             }
             break;

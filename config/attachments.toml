@@ -748,12 +748,18 @@ weight_kg   = 2.20
 [mag_drum]
 name         = "Drum Magazine"
 slot         = "magazine"
-weapons       = ["assault_rifle", "smg", "pistol", "aa12", "vector", "scar_h"]
+weapons       = ["assault_rifle", "smg", "pistol", "aa12", "vector", "scar_h", "dmr"]
 description = "75 rounds, but reloads much slower."
 model       = "drum"
 magazine      = 1.50
 reload_time = 0.35
 weight_kg   = 0.90
+
+[mag_drum.dmr]
+description = "50-round 7.62 drum for sustained fire, heavier and slower reload."
+magazine      = 1.50
+reload_time = 0.35
+weight_kg   = 0.95
 
 [mag_drum.aa12]
 description = "20-round drum for nonstop shotgun sustained fire, very heavy and longer reload."
@@ -1421,29 +1427,91 @@ description     = "Direct high-flow ignition valve: 15% higher output rate and f
 fire_rate        = 0.15
 sprint_to_fire = -0.12
 
-[fire_mode_conversion]
-name                 = "Fire Mode Conversion"
-slot                 = "trigger"
-weapons               = ["assault_rifle", "smg", "lmg", "assault_rifle_silenced", "aa12", "p90", "vector", "scar_h"]
-description         = "V key: Full-auto, 3-round burst (faster), or semi-auto."
-model               = "trigger_conversion"
-fire_modes            = true
-burst_fire_rate = 0.25
+[precision_trigger]
+name        = "Precision Trigger"
+slot        = "trigger"
+weapons     = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h"]
+description = "Crisp two-stage precision trigger: less recoil and tighter aimed spread, slightly lower fire rate."
+model       = "precision_trigger"
+recoil_up   = -0.12
+recoil_side = -0.10
+ads_spread  = -0.25
+fire_rate   = -0.08
+
+[precision_trigger.sniper_rifle]
+description = "Crisp two-stage precision trigger: less recoil and steadier scope sway, slightly slower bolt cadence."
+recoil_up   = -0.15
+recoil_side = -0.12
+ads_spread  = 0.0
+sway        = -0.20
+fire_rate   = -0.08
+
+[hair_trigger]
+name           = "Hair Trigger"
+slot           = "trigger"
+weapons        = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h"]
+description    = "Featherweight hair trigger: higher fire rate and faster sprint-to-fire, noticeably more recoil."
+model          = "hair_trigger"
+fire_rate      = 0.14
+sprint_to_fire = -0.12
+recoil_up      = 0.18
+recoil_side    = 0.14
+
+[hair_trigger.shotgun]
+description    = "Featherweight hair trigger: much faster pump cadence and sprint-to-fire, noticeably more recoil."
+fire_rate      = 0.25
+sprint_to_fire = -0.14
+recoil_up      = 0.20
+recoil_side    = 0.15
+
+[hair_trigger.pistol]
+fire_rate      = 0.22
+sprint_to_fire = -0.14
+recoil_up      = 0.20
+recoil_side    = 0.15
+
+[hair_trigger.sniper_rifle]
+description    = "Featherweight hair trigger: faster bolt follow-up and sprint-to-fire, noticeably more recoil."
+fire_rate      = 0.25
+sprint_to_fire = -0.14
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.lmg]
+fire_rate      = 0.18
+sprint_to_fire = -0.12
+recoil_up      = 0.20
+recoil_side    = 0.15
+
+[hair_trigger.dmr]
+fire_rate      = 0.25
+sprint_to_fire = -0.12
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.deagle]
+fire_rate      = 0.24
+sprint_to_fire = -0.14
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.revolver]
+fire_rate      = 0.26
+sprint_to_fire = -0.14
+recoil_up      = 0.22
+recoil_side    = 0.16
+
 
 [full_auto_conversion]
-name         = "Full-Auto Conversion"
-slot         = "trigger"
-weapons       = ["pistol", "dmr"]
-description = "V key: Semi-auto or full-auto with very high fire rate. Lots of recoil in full-auto."
+name        = "Full-Auto Conversion"
+slot        = "conversion"
+weapons     = ["dmr"]
+description = "Full-auto conversion (V: Full-Auto / Semi-Auto): heavy full-auto (~450 RPM), noticeably more recoil."
 model       = "trigger_conversion"
-fire_modes    = true
-fire_rate    = 1.60
-
-[full_auto_conversion.dmr]
-description    = "V key: Semi-auto or heavy full-auto (~450 RPM), noticeably more recoil."
-fire_rate       = 0.25
-recoil_up = 0.22
-weight_kg      = 0.10
+fire_modes  = ["auto", "semi"]
+fire_rate   = 0.25
+recoil_up   = 0.22
+weight_kg   = 0.10
 
 
 [caliber_conversion]
@@ -1569,11 +1637,14 @@ sway         = 0.30
 weight_kg      = 0.40
 
 [carbine_kit]
-name             = "Carbine Kit"
+name             = "Full-Auto Carbine Kit"
 slot             = "conversion"
 weapons           = ["pistol"]
-description     = "The pistol becomes a small carbine: much less recoil, more range. Slower draw and ADS."
+description     = "Turns the Glock 17 into a full-auto carbine (V: Full-Auto / Semi-Auto): rapid full-auto fire, much less recoil and more range, slightly lower per-shot damage and slower draw/ADS."
 model           = "carbine_kit"
+fire_modes      = ["auto", "semi"]
+fire_rate       = 1.00
+damage          = -0.20
 recoil_up  = -0.45
 recoil_side = -0.40
 range       = 0.50
@@ -1634,20 +1705,21 @@ weight_kg      = 0.45
 [ssr_conversion]
 name             = "7.62mm SSR Marksman Conversion"
 slot             = "conversion"
-weapons           = ["scar_h"]
-description     = "Mk 20 SSR precision upper & match barrel: semi-auto with heavy single-shot damage, high range and penetration, 10-round mag."
-model           = "ssr"
-semi_auto       = true
-damage          = 0.48
-range           = 0.55
-penetration     = 0.18
-ads_spread      = -0.60
-magazine        = -0.50
-fire_rate       = -0.45
-recoil_up       = 0.22
-recoil_side     = -0.15
-ads_time        = 0.14
-weight_kg       = 0.65
+weapons          = ["scar_h"]
+description      = "Mk 20 SSR precision upper & match barrel: locked to semi-auto only with heavy single-shot damage, high range and penetration, 10-round mag."
+model            = "ssr"
+semi_auto        = true
+fire_modes       = ["semi"]
+damage           = 0.48
+range            = 0.55
+penetration      = 0.18
+ads_spread       = -0.60
+magazine         = -0.50
+fire_rate        = -0.45
+recoil_up        = 0.22
+recoil_side      = -0.15
+ads_time         = 0.14
+weight_kg        = 0.65
 
 [conv_m4_9mm]
 name             = "9mm SMG Conversion"
@@ -1742,19 +1814,20 @@ weight_kg       = 0.55
 [conv_vector_burst]
 name             = "SDP 2-Round Hyper-Burst Kit"
 slot             = "conversion"
-weapons           = ["vector"]
-description     = "Twin-port competition brake & burst selector: blistering 2-round hyper-burst with laser-tight recoil and extended reach."
-model           = "vector_burst"
-force_burst     = true
-burst_count     = 2
-burst_fire_rate = 0.65
-recoil_up       = -0.45
-recoil_side     = -0.42
-camera_kick     = -0.35
-ads_spread      = -0.45
-range           = 0.45
-damage          = 0.14
-weight_kg       = 0.28
+weapons          = ["vector"]
+description      = "Twin-port competition brake & burst selector (V: 2-Round Hyper-Burst / Semi-Auto, no full-auto): blistering 2-round hyper-burst with laser-tight recoil and extended reach."
+model            = "vector_burst"
+fire_modes       = ["burst", "semi"]
+force_burst      = true
+burst_count      = 2
+burst_fire_rate  = 0.65
+recoil_up        = -0.45
+recoil_side      = -0.42
+camera_kick      = -0.35
+ads_spread       = -0.45
+range            = 0.45
+damage           = 0.14
+weight_kg        = 0.28
 
 [conv_r870_slug]
 name             = "Rifled Slug Master Kit"
@@ -1903,6 +1976,71 @@ magazine               = -0.20
 ads_time               = 0.18
 walk_speed             = -0.05
 weight_kg              = 0.85
+
+[akimbo]
+name             = "Akimbo"
+slot             = "conversion"
+weapons          = ["pistol", "deagle", "revolver", "smg", "p90", "vector"]
+description      = "Dual-wield two weapons (LMB = left, RMB = right, no ADS). Doubles firepower and reserve ammo; blocks Optic, Underbarrel & Stock."
+model            = "akimbo"
+akimbo           = true
+draw_time        = 0.20
+sprint_to_fire   = 0.20
+
+[akimbo.pistol]
+description      = "Dual Glock 17s (LMB = left, RMB = right, no ADS): doubled close-range firepower and reserve ammo, wider hip spread and slower reload."
+hip_spread       = 0.55
+recoil_up        = 0.25
+recoil_side      = 0.30
+reload_time      = 0.35
+draw_time        = 0.15
+sprint_to_fire   = 0.15
+weight_kg        = 0.70
+
+[akimbo.deagle]
+description      = "Dual Desert Eagles (LMB = left, RMB = right, no ADS): devastating close-quarters punch and doubled reserve, heavy recoil and spread."
+hip_spread       = 0.65
+recoil_up        = 0.35
+recoil_side      = 0.35
+reload_time      = 0.40
+weight_kg        = 1.60
+
+[akimbo.revolver]
+description      = "Dual .357 Revolvers with speedloaders (LMB = left, RMB = right, no ADS): loads both cylinders in one pass (~2.4 s), heavy kick and wider spread."
+hip_spread       = 0.60
+recoil_up        = 0.35
+recoil_side      = 0.30
+no_single_reload = true
+reload_time      = 4.22
+weight_kg        = 1.35
+
+[akimbo.smg]
+description      = "Dual MP5s (LMB = left, RMB = right, no ADS): overwhelming close-range spray and doubled reserve, strong hip spread and recoil."
+hip_spread       = 0.80
+recoil_up        = 0.40
+recoil_side      = 0.45
+reload_time      = 0.40
+weight_kg        = 2.10
+
+[akimbo.p90]
+description      = "Dual P90s (LMB = left, RMB = right, no ADS): 100 rounds ready across both hands and doubled reserve, heavy weight, spread and reload."
+hip_spread       = 0.85
+recoil_up        = 0.40
+recoil_side      = 0.45
+reload_time      = 0.45
+draw_time        = 0.22
+sprint_to_fire   = 0.22
+weight_kg        = 2.20
+
+[akimbo.vector]
+description      = "Dual KRISS Vectors (LMB = left, RMB = right, no ADS): blistering close-quarters fire rate and doubled reserve, extreme spread and recoil."
+hip_spread       = 0.90
+recoil_up        = 0.45
+recoil_side      = 0.50
+reload_time      = 0.40
+draw_time        = 0.22
+sprint_to_fire   = 0.22
+weight_kg        = 2.20
 
 
 [camo_olive]

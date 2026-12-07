@@ -41,9 +41,20 @@ Build buildFromText(const std::string& text);
 const AttachmentValues* findAttachment(const Values& values, const std::string& id,
                                        WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Removes parts that do not exist (for this weapon) or are in the wrong slot.
+// Removes parts that do not exist (for this weapon), are in the wrong slot, or are blocked by the active conversion kit.
 // Returns how many were removed.
 int sanitize(Build& build, const Values& values, WeaponClass weaponClass = WeaponClass::AssaultRifle);
+
+// True if this build has an Akimbo conversion kit equipped for this weapon.
+bool isAkimboBuild(const Values& values, const Build& build, WeaponClass weaponClass);
+
+// True if `slot` is incompatible with Akimbo (Optic, Underbarrel, Stock).
+inline bool isSlotBlockedByAkimbo(Slot slot) {
+    return slot == Slot::Optic || slot == Slot::Underbarrel || slot == Slot::Stock;
+}
+
+// True if `slot` is blocked by the currently equipped build (e.g., Optic/Underbarrel/Stock while Akimbo is equipped).
+bool isSlotBlockedByBuild(const Values& values, const Build& build, WeaponClass weaponClass, Slot slot);
 
 // Equipped parts in slot order.
 std::vector<const AttachmentValues*> partsOf(const Values& values, const Build& build,

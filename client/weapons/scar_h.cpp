@@ -348,21 +348,20 @@ void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mod
     }
 
     // Polymer trigger guard loop + trigger + ambidextrous safety selector
-    const std::string& trigger = t.model(Slot::Trigger);
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
     b.polymer({0.0f, -0.076f, -0.016f}, {0.012f, 0.006f, 0.074f}, lowerCol);          // bottom guard bar
     b.polymer({0.0f, -0.056f, 0.021f}, {0.012f, 0.040f, 0.008f}, lowerCol);           // front guard post
     b.polymer({0.0f, -0.056f, -0.052f}, {0.012f, 0.040f, 0.008f}, lowerCol);          // rear guard join into grip
     b.steel({0.0f, -0.049f, -0.015f}, {0.0055f, 0.028f, 0.007f},
-            trigger == "match_trigger" ? 0xC43A2E : DARK, rotationX(-0.24f));         // curved trigger
+            triggerAccent ? triggerAccent : DARK, rotationX(-0.24f));                 // curved trigger
     // Ambidextrous SCAR-H safety selector (0/1/A)
     for (float sx : {-1.0f, 1.0f}) {
         b.cylinderX({sx * 0.0215f, -0.026f, -0.046f}, 0.011f, 0.005f, DARK);
-        const unsigned int leverCol = (trigger == "trigger_conversion") ? YELLOW : DARK;
-        b.steel({sx * 0.0235f, -0.026f, -0.054f}, {0.0045f, 0.0065f, 0.020f}, leverCol, rotationX(-0.22f));
+        b.steel({sx * 0.0235f, -0.026f, -0.054f}, {0.0045f, 0.0065f, 0.020f}, DARK, rotationX(-0.22f));
     }
-    if (trigger == "match_trigger") {
-        b.cylinderX({-0.0218f, -0.032f, -0.018f}, 0.010f, 0.005f, 0xC8372B);
-        b.steel({-0.0224f, -0.032f, -0.004f}, {0.004f, 0.005f, 0.016f}, 0xC8372B, Mat4{}, Shape::Box);
+    if (triggerAccent) {
+        b.cylinderX({-0.0218f, -0.032f, -0.018f}, 0.010f, 0.005f, triggerAccent);
+        b.steel({-0.0224f, -0.032f, -0.004f}, {0.004f, 0.005f, 0.016f}, triggerAccent, Mat4{}, Shape::Box);
     }
 
     // --- 5. Straight 7.62x51mm magazine (or curved 5.56 STANAG) & ammo ------

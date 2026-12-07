@@ -59,9 +59,17 @@ void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, Ene
                      bool pyroFlameActive = false, double gameTime = 0.0,
                      std::vector<Instance>* shadowless = nullptr, bool vexOverheated = false,
                      bool vexWarnLaser = false);
+struct AkimboFigureFrames {
+    Mat4 rightWeapon;
+    Mat4 leftWeapon;
+};
+
+AkimboFigureFrames applyAkimboFigurePose(FigurePose& pose, const SoldierState& s, const FigureMotion& m,
+                                         WeaponClass weaponClass, float reloadRatio = 0.0f);
 bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& t,
                         const std::string* loadoutText, const Mat4& transform, Vec3* railWorld = nullptr,
-                        OverdriveTempWeapon tempWeapon = OverdriveTempWeapon::None);
+                        OverdriveTempWeapon tempWeapon = OverdriveTempWeapon::None,
+                        float muzzleFlashOverride = -1.0f);
 void addCombatKnife(std::vector<Instance>& target, const Mat4& gripBase);
 const WeaponModel& idleWeaponModel(const Values& values, const Build& build, WeaponClass weaponClass);
 
@@ -69,7 +77,8 @@ const WeaponModel& idleWeaponModel(const Values& values, const Build& build, Wea
 
 bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, const Build* weaponBuild, const GameState& s,
                      const CameraData& camera, std::vector<Instance>& nearView, Vec3* laserOrigin, Vec3* laserDir,
-                     FrameEffects& effects);
+                     FrameEffects& effects, float fireModeToggleAge = -1.0f,
+                     bool* hasSecondLaser = nullptr, Vec3* secondLaserOrigin = nullptr, Vec3* secondLaserDir = nullptr);
 void buildMortarTargeter(const GameState& s, const CameraData& camera, double gameTime, bool roofBlocked,
                          bool targetValid, std::vector<Instance>& nearView, Vec3* laserOrigin, Vec3* laserDir);
 void buildKnifeView(const GameState& s, const CameraData& camera, std::vector<Instance>& nearView,
@@ -77,7 +86,7 @@ void buildKnifeView(const GameState& s, const CameraData& camera, std::vector<In
 
 enum class WeaponPointKind { Ejection, Magazine, Muzzle };
 bool pointOnWeapon(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                   WeaponPointKind kind, EjectionPoint* out);
+                   WeaponPointKind kind, EjectionPoint* out, bool leftHand = false);
 
 // --- scene_frame.cpp: Game camera --------------------------------------------------------------------
 CameraData gameCameraInternal(const World& world, const GameState& s, const Settings& settings,

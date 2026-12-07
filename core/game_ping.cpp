@@ -50,6 +50,19 @@ bool isPingableCrate(WorldObjectKind kind) {
            kind == WorldObjectKind::PlateCrate;
 }
 
+Build stripAkimboFromBuild(const Build& b, const Values& values, WeaponClass wc) {
+    Build out = b;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const Slot sl = static_cast<Slot>(i);
+        const std::string& id = out.in(sl);
+        if (id.empty()) continue;
+        if (const AttachmentValues* a = findAttachment(values, id, wc); a && a->akimbo) {
+            out.in(sl).clear();
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 void Game::handlePing(const Input& e) {
@@ -320,22 +333,73 @@ void Game::activateDownedPistol() {
     const int prev = std::clamp(s_.activeWeapon, 0, n - 1);
     p_.weaponBeforeDown = DOWNED_WEAPON_MARKER + prev;
 
-    if (isPistol(weapons_[1].weaponClass)) {
+    if (isPistol(weapons_[1].weaponClass) && !weapons_[1].akimbo) {
         p_.downedBackupPistolActive = false;
+        p_.downedAkimboDisabled = false;
         if (s_.activeWeapon != 1) {
             swapWeapon(1);
         } else {
             weapon_ = weapons_[1];
             s_.weapon.reloading = false;
             s_.weapon.reloadRatio = 0.0f;
+            s_.weapon.akimboReloadMask = 0;
             s_.weapon.underbarrelActive = false;
             syncWeaponState();
+        }
+    } else if (isPistol(weapons_[1].weaponClass) && weapons_[1].akimbo) {
+        // Co-op Last-Stand: disable Akimbo while downed and drop to a normal single pistol.
+        const WeaponClass wc = weapons_[1].weaponClass;
+        p_.savedSecondaryWeapon = weapons_[1];
+        p_.savedSecondaryState = (s_.activeWeapon == 1) ? s_.weapon : s_.weaponSlots[1];
+        p_.downedBackupPistolActive = false;
+        p_.downedSingleBuild = stripAkimboFromBuild(buildAtSlot(1), *values_, wc);
+        p_.downedAkimboDisabled = true;
+
+        WeaponValues singleW = computeWeapon(*values_, p_.downedSingleBuild, wc);
+        singleW.reloadTime *= perk_.reloadFactor;
+        singleW.reloadEmpty *= perk_.reloadFactor;
+        singleW.sprintToFire *= perk_.sprintToFireFactor;
+        singleW.akimbo = false;
+        weapons_[1] = singleW;
+
+        WeaponState ds = p_.savedSecondaryState;
+        const int maxSingleAmmo = singleW.magazine + (singleW.openBolt ? 0 : 1);
+        ds.akimbo = false;
+        ds.magazine = singleW.magazine;
+        ds.ammo = (ds.ammo > 0) ? std::min(ds.ammo, maxSingleAmmo) : std::min(ds.ammoLeft, maxSingleAmmo);
+        ds.ammoLeft = 0;
+        ds.muzzleFlashLeft = 0.0f;
+        ds.akimboReloadMask = 0;
+        ds.reloading = false;
+        ds.reloadRatio = 0.0f;
+        ds.underbarrelActive = false;
+        ds.fireMode = singleW.defaultFireMode();
+        ds.muzzleFlashStrength = singleW.muzzleFlashFactor;
+        ds.shotNumber = s_.weapon.shotNumber;
+        s_.weaponSlots[1] = ds;
+
+        if (s_.activeWeapon == 1) {
+            weapon_ = weapons_[1];
+            s_.weapon = ds;
+            p_.shotTimer = p_.shotTimerLeft = p_.reloadRem = 0.0f;
+            p_.shotInBurst = p_.shotInBurstLeft = 0;
+            p_.shotQueued = p_.shotQueuedLeft = 0;
+            p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 10.0f;
+            p_.reloadWithChambered = p_.reloadWithChamberedLeft = false;
+            p_.underbarrelTimer = 0.0f;
+            p_.shellsLoaded = 0;
+            p_.pumpTimer = -1.0f;
+            syncWeaponState();
+        } else {
+            swapWeapon(1);
         }
     } else {
         // Save special weapon (M32 GL / Crossbow / RPG-7) in slot 1 and equip standard Glock with 1+2 mags.
         p_.savedSecondaryWeapon = weapons_[1];
         p_.savedSecondaryState = (s_.activeWeapon == 1) ? s_.weapon : s_.weaponSlots[1];
         p_.downedBackupPistolActive = true;
+        p_.downedAkimboDisabled = false;
+        p_.downedSingleBuild = Build{};
 
         WeaponValues glock = computeWeapon(*values_, Build{}, WeaponClass::Pistol);
         glock.reloadTime *= perk_.reloadFactor;
@@ -346,7 +410,7 @@ void Game::activateDownedPistol() {
         WeaponState gs;
         gs.weaponClass = static_cast<int>(WeaponClass::Pistol);
         gs.magazine = gs.ammo = glock.magazine;
-        gs.fireMode = glock.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
+        gs.fireMode = glock.defaultFireMode();
         gs.muzzleFlashStrength = glock.muzzleFlashFactor;
         gs.reserve = gs.reserveMax = map_.waves ? glock.magazine * 2 : -1;
         gs.underbarrelReserve = gs.underbarrelReserveMax = map_.waves ? 0 : -1;
@@ -404,12 +468,21 @@ void Game::endDownedPistol() {
     s_.weapon.reloading = false;
     s_.weapon.reloadRatio = 0.0f;
 
-    if (p_.downedBackupPistolActive) {
+    if (p_.downedBackupPistolActive || p_.downedAkimboDisabled) {
         const int shotsSoFar = s_.weapon.shotNumber;
+        const int shotsLeftSoFar = s_.weapon.shotNumberLeft;
+        const int remainingReserve = s_.weapon.reserve;
+        const bool wasAkimboDisabled = p_.downedAkimboDisabled;
         weapons_[1] = p_.savedSecondaryWeapon;
         s_.weaponSlots[1] = p_.savedSecondaryState;
         s_.weaponSlots[1].shotNumber = shotsSoFar;
+        s_.weaponSlots[1].shotNumberLeft = shotsLeftSoFar;
+        if (wasAkimboDisabled && s_.weaponSlots[1].reserve >= 0 && remainingReserve >= 0) {
+            s_.weaponSlots[1].reserve = std::min(s_.weaponSlots[1].reserve, remainingReserve);
+        }
         p_.downedBackupPistolActive = false;
+        p_.downedAkimboDisabled = false;
+        p_.downedSingleBuild = Build{};
         if (s_.activeWeapon == 1) {
             weapon_ = weapons_[1];
             s_.weapon = s_.weaponSlots[1];
@@ -424,9 +497,11 @@ void Game::endDownedPistol() {
         syncWeaponState();
     }
 
-    p_.shotTimer = p_.reloadRem = 0.0f;
-    p_.shotInBurst = 0;
-    p_.shotQueued = 0;
+    p_.shotTimer = p_.shotTimerLeft = p_.reloadRem = 0.0f;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 10.0f;
+    p_.reloadWithChambered = p_.reloadWithChamberedLeft = false;
     p_.knifeTime = -1.0f;
     s_.player.knifeRatio = 0.0f;
     s_.player.knifeEquipped = false;

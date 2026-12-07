@@ -2236,7 +2236,7 @@ void Game::moveLoot() {
                                ? (wv.projectileEffect == ProjectileEffect::Rocket
                                       ? 1
                                       : (wv.projectileEffect == ProjectileEffect::Explosion ? 2 : 4))
-                               : ws.magazine;
+                               : (ws.akimbo ? ws.magazine * 2 : ws.magazine);
         ws.reserve = std::min(ws.reserve + amount, ws.reserveMax);
     };
     auto tryPickup = [&](LootDrop& l, PlayerState& p, WeaponState& activeW,

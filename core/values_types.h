@@ -40,6 +40,12 @@ inline constexpr int SLOT_COUNT = 13;
 // Visual-only slots: camo patterns and charms.
 inline bool isCosmeticSlot(Slot slot) { return slot == Slot::Cosmetic || slot == Slot::Charm; }
 
+// Weapon fire modes (stored in WeaponState::fireMode and network snapshots).
+inline constexpr int FIRE_MODE_AUTO = 0;
+inline constexpr int FIRE_MODE_BURST = 1;
+inline constexpr int FIRE_MODE_SEMI = 2;
+inline constexpr int MAX_FIRE_MODES = 3;
+
 // Slot identifier in config/save files, e.g. "muzzle".
 const char* slotId(Slot slot);
 // Display title of the slot, e.g. "Muzzle".
@@ -302,6 +308,9 @@ struct AttachmentValues {
     OpticKind optic = OpticKind::None;
     UnderbarrelKind underbarrel = UnderbarrelKind::None;
     bool suppressor = false, removeSuppressor = false, noTracer = false, laser = false, flashlight = false, fireModes = false;
+    bool hasFireModeOverride = false;
+    std::array<std::uint8_t, MAX_FIRE_MODES> fireModeList = {FIRE_MODE_AUTO, FIRE_MODE_SEMI, FIRE_MODE_SEMI};
+    int fireModeCount = 0;
     float bipodRecoil = 0;       // relative, applies only when deployed (0 = no bipod)
     float fastReload = 0;        // relative, applies to every second reload
     float burstFireRate = 0;     // relative, applies in burst mode
@@ -331,6 +340,7 @@ struct AttachmentValues {
     float projectileGravity = 0; // relative: projectile gravity (negative = flatter arc)
     bool noSingleReload = false; // speedloader cylinder: loads all chambers at once
     bool semiAuto = false;       // conversion kit: forces semi-auto fire mode (e.g. SCAR-H SSR)
+    bool akimbo = false;         // conversion kit: dual-wield two weapons (no ADS, independent left/right fire)
 
     bool hasProjectileEffect = false;
     ProjectileEffect projectileEffect = ProjectileEffect::Explosion;

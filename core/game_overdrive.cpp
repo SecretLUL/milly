@@ -948,7 +948,7 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     if (!map_.waves) return;
     if (s_.player.ksJuggernaut.suitActive || s_.player.overdrive.tempWeapon != OverdriveTempWeapon::None) return;
 
-    if (p_.downedBackupPistolActive) {
+    if (p_.downedBackupPistolActive || p_.downedAkimboDisabled) {
         endDownedPistol();
     }
 
@@ -956,6 +956,7 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     const int curActive = std::clamp(s_.activeWeapon, 0, n - 1);
     const int slot = p_.rouletteActive ? std::clamp(p_.rouletteSlot, 0, n - 1) : curActive;
     const int oldShotNum = s_.weapon.shotNumber;
+    const int oldShotNumLeft = s_.weapon.shotNumberLeft;
     const WeaponClass curKind = weapon_.weaponClass;
 
     p_.reloadCounterSlot[static_cast<std::size_t>(curActive)] = p_.reloadCounter;
@@ -993,6 +994,7 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     ws.underbarrelReserve = ws.underbarrelMag > 0 ? -1 : 0;
     ws.underbarrelReserveMax = ws.underbarrelReserve;
     ws.shotNumber = oldShotNum;
+    ws.shotNumberLeft = oldShotNumLeft;
     s_.weaponSlots[static_cast<std::size_t>(slot)] = ws;
     s_.weapon = ws;
     s_.stowedWeapon = s_.weaponSlots[static_cast<std::size_t>((slot + 1) % n)];
@@ -1027,6 +1029,7 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     p_.reloadDuration = 1.0f;
     p_.reloadUnderbarrel = false;
     p_.reloadWithChambered = false;
+    p_.reloadWithChamberedLeft = false;
     p_.shellsLoaded = 0;
     p_.underbarrelTimer = 0.0f;
     p_.switchTarget = -1;
@@ -1037,10 +1040,10 @@ void Game::applyWeaponRouletteSwap(bool initial) {
     p_.pumpTimer = -1.0f;
     p_.pumpReported = false;
     s_.weapon.pumpRatio = 0.0f;
-    p_.shotTimer = 0.0f;
-    p_.shotQueued = 0;
-    p_.shotInBurst = 0;
-    p_.sprintShotBuffer = 0.0f;
+    p_.shotTimer = p_.shotTimerLeft = 0.0f;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
     p_.breathWant = false;
     s_.player.holdingBreath = false;
     s_.player.adsRatio = 0.0f;
@@ -1062,6 +1065,7 @@ void Game::restoreWeaponRoulette() {
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int slot = std::clamp(p_.rouletteSlot, 0, n - 1);
     const int oldShotNum = s_.weapon.shotNumber;
+    const int oldShotNumLeft = s_.weapon.shotNumberLeft;
 
     const Build& origBuild = (p_.loanWeaponActive && p_.rentalWeaponSlot == slot)
                                  ? p_.loanWeaponBuild
@@ -1080,23 +1084,28 @@ void Game::restoreWeaponRoulette() {
         weapons_[static_cast<std::size_t>(slot)] = origW;
         origS = fullWeapon(slot);
     } else {
+        origS.akimbo = origW.akimbo;
         origS.magazine = origW.magazine;
         origS.ammo = std::clamp(origS.ammo, 0, origW.magazine + (origW.openBolt ? 0 : 1));
+        origS.ammoLeft = origW.akimbo ? std::clamp(origS.ammoLeft, 0, origW.magazine + (origW.openBolt ? 0 : 1)) : 0;
         origS.reloading = false;
         origS.reloadRatio = 0.0f;
         origS.reloadTime = 0.0f;
         origS.chamberRatio = 0.0f;
+        origS.akimboReloadMask = 0;
         origS.underbarrelActive = false;
         origS.pumpRatio = 0.0f;
         origS.laserOn = false;
         origS.bipodDeployed = false;
         origS.bipodRatio = 0.0f;
         origS.muzzleFlash = 0.0f;
+        origS.muzzleFlashLeft = 0.0f;
     }
     origS.shotNumber = oldShotNum;
+    origS.shotNumberLeft = oldShotNumLeft;
     p_.reloadCounterSlot[static_cast<std::size_t>(slot)] = p_.savedRouletteReloadCounter;
 
-    if (p_.downedBackupPistolActive && slot == 1) {
+    if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && slot == 1) {
         p_.savedSecondaryWeapon = origW;
         p_.savedSecondaryState = origS;
     } else {
@@ -1107,9 +1116,9 @@ void Game::restoreWeaponRoulette() {
             s_.weapon = origS;
             p_.reloadCounter = p_.savedRouletteReloadCounter;
             p_.reloadRem = 0.0f;
-            p_.shotTimer = 0.0f;
-            p_.shotQueued = 0;
-            p_.shotInBurst = 0;
+            p_.shotTimer = p_.shotTimerLeft = 0.0f;
+            p_.shotQueued = p_.shotQueuedLeft = 0;
+            p_.shotInBurst = p_.shotInBurstLeft = 0;
         }
     }
 

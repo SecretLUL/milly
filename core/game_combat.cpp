@@ -943,7 +943,8 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
     if ((bullet || hitKind == HitKind::Knife) && (s.sliding || inJump)) awardMedal(Medal::OnTheMove);
     if (head && isHeavyArmored(soldier.type)) awardMedal(Medal::CanOpener);
 
-    if (bullet && !shotUnderbarrel_ && weapon_.magazine > 1 && s_.weapon.ammo == 1) {
+    const int activeHandAmmo = shotLeftHand_ ? s_.weapon.ammoLeft : s_.weapon.ammo;
+    if (bullet && !shotUnderbarrel_ && weapon_.magazine > 1 && activeHandAmmo == 1) {
         awardMedal(Medal::LastRound);
     }
     if (bullet && !soldier.dummy && hitWasFull_ && soldierIntern.maxHealth >= 50.0f) {

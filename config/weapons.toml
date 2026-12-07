@@ -55,6 +55,7 @@ penetration_damage_factor = 0.6
 # ---
 draw_time           = 0.50
 reserve_magazines = 5
+fire_modes        = ["auto", "burst", "semi"]
 
 
 [smg]
@@ -104,6 +105,7 @@ penetration_damage_factor = 0.5
 
 draw_time           = 0.45
 reserve_magazines = 5
+fire_modes        = ["auto", "burst", "semi"]
 
 [shotgun]
 name = "Remington 870"
@@ -149,6 +151,7 @@ draw_time           = 0.55
 reserve_magazines = 5
 
 automatic       = false
+fire_modes      = ["semi"]
 pellets            = 8
 pellet_spread   = 3.4
 pump             = true
@@ -201,6 +204,7 @@ draw_time           = 0.35
 reserve_magazines = 4
 
 automatic = false
+fire_modes = ["semi"]
 
 [sniper_rifle]
 name = "L115A3"
@@ -246,6 +250,7 @@ draw_time           = 0.58
 reserve_magazines = 6
 
 automatic = false
+fire_modes = ["semi"]
 pump       = true
 
 base_optic        = "scope"
@@ -302,6 +307,7 @@ penetration_damage_factor = 0.65
 
 draw_time           = 0.72
 reserve_magazines = 2
+fire_modes        = ["auto", "semi"]
 
 [grenade_launcher]
 name = "M32 GL"
@@ -347,6 +353,7 @@ draw_time           = 0.65
 reserve_magazines = 2
 
 automatic           = false
+fire_modes          = ["semi"]
 single_reload     = true
 projectile             = true
 no_chamber           = true
@@ -402,6 +409,7 @@ penetration_damage_factor = 0.65
 draw_time           = 0.56
 reserve_magazines = 5
 automatic      = false
+fire_modes     = ["semi"]
 
 [assault_rifle_silenced]
 name = "AS VAL"
@@ -451,6 +459,7 @@ penetration_damage_factor = 0.70
 draw_time               = 0.46
 reserve_magazines     = 6
 base_silencer = true
+fire_modes    = ["auto", "semi"]
 
 
 [deagle]
@@ -499,6 +508,7 @@ penetration_damage_factor = 0.65
 draw_time           = 0.44
 reserve_magazines = 5
 automatic      = false
+fire_modes     = ["semi"]
 
 [revolver]
 name = ".357 Revolver"
@@ -545,6 +555,7 @@ penetration_damage_factor = 0.70
 draw_time            = 0.42
 reserve_magazines  = 6
 automatic       = false
+fire_modes      = ["semi"]
 single_reload = true
 no_chamber       = true
 
@@ -593,6 +604,7 @@ penetration_damage_factor = 0.5
 draw_time            = 0.62
 reserve_magazines  = 5
 automatic       = true
+fire_modes      = ["auto", "semi"]
 pellets            = 8
 pellet_spread   = 4.0
 pump             = false
@@ -646,6 +658,7 @@ penetration_damage_factor = 0.65
 
 draw_time           = 0.44
 reserve_magazines = 4
+fire_modes        = ["auto", "burst", "semi"]
 
 [vector]
 name = "KRISS Vector"
@@ -693,6 +706,7 @@ penetration_damage_factor = 0.5
 
 draw_time           = 0.42
 reserve_magazines = 8
+fire_modes        = ["auto", "burst", "semi"]
 
 [crossbow]
 name = "Tactical Crossbow"
@@ -737,6 +751,7 @@ penetration_damage_factor = 0.5
 draw_time                = 0.54
 reserve_magazines      = 18
 automatic           = false
+fire_modes          = ["semi"]
 projectile             = true
 no_chamber           = true
 base_silencer  = true
@@ -790,6 +805,7 @@ penetration_damage_factor = 0.5
 draw_time                = 0.78
 reserve_magazines      = 2
 automatic           = false
+fire_modes          = ["semi"]
 projectile             = true
 no_chamber           = true
 projectile_effect     = "rakete"
@@ -842,6 +858,7 @@ penetration_damage_factor = 0.5
 draw_time              = 0.68
 reserve_magazines    = 2
 automatic         = true
+fire_modes        = ["auto"]
 no_chamber         = true
 explosion_radius   = 1.8
 self_damage_factor = 0.30
@@ -901,11 +918,18 @@ penetration_damage_factor = 0.68
 # ---
 draw_time           = 0.54
 reserve_magazines = 6
+fire_modes        = ["auto", "burst", "semi"]
 
 [weight]
 ads_time_per_kg         = 0.06
 sprint_to_fire_per_kg = 0.06
 move_speed_per_kg       = 0.015
+
+[fire_modes]
+burst_recoil_factor    = 0.85
+burst_pause_factor     = 2.2
+semi_recoil_factor     = 0.85
+semi_ads_spread_factor = 0.80
 
 # ---
 

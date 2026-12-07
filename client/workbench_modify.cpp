@@ -288,8 +288,11 @@ std::vector<MiniChip> collectMiniChips(const AttachmentValues& a) {
         }
     }
     std::vector<MiniChip> ergebnis;
-    if (!good.empty()) ergebnis.push_back(good.front());
-    if (!bad.empty()) ergebnis.push_back(bad.front());
+    if (a.akimbo) {
+        ergebnis.push_back({T("workbench.akimbo_short", "Dual-Wield"), 1});
+    }
+    if (!good.empty() && ergebnis.size() < 2) ergebnis.push_back(good.front());
+    if (!bad.empty() && ergebnis.size() < 2) ergebnis.push_back(bad.front());
     if (ergebnis.size() < 2 && good.size() > 1) ergebnis.push_back(good[1]);
     if (ergebnis.size() < 2 && bad.size() > 1) ergebnis.push_back(bad[1]);
     return ergebnis;
@@ -452,8 +455,9 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
 
         auto zeichneReihe = [&](std::vector<CalloutCard>& reihe) {
             for (CalloutCard& k : reihe) {
-                k.active = popoverAktiv && ctx.activeSlot == k.slotIndex;
-                const AttachmentValues* teil = findAttachment(werte, bau.in(k.slot), klasse);
+                const bool akimboBlocked = isSlotBlockedByBuild(werte, bau, klasse, k.slot);
+                k.active = !akimboBlocked && popoverAktiv && ctx.activeSlot == k.slotIndex;
+                const AttachmentValues* teil = akimboBlocked ? nullptr : findAttachment(werte, bau.in(k.slot), klasse);
                 if (teil && ctx.data.pvpMode && !Game::isPvpAllowedAttachment(*teil)) teil = nullptr;
                 const bool belegt = teil != nullptr;
                 const float einbauPuls = (ctx.view.installSlot == k.slotIndex) ? std::clamp(ctx.view.install, 0.0f, 1.0f) : 0.0f;
@@ -473,7 +477,7 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
                 ctx.recordCoordPoint(std::string("slot_") + slotId(k.slot), mx, my);
                 ctx.recordCoordPoint(std::string("punkt_") + slotId(k.slot), mx, my);
 
-                if (klick) {
+                if (klick && !akimboBlocked) {
                     if (ctx.popoverOpen && ctx.activeSlot == k.slotIndex) {
                         ctx.popoverOpen = false;
                     } else {
@@ -482,39 +486,55 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
                     }
                     k.active = ctx.popoverOpen && ctx.activeSlot == k.slotIndex;
                 }
+                if (ueber && akimboBlocked) {
+                    ImGui::SetTooltip("%s\n%s",
+                                      T("workbench.akimbo_incompatible", "Incompatible with Akimbo"),
+                                      T("workbench.akimbo_blocks_slots", "Blocks Optic, Underbarrel & Stock"));
+                }
 
                 // Draw 45° leader line behind the card.
                 drawLeaderLine(dl, k, belegt, m, s, einbauPuls);
 
-                // Karten-Hintergrund & Rand (Gold-Glow bei Auswahl/Hover, sauberer Stahl-Ton sonst).
+                // Card background & border (gold glow on active/hover, dimmed steel when blocked by Akimbo).
                 const float anim = styleSmooth(ImGui::GetID((std::string("co_") + slotId(k.slot)).c_str()),
-                                             (k.active || ueber) ? 1.0f : 0.0f);
-                const ImVec4 bgVec = k.active
-                                         ? ImVec4(s.surface.x * 0.52f + s.accent.x * 0.20f,
-                                                  s.surface.y * 0.52f + s.accent.y * 0.20f,
-                                                  s.surface.z * 0.52f + s.accent.z * 0.20f, 0.90f)
-                                         : ImVec4(0.068f + 0.045f * anim, 0.088f + 0.045f * anim, 0.118f + 0.045f * anim,
-                                                  0.84f + 0.08f * anim);
-                const ImU32 randFarbe = k.active ? styleColor(s.accentLight, 0.98f)
-                                                 : (ueber ? styleColor(s.accent, 0.90f)
-                                                          : (belegt ? IM_COL32(94, 110, 132, 205) : IM_COL32(62, 74, 90, 165)));
-                const float randDicke = k.active ? std::max(1.8f, 2.0f * m) : (ueber ? 1.5f * m : 1.0f);
+                                             (!akimboBlocked && (k.active || ueber)) ? 1.0f : 0.0f);
+                const ImVec4 bgVec = akimboBlocked
+                                         ? ImVec4(0.055f, 0.062f, 0.078f, 0.72f)
+                                         : (k.active
+                                                ? ImVec4(s.surface.x * 0.52f + s.accent.x * 0.20f,
+                                                         s.surface.y * 0.52f + s.accent.y * 0.20f,
+                                                         s.surface.z * 0.52f + s.accent.z * 0.20f, 0.90f)
+                                                : ImVec4(0.068f + 0.045f * anim, 0.088f + 0.045f * anim, 0.118f + 0.045f * anim,
+                                                         0.84f + 0.08f * anim));
+                const ImU32 randFarbe = akimboBlocked
+                                            ? (ueber ? IM_COL32(168, 92, 84, 190) : IM_COL32(84, 62, 62, 145))
+                                            : (k.active ? styleColor(s.accentLight, 0.98f)
+                                                        : (ueber ? styleColor(s.accent, 0.90f)
+                                                                 : (belegt ? IM_COL32(94, 110, 132, 205) : IM_COL32(62, 74, 90, 165))));
+                const float randDicke = k.active ? std::max(1.8f, 2.0f * m) : (ueber && !akimboBlocked ? 1.5f * m : 1.0f);
                 const ImU32 schein = k.active ? styleColor(s.accent, 0.24f) : (einbauPuls > 0.05f ? styleColor(s.accentLight, 0.28f * einbauPuls) : 0);
 
                 drawCalloutShape(dl, k.rectMin, k.rectMax, ecke, styleColor(bgVec), randFarbe, randDicke, schein, 5.0f * m);
 
-                // Top row: slot icon + uppercase title + optional NEW badge.
+                // Top row: slot icon + uppercase title + optional lock or NEW badge.
                 const float zeile1Y = k.rectMin.y + std::round(9.0f * m);
                 const float iconX = k.rectMin.x + kartenPadX;
-                const ImU32 kopfFarbe = k.active ? styleColor(s.accentLight) : (belegt ? IM_COL32(166, 178, 194, 240) : MUTED_COL);
+                const ImU32 kopfFarbe = akimboBlocked ? styleColor(s.muted, 0.58f)
+                                                      : (k.active ? styleColor(s.accentLight)
+                                                                  : (belegt ? IM_COL32(166, 178, 194, 240) : MUTED_COL));
                 menuIconAt(dl, slotIcon(k.slot).c_str(), iconX, zeile1Y + 0.5f * (titelG - iconH), iconH,
-                               k.active ? styleColor(s.accentLight) : (belegt ? styleColor(s.accent, 0.85f) : MUTED_COL));
+                           akimboBlocked ? styleColor(s.muted, 0.55f)
+                                         : (k.active ? styleColor(s.accentLight) : (belegt ? styleColor(s.accent, 0.85f) : MUTED_COL)));
 
                 const float iconB = icons().width(slotIcon(k.slot), iconH);
                 const float textX = iconX + iconB + std::round(7.0f * m);
                 float kopfRechts = k.rectMax.x - kartenPadX - std::round(4.0f * m);
 
-                if (hasNewPartsForSlot(ctx, klasse, k.slot)) {
+                if (akimboBlocked) {
+                    const float lh = std::round(12.0f * m);
+                    menuIconAt(dl, "lock", kopfRechts - lh, zeile1Y + 0.5f * (titelG - lh), lh, IM_COL32(215, 118, 108, 210));
+                    kopfRechts -= lh + std::round(6.0f * m);
+                } else if (hasNewPartsForSlot(ctx, klasse, k.slot)) {
                     const float nh = std::round(0.64f * s.fontSize);
                     const float nb = newBadgeWidth(nh);
                     drawNewBadge(dl, kopfRechts - nb, zeile1Y + 0.5f * (titelG - nh), nh);
@@ -525,14 +545,20 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
                 const std::string kopfKurz = truncateText(fontBold(), titelG, slotKopf, std::max(24.0f, kopfRechts - textX));
                 dl->AddText(fontBold(), titelG, ImVec2(std::round(textX), std::round(zeile1Y)), kopfFarbe, kopfKurz.c_str());
 
-                // Untere Zeile: Name des angebauten Teils oder „Standard“.
+                // Bottom row: equipped attachment name, "Incompatible with Akimbo", or "Default".
                 const float zeile2Y = k.rectMax.y - teilG - std::round(10.0f * m);
-                const std::string teilName = teil ? Tw(teil->name) : std::string(T("workbench.default", "Default"));
-                const ImU32 teilFarbe = k.active ? BRIGHT_COL : (belegt ? BRIGHT_COL : styleColor(s.muted, 0.72f));
-                const std::string teilKurz = truncateText(belegt ? fontBold() : fontRegular(), teilG, teilName,
+                const std::string teilName = akimboBlocked
+                                                 ? std::string(T("workbench.akimbo_incompatible", "Incompatible with Akimbo"))
+                                                 : (teil ? Tw(teil->name) : std::string(T("workbench.default", "Default")));
+                const float row2Font = akimboBlocked ? (0.82f * s.fontSize) : teilG;
+                const ImU32 teilFarbe = akimboBlocked ? IM_COL32(215, 128, 118, 215)
+                                                      : (k.active ? BRIGHT_COL : (belegt ? BRIGHT_COL : styleColor(s.muted, 0.72f)));
+                const std::string teilKurz = truncateText(belegt ? fontBold() : fontRegular(), row2Font, teilName,
                                                         std::max(30.0f, (k.rectMax.x - k.rectMin.x) - 2.0f * kartenPadX));
-                dl->AddText(belegt ? fontBold() : fontRegular(), teilG,
-                            ImVec2(std::round(k.rectMin.x + kartenPadX), std::round(zeile2Y)), teilFarbe, teilKurz.c_str());
+                dl->AddText(belegt ? fontBold() : fontRegular(), row2Font,
+                            ImVec2(std::round(k.rectMin.x + kartenPadX),
+                                   std::round(zeile2Y + 0.5f * (teilG - row2Font))),
+                            teilFarbe, teilKurz.c_str());
 
                 if (k.active) ergebnis.aktiveKarte = &k;
             }
@@ -568,7 +594,7 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
 
     PopoverErgebnis ergebnis;
     ergebnis.vorschauTeil = build.in(activeSlotEnum);
-    if (!popoverAktiv || !aktiveKarte) return ergebnis;
+    if (!popoverAktiv || !aktiveKarte || isSlotBlockedByBuild(werte, build, klasse, activeSlotEnum)) return ergebnis;
 
     const std::vector<const AttachmentValues*> alleTeile = partsFor(werte, klasse);
     std::vector<const AttachmentValues*> slotTeile;
@@ -725,6 +751,7 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
                         ctx.result.buildChanged = true;
                     } else {
                         build.in(activeSlotEnum) = a.id;
+                        sanitize(build, werte, klasse);
                         ctx.result.buildChanged = true;
                         ctx.result.installed = true;
                         ctx.result.installedSlot = ctx.activeSlot;
@@ -794,6 +821,11 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
                                                    {waffeGesperrt ? std::string(T("workbench.weapon_locked", "Weapon locked"))
                                                                   : Tw(ctx.partLockReason(klasse, a.id))})
                                                     .c_str());
+                    } else if (a.akimbo) {
+                        ImGui::SetTooltip("%s\n%s%s",
+                                          T("workbench.akimbo_dual_wield_no_ads", "Dual-Wield (LMB left / RMB right · No ADS)"),
+                                          T("workbench.akimbo_blocks_slots", "Blocks Optic, Underbarrel & Stock"),
+                                          angebaut ? (std::string("\n") + T("workbench.click_to_remove", "Click to remove")).c_str() : "");
                     } else if (angebaut) {
                         ImGui::SetTooltip("%s", T("workbench.click_to_remove", "Click to remove"));
                     }
@@ -973,7 +1005,13 @@ void zeichneUmbauValuesKarte(WorkbenchContext& ctx, const UmbauLayout& layout, c
                                                             : (formatNumber(pw.ttkBody25m, 2) + " s");
             infoZeile(0, BRIGHT_COL, Tf("workbench.ttk_25m_hits_magazine", "TTK 25m: {0} · {1} hits · Magazine: {2}",
                                   {ttk, std::to_string(pw.bodyHits25m), std::to_string(pw.magazine)}));
-            infoZeile(1, MUTED_COL, T("workbench.hover_over_a_part_the", "Hover over a part: the bars show what it changes."));
+            if (wJetzt.akimbo) {
+                infoZeile(1, styleColor(s.accentLight),
+                          T("workbench.akimbo_dual_wield_no_ads", "Dual-Wield (LMB left / RMB right · No ADS)"));
+                infoZeile(2, MUTED_COL, T("workbench.akimbo_blocks_slots", "Blocks Optic, Underbarrel & Stock"));
+            } else {
+                infoZeile(1, MUTED_COL, T("workbench.hover_over_a_part_the", "Hover over a part: the bars show what it changes."));
+            }
         }
     }
     ImGui::End();
@@ -1120,7 +1158,10 @@ void drawWorkbenchModify(WorkbenchContext& ctx) {
 
     // 5. Draw weapon stats card / details column and footer.
     Build vorschauBau = build;
-    if (popover.hatVorschau) vorschauBau.in(activeSlotEnum) = popover.vorschauTeil;
+    if (popover.hatVorschau) {
+        vorschauBau.in(activeSlotEnum) = popover.vorschauTeil;
+        sanitize(vorschauBau, werte, klasse);
+    }
     const WeaponValues wJetzt = computeWeapon(werte, build, klasse);
     const WeaponValues wDann = computeWeapon(werte, vorschauBau, klasse);
     const bool zeigtVorschau = popover.hatVorschau && popover.vorschauTeil != build.in(activeSlotEnum);

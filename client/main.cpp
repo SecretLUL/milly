@@ -1938,6 +1938,12 @@ int play(const Options& o) {
         const bool deterministicFrame =
             static_cast<bool>(a.playback) || o.hidden || o.fast || f.screenshotNow || a.test.menuTest || a.test.flowTest;
         f.look.visualTime = deterministicFrame ? -1.0 : f.visualTime;
+        const double fmSwitchTime = a.effects->fireModeSwitchTime();
+        const double fmNow =
+            deterministicFrame ? (static_cast<double>(a.frameState.tick) * TICK_DURATION) : f.visualTime;
+        f.look.fireModeToggleAge = (fmSwitchTime >= 0.0 && fmNow >= fmSwitchTime && (fmNow - fmSwitchTime) < 0.35)
+                                       ? static_cast<float>(fmNow - fmSwitchTime)
+                                       : -1.0f;
         f.lobbyPhase = a.coop->phase() == CoopClient::Phase::Lobby ||
                        (a.test.menuTest && (o.testImage == "pvp_lobby" || o.testImage == "pvp_lobby_wait"));
         f.menuScene = a.menuOn && a.isGame && (a.ui.inMainMenu || f.lobbyPhase) && !a.wb.open;

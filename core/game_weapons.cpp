@@ -81,12 +81,14 @@ WeaponState Game::fullWeapon(int slot) const {
     const WeaponValues& w = weapons_[static_cast<std::size_t>(std::clamp(slot, 0, MAX_WEAPON_SLOTS - 1))];
     WeaponState ws;
     ws.weaponClass = static_cast<int>(w.weaponClass);
+    ws.akimbo = w.akimbo;
     ws.magazine = ws.ammo = w.magazine;
+    ws.ammoLeft = w.akimbo ? w.magazine : 0;
     ws.underbarrelKind = static_cast<int>(w.underbarrel);
     ws.underbarrelMag = ws.underbarrelAmmo = w.underbarrel == UnderbarrelKind::GrenadeLauncher
                                                  ? values_->grenadeLauncher.magazine
                                                  : (w.underbarrel == UnderbarrelKind::Shotgun ? values_->underbarrelShotgun.magazine : 0);
-    ws.fireMode = w.forceBurst ? FIRE_MODE_BURST : (w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
+    ws.fireMode = w.defaultFireMode();
     ws.muzzleFlashStrength = w.muzzleFlashFactor;
     if (map_.waves || map_.pvp) {
         const AmmoValues& m = values_->ammo;
@@ -94,9 +96,10 @@ WeaponState Game::fullWeapon(int slot) const {
             ws.reserve = ws.reserveMax = w.magazine * w.reserveMags + perk_.reserveSpecialFor(w.weaponClass) +
                                          (perk_.reserveMags > 0 ? w.magazine : 0);
         } else {
+            const int perkMags = w.akimbo ? perk_.reserveMags * 2 : perk_.reserveMags;
             ws.reserve = ws.reserveMax = w.singleReload
                                              ? w.magazine * w.reserveMags + perk_.reserveShotgunShells
-                                             : w.magazine * (w.reserveMags + perk_.reserveMags);
+                                             : w.magazine * (w.reserveMags + perkMags);
         }
         const int ub = w.underbarrel == UnderbarrelKind::GrenadeLauncher
                            ? m.grenadeLauncherReserve
@@ -118,13 +121,17 @@ void Game::refillWeapon() {
     }
     s_.weapon = s_.weaponSlots[0];
     s_.weapon.shotNumber = old.shotNumber;
+    s_.weapon.shotNumberLeft = old.shotNumberLeft;
     s_.weapon.spreadDeg = old.spreadDeg;
     s_.weapon.muzzleFlash = old.muzzleFlash;
+    s_.weapon.muzzleFlashLeft = old.muzzleFlashLeft;
     s_.weapon.laserEnd = old.laserEnd;
     syncWeaponState();
-    p_.shotTimer = p_.reloadRem = 0.0f;
-    p_.shotInBurst = 0;
-    p_.shotQueued = 0;
+    p_.shotTimer = p_.shotTimerLeft = p_.reloadRem = 0.0f;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 10.0f;
+    p_.reloadWithChambered = p_.reloadWithChamberedLeft = false;
     p_.reloadCounter = 0;
     p_.reloadCounterSlot.fill(0);
     p_.underbarrelTimer = 0.0f;
@@ -138,7 +145,7 @@ void Game::refillWeapon() {
     s_.player.mortarRoofBlocked = false;
     p_.shellsLoaded = 0;
     p_.pumpTimer = -1.0f;
-    p_.sprintShotBuffer = 0.0f;
+    p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
     p_.breathWant = false;
 }
 
@@ -184,6 +191,8 @@ void Game::setLoadout(const Loadout& loadout) {
     s_.player.overdrive.rouletteSlot = 0;
     s_.player.overdrive.rouletteSeed = 0;
     p_.downedBackupPistolActive = false;
+    p_.downedAkimboDisabled = false;
+    p_.downedSingleBuild = Build{};
     p_.weaponBeforeDown = 0;
     s_.player.hasRentalWeapon = false;
     s_.player.rentalWeaponSlot = 255;
@@ -239,8 +248,10 @@ void Game::switchWeapon(const Input& e) {
         WeaponState& ws = s_.weapon;
         ws.reloading = false;
         ws.reloadRatio = 0.0f;
+        ws.akimboReloadMask = 0;
         ws.underbarrelActive = false;
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
     }
@@ -272,8 +283,10 @@ void Game::swapWeapon(int target) {
         s_.weapon.laserOn = false;
         s_.weapon.reloading = false;
         s_.weapon.reloadRatio = 0.0f;
+        s_.weapon.akimboReloadMask = 0;
         s_.weapon.underbarrelActive = false;
         s_.weapon.muzzleFlash = 0.0f;
+        s_.weapon.muzzleFlashLeft = 0.0f;
         s_.weapon.pumpRatio = 0.0f;
         s_.weapon.bipodDeployed = false;
         s_.weapon.bipodRatio = 0.0f;
@@ -282,13 +295,15 @@ void Game::swapWeapon(int target) {
         s_.player.adsRatio = 0.0f;
         s_.player.holdingBreath = false;
         syncWeaponState();
-        p_.shotTimer = p_.reloadRem = 0.0f;
-        p_.shotInBurst = 0;
-        p_.shotQueued = 0;
+        p_.shotTimer = p_.shotTimerLeft = p_.reloadRem = 0.0f;
+        p_.shotInBurst = p_.shotInBurstLeft = 0;
+        p_.shotQueued = p_.shotQueuedLeft = 0;
+        p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 10.0f;
+        p_.reloadWithChambered = p_.reloadWithChamberedLeft = false;
         p_.underbarrelTimer = 0.0f;
         p_.shellsLoaded = 0;
         p_.pumpTimer = -1.0f;
-        p_.sprintShotBuffer = 0.0f;
+        p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
         p_.breathWant = false;
         return;
     }
@@ -298,30 +313,37 @@ void Game::swapWeapon(int target) {
     s_.weapon.laserOn = false;
     s_.weapon.reloading = false;
     s_.weapon.reloadRatio = 0.0f;
+    s_.weapon.akimboReloadMask = 0;
     s_.weapon.underbarrelActive = false;
+    s_.weapon.muzzleFlashLeft = 0.0f;
     s_.weaponSlots[static_cast<std::size_t>(active)] = s_.weapon;
     s_.activeWeapon = target;
     weapon_ = weapons_[static_cast<std::size_t>(target)];
     s_.weapon = s_.weaponSlots[static_cast<std::size_t>(target)];
     p_.reloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(target)];
     WeaponState& ws = s_.weapon;
+    ws.akimbo = weapon_.akimbo;
     ws.reloading = false;
     ws.reloadRatio = 0.0f;
+    ws.akimboReloadMask = 0;
     ws.underbarrelActive = false;
     ws.muzzleFlash = 0.0f;
+    ws.muzzleFlashLeft = 0.0f;
     ws.pumpRatio = 0.0f;
     ws.bipodDeployed = false;
     ws.bipodRatio = 0.0f;
     ws.laserOn = false;
     s_.player.holdingBreath = false;
     syncWeaponState();
-    p_.shotTimer = p_.reloadRem = 0.0f;
-    p_.shotInBurst = 0;
-    p_.shotQueued = 0;
+    p_.shotTimer = p_.shotTimerLeft = p_.reloadRem = 0.0f;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 10.0f;
+    p_.reloadWithChambered = p_.reloadWithChamberedLeft = false;
     p_.underbarrelTimer = 0.0f;
     p_.shellsLoaded = 0;
     p_.pumpTimer = -1.0f;
-    p_.sprintShotBuffer = 0.0f;
+    p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
     p_.breathWant = false;
 }
 
@@ -361,12 +383,17 @@ void Game::handleWeapon(const Input& e) {
     PlayerState& s = s_.player;
     WeaponState& ws = s_.weapon;
     ws.magazine = w.magazine;
+    ws.akimbo = w.akimbo;
+    if (!w.akimbo) {
+        ws.ammoLeft = 0;
+        ws.muzzleFlashLeft = 0.0f;
+        ws.akimboReloadMask = 0;
+    }
     ws.underbarrelKind = static_cast<int>(w.underbarrel);
     ws.underbarrelMag = underbarrelMag();
     ws.muzzleFlashStrength = w.muzzleFlashFactor;
     if (w.underbarrel == UnderbarrelKind::None) ws.underbarrelActive = false;
-    const int baseMode = w.forceBurst ? FIRE_MODE_BURST : (w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
-    if (!w.fireModes) ws.fireMode = baseMode;
+    if (!w.hasFireMode(ws.fireMode)) ws.fireMode = w.defaultFireMode();
     ws.weaponClass = static_cast<int>(w.weaponClass);
 
     const bool overchargeFever = (s_.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever);
@@ -376,9 +403,11 @@ void Game::handleWeapon(const Input& e) {
         if (ws.reloading && !fieldNewLoadingSpecial()) {
             ws.reloading = false;
             ws.reloadRatio = 0.0f;
+            ws.akimboReloadMask = 0;
             p_.reloadRem = 0.0f;
         }
         ws.ammo = std::max(ws.ammo, w.magazine);
+        if (w.akimbo) ws.ammoLeft = std::max(ws.ammoLeft, w.magazine);
         if (ws.underbarrelMag > 0) {
             ws.underbarrelAmmo = std::max(ws.underbarrelAmmo, ws.underbarrelMag);
         }
@@ -386,13 +415,15 @@ void Game::handleWeapon(const Input& e) {
 
     const bool fireHeld = (e.buttons & BTN_FIRE) != 0;
     const bool fireNew = newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE);
+    const bool aimHeld = (e.buttons & BTN_AIM) != 0;
+    const bool aimNew = newlyPressed(e.buttons, p_.prevButtons, BTN_AIM);
     const bool reloadNew = newlyPressed(e.buttons, p_.prevButtons, BTN_RELOAD);
     const bool canAct = this->actionable();
 
     // Combat knife, mortar designator, or sentry placement mode active: no firing, reloading, or laser.
     // Mortar designator allows slight RMB zoom via adsRatio; knife and sentry keep adsRatio at 0.
     if (s.knifeEquipped || s.mortarAiming || s.ksTurret.sentryPreview) {
-        p_.sprintShotBuffer = 0.0f;
+        p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
         p_.breathWant = false;
         s.holdingBreath = false;
         if (s.mortarAiming) {
@@ -408,14 +439,20 @@ void Game::handleWeapon(const Input& e) {
         else s.sprintRatio = std::max(s.sprintRatio - DT / 0.12f, 0.0f);
         ws.reloading = false;
         ws.reloadRatio = 0.0f;
+        ws.akimboReloadMask = 0;
         ws.pumpRatio = 0.0f;
         ws.bipodDeployed = false;
         ws.bipodRatio = approach(ws.bipodRatio, 0.0f, DT / 0.18f);
         ws.laserOn = false;
         ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
+        ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.05f, 0.0f);
         p_.shotTimer = std::max(p_.shotTimer - DT, 0.0f);
+        p_.shotTimerLeft = std::max(p_.shotTimerLeft - DT, 0.0f);
         p_.fireIdle += DT;
+        p_.fireIdleLeft += DT;
+        p_.fireIdleRight += DT;
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         p_.pumpTimer = -1.0f;
         stepRecoilRecovery(w.recoilRecovery, w.recoilSpeed, true, true);
         if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);
@@ -424,18 +461,20 @@ void Game::handleWeapon(const Input& e) {
         return;
     }
 
-    // --- Fire mode (key V, only with fire-mode conversion) ---
-    if (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE_MODE) && canAct && w.fireModes) {
-        if (w.automatic) ws.fireMode = (ws.fireMode + 1) % 3;
-        else ws.fireMode = ws.fireMode == FIRE_MODE_SEMI ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
+    // --- Fire mode (key V, whenever the weapon has >1 allowed fire mode) ---
+    if (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE_MODE) && canAct && w.canSwitchFireMode()) {
+        ws.fireMode = w.nextFireMode(ws.fireMode);
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         emit(EventKind::FireModeSwitch, eye());
+        events_.back().value = ws.fireMode;
     }
     // --- Underbarrel weapon (key X) ---
     if (newlyPressed(e.buttons, p_.prevButtons, BTN_UNDERBARREL) && canAct && !ws.reloading &&
         w.underbarrel != UnderbarrelKind::None) {
         ws.underbarrelActive = !ws.underbarrelActive;
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         p_.underbarrelTimer = std::max(p_.underbarrelTimer, 0.25f);
         p_.shotTimer = std::max(p_.shotTimer, 0.25f);
         emit(EventKind::UnderbarrelSwitch, eye());
@@ -445,7 +484,7 @@ void Game::handleWeapon(const Input& e) {
     else s.sprintRatio = std::max(s.sprintRatio - DT / std::max(w.sprintToFire, 0.01f), 0.0f);
 
     // --- Reloading ---
-    const bool single = w.singleReload;
+    const bool single = w.singleReload && !w.akimbo;
     auto shellDuration = [&]() {
         const float dur = w.reloadTime;
         return p_.shellsLoaded < w.fastShells ? dur * w.fastReloadFactor : dur;
@@ -466,9 +505,23 @@ void Game::handleWeapon(const Input& e) {
         }
         ws.chamberRatio = 0.0f;
         p_.reloadWithChambered = !ws.underbarrelActive && !w.openBolt && ws.ammo > 0;
-        if (!ws.underbarrelActive && ws.ammo == 0 && w.reloadEmpty > 0.0f) {
-            ws.chamberRatio = w.reloadEmpty / (dur + w.reloadEmpty);
-            dur += w.reloadEmpty;
+        p_.reloadWithChamberedLeft = !ws.underbarrelActive && w.akimbo && !w.openBolt && ws.ammoLeft > 0;
+        if (!ws.underbarrelActive && w.akimbo) {
+            const int rCap = w.magazine + (p_.reloadWithChambered ? 1 : 0);
+            const int lCap = w.magazine + (p_.reloadWithChamberedLeft ? 1 : 0);
+            ws.akimboReloadMask = static_cast<std::uint8_t>(
+                (ws.ammo < rCap ? EVENT_RELOAD_RIGHT : 0) | (ws.ammoLeft < lCap ? EVENT_RELOAD_LEFT : 0));
+            const bool anyEmpty = (ws.ammo == 0 || ws.ammoLeft == 0);
+            if (anyEmpty && w.reloadEmpty > 0.0f) {
+                ws.chamberRatio = w.reloadEmpty / (dur + w.reloadEmpty);
+                dur += w.reloadEmpty;
+            }
+        } else {
+            ws.akimboReloadMask = 0;
+            if (!ws.underbarrelActive && ws.ammo == 0 && w.reloadEmpty > 0.0f) {
+                ws.chamberRatio = w.reloadEmpty / (dur + w.reloadEmpty);
+                dur += w.reloadEmpty;
+            }
         }
         ws.reloading = true;
         ws.reloadRatio = 0.0f;
@@ -476,9 +529,13 @@ void Game::handleWeapon(const Input& e) {
         p_.reloadRem = p_.reloadDuration = std::max(dur, 0.02f);
         p_.reloadUnderbarrel = ws.underbarrelActive;
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
         emit(EventKind::ReloadStart, eye());
+        if (!ws.underbarrelActive && w.akimbo) {
+            events_.back().value = EVENT_RELOAD_AKIMBO | static_cast<int>(ws.akimboReloadMask);
+        }
         if (map_.waves && !pvpActive_ && !ws.underbarrelActive && !fieldNewLoadingSpecial() &&
             p_.kamikazeReloadCooldown <= 0.0f) {
             if (const int krTier = upgradeTier(RunUpgrade::KamikazeReload); krTier > 0) {
@@ -540,6 +597,7 @@ void Game::handleWeapon(const Input& e) {
         if (p_.reloadRem <= 0.0f || s.dead) {
             ws.reloading = false;
             ws.reloadRatio = 0.0f;
+            ws.akimboReloadMask = 0;
             if (!s.dead) {
                 if (fieldNewLoadingSpecial()) {
                     fieldNewCompleteSpecialMag();
@@ -549,6 +607,43 @@ void Game::handleWeapon(const Input& e) {
                         const int take = ws.underbarrelReserve < 0 ? need : std::min(need, ws.underbarrelReserve);
                         ws.underbarrelAmmo += take;
                         if (ws.underbarrelReserve >= 0) ws.underbarrelReserve -= take;
+                    } else if (w.akimbo) {
+                        const int targetR = w.magazine + (!w.openBolt && p_.reloadWithChambered ? 1 : 0);
+                        const int targetL = w.magazine + (!w.openBolt && p_.reloadWithChamberedLeft ? 1 : 0);
+                        const int needR = std::max(targetR - ws.ammo, 0);
+                        const int needL = std::max(targetL - ws.ammoLeft, 0);
+                        const int totalNeed = needR + needL;
+                        if (ws.reserve < 0 || ws.reserve >= totalNeed) {
+                            ws.ammo += needR;
+                            ws.ammoLeft += needL;
+                            if (ws.reserve >= 0) ws.reserve -= totalNeed;
+                        } else if (ws.reserve > 0) {
+                            // Low reserve: balance both magazines fairly without losing or creating bullets.
+                            int avail = ws.reserve;
+                            int addR = 0, addL = 0;
+                            if (needR > 0 && needL > 0) {
+                                while (avail > 0 && (addR < needR || addL < needL)) {
+                                    const bool canR = addR < needR;
+                                    const bool canL = addL < needL;
+                                    if (canL && (!canR || (ws.ammoLeft + addL) <= (ws.ammo + addR))) {
+                                        ++addL;
+                                    } else {
+                                        ++addR;
+                                    }
+                                    --avail;
+                                }
+                            } else if (needR > 0) {
+                                addR = std::min(needR, avail);
+                                avail -= addR;
+                            } else if (needL > 0) {
+                                addL = std::min(needL, avail);
+                                avail -= addL;
+                            }
+                            ws.ammo += addR;
+                            ws.ammoLeft += addL;
+                            ws.reserve = avail;
+                        }
+                        ++p_.reloadCounter;
                     } else {
                         const int need = w.magazine + (!w.openBolt && p_.reloadWithChambered ? 1 : 0) - ws.ammo;
                         const int take = ws.reserve < 0 ? need : std::min(need, ws.reserve);
@@ -567,14 +662,17 @@ void Game::handleWeapon(const Input& e) {
                             s_.pvp.phase == PvpPhase::MatchEnd);
     const bool magNotFull = ws.underbarrelActive
                                 ? ws.underbarrelAmmo < ws.underbarrelMag
-                                : ws.ammo < w.magazine + (!w.openBolt && (single || ws.ammo > 0) ? 1 : 0);
+                                : (w.akimbo
+                                       ? (ws.ammo < w.magazine + (!w.openBolt && ws.ammo > 0 ? 1 : 0) ||
+                                          ws.ammoLeft < w.magazine + (!w.openBolt && ws.ammoLeft > 0 ? 1 : 0))
+                                       : ws.ammo < w.magazine + (!w.openBolt && (single || ws.ammo > 0) ? 1 : 0));
     const bool hasReserve = ws.underbarrelActive ? ws.underbarrelReserve != 0 : ws.reserve != 0;
     const bool pumpDone = !w.pumpAction || ws.underbarrelActive || p_.shotTimer <= 0.0f;
     if (reloadNew && !pvpLocked && canAct && !ws.reloading && magNotFull && hasReserve && pumpDone) startReload();
 
-    // --- ADS ---
-    const bool aiming = (e.buttons & BTN_AIM) && canAct && !ws.reloading && s.sprintRatio < 0.5f;
-    s.adsRatio = approach(s.adsRatio, aiming ? 1.0f : 0.0f, DT / w.adsTime);
+    // --- ADS (disabled in Akimbo: RMB fires the right-hand weapon instead) ---
+    const bool aiming = !w.akimbo && aimHeld && canAct && !ws.reloading && s.sprintRatio < 0.5f;
+    s.adsRatio = w.akimbo ? 0.0f : approach(s.adsRatio, aiming ? 1.0f : 0.0f, DT / w.adsTime);
 
     // --- Bipod ---
     bool deployed = false;
@@ -595,7 +693,10 @@ void Game::handleWeapon(const Input& e) {
     // --- Spread ---
     const float speedFrac = std::clamp(length(horizontal(s.moving)) / values_->player.walkSpeed, 0.0f, 1.5f);
     const float hip = w.hipSpread + w.moveSpread * speedFrac + (s.onGround ? 0.0f : w.airSpread);
-    ws.spreadDeg = lerp(hip, w.adsSpread, smoothstep(std::clamp(s.adsRatio / 0.80f, 0.0f, 1.0f)));
+    const float adsSpread = (ws.fireMode == FIRE_MODE_SEMI && w.fireModes)
+                                ? w.adsSpread * values_->fireModes.semiAdsSpreadFactor
+                                : w.adsSpread;
+    ws.spreadDeg = lerp(hip, adsSpread, smoothstep(std::clamp(s.adsRatio / 0.80f, 0.0f, 1.0f)));
     if (ws.underbarrelActive && w.underbarrel == UnderbarrelKind::Shotgun) ws.spreadDeg = values_->underbarrelShotgun.spread;
 
     // --- Firing ---
@@ -604,10 +705,91 @@ void Game::handleWeapon(const Input& e) {
     if (ws.fireMode == FIRE_MODE_BURST) interval /= std::max(w.burstFireRateFactor, 0.05f);
     const bool readyToFire = canAct && !ws.reloading && s.sprintRatio <= 0.001f;
     p_.sprintShotBuffer = std::max(p_.sprintShotBuffer - DT, 0.0f);
-    if (!canAct || ws.reloading || s.dead) p_.sprintShotBuffer = 0.0f;
-    else if (fireNew && s.sprintRatio > 0.001f && !ws.underbarrelActive) p_.sprintShotBuffer = 0.10f;
+    p_.sprintShotBufferLeft = std::max(p_.sprintShotBufferLeft - DT, 0.0f);
+    if (!canAct || ws.reloading || s.dead) {
+        p_.sprintShotBuffer = 0.0f;
+        p_.sprintShotBufferLeft = 0.0f;
+    } else if (w.akimbo && !ws.underbarrelActive) {
+        if (fireNew && s.sprintRatio > 0.001f) p_.sprintShotBufferLeft = 0.10f;
+        if (aimNew && s.sprintRatio > 0.001f) p_.sprintShotBuffer = 0.10f;
+    } else if (fireNew && s.sprintRatio > 0.001f && !ws.underbarrelActive) {
+        p_.sprintShotBuffer = 0.10f;
+    }
 
-    if (!ws.underbarrelActive) {
+    if (!ws.underbarrelActive && w.akimbo) {
+        // Akimbo CoD-style controls: BTN_FIRE (LMB) = left weapon, BTN_AIM (RMB) = right weapon.
+        auto stepAkimboHand = [&](bool leftHand, bool held, bool newly, int& ammo,
+                                  float& shotTimer, int& shotQueued, float& sprintBuf) -> int {
+            bool wants = held || sprintBuf > 0.0f;
+            if (ws.fireMode != FIRE_MODE_AUTO) {
+                if (newly && shotQueued <= 0 && canAct && !ws.reloading) {
+                    shotQueued = ws.fireMode == FIRE_MODE_BURST ? std::max(w.burstCount, 1) : 1;
+                }
+                if (!held && !readyToFire && sprintBuf <= 0.0f) shotQueued = 0;
+                wants = shotQueued > 0;
+            }
+            shotTimer -= DT;
+            if (!(wants && readyToFire)) shotTimer = std::max(shotTimer, 0.0f);
+            int shotsNow = 0;
+            while (wants && readyToFire && shotTimer <= 0.0f && ammo > 0 && shotsNow < 8) {
+                ++shotsNow;
+                fire(std::clamp(shotTimer + DT, 0.0f, DT), leftHand);
+                shotTimer += interval;
+                if (!overdriveNoReload) {
+                    --ammo;
+                } else {
+                    ammo = std::max(ammo, w.magazine);
+                }
+                flushEndlessRushRefill();
+                sprintBuf = 0.0f;
+                if (ws.fireMode == FIRE_MODE_AUTO) {
+                    if (!held) wants = false;
+                } else {
+                    shotQueued = std::max(shotQueued - 1, 0);
+                    if (shotQueued <= 0) {
+                        if (ws.fireMode == FIRE_MODE_BURST) {
+                            const float baseInterval = 60.0f / std::max(w.fireRate, 60.0f);
+                            shotTimer = std::max(shotTimer, baseInterval * values_->fireModes.burstPauseFactor);
+                        }
+                        wants = false;
+                    }
+                }
+            }
+            if (ammo == 0) {
+                shotTimer = std::max(shotTimer, 0.0f);
+                shotQueued = 0;
+            }
+            return shotsNow;
+        };
+
+        const int leftShots = stepAkimboHand(true, fireHeld, fireNew, ws.ammoLeft,
+                                             p_.shotTimerLeft, p_.shotQueuedLeft, p_.sprintShotBufferLeft);
+        const int rightShots = stepAkimboHand(false, aimHeld, aimNew, ws.ammo,
+                                              p_.shotTimer, p_.shotQueued, p_.sprintShotBuffer);
+        p_.fireIdle += DT;
+        p_.fireIdleLeft += DT;
+        p_.fireIdleRight += DT;
+        if (canAct && !ws.reloading) {
+            const bool leftDry = fireNew && leftShots == 0 && ws.ammoLeft == 0;
+            const bool rightDry = aimNew && rightShots == 0 && ws.ammo == 0;
+            if (leftDry) {
+                emit(EventKind::DryFire, eye());
+                events_.back().value = EVENT_HAND_AKIMBO | EVENT_HAND_LEFT;
+            }
+            if (rightDry) {
+                emit(EventKind::DryFire, eye());
+                events_.back().value = EVENT_HAND_AKIMBO;
+            }
+            if (ws.ammoLeft == 0 && ws.ammo == 0 && hasReserve) {
+                if (leftDry || rightDry || p_.fireIdle > 0.25f) {
+                    startReload();
+                }
+            }
+        }
+        ws.pumpRatio = 0.0f;
+    } else if (!ws.underbarrelActive) {
+        p_.shotTimerLeft = std::max(p_.shotTimerLeft - DT, 0.0f);
+        p_.shotQueuedLeft = 0;
         bool wants = fireHeld || p_.sprintShotBuffer > 0.0f;
         if (ws.fireMode != FIRE_MODE_AUTO) {
             const bool canBuffer = !w.pumpAction || p_.shotTimer <= 0.15f;
@@ -641,8 +823,9 @@ void Game::handleWeapon(const Input& e) {
             } else {
                 p_.shotQueued = std::max(p_.shotQueued - 1, 0);
                 if (p_.shotQueued <= 0) {
-                    if (ws.fireMode == FIRE_MODE_BURST && w.forceBurst) {
-                        p_.shotTimer = std::max(p_.shotTimer, 60.0f / std::max(w.fireRate, 60.0f) * 2.2f);
+                    if (ws.fireMode == FIRE_MODE_BURST) {
+                        const float baseInterval = 60.0f / std::max(w.fireRate, 60.0f);
+                        p_.shotTimer = std::max(p_.shotTimer, baseInterval * values_->fireModes.burstPauseFactor);
                     }
                     wants = false;
                 }
@@ -653,6 +836,8 @@ void Game::handleWeapon(const Input& e) {
             p_.shotQueued = 0;
         }
         p_.fireIdle += DT;
+        p_.fireIdleLeft += DT;
+        p_.fireIdleRight += DT;
         if (canAct && ws.ammo == 0 && !ws.reloading && pumpDone) {
             const float autoReloadDelay = w.weaponClass == WeaponClass::Sniper ? 0.30f : 0.25f;
             if (fireNew && shotsNow == 0) {
@@ -679,6 +864,7 @@ void Game::handleWeapon(const Input& e) {
         }
     } else {
         p_.shotTimer = std::max(p_.shotTimer - DT, 0.0f);
+        p_.shotTimerLeft = std::max(p_.shotTimerLeft - DT, 0.0f);
         p_.underbarrelTimer = std::max(p_.underbarrelTimer - DT, 0.0f);
         bool fired = false;
         if (fireNew && readyToFire && p_.underbarrelTimer <= 0.0f) {
@@ -697,6 +883,8 @@ void Game::handleWeapon(const Input& e) {
             }
         }
         p_.fireIdle += DT;
+        p_.fireIdleLeft += DT;
+        p_.fireIdleRight += DT;
         if (!fired && canAct && ws.underbarrelAmmo == 0 && !ws.reloading && p_.fireIdle > 0.4f && hasReserve) {
             startReload();
         }
@@ -704,7 +892,13 @@ void Game::handleWeapon(const Input& e) {
 
     // --- Recoil ---
     const bool recovering = p_.fireIdle > std::min(1.6f * interval, 0.18f);
-    if (p_.fireIdle > 0.30f) p_.shotInBurst = 0;
+    if (w.akimbo) {
+        if (p_.fireIdleRight > 0.30f) p_.shotInBurst = 0;
+        if (p_.fireIdleLeft > 0.30f) p_.shotInBurstLeft = 0;
+    } else {
+        if (p_.fireIdle > 0.30f) p_.shotInBurst = 0;
+        p_.shotInBurstLeft = 0;
+    }
     stepRecoilRecovery(w.recoilRecovery, w.recoilSpeed, recovering, false);
     handleSway(e, canAct, deployed);
     if (s.swayYaw != 0.0f || s.swayPitch != 0.0f) {
@@ -713,6 +907,7 @@ void Game::handleWeapon(const Input& e) {
     }
 
     ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
+    ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.05f, 0.0f);
 
     // --- Laser ---
     ws.laserOn = w.laser && !s.dead && !s.downed && !s.bledOut && !s.mantling && s.empRemaining <= 0.0f &&
@@ -747,7 +942,7 @@ void Game::handleSway(const Input& e, bool canAct, bool bipodDeployed) {
     const bool inAds = sways && canAct && s.adsRatio >= 0.45f && !s.dead;
 
     const bool sprintKey = (e.buttons & BTN_SPRINT) != 0;
-    const bool adsKey = (e.buttons & BTN_AIM) != 0;
+    const bool adsKey = !w.akimbo && (e.buttons & BTN_AIM) != 0;
     if (newlyPressed(e.buttons, p_.prevButtons, BTN_SPRINT) && adsKey && !p_.sprinting) {
         p_.breathWant = true;
     }
@@ -1009,10 +1204,11 @@ Vec3 Game::traceBullet(Vec3 start, Vec3 dir, const BulletValues& k, float offset
     return start + dir * fromDist;
 }
 
-void Game::fire(float offset) {
+void Game::fire(float offset, bool leftHand) {
     const WeaponValues& w = weapon_;
     PlayerState& s = s_.player;
     WeaponState& ws = s_.weapon;
+    const BoolScope leftHandGuard(shotLeftHand_, w.akimbo && leftHand);
     p_.hitInShot = false;
     const SourceScope source(source_, {KillSource::Weapon, static_cast<int>(w.weaponClass)});
     const int killsBefore = s_.hud.kills;
@@ -1025,6 +1221,7 @@ void Game::fire(float offset) {
     const Vec3 start = eye();
     const Vec3 right{-std::cos(s.yaw), 0.0f, std::sin(s.yaw)};
     const float hip = 1.0f - smoothstep(s.adsRatio);
+    const float handSide = w.akimbo ? (leftHand ? -0.18f : 0.18f) : (0.11f * hip);
     const int extraShots = upgradeTier(RunUpgrade::Multishot);
     const float extraSpreadRad = degToRad(std::max(values_->overdrive.multishotSpreadDeg, 0.2f));
     auto multishotDir = [&](int extraIdx, int totalExtra) {
@@ -1100,14 +1297,14 @@ void Game::fire(float offset) {
             k.pierceFactor = w.enemyPenetrationFactor;
             const Vec3 end = traceBullet(start, dir, k, offset);
             if (w.tracer) {
-                const Vec3 muzzle = start + dir * 0.9f + right * (0.11f * hip) + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
+                const Vec3 muzzle = start + dir * 0.9f + right * handSide + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
                 s_.tracers.push_back({muzzle, end, 0.0f, true});
             }
             for (int m = 0; m < extraShots; ++m) {
                 const Vec3 eDir = multishotDir(m, extraShots);
                 const Vec3 eEnd = traceBullet(start, eDir, k, offset);
                 if (w.tracer) {
-                    const Vec3 muzzle = start + eDir * 0.9f + right * (0.11f * hip) + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
+                    const Vec3 muzzle = start + eDir * 0.9f + right * handSide + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
                     s_.tracers.push_back({muzzle, eEnd, 0.0f, true});
                 }
             }
@@ -1122,7 +1319,7 @@ void Game::fire(float offset) {
                                        std::clamp(pitch + dist * std::sin(aroundP), -MAX_PITCH, MAX_PITCH));
                 const Vec3 end = traceBullet(start, r, k, offset);
                 if (w.tracer) {
-                    const Vec3 muzzle = start + r * 0.9f + right * (0.11f * hip) + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
+                    const Vec3 muzzle = start + r * 0.9f + right * handSide + Vec3{0.0f, -0.05f - 0.07f * hip, 0.0f};
                     s_.tracers.push_back({muzzle, end, 0.0f, true});
                 }
             }
@@ -1136,31 +1333,53 @@ void Game::fire(float offset) {
 
     const float odRecoil =
         s.overdriveRemaining > 0.0f ? std::clamp(values_->killstreaks.overdriveRecoilFactor, 0.1f, 1.0f) : 1.0f;
+    float modeRecoil = 1.0f;
+    if (ws.fireMode == FIRE_MODE_BURST && !w.forceBurst) {
+        modeRecoil = values_->fireModes.burstRecoilFactor;
+    } else if (ws.fireMode == FIRE_MODE_SEMI && w.fireModes) {
+        modeRecoil = values_->fireModes.semiRecoilFactor;
+    }
     const std::vector<RecoilStep>& pattern = w.recoilPattern;
+    int& burstStep = (w.akimbo && leftHand) ? p_.shotInBurstLeft : p_.shotInBurst;
     if (!pattern.empty()) {
         const int count = static_cast<int>(pattern.size());
-        int i = p_.shotInBurst;
+        int i = burstStep;
         if (i >= count) {
             const int loop = std::min(4, count);
             i = count - loop + (i - count) % loop;
         }
-        const float factor = lerp(1.0f, w.recoilAdsFactor, s.adsRatio) * (ws.bipodDeployed ? w.bipodFactor : 1.0f) * odRecoil;
+        const float factor = lerp(1.0f, w.recoilAdsFactor, s.adsRatio) * (ws.bipodDeployed ? w.bipodFactor : 1.0f) *
+                             odRecoil * modeRecoil;
+        const float sideSign = (w.akimbo && leftHand) ? -1.0f : 1.0f;
         p_.recoilTargetPitch += degToRad(w.recoilUp * pattern[static_cast<std::size_t>(i)].up) * factor;
-        p_.recoilTargetYaw -= degToRad(w.recoilSide * pattern[static_cast<std::size_t>(i)].side) * factor;
+        p_.recoilTargetYaw -= degToRad(w.recoilSide * pattern[static_cast<std::size_t>(i)].side * sideSign) * factor;
     }
-    ++p_.shotInBurst;
+    ++burstStep;
     p_.fireIdle = 0.0f;
+    if (w.akimbo && leftHand) p_.fireIdleLeft = 0.0f;
+    else p_.fireIdleRight = 0.0f;
 
-    ws.muzzleFlash = 1.0f;
-    ++ws.shotNumber;
-    const float kickScale = lerp(1.0f, w.adsCameraKickFactor, s.adsRatio) * odRecoil;
+    if (w.akimbo && leftHand) {
+        ws.muzzleFlashLeft = 1.0f;
+        ++ws.shotNumberLeft;
+    } else {
+        ws.muzzleFlash = 1.0f;
+        ++ws.shotNumber;
+    }
+    const float kickScale = lerp(1.0f, w.adsCameraKickFactor, s.adsRatio) * odRecoil * modeRecoil;
     const float effKick = w.cameraKick * kickScale;
     s_.view.weaponKick = std::min(s_.view.weaponKick + 1.0f, 1.6f);
     s_.view.cameraKick = std::min(s_.view.cameraKick + effKick, 2.5f * std::max(effKick, 0.01f));
-    s_.view.cameraRoll += ((ws.shotNumber & 1) ? 0.6f : -0.6f) * effKick;
+    const float rollSign = w.akimbo ? (leftHand ? -0.6f : 0.6f) : ((ws.shotNumber & 1) ? 0.6f : -0.6f);
+    s_.view.cameraRoll += rollSign * effKick;
     if (w.isProjectile && w.projectileEffect == ProjectileEffect::Explosion) emit(EventKind::GrenadeLaunch, start, 1.0f, offset);
     else if (s.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) emit(EventKind::PeaShooterShot, start, 1.0f, offset);
-    else emit(w.suppressor ? EventKind::ShotSuppressed : EventKind::Shot, start, 1.0f, offset);
+    else {
+        emit(w.suppressor ? EventKind::ShotSuppressed : EventKind::Shot, start, 1.0f, offset);
+        if (w.akimbo) {
+            events_.back().value = EVENT_HAND_AKIMBO | (leftHand ? EVENT_HAND_LEFT : 0);
+        }
+    }
     sound(s.pos, values_->perception.hearRangeShot * w.loudness, true);
     if (pvpActive_ && !w.suppressor && w.weaponClass != WeaponClass::Crossbow) {
         notifyPvpUnsuppressedShot(activePlayer_, s.pos);

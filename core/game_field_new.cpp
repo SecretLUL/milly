@@ -79,6 +79,8 @@ struct FieldNewLogic {
         }
     }
 
+    static int totalMagAmmo(const WeaponState& ws) { return ws.akimbo ? (ws.ammo + ws.ammoLeft) : ws.ammo; }
+
     // Per tick: sync special rounds with the magazine (held or stowed weapon).
     static void maintainSpecialMag(Game& gm) {
         FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
@@ -108,6 +110,7 @@ struct FieldNewLogic {
         }
         if (inHand) {
             const WeaponState& ws = gm.s_.weapon;
+            const int curAmmo = totalMagAmmo(ws);
             const bool mainReloading = ws.reloading && !gm.p_.reloadUnderbarrel && !in.smLoadingSpecial;
             if (mainReloading && !in.smRefill) {
                 if (in.smMagsRemaining > 0) {
@@ -121,14 +124,14 @@ struct FieldNewLogic {
             if (in.smRefill) {
                 if (!mainReloading) {
                     in.smRefill = false;
-                    if (ws.ammo > in.smLastAmmo) in.smRounds = ws.ammo;
+                    if (curAmmo > in.smLastAmmo) in.smRounds = curAmmo;
                 }
-            } else if (ws.ammo > in.smLastAmmo) {
+            } else if (curAmmo > in.smLastAmmo) {
                 endSpecialMag(gm, false);
                 return;
             }
-            in.smRounds = std::min(in.smRounds, ws.ammo);
-            in.smLastAmmo = ws.ammo;
+            in.smRounds = std::min(in.smRounds, curAmmo);
+            in.smLastAmmo = curAmmo;
             if (in.smRounds <= 0 && !in.smRefill) {
                 endSpecialMag(gm, true);
                 return;
@@ -136,12 +139,13 @@ struct FieldNewLogic {
             s.fieldExtra.specialMagRounds = in.smRefill ? 0 : in.smRounds;
         } else {
             const WeaponState& ps = gm.s_.weaponSlots[static_cast<std::size_t>(slot)];
-            if (ps.ammo > in.smLastAmmo && !in.smRefill) {
+            const int curAmmo = totalMagAmmo(ps);
+            if (curAmmo > in.smLastAmmo && !in.smRefill) {
                 endSpecialMag(gm, false);
                 return;
             }
-            in.smRounds = std::min(in.smRounds, ps.ammo);
-            in.smLastAmmo = ps.ammo;
+            in.smRounds = std::min(in.smRounds, curAmmo);
+            in.smLastAmmo = curAmmo;
             if (in.smRounds <= 0 && !in.smRefill) {
                 endSpecialMag(gm, false);
                 return;
@@ -252,12 +256,24 @@ struct FieldNewLogic {
         WeaponState& ws = gm.s_.weapon;
         if (ws.underbarrelActive) ws.underbarrelActive = false;
 
-        float duration = w.singleReload ? std::max(w.reloadTime * 2.0f, 0.9f) : w.reloadTime;
+        const bool single = w.singleReload && !w.akimbo;
+        float duration = single ? std::max(w.reloadTime * 2.0f, 0.9f) : w.reloadTime;
         ws.chamberRatio = 0.0f;
         gm.p_.reloadWithChambered = !w.openBolt && ws.ammo > 0;
-        if (!w.singleReload && ws.ammo == 0 && w.reloadEmpty > 0.0f) {
-            ws.chamberRatio = w.reloadEmpty / (duration + w.reloadEmpty);
-            duration += w.reloadEmpty;
+        gm.p_.reloadWithChamberedLeft = w.akimbo && !w.openBolt && ws.ammoLeft > 0;
+        if (w.akimbo) {
+            ws.akimboReloadMask = static_cast<std::uint8_t>(EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT);
+            const bool anyEmpty = (ws.ammo == 0 || ws.ammoLeft == 0);
+            if (anyEmpty && w.reloadEmpty > 0.0f) {
+                ws.chamberRatio = w.reloadEmpty / (duration + w.reloadEmpty);
+                duration += w.reloadEmpty;
+            }
+        } else {
+            ws.akimboReloadMask = 0;
+            if (!single && ws.ammo == 0 && w.reloadEmpty > 0.0f) {
+                ws.chamberRatio = w.reloadEmpty / (duration + w.reloadEmpty);
+                duration += w.reloadEmpty;
+            }
         }
         ws.reloading = true;
         ws.reloadRatio = 0.0f;
@@ -265,6 +281,7 @@ struct FieldNewLogic {
         gm.p_.reloadRem = gm.p_.reloadDuration = std::max(duration, 0.02f);
         gm.p_.reloadUnderbarrel = false;
         gm.p_.shotQueued = 0;
+        gm.p_.shotQueuedLeft = 0;
         gm.p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
         gm.p_.switchTarget = -1;
@@ -275,6 +292,9 @@ struct FieldNewLogic {
         in.smLoadSlot = std::clamp(gm.s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
         in.smLoadKind = static_cast<int>(w.weaponClass);
         gm.emit(EventKind::ReloadStart, gm.eye());
+        if (w.akimbo) {
+            gm.events_.back().value = EVENT_RELOAD_AKIMBO | static_cast<int>(ws.akimboReloadMask);
+        }
         return true;
     }
 
@@ -293,15 +313,21 @@ struct FieldNewLogic {
         WeaponState& ws = gm.s_.weapon;
         const int full = w.magazine + ((!w.openBolt && gm.p_.reloadWithChambered) ? 1 : 0);
         ws.ammo = std::max(ws.ammo, full);
+        if (w.akimbo) {
+            const int fullLeft = w.magazine + ((!w.openBolt && gm.p_.reloadWithChamberedLeft) ? 1 : 0);
+            ws.ammoLeft = std::max(ws.ammoLeft, fullLeft);
+        }
         ws.reloading = false;
         ws.reloadRatio = 0.0f;
         ws.chamberRatio = 0.0f;
+        ws.akimboReloadMask = 0;
 
         in.smSlot = std::clamp(gm.s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
         in.smKind = static_cast<int>(w.weaponClass);
-        in.smRounds = ws.ammo;
+        const int totalAmmo = totalMagAmmo(ws);
+        in.smRounds = totalAmmo;
         in.smMagsRemaining = std::max(gm.values_->specialMagazine.magazines - 1, 0);
-        in.smLastAmmo = ws.ammo;
+        in.smLastAmmo = totalAmmo;
         in.smRefill = false;
         s.fieldExtra.specialMagRounds = in.smRounds;
 

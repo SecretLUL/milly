@@ -409,6 +409,9 @@ void lerpWeaponPov(WeaponState& ws, const WeaponState& a, const WeaponState& b, 
     ws.muzzleFlash = b.muzzleFlash > a.muzzleFlash
                          ? b.muzzleFlash
                          : lerp(a.muzzleFlash, b.muzzleFlash, t);
+    ws.muzzleFlashLeft = b.muzzleFlashLeft > a.muzzleFlashLeft
+                             ? b.muzzleFlashLeft
+                             : lerp(a.muzzleFlashLeft, b.muzzleFlashLeft, t);
 }
 
 } // namespace
@@ -571,6 +574,9 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
             mb.muzzleFlash = mb.muzzleFlash > ma.muzzleFlash
                                  ? mb.muzzleFlash
                                  : lerp(ma.muzzleFlash, mb.muzzleFlash, t);
+            mb.muzzleFlashLeft = mb.muzzleFlashLeft > ma.muzzleFlashLeft
+                                     ? mb.muzzleFlashLeft
+                                     : lerp(ma.muzzleFlashLeft, mb.muzzleFlashLeft, t);
             mb.reloadRatio = (ma.reloading && mb.reloading && ma.activeWeaponKind == mb.activeWeaponKind &&
                               mb.reloadRatio >= ma.reloadRatio)
                                  ? lerp(ma.reloadRatio, mb.reloadRatio, t)

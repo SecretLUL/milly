@@ -34,6 +34,19 @@ Mat4 hitBox(const FigurePart& part) {
     }
 }
 
+Build stripAkimboFromBuild(const Build& b, const Values& values, WeaponClass wc) {
+    Build out = b;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const Slot sl = static_cast<Slot>(i);
+        const std::string& id = out.in(sl);
+        if (id.empty()) continue;
+        if (const AttachmentValues* a = findAttachment(values, id, wc); a && a->akimbo) {
+            out.in(sl).clear();
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 Vec3 Game::coopSpawnPoint(int slot) const {
@@ -298,7 +311,7 @@ bool Game::isPlayerTargetable(int slot) const {
 }
 
 bool Game::isFriendlyFireActive() const {
-    return coopActive_ && s_.waves.hardcore && values_->hardcore.friendlyFire;
+    return !downedFiring_ && coopActive_ && s_.waves.hardcore && values_->hardcore.friendlyFire;
 }
 
 Figure Game::teammateFigure(int slot) const {
@@ -960,7 +973,10 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                 const bool oldInvuln = invulnerable_;
                 s_.player.downed = false;
                 invulnerable_ = true;
-                handleWeapon(inWep);
+                {
+                    const BoolScope downedFireGuard(downedFiring_, true);
+                    handleWeapon(inWep);
+                }
                 invulnerable_ = oldInvuln;
                 s_.player.downed = true;
                 s_.player.dead = false;
@@ -1235,6 +1251,8 @@ void Game::buildTeammateList(int withoutSlot, std::vector<TeammateState>& out) c
         m.reloading = sl.weaponState.reloading;
         m.reloadRatio = sl.weaponState.reloading ? std::clamp(sl.weaponState.reloadRatio, 0.0f, 1.0f) : 0.0f;
         m.muzzleFlash = sl.weaponState.muzzleFlash;
+        m.akimbo = sl.weaponState.akimbo;
+        m.muzzleFlashLeft = sl.weaponState.akimbo ? sl.weaponState.muzzleFlashLeft : 0.0f;
         m.laserOn = sl.weaponState.laserOn;
         m.knifeEquipped = sl.player.knifeEquipped;
         const bool isDownedBackup = sl.player.downed && sl.internal.downedBackupPistolActive && sl.activeWeapon == 1;
@@ -1413,7 +1431,10 @@ void Game::stepClientPrediction(const Input& inputIn) {
                 inWep.buttons &= (BTN_FIRE | BTN_AIM | BTN_RELOAD | BTN_FIRE_MODE);
                 withoutEnemyDamage([&]() {
                     s_.player.downed = false;
-                    handleWeapon(inWep);
+                    {
+                        const BoolScope downedFireGuard(downedFiring_, true);
+                        handleWeapon(inWep);
+                    }
                     s_.player.downed = true;
                 });
             }
@@ -1478,6 +1499,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
                             s_.player.adsRatio = 0.0f;
                             s_.weapon.reloading = false;
                             s_.weapon.reloadRatio = 0.0f;
+                            s_.weapon.akimboReloadMask = 0;
                             p_.reloadRem = 0.0f;
                             p_.switchTarget = -1;
                             s_.player.swapRatio = 0.0f;
@@ -1492,6 +1514,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
                 s_.player.throwRatio > 0.5f || s_.player.stimRatio > 0.0f || s_.player.revivingRatio > 0.0f) {
                 s_.weapon.reloading = false;
                 s_.weapon.reloadRatio = 0.0f;
+                s_.weapon.akimboReloadMask = 0;
                 p_.reloadRem = 0.0f;
                 if (s_.player.knifeRatio > 0.0f || s_.player.stimRatio > 0.0f) {
                     p_.equipmentCooldown = std::max(p_.equipmentCooldown, DT);
@@ -1515,6 +1538,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
                 if (startsPlate || startsKnife || startsGrenade || startsTactical || startsField) {
                     s_.weapon.reloading = false;
                     s_.weapon.reloadRatio = 0.0f;
+                    s_.weapon.akimboReloadMask = 0;
                     p_.reloadRem = 0.0f;
                 }
             }
@@ -1642,6 +1666,8 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
     // Rebuild every slot cleanly from its authoritative build (never mutating loadout_), so
     // duplicate weapon classes (e.g. own M4A1 in slot 0 + rental M4A1 in slot 1) or changed
     // rental/roulette/temp slots never retain stale attachment stats.
+    p_.downedAkimboDisabled = false;
+    p_.downedSingleBuild = Build{};
     for (int i = 0; i < n; ++i) {
         const int wcIdx = std::clamp(slots[static_cast<std::size_t>(i)].weaponClass, 0, WEAPON_COUNT - 1);
         const WeaponClass wc = static_cast<WeaponClass>(wcIdx);
@@ -1656,8 +1682,25 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
         } else {
             weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(loadout_.buildOf(wc), wc);
         }
+        if (s_.player.downed && i == 1 && !slot1IsDownedBackup && isPistol(wc) &&
+            weapons_[static_cast<std::size_t>(i)].akimbo) {
+            const Build& srcBuild = (hasRoulette && i == rp)
+                                        ? p_.rouletteWeaponBuild
+                                        : ((hasLoan && i == lp) ? p_.loanWeaponBuild : loadout_.buildOf(wc));
+            p_.downedSingleBuild = stripAkimboFromBuild(srcBuild, *values_, wc);
+            p_.downedAkimboDisabled = true;
+            weapons_[static_cast<std::size_t>(i)] = buildWeaponWithPerks(p_.downedSingleBuild, wc);
+            weapons_[static_cast<std::size_t>(i)].akimbo = false;
+        }
     }
     weapon_ = weapons_[static_cast<std::size_t>(act)];
+    s_.weapon.akimbo = weapon_.akimbo;
+    if (!weapon_.akimbo) {
+        s_.weapon.ammoLeft = 0;
+        s_.weapon.muzzleFlashLeft = 0.0f;
+        s_.weapon.shotNumberLeft = 0;
+        s_.weapon.akimboReloadMask = 0;
+    }
     p_.reloadCounter = p_.reloadCounterSlot[static_cast<std::size_t>(act)];
 
     updatePlayerBuffs();
@@ -1667,33 +1710,42 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
     p_.switchSwapped = false;
     s_.player.swapRatio = 0.0f;
     p_.shotQueued = 0;
+    p_.shotQueuedLeft = 0;
     p_.pumpTimer = -1.0f;
     s_.weapon.pumpRatio = 0.0f;
     if (activeWeapon.reloading) {
-        syncClientReload(true, activeWeapon.reloadRatio, activeWeapon.ammo);
+        syncClientReload(true, activeWeapon.reloadRatio, activeWeapon.ammo, activeWeapon.ammoLeft);
+        if (weapon_.akimbo && activeWeapon.akimboReloadMask != 0) {
+            s_.weapon.akimboReloadMask = activeWeapon.akimboReloadMask;
+            syncWeaponState();
+        }
     } else {
         p_.reloadRem = 0.0f;
     }
 }
 
-void Game::syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo) {
+void Game::syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo, int serverAmmoLeft) {
     WeaponState& ws = s_.weapon;
     const bool wasReloading = ws.reloading;
     const int prevAmmo = ws.ammo;
+    const int prevAmmoLeft = ws.ammoLeft;
     ws.reloading = serverReloading;
     ws.ammo = serverAmmo;
+    if (serverAmmoLeft >= 0) ws.ammoLeft = serverAmmoLeft;
     ws.reloadRatio = serverReloading ? std::clamp(serverReloadFraction, 0.0f, 1.0f) : 0.0f;
     if (serverReloading) {
+        const bool single = weapon_.singleReload && !weapon_.akimbo;
         float duration = weapon_.reloadTime;
+        const bool anyEmpty = weapon_.akimbo ? (ws.ammo == 0 || ws.ammoLeft == 0) : (serverAmmo == 0);
         if (ws.underbarrelActive) {
             duration = (weapon_.underbarrel == UnderbarrelKind::GrenadeLauncher ? values_->grenadeLauncher.reloadTime
                                                                                : values_->underbarrelShotgun.reloadTime) *
                        perk_.reloadFactor;
-        } else if (weapon_.singleReload && p_.fieldExtra.smLoadingSpecial) {
+        } else if (single && p_.fieldExtra.smLoadingSpecial) {
             duration = std::max(weapon_.reloadTime * 2.0f, 0.9f);
-        } else if (!weapon_.singleReload) {
+        } else if (!single) {
             if ((p_.reloadCounter % 2) == 0) duration *= weapon_.fastReloadFactor;
-            if (serverAmmo == 0 && weapon_.reloadEmpty > 0.0f) {
+            if (anyEmpty && weapon_.reloadEmpty > 0.0f) {
                 duration += weapon_.reloadEmpty;
             }
         }
@@ -1701,20 +1753,32 @@ void Game::syncClientReload(bool serverReloading, float serverReloadFraction, in
         p_.reloadRem = std::max(p_.reloadDuration * (1.0f - ws.reloadRatio), DT);
         p_.reloadUnderbarrel = ws.underbarrelActive;
         p_.reloadWithChambered = !ws.underbarrelActive && !weapon_.openBolt && serverAmmo > 0;
+        p_.reloadWithChamberedLeft = !ws.underbarrelActive && weapon_.akimbo && !weapon_.openBolt && ws.ammoLeft > 0;
+        if (!ws.underbarrelActive && weapon_.akimbo) {
+            const int rCap = weapon_.magazine + (p_.reloadWithChambered ? 1 : 0);
+            const int lCap = weapon_.magazine + (p_.reloadWithChamberedLeft ? 1 : 0);
+            ws.akimboReloadMask = static_cast<std::uint8_t>(
+                (ws.ammo < rCap ? EVENT_RELOAD_RIGHT : 0) | (ws.ammoLeft < lCap ? EVENT_RELOAD_LEFT : 0));
+        } else {
+            ws.akimboReloadMask = 0;
+        }
         ws.reloadTime = p_.reloadDuration * ws.reloadRatio;
         p_.shotQueued = 0;
+        p_.shotQueuedLeft = 0;
         p_.pumpTimer = -1.0f;
         ws.pumpRatio = 0.0f;
-        ws.chamberRatio = (!ws.underbarrelActive && !weapon_.singleReload && serverAmmo == 0 && weapon_.reloadEmpty > 0.0f)
+        ws.chamberRatio = (!ws.underbarrelActive && !single && anyEmpty && weapon_.reloadEmpty > 0.0f)
                                  ? (weapon_.reloadEmpty / p_.reloadDuration)
                                  : 0.0f;
     } else {
-        if (wasReloading && !p_.reloadUnderbarrel && !weapon_.singleReload && serverAmmo > prevAmmo) {
+        const bool anyRefilled = (serverAmmo > prevAmmo) || (weapon_.akimbo && ws.ammoLeft > prevAmmoLeft);
+        if (wasReloading && !p_.reloadUnderbarrel && !(weapon_.singleReload && !weapon_.akimbo) && anyRefilled) {
             ++p_.reloadCounter;
         }
         p_.reloadRem = 0.0f;
         ws.reloadTime = 0.0f;
         ws.chamberRatio = 0.0f;
+        ws.akimboReloadMask = 0;
     }
     syncWeaponState();
 }
@@ -1730,8 +1794,8 @@ void Game::syncClientRecoil(float yaw, float pitch, bool hardReset) {
         p_.recoilTargetPitch = pitch;
         p_.recoilCarryYaw = 0.0f;
         p_.recoilCarryPitch = 0.0f;
-        p_.shotInBurst = 0;
-        p_.fireIdle = 1.0f;
+        p_.shotInBurst = p_.shotInBurstLeft = 0;
+        p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 1.0f;
         s_.view.weaponKick = 0.0f;
         s_.view.cameraKick = 0.0f;
         s_.view.cameraRoll = 0.0f;

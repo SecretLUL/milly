@@ -312,23 +312,21 @@ void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerCol
     }
 }
 
-// Trigger guard, trigger, and left-side receiver markings (match trigger, fire-mode conversion).
-void drawTrigger(WeaponBuilder& b, const std::string& trigger) {
+// Trigger guard, trigger, and left-side receiver markings (upgraded triggers & full-auto selector conversion).
+void drawTrigger(WeaponBuilder& b, const std::string& trigger, bool fullAutoSelector) {
+    const unsigned int accent = triggerAccentColor(trigger);
     b.steel({0.0f, -0.066f, -0.018f}, {0.012f, 0.0055f, 0.058f}, DARK); // trigger guard bottom
     b.steel({0.0f, -0.052f, 0.011f}, {0.012f, 0.028f, 0.006f}, DARK, rotationX(0.18f)); // guard front
-    b.steel({0.0f, -0.050f, -0.022f}, {0.0055f, 0.022f, 0.0065f}, trigger == "match_trigger" ? 0xC43A2E : PIN,
-            rotationX(-0.22f));
+    b.steel({0.0f, -0.050f, -0.022f}, {0.0055f, 0.022f, 0.0065f}, accent ? accent : PIN, rotationX(-0.22f));
     b.cylinderX({-0.0215f, -0.010f, -0.045f}, 0.011f, 0.008f, PIN, InstanceKind::WeaponBare); // fire selector axle left
-    if (trigger == "match_trigger") {
-        // Red trigger pin on left receiver side: the trigger itself is covered by the hand.
-        b.cylinderX({-0.0215f, -0.020f, -0.022f}, 0.012f, 0.010f, 0xC8372B);
-        b.steel({-0.0225f, -0.020f, -0.004f}, {0.008f, 0.006f, 0.018f}, 0xC8372B, Mat4{}, Shape::Box);
+    if (accent) {
+        // Colored trigger pin on left receiver side: the trigger shoe itself is covered by the hand.
+        b.cylinderX({-0.0215f, -0.020f, -0.022f}, 0.012f, 0.010f, accent);
+        b.steel({-0.0225f, -0.020f, -0.004f}, {0.008f, 0.006f, 0.018f}, accent, Mat4{}, Shape::Box);
     }
-    if (trigger == "trigger_conversion") {
+    if (fullAutoSelector) {
         b.steel({-0.0245f, -0.010f, -0.055f}, {0.0045f, 0.008f, 0.026f}, YELLOW, rotationX(-0.6f));
         b.cylinderX({-0.0245f, -0.010f, -0.045f}, 0.012f, 0.004f, DARK);
-    } else if (!trigger.empty() && trigger != "match_trigger") {
-        b.steel({-0.0245f, -0.010f, -0.050f}, {0.004f, 0.010f, 0.016f}, YELLOW);
     } else {
         b.steel({-0.0245f, -0.010f, -0.054f}, {0.0035f, 0.006f, 0.019f}, DARK, rotationX(-0.35f)); // safety
     }
@@ -488,12 +486,17 @@ float drawOptic(WeaponBuilder& b, const std::string& optic) {
 float drawMagazine(WeaponBuilder& b, const std::string& magazine, Vec3 offset) {
     float magBottom = -0.150f;
     if (magazine == "drum") {
-        b.steel(Vec3{0.0f, -0.060f, 0.035f} + offset, {0.028f, 0.052f, 0.052f}, DARK);
-        b.cylinderX(Vec3{0.0f, -0.135f, 0.045f} + offset, 0.120f, 0.056f, STEEL);
-        b.cylinderX(Vec3{0.0f, -0.135f, 0.045f} + offset, 0.096f, 0.060f, DARK);
-        b.cylinderX(Vec3{0.0f, -0.135f, 0.045f} + offset, 0.044f, 0.067f, STEEL);
-        b.cylinderX(Vec3{0.0f, -0.135f, 0.045f} + offset, 0.018f, 0.071f, PIN, InstanceKind::WeaponBare); // winding key
-        magBottom = -0.200f;
+        // Feed tower docked into magwell + cylinderZ drum housing (cartridges aligned toward barrel)
+        b.steel(Vec3{0.0f, -0.064f, 0.036f} + offset, {0.028f, 0.056f, 0.056f}, DARK);
+        const Vec3 drumCenter = Vec3{0.0f, -0.138f, 0.038f} + offset;
+        b.cylinderZ(drumCenter, 0.116f, 0.058f, DARK);
+        b.cylinderZ(drumCenter, 0.119f, 0.010f, STEEL);                                                     // center reinforcement ring
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, 0.030f}, 0.078f, 0.005f, STEEL);                          // front plate
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, 0.033f}, 0.032f, 0.004f, DARK);                           // front hub
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.030f}, 0.078f, 0.005f, STEEL);                         // rear cover plate
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.034f}, 0.038f, 0.006f, DARK);                          // rear winder boss
+        b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.037f}, 0.016f, 0.004f, PIN, InstanceKind::WeaponBare); // winding key
+        magBottom = -0.196f;
     } else if (magazine == "dual_mag") {
         const Mat4 tilt = rotationX(-0.14f);
         b.steel(Vec3{-0.015f, -0.088f, 0.037f} + offset, {0.025f, 0.125f, 0.055f}, DARK, tilt);

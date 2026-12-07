@@ -793,3 +793,150 @@ TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p O
     CHECK(snapRaw.size() == baselineRaw.size());
     checkUnderMtu("10p VEX + Overdrive + 17 Mini enemies Snapshot", snapRaw);
 }
+
+TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo overhead & worst-case < 1350 B") {
+    CHECK(NET_PROTOCOL_VERSION == 24);
+
+    // 1. Non-Akimbo baseline: verify exact 0-byte overhead and clean default Akimbo fields.
+    PacketSnapshot nonAkimbo = makeBaseCoopSnapshot();
+    for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+        TeammateState tm = makeFullTeammate(p, false, false);
+        tm.akimbo = false;
+        tm.muzzleFlashLeft = 0.0f;
+        nonAkimbo.teammates.push_back(tm);
+    }
+    const auto nonAkimboRaw = packSnapshot(nonAkimbo);
+    PacketSnapshot nonAkimboOut;
+    REQUIRE(unpackSnapshot(nonAkimboRaw.data(), nonAkimboRaw.size(), nonAkimboOut));
+    CHECK_FALSE(nonAkimboOut.weapon.akimbo);
+    CHECK(nonAkimboOut.weapon.ammoLeft == 0);
+    CHECK(nonAkimboOut.weapon.muzzleFlashLeft == doctest::Approx(0.0f));
+    CHECK(nonAkimboOut.weapon.shotNumberLeft == 0);
+    CHECK(nonAkimboOut.weapon.akimboReloadMask == 0);
+    REQUIRE(nonAkimboOut.teammates.size() == MAX_COOP_PLAYERS - 1);
+    for (const TeammateState& tm : nonAkimboOut.teammates) {
+        CHECK_FALSE(tm.akimbo);
+        CHECK(tm.muzzleFlashLeft == doctest::Approx(0.0f));
+        CHECK(tm.adsRatio == doctest::Approx(0.7f).epsilon(0.08));
+    }
+
+    // 2. Teammate Akimbo + left muzzle flash adds 0 extra bytes on the wire (reuses adsRatio nibble since Akimbo has no ADS).
+    PacketSnapshot tmAkimbo = nonAkimbo;
+    for (std::size_t i = 0; i < tmAkimbo.teammates.size(); ++i) {
+        TeammateState& tm = tmAkimbo.teammates[i];
+        tm.activeWeaponKind = static_cast<int>(WeaponClass::Pistol);
+        tm.akimbo = true;
+        tm.adsRatio = 0.0f;
+        tm.muzzleFlash = (i % 2 == 0) ? 0.8f : 0.2f;
+        tm.muzzleFlashLeft = (i % 2 == 0) ? 0.4f : 0.93f;
+    }
+    const auto tmAkimboRaw = packSnapshot(tmAkimbo);
+    CHECK(tmAkimboRaw.size() == nonAkimboRaw.size());
+    PacketSnapshot tmAkimboOut;
+    REQUIRE(unpackSnapshot(tmAkimboRaw.data(), tmAkimboRaw.size(), tmAkimboOut));
+    REQUIRE(tmAkimboOut.teammates.size() == MAX_COOP_PLAYERS - 1);
+    for (std::size_t i = 0; i < tmAkimboOut.teammates.size(); ++i) {
+        const TeammateState& tm = tmAkimboOut.teammates[i];
+        CHECK(tm.akimbo);
+        CHECK(tm.adsRatio == doctest::Approx(0.0f));
+        const float expectedR = (i % 2 == 0) ? 0.8f : 0.2f;
+        const float expectedL = (i % 2 == 0) ? 0.4f : 0.93f;
+        CHECK(tm.muzzleFlash == doctest::Approx(expectedR).epsilon(0.08));
+        CHECK(tm.muzzleFlashLeft == doctest::Approx(expectedL).epsilon(0.08));
+    }
+
+    // 3. Own-player Akimbo roundtrip (ammoLeft, muzzleFlashLeft, shotNumberLeft, akimboReloadMask).
+    PacketSnapshot akSnap = tmAkimbo;
+    akSnap.activeWeapon = 1;
+    akSnap.weaponCount = 3;
+    // Slot 0: non-Akimbo Assault Rifle (0 extra bytes; stale left-hand fields must not travel)
+    akSnap.weaponSlots[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    akSnap.weaponSlots[0].akimbo = false;
+    akSnap.weaponSlots[0].ammoLeft = 99;
+    akSnap.weaponSlots[0].muzzleFlashLeft = 1.0f;
+    akSnap.weaponSlots[0].shotNumberLeft = 42;
+    // Slot 1 (active): Akimbo Glock 17 reloading both mags
+    akSnap.weaponSlots[1].weaponClass = static_cast<int>(WeaponClass::Pistol);
+    akSnap.weaponSlots[1].akimbo = true;
+    akSnap.weaponSlots[1].ammo = 11;
+    akSnap.weaponSlots[1].ammoLeft = 6;
+    akSnap.weaponSlots[1].magazine = 17;
+    akSnap.weaponSlots[1].reserve = 136;
+    akSnap.weaponSlots[1].reserveMax = 136;
+    akSnap.weaponSlots[1].reloading = true;
+    akSnap.weaponSlots[1].reloadRatio = 0.42f;
+    akSnap.weaponSlots[1].muzzleFlashLeft = 0.75f;
+    akSnap.weaponSlots[1].shotNumberLeft = 147;
+    akSnap.weaponSlots[1].akimboReloadMask = static_cast<std::uint8_t>(EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT);
+    // Slot 2 (stowed): Akimbo Vector
+    akSnap.weaponSlots[2].weaponClass = static_cast<int>(WeaponClass::Vector);
+    akSnap.weaponSlots[2].akimbo = true;
+    akSnap.weaponSlots[2].ammo = 25;
+    akSnap.weaponSlots[2].ammoLeft = 0;
+    akSnap.weaponSlots[2].magazine = 25;
+    akSnap.weaponSlots[2].reloading = false;
+    akSnap.weaponSlots[2].muzzleFlashLeft = 0.25f;
+    akSnap.weaponSlots[2].shotNumberLeft = 512;
+    akSnap.weaponSlots[2].akimboReloadMask = static_cast<std::uint8_t>(EVENT_RELOAD_LEFT);
+
+    const auto akRaw = packSnapshot(akSnap);
+    // +5 B per Akimbo slot (i16 ammoLeft + u8 muzzleFlashLeft + 2-byte uvar shotNumberLeft >= 128) = +10 B total.
+    CHECK(akRaw.size() == nonAkimboRaw.size() + 10u);
+    PacketSnapshot akOut;
+    REQUIRE(unpackSnapshot(akRaw.data(), akRaw.size(), akOut));
+    CHECK_FALSE(akOut.weaponSlots[0].akimbo);
+    CHECK(akOut.weaponSlots[0].ammoLeft == 0);
+    CHECK(akOut.weaponSlots[0].muzzleFlashLeft == doctest::Approx(0.0f));
+    CHECK(akOut.weaponSlots[0].shotNumberLeft == 0);
+    CHECK(akOut.weaponSlots[0].akimboReloadMask == 0);
+    CHECK(akOut.weapon.akimbo);
+    CHECK(akOut.weapon.ammo == 11);
+    CHECK(akOut.weapon.ammoLeft == 6);
+    CHECK(akOut.weapon.reloading);
+    CHECK(akOut.weapon.reloadRatio == doctest::Approx(0.42f));
+    CHECK(akOut.weapon.muzzleFlashLeft == doctest::Approx(0.75f).epsilon(0.01));
+    CHECK(akOut.weapon.shotNumberLeft == 147);
+    CHECK(akOut.weapon.akimboReloadMask == (EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT));
+    CHECK(akOut.stowedWeapon.akimbo);
+    CHECK(akOut.stowedWeapon.ammo == 25);
+    CHECK(akOut.stowedWeapon.ammoLeft == 0);
+    CHECK(akOut.stowedWeapon.muzzleFlashLeft == doctest::Approx(0.25f).epsilon(0.01));
+    CHECK(akOut.stowedWeapon.shotNumberLeft == 512);
+    CHECK(akOut.stowedWeapon.akimboReloadMask == EVENT_RELOAD_LEFT);
+
+    // 4. Worst-case 10-player Akimbo combat + Akimbo spectator snapshot stays strictly under 1350 B.
+    PacketSnapshot worst = akSnap;
+    worst.weaponSlots[0].akimbo = true;
+    worst.weaponSlots[0].ammoLeft = 18;
+    worst.weaponSlots[0].muzzleFlashLeft = 0.9f;
+    worst.weaponSlots[0].shotNumberLeft = 220;
+    for (std::uint16_t i = 0; i < 11; ++i) {
+        PacketSnapshot::EnemyEntry ee;
+        ee.index = i;
+        ee.state.type = static_cast<EnemyType>(i % 8);
+        ee.state.health = 140.0f;
+        ee.state.figure.pos = {static_cast<float>(i) * 1.5f, 0.0f, 12.0f};
+        worst.enemies.push_back(ee);
+    }
+    worst.player.bledOut = true;
+    worst.spectator.active = true;
+    worst.spectator.slot = 1;
+    worst.spectator.player = worst.player;
+    worst.spectator.player.bledOut = false;
+    worst.spectator.weaponCount = STATE_WEAPON_SLOTS;
+    worst.spectator.activeWeapon = 1;
+    worst.spectator.weaponSlots = worst.weaponSlots;
+    worst.spectator.weapon = worst.weaponSlots[1];
+
+    const auto worstRaw = packSnapshot(worst);
+    checkUnderMtu("10p Akimbo worst-case (3 Akimbo slots + 9 Akimbo teammates + 11 enemies + Akimbo spectator)",
+                  worstRaw);
+    PacketSnapshot worstOut;
+    REQUIRE(unpackSnapshot(worstRaw.data(), worstRaw.size(), worstOut));
+    CHECK(worstOut.spectator.active);
+    CHECK(worstOut.spectator.weapon.akimbo);
+    CHECK(worstOut.spectator.weapon.ammoLeft == 6);
+    CHECK(worstOut.spectator.weapon.shotNumberLeft == 147);
+    CHECK(worstOut.spectator.weapon.muzzleFlashLeft == doctest::Approx(0.75f).epsilon(0.01));
+    CHECK(worstOut.spectator.weapon.akimboReloadMask == (EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT));
+}

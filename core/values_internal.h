@@ -97,6 +97,7 @@ public:
     void error(const std::string& msg) { report(msg); }
     // Mark this key as known (when read by a custom helper).
     void mark(const char* key) { read_.insert(key); }
+    const toml::table* table() const { return table_; }
 
     std::vector<RecoilStep> pattern(const char* key) {
         read_.insert(key);

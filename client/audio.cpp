@@ -248,12 +248,12 @@ const SoundPlan PLANS[] = {
     /* Shot                 */ {"shot", 4, ".wav", 4, 0.56f, 6.0f, SoundGroup::Sfx, false},
     /* EnemyShot            */ {"enemy_shot", 3, ".wav", 5, 0.88f, 14.0f, SoundGroup::Sfx, true},
     /* Reload               */ {"reload", 0, ".wav", 2, 0.55f, 4.0f, SoundGroup::Sfx, false},
-    /* DryFire              */ {nullptr, 0, "", 2, 0.50f, 4.0f, SoundGroup::Sfx, false},
+    /* DryFire              */ {nullptr, 0, "", 4, 0.50f, 4.0f, SoundGroup::Sfx, false},
     /* Footstep             */ {"step", 5, ".ogg", 2, 0.48f, 4.0f, SoundGroup::Sfx, true},
     /* Land                 */ {"landing", 3, ".ogg", 2, 0.65f, 4.0f, SoundGroup::Sfx, false},
     /* Impact               */ {"impact", 5, ".ogg", 2, 0.62f, 6.0f, SoundGroup::Sfx, true},
     /* HitBody              */ {"hit_body", 5, ".ogg", 2, 0.72f, 6.0f, SoundGroup::Sfx, true},
-    /* Hitmarker            */ {"hitmarker", 3, ".wav", 4, 0.68f, 4.0f, SoundGroup::Hits, false},
+    /* Hitmarker            */ {"hitmarker", 3, ".wav", 4, 0.90f, 4.0f, SoundGroup::Hits, false},
     /* Headshot             */ {"headshot", 2, ".wav", 3, 0.78f, 4.0f, SoundGroup::Hits, false},
     /* Kill                 */ {"kill", 2, ".wav", 3, 0.98f, 4.0f, SoundGroup::Hits, false},
     /* Damage               */ {"damage", 3, ".ogg", 2, 0.78f, 4.0f, SoundGroup::Sfx, false},
@@ -1473,7 +1473,7 @@ void Audio::resetMeters() {
     impl_->status.soundsDistant = 0;
 }
 
-void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, float delay, bool occluded) {
+void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, float delay, bool occluded, float pan) {
     if (!impl_) return;
     const int k = static_cast<int>(sound);
     SoundData& data = impl_->sounds[k];
@@ -1516,8 +1516,10 @@ void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, floa
     if (pos) {
         ma_sound_set_spatialization_enabled(&voice.sound, MA_TRUE);
         ma_sound_set_position(&voice.sound, pos->x, pos->y, pos->z);
+        ma_sound_set_pan(&voice.sound, 0.0f);
     } else {
         ma_sound_set_spatialization_enabled(&voice.sound, MA_FALSE);
+        ma_sound_set_pan(&voice.sound, std::clamp(pan, -1.0f, 1.0f));
     }
     const ma_uint64 now = ma_engine_get_time_in_pcm_frames(&impl_->engine);
     const ma_uint64 startFrame = now + static_cast<ma_uint64>((delay > 0.0f ? delay : 0.0f) * RATE);

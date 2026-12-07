@@ -48,8 +48,9 @@ void buildRevolver(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
     // Round trigger guard & curved trigger
     b.steel({0.0f, -0.044f, 0.016f}, {0.012f, 0.006f, 0.048f}, steelC);
     b.steel({0.0f, -0.032f, 0.038f}, {0.012f, 0.024f, 0.006f}, steelC, rotationX(0.18f));
-    b.steel({0.0f, -0.029f, 0.012f}, {0.005f, 0.020f, 0.006f},
-            t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : BOLT_METAL, rotationX(-0.26f));
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    b.steel({0.0f, -0.029f, 0.012f}, {0.005f, 0.020f, 0.006f}, triggerAccent ? triggerAccent : BOLT_METAL,
+            rotationX(-0.26f));
 
     // --- 6-round cylinder (swings out to the left during reload!) -----------
     float swing = 0.0f;

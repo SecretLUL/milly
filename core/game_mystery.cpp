@@ -200,11 +200,13 @@ void Game::applyMysteryOutcome(int openerSlot, MysteryOutcome outcome) {
         s_.player.health = s_.player.healthMax;
         if (!s_.player.knifeEquipped && !s_.player.ksJuggernaut.suitActive && weapon_.magazine > 0) {
             s_.weapon.ammo = std::max(s_.weapon.ammo, weapon_.magazine);
+            if (weapon_.akimbo) s_.weapon.ammoLeft = std::max(s_.weapon.ammoLeft, weapon_.magazine);
             if (s_.weapon.reloading && !p_.reloadUnderbarrel && !p_.fieldExtra.smLoadingSpecial) {
                 s_.weapon.reloading = false;
                 s_.weapon.reloadRatio = 0.0f;
                 s_.weapon.reloadTime = 0.0f;
                 s_.weapon.chamberRatio = 0.0f;
+                s_.weapon.akimboReloadMask = 0;
                 p_.reloadRem = 0.0f;
                 p_.reloadUnderbarrel = false;
             }
@@ -358,8 +360,7 @@ WeaponValues Game::buildOverdriveTempWeaponValues(const Values& values, const Pe
         rw = computeWeapon(values, Build{}, WeaponClass::Rpg);
         rw.magazine = 4;
         rw.fireRate = 110.0f;
-        rw.automatic = false;
-        rw.fireModes = false;
+        rw.setFixedFireMode(FIRE_MODE_SEMI);
         rw.selfDamageFactor *= 0.25f;
         rw.reloadTime *= 0.55f;
         rw.reloadEmpty *= 0.55f;
@@ -375,8 +376,7 @@ WeaponValues Game::buildOverdriveTempWeaponValues(const Values& values, const Pe
         rw.cameraKick = 0.08f;
         rw.reloadTime = 0.65f;
         rw.reloadEmpty = 0.65f;
-        rw.automatic = false;
-        rw.fireModes = false;
+        rw.setFixedFireMode(FIRE_MODE_SEMI);
         rw.loudness = 0.25f;
     } else {
         rw = computeWeapon(values, Build{}, WeaponClass::Lmg);
@@ -402,6 +402,7 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int slot = std::clamp(s_.activeWeapon, 0, n - 1);
     const int oldShotNum = s_.weapon.shotNumber;
+    const int oldShotNumLeft = s_.weapon.shotNumberLeft;
 
     p_.switchTarget = -1;
     p_.switchTime = 0.0f;
@@ -420,12 +421,13 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     s_.weapon.reloadRatio = 0.0f;
     s_.weapon.reloadTime = 0.0f;
     s_.weapon.chamberRatio = 0.0f;
+    s_.weapon.akimboReloadMask = 0;
     p_.reloadRem = 0.0f;
     p_.reloadUnderbarrel = false;
-    p_.shotTimer = 0.0f;
-    p_.shotQueued = 0;
-    p_.shotInBurst = 0;
-    p_.sprintShotBuffer = 0.0f;
+    p_.shotTimer = p_.shotTimerLeft = 0.0f;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
 
     s_.player.overdrive.tempWeapon = kind;
     s_.player.overdrive.tempWeaponRemaining = std::max(durationSec, 0.0f);
@@ -475,6 +477,7 @@ void Game::equipOverdriveTempWeapon(OverdriveTempWeapon kind, float durationSec)
     ws.underbarrelReserve = ws.underbarrelMag > 0 ? -1 : 0;
     ws.underbarrelReserveMax = ws.underbarrelReserve;
     ws.shotNumber = oldShotNum;
+    ws.shotNumberLeft = oldShotNumLeft;
     s_.weaponSlots[static_cast<std::size_t>(slot)] = ws;
     s_.weapon = ws;
     s_.stowedWeapon = s_.weaponSlots[static_cast<std::size_t>((slot + 1) % n)];
@@ -510,6 +513,7 @@ void Game::restoreOverdriveTempWeapon() {
         const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
         const int slot = std::clamp(p_.tempWepSlot, 0, n - 1);
         const int oldShotNum = s_.weapon.shotNumber;
+        const int oldShotNumLeft = s_.weapon.shotNumberLeft;
 
         const bool keepRental = p_.loanWeaponActive && p_.rentalWeaponSlot == slot;
         const WeaponClass origKind = keepRental ? p_.loanWeaponKind : p_.savedTempKind;
@@ -525,23 +529,28 @@ void Game::restoreOverdriveTempWeapon() {
             weapons_[static_cast<std::size_t>(slot)] = origW;
             origS = fullWeapon(slot);
         } else {
+            origS.akimbo = origW.akimbo;
             origS.magazine = origW.magazine;
             origS.ammo = std::clamp(origS.ammo, 0, origW.magazine + (origW.openBolt ? 0 : 1));
+            origS.ammoLeft = origW.akimbo ? std::clamp(origS.ammoLeft, 0, origW.magazine + (origW.openBolt ? 0 : 1)) : 0;
             origS.reloading = false;
             origS.reloadRatio = 0.0f;
             origS.reloadTime = 0.0f;
             origS.chamberRatio = 0.0f;
+            origS.akimboReloadMask = 0;
             origS.underbarrelActive = false;
             origS.pumpRatio = 0.0f;
             origS.laserOn = false;
             origS.bipodDeployed = false;
             origS.bipodRatio = 0.0f;
             origS.muzzleFlash = 0.0f;
+            origS.muzzleFlashLeft = 0.0f;
         }
         origS.shotNumber = oldShotNum;
+        origS.shotNumberLeft = oldShotNumLeft;
         p_.reloadCounterSlot[static_cast<std::size_t>(slot)] = p_.savedTempReloadCounter;
 
-        if (p_.downedBackupPistolActive && slot == 1) {
+        if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && slot == 1) {
             p_.savedSecondaryWeapon = origW;
             p_.savedSecondaryState = origS;
         } else {
@@ -552,9 +561,9 @@ void Game::restoreOverdriveTempWeapon() {
                 s_.weapon = origS;
                 p_.reloadCounter = p_.savedTempReloadCounter;
                 p_.reloadRem = 0.0f;
-                p_.shotTimer = 0.0f;
-                p_.shotQueued = 0;
-                p_.shotInBurst = 0;
+                p_.shotTimer = p_.shotTimerLeft = 0.0f;
+                p_.shotQueued = p_.shotQueuedLeft = 0;
+                p_.shotInBurst = p_.shotInBurstLeft = 0;
             }
         }
         p_.tempWepSaved = false;
@@ -641,7 +650,9 @@ bool Game::handleOverdriveTempWeapon(const Input& e) {
     ws.bipodRatio = approach(ws.bipodRatio, 0.0f, DT / 0.18f);
     ws.laserOn = false;
     ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
+    ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.05f, 0.0f);
     p_.shotQueued = 0;
+    p_.shotQueuedLeft = 0;
     p_.pumpTimer = -1.0f;
 
     stepRecoilRecovery(std::max(w.recoilRecovery, 4.0f), std::max(w.recoilSpeed, 8.0f), true, true);

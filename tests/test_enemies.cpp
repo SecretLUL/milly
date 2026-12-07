@@ -381,8 +381,8 @@ TEST_CASE("Game: replaying the same recording twice produces the exact same stat
     const std::uint64_t first = playBack(rec, 1, &end);
     CHECK(playBack(rec, 1) == first);
 
-    // The bot actually played: walked and shot.
-    CHECK(end.game.weapon.shotNumber > 30);
+    // The bot actually played: walked and shot (including across Burst/Semi fire modes).
+    CHECK(end.game.weapon.shotNumber > 20);
     CHECK(length(end.game.player.pos - buildTestMap().playerSpawn) > 3.0f);
 
     // Counter-checks: different inputs or different seed produce a different state.

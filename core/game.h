@@ -307,8 +307,8 @@ public:
     void syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
                           const std::array<WeaponState, STATE_WEAPON_SLOTS>& slots, int slotCount,
                           std::uint8_t loanSlot = 255, std::uint32_t loanSeed = 0);
-    // Co-op client: syncs ongoing reload state & ammo directly to server snapshot.
-    void syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo);
+    // Co-op: client reload sync (optional serverAmmoLeft for Akimbo left magazine).
+    void syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo, int serverAmmoLeft = -1);
     // Co-op client: reconciles recoil and internal recoilTarget cleanly without fighting handleWeapon().
     void syncClientRecoil(float yaw, float pitch, bool hardReset);
     // Client camera carry: drains recovered recoil delta so releasing fire never snaps aim back to center.
@@ -363,6 +363,14 @@ private:
         ~PlayerDamageScope() { target = old; }
         PlayerDamageScope(const PlayerDamageScope&) = delete;
         PlayerDamageScope& operator=(const PlayerDamageScope&) = delete;
+    };
+    struct BoolScope {
+        bool& target;
+        bool old;
+        BoolScope(bool& t, bool next) : target(t), old(t) { t = next; }
+        ~BoolScope() { target = old; }
+        BoolScope(const BoolScope&) = delete;
+        BoolScope& operator=(const BoolScope&) = delete;
     };
     // Co-op: safely switches into `newSlot`'s context for a scope and restores the previously active player afterward.
     struct PlayerContextScope {
@@ -562,12 +570,17 @@ private:
 
         // Weapon & aiming
         float shotTimer = 0.0f;
+        float shotTimerLeft = 0.0f;
         float reloadRem = 0.0f;
         int shotInBurst = 0;
+        int shotInBurstLeft = 0;
         float fireIdle = 10.0f;
+        float fireIdleLeft = 10.0f;
+        float fireIdleRight = 10.0f;
         float recoilTargetYaw = 0.0f, recoilTargetPitch = 0.0f;
         float recoilCarryYaw = 0.0f, recoilCarryPitch = 0.0f;
         int shotQueued = 0;
+        int shotQueuedLeft = 0;
         float reloadDuration = 1.0f;
         bool reloadUnderbarrel = false;
         int reloadCounter = 0; // for dual-mag
@@ -583,6 +596,7 @@ private:
         float swayTime = 0.0f;
         float swayStrength = 0.0f;
         bool reloadWithChambered = false;
+        bool reloadWithChamberedLeft = false;
 
         // Equipment & effects
         float knifeTime = -1.0f;
@@ -614,6 +628,8 @@ private:
         float doubleGTimer = 0.0f;
         int weaponBeforeDown = 0;
         bool downedBackupPistolActive = false;
+        bool downedAkimboDisabled = false;
+        Build downedSingleBuild;
         WeaponValues savedSecondaryWeapon;
         WeaponState savedSecondaryState;
         bool loanWeaponActive = false;
@@ -629,6 +645,7 @@ private:
         int loanWeaponWave = 0;
         bool ePlateLock = false;
         float sprintShotBuffer = 0.0f;
+        float sprintShotBufferLeft = 0.0f;
         bool breathWant = false;
         bool knifeAltHand = false;
         float flameZoneCooldown = 0.0f;
@@ -740,7 +757,7 @@ private:
     void syncWeaponState();
     WeaponState fullWeapon(int slot) const;
     void computeWeapons();
-    void fire(float offset);
+    void fire(float offset, bool leftHand = false);
     void fireFlamethrower(Vec3 start, Vec3 dir, float offset);
     void fireUnderbarrel(float offset);
     void refillWeapon();
@@ -1141,6 +1158,8 @@ private:
     bool explosionDirect_ = false;
     bool hitWasFull_ = false;
     bool shotUnderbarrel_ = false;
+    bool shotLeftHand_ = false;
+    bool downedFiring_ = false;
 
     // --- Co-op & PvP ---
     bool coopActive_ = false;

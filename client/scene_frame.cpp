@@ -985,14 +985,20 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 break;
             }
         }
+        const bool akimboTeammate = m.akimbo && !m.downed && !m.knifeEquipped && !juggernautSuit && !m.mantling &&
+                                    odVis.tempWeapon == OverdriveTempWeapon::None;
         const bool reloadingWeapon = m.reloading && !m.downed && !m.knifeEquipped && !juggernautSuit &&
                                      odVis.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun &&
                                      odVis.tempWeapon != OverdriveTempWeapon::VexCannon;
-        if (reloadingWeapon) {
+        AkimboFigureFrames akimboFrames{};
+        if (akimboTeammate) {
+            const WeaponClass wc = static_cast<WeaponClass>(std::clamp(m.activeWeaponKind, 0, WEAPON_COUNT - 1));
+            akimboFrames = applyAkimboFigurePose(pose, pseudo, mot, wc, reloadingWeapon ? m.reloadRatio : 0.0f);
+        } else if (reloadingWeapon) {
             applyTeammateReloadPose(pose, m, &frame.world);
         }
-        Vec3 laserSource;
-        bool laserOnRail = false;
+        Vec3 laserSource, laserSourceLeft;
+        bool laserOnRail = false, laserOnRailLeft = false;
         for (const FigurePart& part : pose) {
             if (part.kind == BodyPartKind::Weapon) {
                 if (!m.downed) {
@@ -1007,6 +1013,14 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                         const Mat4 knifeFrame = frameM * translation({0.0f, -0.02f, -0.05f}) * rotationY(0.18f) *
                                                 rotationX(-0.15f) * scaling({1.20f, 1.20f, 1.20f});
                         addCombatKnife(frame.world, knifeFrame);
+                    } else if (akimboTeammate) {
+                        const std::string* mateLoadout = teammateLoadout(live, m.slot);
+                        laserOnRail = drawTeammateWeapon(frame.world, world.values(), m, mateLoadout,
+                                                         akimboFrames.rightWeapon, &laserSource, odVis.tempWeapon,
+                                                         m.muzzleFlash);
+                        laserOnRailLeft = drawTeammateWeapon(frame.world, world.values(), m, mateLoadout,
+                                                             akimboFrames.leftWeapon, &laserSourceLeft, odVis.tempWeapon,
+                                                             m.muzzleFlashLeft);
                     } else {
                         laserOnRail = drawTeammateWeapon(frame.world, world.values(), m, teammateLoadout(live, m.slot),
                                                          part.world, &laserSource, odVis.tempWeapon);
@@ -1054,6 +1068,9 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit && !reloadingWeapon &&
             odVis.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun) {
             addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);
+            if (akimboTeammate && laserOnRailLeft) {
+                addTeammateLaser(teammateLasers, world, s, c, m, &laserSourceLeft);
+            }
         }
         if (odVis.crownStacks > 0) {
             // M6 The Crown: ornate rotating floating golden 3D crown above crowned teammate.
@@ -1355,7 +1372,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     // Laser dot and beam go at the very end of the world boxes: they cast no shadow.
     const double targetTime = live.visualTime >= 0.0 ? live.visualTime : static_cast<double>(state.tick) / 60.0;
     auto drawFirstPersonView = [&](const GameState& sView, const GameState& sWorld, const WeaponValues* wValues,
-                                   const Build* wBuild, float viewOpticImage) {
+                                   const Build* wBuild, float viewOpticImage, float fireModeToggleAge) {
         const PlayerState& ps = sView.player;
         const WeaponState& ws = sView.weapon;
         const WeaponClass wCl = wValues ? wValues->weaponClass : static_cast<WeaponClass>(std::clamp(ws.weaponClass, 0, WEAPON_COUNT - 1));
@@ -1398,38 +1415,47 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         } else if (!ps.dead && (!ps.downed || groundWeapon) && viewOpticImage < 0.92f) {
             Vec3 source;
             Vec3 localDir{0.0f, 0.0f, 1.0f};
-            const bool hasLaser = buildWeaponView(values, wValues, wBuild, sView, c, frame.nearView, &source, &localDir, frame.effects);
+            bool hasSecondLaser = false;
+            Vec3 secondSource;
+            Vec3 secondLocalDir{0.0f, 0.0f, 1.0f};
+            const bool hasLaser = buildWeaponView(values, wValues, wBuild, sView, c, frame.nearView, &source, &localDir,
+                                                  frame.effects, fireModeToggleAge,
+                                                  &hasSecondLaser, &secondSource, &secondLocalDir);
             if (groundWeapon) adjustWeaponWhileDowned(sView, c, frame);
-            if (hasLaser && laserVisible) {
+            if ((hasLaser || hasSecondLaser) && laserVisible) {
                 // The weapon has its own fixed FOV, the world has another. For the beam to start
                 // exactly at the side rail and continue parallel to the barrel without a kink,
                 // start point and direction are equally transformed into the world FOV.
                 const float stretch =
                     std::tan(degToRad(c.fovDeg) * 0.5f) / std::tan(degToRad(WEAPON_FOV) * 0.5f);
                 const Mat4 cam = cameraTransform(c);
-                const Vec3 local{source.x * stretch, source.y * stretch, source.z};
-                const Vec3 dirLocal = normalized({localDir.x * stretch, localDir.y * stretch, localDir.z});
-                const Vec3 start = transformPoint(cam, local);
-                const Vec3 laserDir = normalized(transformDirection(cam, dirLocal));
-                // If the player stands very close to a wall, the short check ray from the eye
-                // prevents the laser from jumping through the wall behind it.
-                const Vec3 toStart = start - c.eye;
-                const float startDist = length(toStart);
-                const Vec3 rayStart =
-                    (startDist > 0.02f &&
-                     laserRange(world, sWorld, c.eye, toStart * (1.0f / startDist), startDist) < startDist - 0.01f)
-                        ? c.eye
-                        : start;
-                const float dist = laserRange(world, sWorld, rayStart, laserDir, 150.0f);
-                if (dist > 0.08f) {
-                    const Vec3 hit = rayStart + laserDir * dist;
-                    const std::size_t before = frame.world.size();
-                    addLocalLaserDot(frame.world, hit, laserDir, length(hit - c.eye));
-                    if (length(hit - start) > 0.06f && dot(hit - start, laserDir) > 0.04f) {
-                        beam(frame.world, start, hit, 0.0014f * stretch, 0xFF2A1E);
+                auto emitLocalLaser = [&](Vec3 src, Vec3 dirIn) {
+                    const Vec3 local{src.x * stretch, src.y * stretch, src.z};
+                    const Vec3 dirLocal = normalized({dirIn.x * stretch, dirIn.y * stretch, dirIn.z});
+                    const Vec3 start = transformPoint(cam, local);
+                    const Vec3 laserDir = normalized(transformDirection(cam, dirLocal));
+                    // If the player stands very close to a wall, the short check ray from the eye
+                    // prevents the laser from jumping through the wall behind it.
+                    const Vec3 toStart = start - c.eye;
+                    const float startDist = length(toStart);
+                    const Vec3 rayStart =
+                        (startDist > 0.02f &&
+                         laserRange(world, sWorld, c.eye, toStart * (1.0f / startDist), startDist) < startDist - 0.01f)
+                            ? c.eye
+                            : start;
+                    const float dist = laserRange(world, sWorld, rayStart, laserDir, 150.0f);
+                    if (dist > 0.08f) {
+                        const Vec3 hit = rayStart + laserDir * dist;
+                        const std::size_t before = frame.world.size();
+                        addLocalLaserDot(frame.world, hit, laserDir, length(hit - c.eye));
+                        if (length(hit - start) > 0.06f && dot(hit - start, laserDir) > 0.04f) {
+                            beam(frame.world, start, hit, 0.0014f * stretch, 0xFF2A1E);
+                        }
+                        frame.effects.shadowlessCount += static_cast<int>(frame.world.size() - before);
                     }
-                    frame.effects.shadowlessCount += static_cast<int>(frame.world.size() - before);
-                }
+                };
+                if (hasLaser) emitLocalLaser(source, localDir);
+                if (hasSecondLaser) emitLocalLaser(secondSource, secondLocalDir);
             }
         } else if (laserVisible && !ps.dead && !ps.downed) {
             // Through the scope (weapon hidden): fine laser dot straight ahead on the target.
@@ -1443,7 +1469,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
     };
 
     if (!p.bledOut) {
-        drawFirstPersonView(s, s, weapon, world.build(), opticImage);
+        drawFirstPersonView(s, s, weapon, world.build(), opticImage, live.fireModeToggleAge);
     } else if (hasFullSpectator && values) {
         GameState sView;
         sView.player = s.spectator.player;
@@ -1461,7 +1487,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 : computeTeammateBuild(*values, s.spectator.slot, s.spectator.weapon.weaponClass, activeIsLoaner,
                                        sp.rentalWeaponSeed, live.coopLobby);
         const WeaponValues spectatorW = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
-        drawFirstPersonView(sView, s, &spectatorW, &spectatorBuild, spectatorOpticImage);
+        drawFirstPersonView(sView, s, &spectatorW, &spectatorBuild, spectatorOpticImage, -1.0f);
     } else if (spectatorTarget && live.spectatorFirstPerson) {
         if (spectatorTarget->downed) {
             // Downed teammate: show tilted last-stand pistol in 1st-person view!
@@ -1481,19 +1507,37 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
             buildKnifeView(s, c, frame.nearView, true, spectatorTarget->stepPhase, spectatorTarget->sprintRatio);
         } else if (spectatorOpticImage < 0.92f) {
             // Fallback while no full spectator snapshot is available yet.
-            const float ads = smoothstep(spectatorTarget->adsRatio);
+            const float ads = spectatorTarget->akimbo ? 0.0f : smoothstep(spectatorTarget->adsRatio);
             const float spr = smoothstep(spectatorTarget->sprintRatio);
             const float bobX = std::sin(spectatorTarget->stepPhase) * 0.008f * (1.0f - 0.75f * ads);
             const float bobY = std::fabs(std::cos(spectatorTarget->stepPhase)) * 0.006f * (1.0f - 0.75f * ads);
-            const float kick = spectatorTarget->muzzleFlash * 0.025f;
-            const Vec3 pos = {lerp(0.18f, 0.0f, ads) + bobX,
-                              lerp(-0.18f, -0.125f, ads) - bobY - 0.06f * spr,
-                              lerp(0.36f, 0.28f, ads) - kick};
-            const Mat4 weaponTransform = cameraTransform(c) * translation(pos) * rotationY(-0.35f * spr) *
-                                         rotationX(0.18f * spr - 0.05f * spectatorTarget->muzzleFlash);
-            if (invert(weaponTransform, &frame.effects.weaponInvView)) frame.effects.weaponPatternView = true;
-            drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
-                               teammateLoadout(live, spectatorTarget->slot), weaponTransform);
+            if (spectatorTarget->akimbo) {
+                const float kickR = spectatorTarget->muzzleFlash * 0.025f;
+                const float kickL = spectatorTarget->muzzleFlashLeft * 0.025f;
+                const Vec3 posR{0.19f + bobX, -0.17f - bobY - 0.06f * spr, 0.36f - kickR};
+                const Vec3 posL{-0.19f + bobX, -0.17f - bobY - 0.06f * spr, 0.36f - kickL};
+                const Mat4 wtR = cameraTransform(c) * translation(posR) * rotationY(-0.06f - 0.20f * spr) *
+                                 rotationX(-0.28f * spr - 0.06f * spectatorTarget->muzzleFlash);
+                const Mat4 wtL = cameraTransform(c) * translation(posL) * rotationY(0.06f + 0.20f * spr) *
+                                 rotationX(-0.28f * spr - 0.06f * spectatorTarget->muzzleFlashLeft);
+                if (invert(wtR, &frame.effects.weaponInvView)) frame.effects.weaponPatternView = true;
+                drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
+                                   teammateLoadout(live, spectatorTarget->slot), wtR, nullptr,
+                                   OverdriveTempWeapon::None, spectatorTarget->muzzleFlash);
+                drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
+                                   teammateLoadout(live, spectatorTarget->slot), wtL, nullptr,
+                                   OverdriveTempWeapon::None, spectatorTarget->muzzleFlashLeft);
+            } else {
+                const float kick = spectatorTarget->muzzleFlash * 0.025f;
+                const Vec3 pos = {lerp(0.18f, 0.0f, ads) + bobX,
+                                  lerp(-0.18f, -0.125f, ads) - bobY - 0.06f * spr,
+                                  lerp(0.36f, 0.28f, ads) - kick};
+                const Mat4 weaponTransform = cameraTransform(c) * translation(pos) * rotationY(-0.35f * spr) *
+                                             rotationX(0.18f * spr - 0.05f * spectatorTarget->muzzleFlash);
+                if (invert(weaponTransform, &frame.effects.weaponInvView)) frame.effects.weaponPatternView = true;
+                drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
+                                   teammateLoadout(live, spectatorTarget->slot), weaponTransform);
+            }
         }
     }
 }
@@ -1542,18 +1586,18 @@ void buildSceneFrame(const World& world, const WorldState& state, const Settings
 }
 
 bool ejectionPoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                   EjectionPoint* ejection) {
-    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Ejection, ejection);
+                   EjectionPoint* ejection, bool leftHand) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Ejection, ejection, leftHand);
 }
 
 bool magazinePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                   EjectionPoint* ejection) {
-    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Magazine, ejection);
+                   EjectionPoint* ejection, bool leftHand) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Magazine, ejection, leftHand);
 }
 
 bool muzzlePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                 EjectionPoint* ejection) {
-    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Muzzle, ejection);
+                 EjectionPoint* ejection, bool leftHand) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Muzzle, ejection, leftHand);
 }
 
 float opticImageRatio(const WeaponValues& weapon, float adsRatio) {

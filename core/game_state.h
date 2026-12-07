@@ -10,6 +10,7 @@
 #include "core/ks_turret.h"
 #include "core/math.h"
 #include "core/overdrive.h"
+#include "core/values_types.h"
 
 #include <algorithm>
 #include <array>
@@ -156,9 +157,30 @@ struct WeaponState {
     float pumpRatio = 0.0f;   // shotgun: pump action progress (0 = at rest)
     float reloadTime = 0.0f;     // seconds since reload start (visual only)
     float chamberRatio = 0.0f; // fraction of reload end spent chambering (from empty), else 0
+
+    // --- Akimbo (dual-wielding; ammo/muzzleFlash/shotNumber = right / single hand) ---
+    bool akimbo = false;
+    int ammoLeft = 0;
+    float muzzleFlashLeft = 0.0f;
+    int shotNumberLeft = 0;
+    std::uint8_t akimboReloadMask = 0; // bit 0 = right mag reloading, bit 1 = left mag reloading (visual only)
 };
 
-inline constexpr int FIRE_MODE_AUTO = 0, FIRE_MODE_BURST = 1, FIRE_MODE_SEMI = 2;
+// Bit flags stored in Event::value for Akimbo weapon events (0 for all non-akimbo events).
+// - EventKind::Shot, EventKind::ShotSuppressed, EventKind::DryFire:
+//     EVENT_HAND_LEFT   (bit 0): 1 = left-hand weapon, 0 = right/single weapon
+//     EVENT_HAND_AKIMBO (bit 1): 1 = Akimbo dual-wield weapon, 0 = single weapon
+// - EventKind::ReloadStart:
+//     EVENT_RELOAD_RIGHT  (bit 0): right-hand magazine is being reloaded
+//     EVENT_RELOAD_LEFT   (bit 1): left-hand magazine is being reloaded
+//     EVENT_RELOAD_AKIMBO (bit 2): Akimbo reload
+inline constexpr int EVENT_HAND_LEFT = 1;
+inline constexpr int EVENT_HAND_AKIMBO = 2;
+inline constexpr int EVENT_RELOAD_RIGHT = 1;
+inline constexpr int EVENT_RELOAD_LEFT = 2;
+inline constexpr int EVENT_RELOAD_AKIMBO = 4;
+
+// FIRE_MODE_AUTO, FIRE_MODE_BURST, FIRE_MODE_SEMI, MAX_FIRE_MODES are defined in core/values_types.h.
 
 // Weapon and camera motion for game feel.
 struct ViewState {
@@ -761,6 +783,8 @@ struct TeammateState {
     bool reloading = false;
     float reloadRatio = 0.0f; // 0..1 reload progress for 3rd-person animation
     float muzzleFlash = 0.0f;
+    bool akimbo = false;          // v24: dual-wielding Akimbo active on current weapon
+    float muzzleFlashLeft = 0.0f; // v24: left-hand muzzle flash (0..1) when akimbo == true
     bool laserOn = false;     // weapon laser active (teammates see beam and dot)
     int shotNumber = 0;
     float stepPhase = 0.0f;

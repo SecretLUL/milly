@@ -385,10 +385,11 @@ public:
     // Resets peak and RMS meters (for targeted measurement runs).
     void resetMeters();
 
-    // Plays a sound. pos == nullptr: non-directional (e.g. own weapon, hitmarker sounds).
+    // Plays a sound. pos == nullptr: non-directional (e.g. own weapon, hitmarker sounds),
+    // with optional stereo pan (-1 = left, 0 = center, +1 = right; ignored for 3D sounds).
     // occluded == true: wall between listener and pos -> muffled and quieter.
     void play(SoundId sound, const Vec3* pos = nullptr, float volume = 1.0f, float pitch = 1.0f,
-              float delay = 0.0f, bool occluded = false);
+              float delay = 0.0f, bool occluded = false, float pan = 0.0f);
     // Stops all active voices (normal and muffled) for a given sound immediately.
     void stop(SoundId sound);
 

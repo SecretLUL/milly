@@ -66,19 +66,61 @@ const AttachmentValues* findAttachment(const Values& values, const std::string& 
     return nullptr;
 }
 
+bool isAkimboBuild(const Values& values, const Build& build, WeaponClass weaponClass) {
+    const AttachmentValues* conv = findAttachment(values, build.in(Slot::ConversionKit), weaponClass);
+    return conv && conv->slot == Slot::ConversionKit && conv->akimbo;
+}
+
+bool isSlotBlockedByBuild(const Values& values, const Build& build, WeaponClass weaponClass, Slot slot) {
+    return isAkimboBuild(values, build, weaponClass) && isSlotBlockedByAkimbo(slot);
+}
+
 int sanitize(Build& build, const Values& values, WeaponClass weaponClass) {
     int removed = 0;
+    // Legacy alias: Pistol's Full-Auto Conversion was merged into the Carbine Kit.
+    if (weaponClass == WeaponClass::Pistol) {
+        for (int i = 0; i < SLOT_COUNT; ++i) {
+            std::string& id = build.part[static_cast<std::size_t>(i)];
+            if (id == "full_auto_conversion") id = "carbine_kit";
+        }
+    }
+    // Pass 1: drop unknown / obsolete attachments (e.g. removed fire_mode_conversion) first
+    // so freed target slots are available for slot migration in Pass 2.
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        std::string& id = build.part[static_cast<std::size_t>(i)];
+        if (id.empty()) continue;
+        if (!findAttachment(values, id, weaponClass)) {
+            id.clear();
+            ++removed;
+        }
+    }
+    // Pass 2: migrate attachments that moved to another slot (e.g. full_auto_conversion
+    // from Trigger to ConversionKit) if their new slot is still empty; otherwise drop them.
     for (int i = 0; i < SLOT_COUNT; ++i) {
         std::string& id = build.part[static_cast<std::size_t>(i)];
         if (id.empty()) continue;
         const AttachmentValues* a = findAttachment(values, id, weaponClass);
-        if (a && a->slot != static_cast<Slot>(i) && build.in(a->slot).empty()) {
-            // Part is in the wrong slot and its own slot is empty: move it.
-            build.in(a->slot) = id;
+        if (!a) {
             id.clear();
+            ++removed;
             continue;
         }
-        if (!a || a->slot != static_cast<Slot>(i)) {
+        if (a->slot != static_cast<Slot>(i)) {
+            if (build.in(a->slot).empty()) {
+                build.in(a->slot) = id;
+                id.clear();
+            } else {
+                id.clear();
+                ++removed;
+            }
+        }
+    }
+    // Pass 3: strip slots blocked by the active conversion kit (e.g., Akimbo blocks Optic, Underbarrel & Stock).
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const Slot slot = static_cast<Slot>(i);
+        std::string& id = build.part[static_cast<std::size_t>(i)];
+        if (id.empty()) continue;
+        if (isSlotBlockedByBuild(values, build, weaponClass, slot)) {
             id.clear();
             ++removed;
         }
@@ -89,8 +131,10 @@ int sanitize(Build& build, const Values& values, WeaponClass weaponClass) {
 std::vector<const AttachmentValues*> partsOf(const Values& values, const Build& build, WeaponClass weaponClass) {
     std::vector<const AttachmentValues*> parts;
     for (int i = 0; i < SLOT_COUNT; ++i) {
+        const Slot slot = static_cast<Slot>(i);
+        if (isSlotBlockedByBuild(values, build, weaponClass, slot)) continue;
         const AttachmentValues* a = findAttachment(values, build.part[static_cast<std::size_t>(i)], weaponClass);
-        if (a && a->slot == static_cast<Slot>(i)) parts.push_back(a);
+        if (a && a->slot == slot) parts.push_back(a);
     }
     return parts;
 }
@@ -151,7 +195,20 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         w.helmetPenetration = w.helmetPenetration || a->helmetPenetration;
         if (a->noPump) w.pumpAction = false;
         if (a->noSingleReload) w.singleReload = false;
-        if (a->semiAuto) w.automatic = false;
+        if (a->akimbo) w.akimbo = true;
+        if (a->hasFireModeOverride) {
+            w.fireModeList = a->fireModeList;
+            w.fireModeCount = a->fireModeCount;
+            w.fireModes = w.fireModeCount > 1;
+            w.automatic = w.hasFireMode(FIRE_MODE_AUTO);
+        } else if (a->semiAuto) {
+            w.setFixedFireMode(FIRE_MODE_SEMI);
+        } else if (a->forceBurst) {
+            w.fireModeList = {FIRE_MODE_BURST, FIRE_MODE_SEMI, FIRE_MODE_SEMI};
+            w.fireModeCount = 2;
+            w.fireModes = true;
+            w.automatic = false;
+        }
         if (a->hasProjectileEffect) w.projectileEffect = a->projectileEffect;
         if (a->fixedExplosionRadius > 0.0f) w.explosionRadius += a->fixedExplosionRadius;
         w.explosionRadius *= 1.0f + a->explosionRadius;
@@ -179,7 +236,6 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
         w.tracer = w.tracer && !a->noTracer;
         w.laser = w.laser || a->laser;
         w.flashlight = w.flashlight || a->flashlight;
-        w.fireModes = w.fireModes || a->fireModes;
         if (a->bipodRecoil != 0.0f) {
             w.bipod = true;
             w.bipodFactor *= 1.0f + a->bipodRecoil;
@@ -196,6 +252,14 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
     }
 
     w.magazine = std::max(1, static_cast<int>(std::lround(magazine)));
+    if (w.akimbo) {
+        w.reserveMags *= 2;
+        w.optic = OpticKind::None;
+        w.zoom = 0.0f;
+        w.underbarrel = UnderbarrelKind::None;
+        w.bipod = false;
+        w.bipodFactor = 1.0f;
+    }
     w.penetration = std::max(w.penetration, 0.0f);
     w.muzzleFlashFactor = std::max(w.muzzleFlashFactor, 0.0f);
     w.loudness = std::max(w.loudness, 0.0f);
@@ -236,7 +300,10 @@ bool hasAdvantage(const AttachmentValues& a) {
     if (a.adsTime < 0 || a.sprintToFire < 0 || a.reloadTime < 0 || a.loudness < 0 || a.muzzleFlash < 0) return true;
     // Special behavior.
     if (a.optic != OpticKind::None || a.zoom > 0 || a.underbarrel != UnderbarrelKind::None) return true;
-    if (a.suppressor || a.noTracer || a.laser || a.flashlight || a.fireModes) return true;
+    if (a.suppressor || a.noTracer || a.laser || a.flashlight || a.fireModes ||
+        (a.hasFireModeOverride && a.fireModeCount > 1)) {
+        return true;
+    }
     if (a.bipodRecoil < 0 || a.fastReload < 0 || a.burstFireRate > 0 || a.burstCount > 0 || a.forceBurst) return true;
     if (a.headFactor > 0 || a.projectileGravity < 0 || a.fireZone) return true;
     if (a.burnDuration > 0 && a.burnDamagePerSec > 0) return true;
@@ -244,7 +311,7 @@ bool hasAdvantage(const AttachmentValues& a) {
     if (a.fastShells > 0 && a.fastReload < 0) return true;
     if (a.sway < 0 || a.cameraKick < 0 || a.helmetPenetration) return true;
     if (a.explosionRadius > 0 || a.fixedExplosionRadius > 0 || a.projectileSpeed > 0 || a.noSingleReload ||
-        a.hasProjectileEffect) {
+        a.hasProjectileEffect || a.akimbo) {
         return true;
     }
     return false;
@@ -311,8 +378,12 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     const bool launcher = w.weaponClass == WeaponClass::GrenadeLauncher || w.isProjectile;
     add("Damage", "", w.damage * static_cast<float>(std::max(w.pellets, 1)), 0.0f,
         rpg ? 1500.0f : ((shotgun || launcher) ? 260.0f : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f))), true, 0);
-    add("Fire Rate", "/min", w.fireRate, (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
-        (shotgun || sniper || launcher) ? 450.0f : ((dmr || heavyPistol) ? 700.0f : 2000.0f), true, 0);
+    add("Fire Rate", "/min", w.akimbo ? 2.0f * w.fireRate : w.fireRate,
+        (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
+        (shotgun || sniper || launcher) ? 450.0f
+                                        : ((dmr || heavyPistol) ? (w.akimbo ? 1000.0f : 700.0f)
+                                                                : (w.akimbo ? 3000.0f : 2000.0f)),
+        true, 0);
     if (launcher) {
         add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 15.0f : 11.0f, true, 1);
         add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 195.0f, true, 0);
@@ -333,10 +404,11 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     add("ADS Move Speed", "%", 100.0f * w.adsMoveSpeedFactor, 50.0f, 150.0f, true, 0);
     add("Slide Speed", "%", 100.0f * w.slideSpeedFactor, 60.0f, 140.0f, true, 0);
     add("Reload Time", "s", w.reloadTime, 0.0f, w.weaponClass == WeaponClass::Shotgun ? 1.0f : ((lmg || flame) ? 7.0f : 4.5f), false, 2);
-    add("Magazine", "", static_cast<float>(w.magazine), 0.0f,
+    add("Magazine", "", static_cast<float>(w.magazine * (w.akimbo ? 2 : 1)), 0.0f,
         w.weaponClass == WeaponClass::Shotgun ? 12.0f
         : (w.weaponClass == WeaponClass::Aa12 ? 24.0f
-           : (launcher ? 12.0f : (sniper ? 24.0f : (dmr ? 40.0f : ((lmg || flame) ? 220.0f : 80.0f))))),
+           : (launcher ? 12.0f
+                       : (sniper ? 24.0f : (dmr ? 60.0f : ((lmg || flame) ? 220.0f : (w.akimbo ? 160.0f : 80.0f)))))),
         true, 0);
     add("Loudness", "%", 100.0f * w.loudness, 0.0f, (sniper || lmg || heavyPistol || rpg) ? 220.0f : 140.0f, false, 0);
     if (!launcher) add("Penetration", "cm", 100.0f * w.penetration, 0.0f, 50.0f, true, 0);
@@ -359,7 +431,8 @@ std::array<CoreBar, CORE_BAR_COUNT> coreBars(const WeaponValues& w) {
     const int pellets = std::max(w.pellets, 1);
     const float damage = w.damage * static_cast<float>(pellets);
     b[0] = {CoreBarKind::Damage, saturate(damage, 70.0f), damage, pellets, false};
-    b[1] = {CoreBarKind::FireRate, saturate(w.fireRate, 500.0f), w.fireRate, 1, false};
+    const float effectiveFireRate = w.akimbo ? 2.0f * w.fireRate : w.fireRate;
+    b[1] = {CoreBarKind::FireRate, saturate(effectiveFireRate, 500.0f), effectiveFireRate, 1, false};
     // Projectile weapons have no damage falloff: their "Range" is projectile speed.
     if (w.isProjectile) b[2] = {CoreBarKind::Range, saturate(w.projectileSpeed, 70.0f), w.projectileSpeed, 1, true};
     else b[2] = {CoreBarKind::Range, saturate(w.rangeFull, 35.0f), w.rangeFull, 1, false};
@@ -399,7 +472,9 @@ std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const Weapo
     };
     auto zoomOf = [](const WeaponValues& w) { return w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.adsFov, 0.01f); };
 
-    num("magazine", static_cast<float>(v.magazine), static_cast<float>(n.magazine), "", 0, 1);
+    const int magBefore = v.magazine * (v.akimbo ? 2 : 1);
+    const int magAfter = n.magazine * (n.akimbo ? 2 : 1);
+    num("magazine", static_cast<float>(magBefore), static_cast<float>(magAfter), "", 0, 1);
     num("lautstaerke", 100.0f * v.loudness, 100.0f * n.loudness, "%", 0, -1);
     num("muendungsfeuer", 100.0f * v.muzzleFlashFactor, 100.0f * n.muzzleFlashFactor, "%", 0, -1);
     num("gegen_panzerung", 100.0f * v.armoredDamageFactor, 100.0f * n.armoredDamageFactor, "%", 0, 1);
@@ -457,6 +532,7 @@ std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const Weapo
     toggle("helm_durchschlag", v.helmetPenetration, n.helmetPenetration);
     toggle("ohne_pumpe", !v.pumpAction, !n.pumpAction);
     toggle("trommel_nachladen", !v.singleReload, !n.singleReload);
+    toggle("akimbo", v.akimbo, n.akimbo);
     return list;
 }
 
@@ -513,7 +589,8 @@ PracticalStats computePracticalStats(const Values& values, const WeaponValues& w
     p.reloadEmpty = std::max(reloadFullEmpty, 0.0f);
     p.singleReload = w.singleReload;
 
-    const float shotInterval = 60.0f / std::max(w.fireRate, 1.0f);
+    const float effectiveFireRate = w.akimbo ? 2.0f * w.fireRate : w.fireRate;
+    const float shotInterval = 60.0f / std::max(effectiveFireRate, 1.0f);
     const float effectiveInterval = (w.magazine <= 1) ? std::max(shotInterval, p.reloadEmpty) : shotInterval;
     p.dps = p.damageClose / std::max(effectiveInterval, 1.0e-4f);
 
@@ -521,7 +598,7 @@ PracticalStats computePracticalStats(const Values& values, const WeaponValues& w
     p.ttkBody25m = static_cast<float>(std::max(0, p.bodyHits25m - 1)) * effectiveInterval + flightTime;
     p.ttkHead25m = static_cast<float>(std::max(0, p.headHits25m - 1)) * effectiveInterval + flightTime;
 
-    p.magazine = std::max(w.magazine, 1);
+    p.magazine = std::max(w.magazine, 1) * (w.akimbo ? 2 : 1);
     p.weightKg = w.totalWeight > 0.0f ? w.totalWeight : w.weightKg;
     p.hearRangeMeters = std::max(0.0f, values.perception.hearRangeShot * w.loudness);
     return p;

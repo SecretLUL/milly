@@ -164,21 +164,24 @@ Loadout Game::generatePvpMirrorLoadout(int roundNum) const {
 
 void Game::applyClientPvpMirrorLoadout(int roundNum) {
     const int shotsSoFar = s_.weapon.shotNumber;
+    const int shotsLeftSoFar = s_.weapon.shotNumberLeft;
     loadout_ = generatePvpMirrorLoadout(roundNum);
     computeWeapons();
     s_.activeWeapon = 0;
     refillWeapon();
     s_.weapon.shotNumber = shotsSoFar;
+    s_.weapon.shotNumberLeft = shotsLeftSoFar;
     p_.reloadCounter = 0;
     p_.reloadCounterSlot.fill(0);
     p_.recoilTargetYaw = 0.0f;
     p_.recoilTargetPitch = 0.0f;
     p_.recoilCarryYaw = 0.0f;
     p_.recoilCarryPitch = 0.0f;
-    p_.shotInBurst = 0;
-    p_.fireIdle = 1.0f;
+    p_.shotInBurst = p_.shotInBurstLeft = 0;
+    p_.fireIdle = p_.fireIdleLeft = p_.fireIdleRight = 1.0f;
     p_.reloadRem = 0.0f;
-    p_.shotQueued = 0;
+    p_.shotQueued = p_.shotQueuedLeft = 0;
+    p_.shotTimer = p_.shotTimerLeft = 0.0f;
     p_.pumpTimer = -1.0f;
     s_.weapon.pumpRatio = 0.0f;
     s_.view.weaponKick = 0.0f;
@@ -305,6 +308,7 @@ void Game::startPvpRound(int roundNum) {
         s_.hud.detected.clear();
 
         const int shotsSoFar = s_.weapon.shotNumber;
+        const int shotsLeftSoFar = s_.weapon.shotNumberLeft;
         s_.player = PlayerState{};
         s_.player.pos = spawnPos;
         s_.player.yaw = spawnYaw;
@@ -321,6 +325,7 @@ void Game::startPvpRound(int roundNum) {
 
         refillWeapon();
         s_.weapon.shotNumber = shotsSoFar;
+        s_.weapon.shotNumberLeft = shotsLeftSoFar;
         p_ = PlayerInternal{};
         p_.prevYaw = spawnYaw;
         p_.prevPitch = 0.0f;
@@ -550,23 +555,25 @@ float Game::computePvpBulletDamage(const BulletValues& k, int part, float dist, 
         falloff = lerp(1.0f, k.damageMinFactor, (dist - k.rangeFull) / std::max(k.rangeMin - k.rangeFull, 0.01f));
     }
 
+    const float akimboFactor = (k.ammoApplies && weapon_.akimbo) ? std::max(pv.akimboDamageFactor, 0.0f) : 1.0f;
+
     const WeaponClass wc = weapon_.weaponClass;
     if (wc == WeaponClass::Sniper && k.ammoApplies) {
         const float base = head ? (pv.sniperBodyDamage * pv.headFactorCap)
                                 : (body ? pv.sniperBodyDamage : pv.sniperLimbDamage);
-        return base * falloff * wallFactor * pv.globalFactor;
+        return base * falloff * wallFactor * pv.globalFactor * akimboFactor;
     }
     if (wc == WeaponClass::Crossbow && k.ammoApplies) {
         const float base = head ? (pv.crossbowBodyDamage * pv.headFactorCap)
                                 : (body ? pv.crossbowBodyDamage : pv.crossbowLimbDamage);
-        return base * wallFactor * pv.globalFactor;
+        return base * wallFactor * pv.globalFactor * akimboFactor;
     }
 
     const bool isShotgun = (wc == WeaponClass::Shotgun || wc == WeaponClass::Aa12 || !k.ammoApplies);
     const float pelletFactor = isShotgun ? pv.shotgunPelletFactor : 1.0f;
     const float headMult = std::min(k.headFactor, pv.headFactorCap);
     const float zone = head ? headMult : (body ? k.bodyFactor : pv.limbFactor);
-    return k.damage * zone * falloff * wallFactor * pelletFactor * pv.globalFactor;
+    return k.damage * zone * falloff * wallFactor * pelletFactor * pv.globalFactor * akimboFactor;
 }
 
 void Game::damagePvpOpponent(int targetSlot, float damage, Vec3 fromPos, Vec3 hitPos, int part, HitKind hitKind,

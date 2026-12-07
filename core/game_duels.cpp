@@ -597,11 +597,13 @@ void Game::applyKillTaxOnTeammateKill(int killerSlot) {
         const WeaponValues& wv = sl.weapons[static_cast<std::size_t>(slotIdx)];
         if (!sl.player.knifeEquipped && !sl.player.ksJuggernaut.suitActive && wv.magazine > 0) {
             sl.weaponState.ammo = std::max(sl.weaponState.ammo, wv.magazine);
+            if (wv.akimbo) sl.weaponState.ammoLeft = std::max(sl.weaponState.ammoLeft, wv.magazine);
             if (sl.weaponState.reloading && !sl.internal.reloadUnderbarrel && !sl.internal.fieldExtra.smLoadingSpecial) {
                 sl.weaponState.reloading = false;
                 sl.weaponState.reloadRatio = 0.0f;
                 sl.weaponState.reloadTime = 0.0f;
                 sl.weaponState.chamberRatio = 0.0f;
+                sl.weaponState.akimboReloadMask = 0;
                 sl.internal.reloadRem = 0.0f;
                 sl.internal.reloadUnderbarrel = false;
             }
@@ -632,7 +634,9 @@ bool Game::handleVexCannon(const Input& e) {
     ws.bipodRatio = approach(ws.bipodRatio, 0.0f, DT / 0.18f);
     ws.laserOn = false;
     ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.06f, 0.0f);
+    ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.06f, 0.0f);
     p_.shotQueued = 0;
+    p_.shotQueuedLeft = 0;
     p_.pumpTimer = -1.0f;
 
     stepRecoilRecovery(std::max(w.recoilRecovery, 4.0f), std::max(w.recoilSpeed, 8.0f), true, true);
@@ -729,6 +733,7 @@ bool Game::handleVexCannonClientPrediction(const Input& e) {
     ws.reloading = false;
     ws.reloadRatio = 0.0f;
     ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.06f, 0.0f);
+    ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.06f, 0.0f);
 
     const bool wants = (e.buttons & BTN_FIRE) != 0 && actionable() && s.sprintRatio <= 0.001f &&
                        !s.ksAirstrike.napalmAiming;

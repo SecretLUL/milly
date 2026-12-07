@@ -1122,3 +1122,36 @@ TEST_CASE("Account API: PUT /api/builds rejects stale out-of-order revisions wit
 
     api.stop();
 }
+
+TEST_CASE("AccountStore: migrates old trigger=full_auto_conversion and drops fire_mode_conversion on profile load") {
+    const auto values = loadTestValues();
+    TempDir dir("acct_migrate");
+    AccountStore store(dir.path.string(), values, 1000);
+    std::string err;
+    REQUIRE_MESSAGE(store.init(&err), err);
+    store.setRateLimit(false);
+
+    std::string tok, name;
+    REQUIRE(store.registerAccount("Migrator", "secretpass1", "127.0.0.1", &tok, &name, &err));
+
+    // Give the account enough weapon XP on Glock 17 & SKS so full_auto_conversion is unlocked.
+    Progress prog;
+    prog.playerXp = 500000;
+    for (int k = 0; k < WEAPON_COUNT; ++k) prog.weapons[static_cast<std::size_t>(k)].xp = 500000;
+    const std::string legacyBuilds =
+        "current = \"primary=dmr;secondary=pistol;dmr:trigger=full_auto_conversion;"
+        "pistol:trigger=full_auto_conversion;assault_rifle:trigger=fire_mode_conversion\"\n"
+        "slot_1 = \"primary=assault_rifle;secondary=pistol;"
+        "pistol:trigger=full_auto_conversion,conversion=carbine_kit\"\n";
+    REQUIRE_MESSAGE(store.importState("Migrator", toText(prog), legacyBuilds, &err), err);
+
+    AccountProfile loaded;
+    REQUIRE_MESSAGE(store.loadProfile("migrator", &loaded, &err), err);
+    CHECK(loaded.builds.current.buildOf(WeaponClass::Pistol).in(Slot::Trigger).empty());
+    CHECK(loaded.builds.current.buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) == "carbine_kit");
+    CHECK(loaded.builds.current.buildOf(WeaponClass::Dmr).in(Slot::Trigger).empty());
+    CHECK(loaded.builds.current.buildOf(WeaponClass::Dmr).in(Slot::ConversionKit) == "full_auto_conversion");
+    CHECK(loaded.builds.current.buildOf(WeaponClass::AssaultRifle).in(Slot::Trigger).empty());
+    CHECK(loaded.builds.slots[0].buildOf(WeaponClass::Pistol).in(Slot::Trigger).empty());
+    CHECK(loaded.builds.slots[0].buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) == "carbine_kit");
+}

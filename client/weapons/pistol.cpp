@@ -92,11 +92,6 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.bare({0.0f, 0.0324f, 0.106f}, {0.0084f, 0.0008f, 0.026f}, 0xD4A848, Mat4{}, Shape::Box);
     }
 
-    // Optional Glock 18 fire-selector switch at rear left of slide
-    if (t.model(Slot::Trigger) == "trigger_conversion") {
-        b.steel({-0.0136f, 0.0215f, -0.035f}, {0.0032f, 0.0075f, 0.011f}, DARK);
-        b.steel({-0.0148f, 0.0205f, -0.032f}, {0.0022f, 0.0045f, 0.007f}, YELLOW);
-    }
     b.resetBasis();
     model.ejectionPort = {0.015f, 0.027f, 0.065f};
 
@@ -202,13 +197,15 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     b.polymer({0.0f, -0.0190f, 0.0685f}, {0.0136f, 0.0285f, 0.0062f}, frame, rotationX(0.08f));
     b.wedge({0.0f, -0.0075f, 0.0730f}, {0.0138f, 0.0085f, 0.0110f}, frame, rotationX(PI), InstanceKind::WeaponPolymer);
 
-    const unsigned int triggerColor = t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : DARK;
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    const unsigned int triggerColor = triggerAccent ? triggerAccent : DARK;
     b.steel({0.0f, -0.0135f, 0.0385f}, {0.0054f, 0.0140f, 0.0056f}, triggerColor, rotationX(-0.20f));
     b.steel({0.0f, -0.0220f, 0.0415f}, {0.0054f, 0.0130f, 0.0052f}, triggerColor, rotationX(-0.44f));
     b.steel({0.0f, -0.0205f, 0.0430f}, {0.0024f, 0.0110f, 0.0034f},
-            t.model(Slot::Trigger) == "match_trigger" ? 0xE84B3C : 0x2C3036, rotationX(-0.40f));
-    if (t.model(Slot::Trigger) == "match_trigger") {
-        b.cylinderX({-0.0126f, -0.0042f, 0.041f}, 0.0068f, 0.0030f, 0xC8372B);
+            triggerAccent ? (t.model(Slot::Trigger) == "match_trigger" ? 0xE84B3Cu : triggerAccent) : 0x2C3036u,
+            rotationX(-0.40f));
+    if (triggerAccent) {
+        b.cylinderX({-0.0126f, -0.0042f, 0.041f}, 0.0068f, 0.0030f, triggerAccent);
     }
 
     // --- 5) Flush magazine (moves exactly along GRIP_ANGLE) ----------------
@@ -221,12 +218,15 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.steel(Vec3{0.0f, -0.056f, -0.022f} + magOffset, {0.0205f, 0.088f, 0.0355f}, DARK, gripTilt);
     }
     if (magazine == "drum") {
-        b.polymer(Vec3{0.0f, -0.104f, -0.039f} + magOffset, {0.0225f, 0.032f, 0.0385f}, DARK, gripTilt);
-        const Vec3 m = Vec3{0.0f, -0.148f, -0.054f} + magOffset;
-        b.cylinderX(m, 0.086f, 0.044f, STEEL);
-        b.cylinderX(m, 0.062f, 0.048f, DARK);
-        b.cylinderX(m, 0.030f, 0.052f, STEEL);
-        b.cylinderX(m, 0.014f, 0.056f, PIN, InstanceKind::WeaponBare);
+        b.polymer(Vec3{0.0f, -0.106f, -0.040f} + magOffset, {0.0225f, 0.040f, 0.0385f}, DARK, gripTilt);
+        const Vec3 m = Vec3{0.0f, -0.152f, -0.049f} + magOffset;
+        b.cylinderZ(m, 0.090f, 0.048f, DARK);
+        b.cylinderZ(m, 0.093f, 0.008f, STEEL);                                                     // center reinforcement ring
+        b.cylinderZ(m + Vec3{0.0f, 0.0f, 0.025f}, 0.062f, 0.005f, STEEL);                          // front plate
+        b.cylinderZ(m + Vec3{0.0f, 0.0f, 0.028f}, 0.024f, 0.004f, DARK);                           // front hub
+        b.cylinderZ(m + Vec3{0.0f, 0.0f, -0.025f}, 0.062f, 0.005f, STEEL);                         // rear cover plate
+        b.cylinderZ(m + Vec3{0.0f, 0.0f, -0.0285f}, 0.028f, 0.005f, DARK);                         // rear winder boss
+        b.cylinderZ(m + Vec3{0.0f, 0.0f, -0.031f}, 0.014f, 0.004f, PIN, InstanceKind::WeaponBare); // winding key
     } else if (magazine == "mag_compact") {
         b.polymer(Vec3{0.0f, -0.0940f, -0.0358f} + magOffset, {0.0255f, 0.0060f, 0.0430f}, RUBBER, gripTilt);
         b.steel(Vec3{0.0f, -0.0985f, -0.0372f} + magOffset, {0.0195f, 0.0036f, 0.0320f}, 0xC83A28, gripTilt);
@@ -300,6 +300,10 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
             b.cylinderX({0.0f, 0.012f, pinZ}, 0.0054f, 0.0434f, seam, InstanceKind::Normal);
             b.cylinderX({0.0f, 0.012f, pinZ}, 0.0036f, 0.0444f, PIN, InstanceKind::WeaponBare);
         }
+        // Left-side full-auto / semi fire-selector switch on rear carbine receiver
+        b.cylinderX({-0.0206f, 0.012f, -0.044f}, 0.0062f, 0.0030f, DARK);
+        b.steel({-0.0222f, 0.012f, -0.041f}, {0.0020f, 0.0026f, 0.0072f}, DARK, rotationX(-0.32f));
+        b.part({-0.0208f, 0.0165f, -0.044f}, {0.0014f, 0.0018f, 0.0018f}, 0xC83A28, Mat4{}, InstanceKind::Normal);
 
         // Right-side (+X) contoured ejection port window aligned with Glock port
         b.steel({0.0206f, 0.0250f, 0.068f}, {0.0018f, 0.0175f, 0.048f}, DARK, Mat4{}, Shape::Box);

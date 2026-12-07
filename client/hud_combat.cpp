@@ -406,7 +406,8 @@ void drawLastThreeEnemies(const HudFrame& f) {
 void drawCrosshair(const HudFrame& f) {
     const bool juggernautSuit = f.hs.ksJuggernaut.suitActive;
     const bool forbiddenMinigun = !juggernautSuit && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
-    const float chAds = (juggernautSuit || forbiddenMinigun) ? 0.0f : f.hs.adsRatio;
+    const bool akimbo = !juggernautSuit && !forbiddenMinigun && !f.hs.knifeEquipped && f.hw.akimbo;
+    const float chAds = (juggernautSuit || forbiddenMinigun || akimbo) ? 0.0f : f.hs.adsRatio;
     const float chSprint = juggernautSuit ? 0.0f : f.hs.sprintRatio;
     const float chSpread =
         (f.spectatorView && !f.hasFullSpectator) ? 1.6f : (f.hs.knifeEquipped ? 1.1f : f.hw.spreadDeg);
@@ -469,6 +470,59 @@ void drawCrosshair(const HudFrame& f) {
         bar(chX - 0.5f * thickness, chY + radius, thickness, tickLen);
         const float dot = std::max(2.5f, std::round(2.6f * f.m));
         bar(chX - 0.5f * dot, chY - 0.5f * dot, dot, dot);
+        return;
+    }
+
+    // Akimbo: wide, dynamic hip-fire dual-bracket reticle responding to spread, laser tightening,
+    // movement, and independent left/right firing bloom (clearly distinct from ADS-capable weapons).
+    if (akimbo) {
+        const float radius = std::max(10.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy);
+        const float thickness = std::max(2.0f, std::round(2.1f * f.m * (0.65f + 0.35f * chSize)));
+        const float tickLen = std::round(8.0f * f.m * chSize);
+        const float halfArcDeg = std::clamp(1100.0f * f.m / std::max(radius, 14.0f), 14.0f, 36.0f);
+        const float leftFlash = (!f.spectatorView || f.hasFullSpectator) ? std::clamp(f.hw.muzzleFlashLeft, 0.0f, 1.0f) : 0.0f;
+        const float rightFlash = (!f.spectatorView || f.hasFullSpectator) ? std::clamp(f.hw.muzzleFlash, 0.0f, 1.0f) : 0.0f;
+        const float rLeft = radius + 2.5f * f.m * leftFlash;
+        const float rRight = radius + 2.5f * f.m * rightFlash;
+        const float arcAlpha = chShape == CROSSHAIR_DOT ? 0.55f : 1.0f;
+        const Color leftColor = withAlpha(lighten(chTint, 0.35f * leftFlash),
+                                          std::min(1.0f, (0.88f + 0.12f * leftFlash) * arcAlpha * chVisible));
+        const Color rightColor = withAlpha(lighten(chTint, 0.35f * rightFlash),
+                                           std::min(1.0f, (0.88f + 0.12f * rightFlash) * arcAlpha * chVisible));
+        const Color arcDark = withAlpha(SHADOW_COL, 0.70f * arcAlpha * chVisible);
+        const Vector2 center{chX, chY};
+
+        // Draw outlines first so bracket-to-wing junctions stay seamless.
+        if (chOutlineThick > 0.0f) {
+            const float padLeft = (chOutlineThick / std::max(rLeft, 8.0f)) * (180.0f / PI);
+            const float padRight = (chOutlineThick / std::max(rRight, 8.0f)) * (180.0f / PI);
+            f.hud.drawRingAA(center, std::max(0.5f, rLeft - 0.5f * thickness - chOutlineThick),
+                             rLeft + 0.5f * thickness + chOutlineThick,
+                             180.0f - halfArcDeg - padLeft, 180.0f + halfArcDeg + padLeft, arcDark);
+            f.hud.drawRingAA(center, std::max(0.5f, rRight - 0.5f * thickness - chOutlineThick),
+                             rRight + 0.5f * thickness + chOutlineThick,
+                             -halfArcDeg - padRight, halfArcDeg + padRight, arcDark);
+            DrawRectangleRec(Rectangle{chX - rLeft - tickLen - chOutlineThick,
+                                       chY - 0.5f * thickness - chOutlineThick,
+                                       tickLen + 2.0f * chOutlineThick, thickness + 2.0f * chOutlineThick},
+                             arcDark);
+            DrawRectangleRec(Rectangle{chX + rRight - chOutlineThick,
+                                       chY - 0.5f * thickness - chOutlineThick,
+                                       tickLen + 2.0f * chOutlineThick, thickness + 2.0f * chOutlineThick},
+                             arcDark);
+        }
+        // Curved left & right brackets + outer horizontal alignment wings.
+        f.hud.drawRingAA(center, std::max(0.5f, rLeft - 0.5f * thickness), rLeft + 0.5f * thickness,
+                         180.0f - halfArcDeg, 180.0f + halfArcDeg, leftColor);
+        f.hud.drawRingAA(center, std::max(0.5f, rRight - 0.5f * thickness), rRight + 0.5f * thickness,
+                         -halfArcDeg, halfArcDeg, rightColor);
+        DrawRectangleRec(Rectangle{chX - rLeft - tickLen, chY - 0.5f * thickness, tickLen, thickness}, leftColor);
+        DrawRectangleRec(Rectangle{chX + rRight, chY - 0.5f * thickness, tickLen, thickness}, rightColor);
+        if (chDot || chShape == CROSSHAIR_DOT) {
+            const float dot = chShape == CROSSHAIR_DOT ? std::max(3.0f, std::round(3.2f * f.m * chSize))
+                                                       : std::max(2.0f, thickness);
+            bar(chX - 0.5f * dot, chY - 0.5f * dot, dot, dot);
+        }
         return;
     }
 

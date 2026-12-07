@@ -367,6 +367,54 @@ void readPlayer(const toml::table& file, PlayerValues& p, std::vector<std::strin
     }
 }
 
+// Parses optional `fire_modes = ["auto", "burst", "semi"]` array into an ordered list of unique mode IDs.
+// Returns true if the key was present and yielded at least one valid mode.
+bool readFireModes(const toml::table* table, Section& s,
+                   std::array<std::uint8_t, MAX_FIRE_MODES>& outList, int& outCount) {
+    if (!table || !table->contains("fire_modes")) return false;
+    s.mark("fire_modes");
+    const toml::array* arr = (*table)["fire_modes"].as_array();
+    if (!arr || arr->empty()) {
+        s.error("\"fire_modes\" must be a non-empty list of \"auto\", \"burst\", \"semi\".");
+        return false;
+    }
+    int count = 0;
+    std::array<std::uint8_t, MAX_FIRE_MODES> list = {FIRE_MODE_AUTO, FIRE_MODE_SEMI, FIRE_MODE_SEMI};
+    for (const toml::node& node : *arr) {
+        const std::optional<std::string> str = node.value<std::string>();
+        if (!str) {
+            s.error("Each entry in \"fire_modes\" must be a string (\"auto\", \"burst\", \"semi\").");
+            continue;
+        }
+        int mode = -1;
+        if (*str == "auto") mode = FIRE_MODE_AUTO;
+        else if (*str == "burst") mode = FIRE_MODE_BURST;
+        else if (*str == "semi") mode = FIRE_MODE_SEMI;
+        else {
+            s.error("Unknown fire mode \"" + *str + "\" (allowed: \"auto\", \"burst\", \"semi\").");
+            continue;
+        }
+        bool duplicate = false;
+        for (int i = 0; i < count; ++i) {
+            if (static_cast<int>(list[static_cast<std::size_t>(i)]) == mode) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            s.error("Duplicate fire mode \"" + *str + "\" in \"fire_modes\".");
+            continue;
+        }
+        if (count < MAX_FIRE_MODES) {
+            list[static_cast<std::size_t>(count++)] = static_cast<std::uint8_t>(mode);
+        }
+    }
+    if (count <= 0) return false;
+    outList = list;
+    outCount = count;
+    return true;
+}
+
 // Reads a single weapon from weapons.toml (section named by weaponClass, e.g. [smg]).
 void readOneWeapon(const toml::table& file, const std::string& f, WeaponClass weaponClass, WeaponValues& w,
                    std::vector<std::string>& errors) {
@@ -407,6 +455,12 @@ void readOneWeapon(const toml::table& file, const std::string& f, WeaponClass we
     w.drawTime = s.number("draw_time", 0.05, 5);
     w.reserveMags = s.integer("reserve_magazines", 0, 100);
     w.automatic = s.optBool("automatic", true);
+    if (readFireModes(s.table(), s, w.fireModeList, w.fireModeCount)) {
+        w.fireModes = w.fireModeCount > 1;
+        w.automatic = w.hasFireMode(FIRE_MODE_AUTO);
+    } else {
+        w.setFixedFireMode(w.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
+    }
     w.pellets = static_cast<int>(s.optNumber("pellets", 1, 64, 1.0f) + 0.5f);
     w.pelletSpread = s.optNumber("pellet_spread", 0, 45);
     w.pumpAction = s.optBool("pump");
@@ -463,7 +517,7 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
                   {"assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr",
                    "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
                    "flamethrower", "scar_h",
-                   "weight", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
+                   "weight", "fire_modes", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
                    "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim",
                    "emp_grenade", "cryo_grenade", "throwing_knife"},
                   errors);
@@ -582,6 +636,15 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
         values.weight.moveSpeedPerKg = g.number("move_speed_per_kg", 0, 0.5);
         g.checkUnknown();
     }
+    if (file.contains("fire_modes")) {
+        Section g(file, f, "fire_modes", errors);
+        FireModeValues& fm = values.fireModes;
+        fm.burstRecoilFactor = g.number("burst_recoil_factor", 0.1, 2.0);
+        fm.burstPauseFactor = g.number("burst_pause_factor", 1.0, 10.0);
+        fm.semiRecoilFactor = g.number("semi_recoil_factor", 0.1, 2.0);
+        fm.semiAdsSpreadFactor = g.number("semi_ads_spread_factor", 0.1, 2.0);
+        g.checkUnknown();
+    }
     {
         Section g(file, f, "underbarrel_grenade_launcher", errors);
         GrenadeLauncherValues& gl = values.grenadeLauncher;
@@ -653,7 +716,7 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
             fl.weightKg = 5.4f;
             fl.totalWeight = 5.4f;
             fl.loudness = 0.85f;
-            fl.automatic = true;
+            fl.setFixedFireMode(FIRE_MODE_AUTO);
             fl.openBolt = true;
             fl.drawTime = 0.60f;
             fl.reserveMags = 3;
@@ -715,6 +778,7 @@ void readPart(Section& s, AttachmentValues& w) {
     w.projectileFuse = s.optNumber("projectile_fuse", 0, 10);
     w.noSingleReload = s.optBool("no_single_reload");
     w.semiAuto = s.optBool("semi_auto");
+    w.akimbo = s.optBool("akimbo");
     const std::string pEffect = s.optText("projectile_effect");
     if (!pEffect.empty()) {
         w.hasProjectileEffect = true;
@@ -744,12 +808,18 @@ void readPart(Section& s, AttachmentValues& w) {
     w.noTracer = !s.optBool("tracer", true);
     w.laser = s.optBool("laser");
     w.flashlight = s.optBool("flashlight");
-    w.fireModes = s.optBool("fire_modes");
+    if (readFireModes(s.table(), s, w.fireModeList, w.fireModeCount)) {
+        w.hasFireModeOverride = true;
+    }
     w.bipodRecoil = s.optNumber("bipod_recoil", -1, 0);
     w.fastReload = s.optNumber("fast_reload", REL_MIN, 0);
     w.burstFireRate = s.optNumber("burst_fire_rate", REL_MIN, REL_MAX);
     w.burstCount = static_cast<int>(s.optNumber("burst_count", 0, 10) + 0.5f);
     w.forceBurst = s.optBool("force_burst");
+    if (w.hasFireModeOverride) {
+        w.fireModes = w.fireModeCount > 1 && !w.forceBurst;
+        if (w.fireModeCount == 1 && w.fireModeList[0] == FIRE_MODE_SEMI) w.semiAuto = true;
+    }
     w.headFactor = s.optNumber("head_factor", REL_MIN, REL_MAX);
     w.burnDamagePerSec = s.optNumber("burn_damage_per_second", 0, 100000);
     w.burnDuration = s.optNumber("burn_duration", 0, 60);
@@ -845,6 +915,7 @@ void readPart(Section& s, AttachmentValues& w) {
     }
     if (w.pattern != CamoPattern::None && w.slot != Slot::Cosmetic) s.error("A pattern belongs in slot \"cosmetic\" (camo).");
     if (!category.empty() && w.slot != Slot::Cosmetic) s.error("A category belongs in slot \"cosmetic\" (camo).");
+    if (w.akimbo && w.slot != Slot::ConversionKit) s.error("Akimbo belongs in slot \"conversion\".");
 }
 
 void readAttachments(const toml::table& file, std::vector<AttachmentValues>& list, std::vector<std::string>& errors) {
@@ -1190,6 +1261,7 @@ void readPvp(const toml::table& file, PvpValues& p, std::vector<std::string>& er
         p.crossbowBodyDamage = s.number("crossbow_body_damage", 10, 500);
         p.crossbowLimbDamage = s.number("crossbow_limb_damage", 10, 500);
         p.shotgunPelletFactor = s.number("shotgun_pellet_factor", 0.1, 3.0);
+        p.akimboDamageFactor = s.optNumber("akimbo_damage_factor", 0.1, 2.0, 0.75f);
         p.fragDamage = s.number("frag_damage", 10, 500);
         p.c4Damage = s.number("c4_damage", 10, 500);
         p.molotovDpsFactor = s.number("molotov_dps_factor", 0.1, 5.0);

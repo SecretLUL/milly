@@ -53,7 +53,9 @@ struct KsJuggernautLogic {
         ws.bipodRatio = approach(ws.bipodRatio, 0.0f, DT / 0.18f);
         ws.laserOn = false;
         ws.muzzleFlash = std::max(ws.muzzleFlash - DT / 0.05f, 0.0f);
+        ws.muzzleFlashLeft = std::max(ws.muzzleFlashLeft - DT / 0.05f, 0.0f);
         gm.p_.shotQueued = 0;
+        gm.p_.shotQueuedLeft = 0;
         gm.p_.pumpTimer = -1.0f;
         gm.stepRecoilRecovery(std::max(w.recoilRecovery, 4.0f), std::max(w.recoilSpeed, 8.0f), true, true);
         if (s.breathExhausted > 0.0f) s.breathExhausted = std::max(s.breathExhausted - DT, 0.0f);

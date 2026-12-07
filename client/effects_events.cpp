@@ -66,6 +66,18 @@ void Effects::process(const World& world, const Settings& settings, float aspect
             processKickEvent(world, e, time, remotePlayer);
             break;
         case EventKind::PlateBreak: plateBreakTime_ = time; break;
+        case EventKind::FireModeSwitch:
+            if (!remotePlayer) fireModeSwitchTime_ = time;
+            break;
+        case EventKind::WeaponDraw:
+            if (!remotePlayer) fireModeSwitchTime_ = -100.0;
+            break;
+        case EventKind::ReloadStart:
+            if (!remotePlayer) {
+                reloadIsAkimbo_ = (e.value & EVENT_RELOAD_AKIMBO) != 0;
+                reloadAkimboMask_ = static_cast<std::uint8_t>(e.value & (EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT));
+            }
+            break;
         case EventKind::Shot:
         case EventKind::ShotSuppressed:
         case EventKind::ShotgunShot:
@@ -667,9 +679,10 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
             lights_.push_back(fl);
             break;
         }
+        const bool leftHand = (e.value & EVENT_HAND_LEFT) != 0;
         {
             EjectionPoint ep;
-            if (muzzlePoint(world, world.state().game, settings, aspectRatio, &ep)) {
+            if (muzzlePoint(world, world.state().game, settings, aspectRatio, &ep, leftHand)) {
                 FlashLight fl;
                 fl.start = time;
                 fl.duration = suppressed ? 0.055f : 0.08f;
@@ -695,13 +708,19 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
                 sniperTracers_.push_back(sp);
             }
         }
-        // Barrel heats up (barrel smoke after sustained fire).
-        heat_ = std::min(heat_ + ((e.weapon == static_cast<std::uint8_t>(WeaponClass::Shotgun) ||
-                                    e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper))
-                                       ? 2.0f
-                                       : 1.0f),
-                         40.0f);
-        lastShot_ = time;
+        // Barrel heats up (barrel smoke after sustained fire, tracked independently per Akimbo hand).
+        const float heatAdd =
+            (e.weapon == static_cast<std::uint8_t>(WeaponClass::Shotgun) ||
+             e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper))
+                ? 2.0f
+                : 1.0f;
+        if (leftHand) {
+            heatLeft_ = std::min(heatLeft_ + heatAdd, 40.0f);
+            lastShotLeft_ = time;
+        } else {
+            heat_ = std::min(heat_ + heatAdd, 40.0f);
+            lastShot_ = time;
+        }
         // Shotguns eject on pump, bolt-action rifles on chambering (with semi-auto kit, on shot).
         // Grenade launcher, revolver, crossbow, RPG, and flamethrower do not eject casings.
         if (e.weapon != static_cast<std::uint8_t>(WeaponClass::Shotgun) &&
@@ -711,7 +730,7 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
             e.weapon != static_cast<std::uint8_t>(WeaponClass::Rpg) &&
             e.weapon != static_cast<std::uint8_t>(WeaponClass::Flamethrower) &&
             !(e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) && world.weapon() && world.weapon()->pumpAction)) {
-            spawnCasing(world, e.weapon, settings, aspectRatio, time);
+            spawnCasing(world, e.weapon, settings, aspectRatio, time, leftHand);
         }
         break;
     }
@@ -860,13 +879,25 @@ void Effects::checkMagazineDrop(const World& world, const Settings& settings, fl
         const float threshold = isPistol(weapon->weaponClass) ? MAG_DROP_PISTOL : MAG_DROP_LONG_GUN;
         if (lastReloadClass_ == w.weaponClass && lastReloadRatio_ >= 0.0f && lastReloadRatio_ < threshold &&
             w.reloadRatio >= threshold) {
-            spawnMagazine(world, w.weaponClass, settings, aspectRatio, endTime);
+            if (reloadIsAkimbo_ || w.akimbo) {
+                const std::uint8_t mask = reloadIsAkimbo_ ? reloadAkimboMask_ : w.akimboReloadMask;
+                if ((mask & EVENT_RELOAD_RIGHT) != 0) {
+                    spawnMagazine(world, w.weaponClass, settings, aspectRatio, endTime, false);
+                }
+                if ((mask & EVENT_RELOAD_LEFT) != 0) {
+                    spawnMagazine(world, w.weaponClass, settings, aspectRatio, endTime, true);
+                }
+            } else {
+                spawnMagazine(world, w.weaponClass, settings, aspectRatio, endTime, false);
+            }
         }
         lastReloadRatio_ = w.reloadRatio;
         lastReloadClass_ = w.weaponClass;
     } else {
         lastReloadRatio_ = -1.0f;
         lastReloadClass_ = -1;
+        reloadIsAkimbo_ = false;
+        reloadAkimboMask_ = 0;
     }
 }
 

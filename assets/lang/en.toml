@@ -378,10 +378,14 @@ secondary_weapon_shotgun = "Secondary weapon: Shotgun"
 suppressed_shot = "Suppressed shot"
 removes_integral_suppressor = "Removes integral suppressor"
 selectable_fire_modes = "Selectable fire modes"
-hyper_burst_rounds = "{0}-round hyper-burst"
+hyper_burst_rounds = "{0}-round hyper-burst / semi-auto (no full-auto)"
 no_pump_fires_as_fast = "No pump: fires as fast as you click"
-semi_auto_precision = "Semi-auto precision fire"
+semi_auto_precision = "Semi-auto only (precision fire)"
 reloads_the_entire_drum_at = "Reloads the entire drum at once"
+akimbo_dual_wield_no_ads = "Dual-Wield (LMB left / RMB right · No ADS)"
+akimbo_incompatible = "Incompatible with Akimbo"
+akimbo_blocks_slots = "Blocks Optic, Underbarrel & Stock"
+akimbo_short = "Dual-Wield"
 one_slug_instead_of_shot = "One slug instead of shot: long, accurate reach"
 penetrates_armored_helmets = "Penetrates armored helmets"
 leaves_burning_fire_zone = "Leaves burning fire zone on impact"
@@ -919,6 +923,7 @@ server_unreachable = "Server unreachable"
 [hud]
 hold_breath = "{0}: Hold Breath"
 knife = "KNIFE"
+akimbo_controls = "LMB Left · RMB Right · No ADS"
 
 # --- workbench UI ---
 [workbench_stats]
@@ -982,6 +987,7 @@ no_tracer = "No Tracer"
 penetrates_helmets = "Penetrates Helmets"
 fires_without_pumping = "Fires without Pumping"
 loads_everything_at_once = "Loads everything at once"
+akimbo = "Dual-Wield / No ADS"
 
 # --- shieldbearer ---
 [shieldbearer]

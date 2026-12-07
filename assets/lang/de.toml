@@ -380,10 +380,14 @@ secondary_weapon_shotgun = "Zweite Waffe: Schrot"
 suppressed_shot = "Gedämpfter Schuss"
 removes_integral_suppressor = "Entfernt integrierten Schalldämpfer"
 selectable_fire_modes = "Feuermodi wählbar"
-hyper_burst_rounds = "{0}-Schuss-Hyper-Burst"
+hyper_burst_rounds = "{0}-Schuss-Hyper-Burst / Halbautomatik (kein Dauerfeuer)"
 no_pump_fires_as_fast = "Kein Pumpen: schießt so schnell du klickst"
-semi_auto_precision = "Halbautomatisches Präzisionsfeuer"
+semi_auto_precision = "Nur Halbautomatik (Präzisionsfeuer)"
 reloads_the_entire_drum_at = "Lädt die ganze Trommel auf einmal"
+akimbo_dual_wield_no_ads = "Beidhändig (LMT links / RMT rechts · kein Zielen)"
+akimbo_incompatible = "Nicht mit Akimbo kombinierbar"
+akimbo_blocks_slots = "Sperrt Optik, Unterlauf & Schaft"
+akimbo_short = "Beidhändig"
 one_slug_instead_of_shot = "Eine Kugel statt Schrot: trifft weit und genau"
 penetrates_armored_helmets = "Durchschlägt gepanzerte Helme"
 leaves_burning_fire_zone = "Hinterlässt beim Aufprall ein Feuerfeld"
@@ -924,6 +928,7 @@ server_unreachable = "Server nicht erreichbar"
 [hud]
 hold_breath = "{0}: Atem anhalten"
 knife = "MESSER"
+akimbo_controls = "LMT Links · RMT Rechts · Kein Zielen"
 
 # --- werkbank-ui ---
 [workbench_stats]
@@ -987,6 +992,7 @@ no_tracer = "Keine Leuchtspur"
 penetrates_helmets = "Durchschlägt Helme"
 fires_without_pumping = "Schießt ohne Pumpen"
 loads_everything_at_once = "Lädt alles auf einmal"
+akimbo = "Beidhändig / Kein Zielen"
 
 # --- schildtraeger-dev ---
 [shieldbearer]

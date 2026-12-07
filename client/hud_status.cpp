@@ -801,16 +801,21 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     // Large display shows whichever is active: knife, rifle, or underbarrel weapon.
     const bool knifeActive = f.hs.knifeEquipped;
     const bool underbarrel = !knifeActive && f.hw.underbarrelActive && f.hw.underbarrelKind != 0;
+    const bool akimbo = !knifeActive && !underbarrel && f.hw.akimbo;
     const int ammo = underbarrel ? f.hw.underbarrelAmmo : f.hw.ammo;
+    const int ammoLeft = akimbo ? f.hw.ammoLeft : 0;
     const int magazine = underbarrel ? f.hw.underbarrelMag : f.hw.magazine;
     const int reserve = underbarrel ? f.hw.underbarrelReserve : f.hw.reserve; // -1 = unlimited
     const bool overchargeInf = !knifeActive && !f.empActive &&
                                (f.s.overdrive.midWaveEvent == MidWaveEvent::OverchargeFever ||
                                 f.hs.overdrive.godModeRemaining > 0.01f ||
                                 f.hs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenRpg);
-    const bool low = !knifeActive && !overchargeInf && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
-    // Low reserve: at most one magazine left in reserve.
-    const bool reserveLow = !knifeActive && !overchargeInf && reserve >= 0 && reserve <= magazine;
+    const bool lowRight = !knifeActive && !overchargeInf && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
+    const bool lowLeft = akimbo && !overchargeInf && (ammoLeft <= magazine / 4);
+    const bool low = akimbo ? (lowLeft || lowRight) : lowRight;
+    // Low reserve: at most one magazine (or one dual pair for Akimbo) left in reserve.
+    const bool reserveLow = !knifeActive && !overchargeInf && reserve >= 0 &&
+                            reserve <= (akimbo ? magazine * 2 : magazine);
     const float wh = std::round(34.0f * f.m);
     float rowY = bottom - f.largeFont - wh - 8.0f * f.m;
     const float ih = std::round(26.0f * f.m);
@@ -829,8 +834,8 @@ void drawAmmoAndWeapons(const HudFrame& f) {
     } else if (f.empActive) {
         const float empFl = 0.48f + 0.42f * std::fabs(std::sin(f.empTick * 5.9f));
         const Color empCyan = withAlpha(Color{74, 224, 255, 255}, empFl);
-        const std::string num = "--";
-        const std::string full = " / --";
+        const std::string num = akimbo ? "-- | --" : "--";
+        const std::string full = akimbo ? "  /  --" : " / --";
         const float wFull = f.hud.textWidth(full, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
         f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, empCyan);
         f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont, empCyan);
@@ -867,18 +872,47 @@ void drawAmmoAndWeapons(const HudFrame& f) {
             drewTempTag = true;
         }
     } else {
-        const std::string num = std::to_string(ammo);
-        // Finite ammo (wave mode): reserve is shown after the slash.
-        const std::string full = " / " + std::to_string(reserve >= 0 ? reserve : magazine);
-        const float wFull = f.hud.textWidth(full, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
         const Color reserveColor = reserve == 0 ? RED_COL : (reserveLow ? f.yellow : withAlpha(WHITE_COL, 0.8f));
-        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, reserveColor);
-        f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont,
-                   low && !f.hs.dead ? withAlpha(RED_COL, f.hw.reloading ? 1.0f : pulse) : WHITE_COL);
+        float ammoLeftEdge = right;
+        if (akimbo) {
+            // Dual ammo readout: "17 | 17  /  136" with independent per-hand low-ammo / empty warnings.
+            const std::string numLeft = std::to_string(ammoLeft);
+            const std::string sep = " | ";
+            const std::string numRight = std::to_string(ammo);
+            const std::string full = "  /  " + std::to_string(reserve >= 0 ? reserve : (magazine * 2));
+            const float sepFont = std::round(0.84f * f.largeFont);
+            const float wFull = f.hud.textWidth(full, f.mediumFont);
+            const float wRight = f.hud.textWidth(numRight, f.largeFont);
+            const float wSep = f.hud.textWidth(sep, sepFont);
+            const float wLeft = f.hud.textWidth(numLeft, f.largeFont);
+            auto handColor = [&](int handAmmo, bool handLow) -> Color {
+                if (f.hs.dead || !handLow) return WHITE_COL;
+                if (handAmmo == 0) return withAlpha(RED_COL, f.hw.reloading ? 1.0f : pulse);
+                return withAlpha(f.yellow, f.hw.reloading ? 1.0f : (0.78f + 0.22f * pulse));
+            };
+            const float xFull = right - wFull;
+            const float xRight = xFull - wRight;
+            const float xSep = xRight - wSep;
+            const float xLeft = xSep - wLeft;
+            f.hud.text(full, xFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, reserveColor);
+            f.hud.text(numRight, xRight, bottom - f.largeFont, f.largeFont, handColor(ammo, lowRight));
+            f.hud.text(sep, xSep, bottom - f.largeFont + 0.06f * f.largeFont, sepFont, withAlpha(WHITE_COL, 0.45f));
+            f.hud.text(numLeft, xLeft, bottom - f.largeFont, f.largeFont, handColor(ammoLeft, lowLeft));
+            ammoLeftEdge = xLeft;
+        } else {
+            const std::string num = std::to_string(ammo);
+            // Finite ammo (wave mode): reserve is shown after the slash.
+            const std::string full = " / " + std::to_string(reserve >= 0 ? reserve : magazine);
+            const float wFull = f.hud.textWidth(full, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
+            f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, reserveColor);
+            f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont,
+                       low && !f.hs.dead ? withAlpha(RED_COL, f.hw.reloading ? 1.0f : pulse) : WHITE_COL);
+            ammoLeftEdge = right - wFull - wNum;
+        }
         if (reserveLow && !f.hs.dead) {
             // Warning icon left of the number: reserve is running low.
             const float warnH = std::round(0.9f * f.mediumFont);
-            f.ico.drawWithShadow("warning", right - wFull - wNum - warnH - 12.0f * f.m,
+            f.ico.drawWithShadow("warning", ammoLeftEdge - warnH - 12.0f * f.m,
                                  bottom - f.mediumFont - 2.0f * f.m, warnH, reserve == 0 ? RED_COL : f.yellow);
         }
 
@@ -911,7 +945,11 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         if (f.hwValues.fireModes) {
             const char* mode = f.hw.fireMode == FIRE_MODE_SEMI ? "fire_single"
                                : (f.hw.fireMode == FIRE_MODE_BURST ? "fire_burst" : "fire_auto");
-            iconWithKey(mode, KeyAction::FireMode, underbarrel ? withAlpha(WHITE_COL, 0.45f) : WHITE_COL, {});
+            const std::string burstTag =
+                (f.hw.fireMode == FIRE_MODE_BURST && f.hwValues.burstCount > 0 && f.hwValues.burstCount != 3)
+                    ? (std::to_string(f.hwValues.burstCount) + "x")
+                    : std::string();
+            iconWithKey(mode, KeyAction::FireMode, underbarrel ? withAlpha(WHITE_COL, 0.45f) : WHITE_COL, burstTag);
         }
         if (f.hw.underbarrelKind != 0) {
             const char* ul = f.hw.underbarrelKind == 1 ? "underbarrel_grenade_launcher" : "underbarrel_buckshot";
@@ -927,6 +965,13 @@ void drawAmmoAndWeapons(const HudFrame& f) {
 
     // Other loadout weapons (2, or 3 with Gunsmith) + Knife slot [4]: small icon, ammo, and keycap.
     if (drewTempTag) rowY -= 0.72f * f.smallFont + 8.0f * f.m;
+    if (akimbo && !f.empActive) {
+        const std::string ctrl = T("hud.akimbo_controls", "LMB Left · RMB Right · No ADS");
+        const float cg = std::max(12.0f, std::round(0.68f * f.smallFont));
+        const float cw = f.hud.textWidth(ctrl, cg);
+        f.hud.textOutline(ctrl, right - cw, rowY - cg - 4.0f * f.m, cg, withAlpha(WHITE_COL, 0.65f));
+        rowY -= cg + 8.0f * f.m;
+    }
     auto actionForSlot = [](int slot) {
         return slot == 0 ? KeyAction::Weapon1 : (slot == 1 ? KeyAction::Weapon2 : KeyAction::Weapon3);
     };
@@ -951,7 +996,11 @@ void drawAmmoAndWeapons(const HudFrame& f) {
                 if (!knifeActive && slot == f.hwActive) continue;
                 const WeaponState& r = f.hwSlots[static_cast<std::size_t>(slot)];
                 rowY -= rh + gapY;
-                const std::string status = std::to_string(r.ammo) + " / " + std::to_string(r.reserve >= 0 ? r.reserve : r.magazine);
+                const std::string status =
+                    r.akimbo
+                        ? (std::to_string(r.ammoLeft) + "|" + std::to_string(r.ammo) + " / " +
+                           std::to_string(r.reserve >= 0 ? r.reserve : (r.magazine * 2)))
+                        : (std::to_string(r.ammo) + " / " + std::to_string(r.reserve >= 0 ? r.reserve : r.magazine));
                 const std::string key = keyShort(f, actionForSlot(slot));
                 const char* rs = weaponIcon(r.weaponClass);
                 float x = right - keycapWidth(f, key, tg);
@@ -1012,7 +1061,7 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         }
     } else if (low && !f.hs.dead && f.hs.plateRatio <= 0.0f && (!f.spectatorHud || f.extras.spectatorFirstPerson)) {
         // Clear warning below crosshair: keycap and action on a dark backing.
-        const bool empty = f.hw.ammo == 0;
+        const bool empty = akimbo ? (f.hw.ammo == 0 && f.hw.ammoLeft == 0) : (f.hw.ammo == 0);
         const bool nothingLeft = empty && f.hw.reserve == 0;
         std::string hint = nothingLeft ? Tw("Out of ammo") : (empty ? Tw("Magazine empty") : Tw("Reload"));
         std::string key = (nothingLeft || f.spectatorHud) ? std::string() : keyShort(f, KeyAction::Reload);
@@ -1021,7 +1070,7 @@ void drawAmmoAndWeapons(const HudFrame& f) {
             for (int slot = 0; slot < weaponCount; ++slot) {
                 if (slot == f.hwActive) continue;
                 const WeaponState& r = f.hwSlots[static_cast<std::size_t>(slot)];
-                if (r.ammo > 0 || r.reserve != 0) {
+                if (r.ammo > 0 || (r.akimbo && r.ammoLeft > 0) || r.reserve != 0) {
                     if (!f.spectatorHud) key = keyShort(f, actionForSlot(slot));
                     hint += slot == 0 ? Tw("  ·  Draw Primary")
                                       : (slot == 1 ? Tw("  ·  Draw Secondary") : Tw("  ·  Draw Special Weapon"));

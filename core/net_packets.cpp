@@ -1,4 +1,4 @@
-// Binary packet serialization (Protocol v17, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
+// Binary packet serialization (Protocol v24, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
 #include "core/net.h"
 
 #include "core/net_bytes.h"
@@ -40,7 +40,11 @@ void writeWeaponShort(Writer& w, const WeaponState& ws) {
     w.i16(static_cast<std::int16_t>(ws.magazine));
     w.i16(static_cast<std::int16_t>(ws.reserve));
     w.i16(static_cast<std::int16_t>(ws.reserveMax));
-    w.b(ws.reloading);
+    // v24: bit 0 = reloading, bit 1 = akimbo, bits 2..3 = akimboReloadMask (0 extra bytes when !ws.akimbo).
+    const std::uint8_t flags = static_cast<std::uint8_t>(
+        (ws.reloading ? 1u : 0u) | (ws.akimbo ? 2u : 0u) |
+        (ws.akimbo ? static_cast<std::uint8_t>((ws.akimboReloadMask & 0x03u) << 2) : 0u));
+    w.u8(flags);
     w.f(ws.reloadRatio);
     w.u8(static_cast<std::uint8_t>(ws.fireMode));
     w.u8(static_cast<std::uint8_t>(ws.underbarrelKind));
@@ -49,12 +53,17 @@ void writeWeaponShort(Writer& w, const WeaponState& ws) {
     w.i16(static_cast<std::int16_t>(ws.underbarrelMag));
     w.i16(static_cast<std::int16_t>(ws.underbarrelReserve));
     w.i16(static_cast<std::int16_t>(ws.underbarrelReserveMax));
+    if (ws.akimbo) {
+        w.i16(static_cast<std::int16_t>(ws.ammoLeft));
+        w.u8(packNorm8(ws.muzzleFlashLeft));
+        w.uvar(static_cast<std::uint32_t>(std::max(ws.shotNumberLeft, 0)));
+    }
 }
 
 bool readWeaponShort(Reader& r, WeaponState& ws) {
-    std::uint8_t wc = 0, fm = 0, ut = 0;
+    std::uint8_t wc = 0, flags = 0, fm = 0, ut = 0;
     std::int16_t ammo = 0, mag = 0, res = 0, resMax = 0, uAmmo = 0, uMag = 0, uRes = 0, uResMax = 0;
-    if (!r.u8(wc) || !r.i16(ammo) || !r.i16(mag) || !r.i16(res) || !r.i16(resMax) || !r.b(ws.reloading) ||
+    if (!r.u8(wc) || !r.i16(ammo) || !r.i16(mag) || !r.i16(res) || !r.i16(resMax) || !r.u8(flags) ||
         !r.f(ws.reloadRatio) || !r.u8(fm) || !r.u8(ut) || !r.b(ws.underbarrelActive) || !r.i16(uAmmo) || !r.i16(uMag) ||
         !r.i16(uRes) || !r.i16(uResMax)) {
         return false;
@@ -64,12 +73,28 @@ bool readWeaponShort(Reader& r, WeaponState& ws) {
     ws.magazine = mag;
     ws.reserve = res;
     ws.reserveMax = resMax;
+    ws.reloading = (flags & 1u) != 0u;
+    ws.akimbo = (flags & 2u) != 0u;
+    ws.akimboReloadMask = ws.akimbo ? static_cast<std::uint8_t>((flags >> 2) & 0x03u) : 0u;
     ws.fireMode = fm;
     ws.underbarrelKind = ut;
     ws.underbarrelAmmo = uAmmo;
     ws.underbarrelMag = uMag;
     ws.underbarrelReserve = uRes;
     ws.underbarrelReserveMax = uResMax;
+    if (ws.akimbo) {
+        std::int16_t ammoL = 0;
+        std::uint8_t flashL = 0;
+        std::uint32_t shotL = 0;
+        if (!r.i16(ammoL) || !r.u8(flashL) || !r.uvar(shotL)) return false;
+        ws.ammoLeft = ammoL;
+        ws.muzzleFlashLeft = unpackNorm8(flashL);
+        ws.shotNumberLeft = static_cast<int>(std::min<std::uint32_t>(shotL, 2000000000u));
+    } else {
+        ws.ammoLeft = 0;
+        ws.muzzleFlashLeft = 0.0f;
+        ws.shotNumberLeft = 0;
+    }
     return true;
 }
 
@@ -899,9 +924,11 @@ void writeSnapshotTeammates(Writer& w, const std::vector<TeammateState>& teammat
     w.u8(nTm);
     for (std::size_t i = 0; i < nTm; ++i) {
         const TeammateState& m = teammates[i];
-        // v23: slot uses low 4 bits (0..9); bit 4 flags active reload (0 extra bytes when idle, +1 B reloadRatio when reloading).
+        // v23/v24: slot uses low 4 bits (0..9); bit 4 flags active reload (+1 B reloadRatio when reloading),
+        // bit 5 flags Akimbo (0 extra bytes: low 4 bits of ads/flash byte carry muzzleFlashLeft since Akimbo has no ADS).
         const std::uint8_t slByte = static_cast<std::uint8_t>((static_cast<std::uint8_t>(m.slot) & 0x0Fu) |
-                                                              (m.reloading ? 16u : 0u));
+                                                              (m.reloading ? 16u : 0u) |
+                                                              (m.akimbo ? 32u : 0u));
         w.u8(slByte);
         w.text8(m.name, 32);
         w.pos16(m.pos);
@@ -909,7 +936,8 @@ void writeSnapshotTeammates(Writer& w, const std::vector<TeammateState>& teammat
         w.i16(packAngle16(m.yaw));
         w.i16(packAngle16(m.pitch));
         w.u8(static_cast<std::uint8_t>(packNorm4(m.crouchRatio) | (packNorm4(m.sprintRatio) << 4)));
-        w.u8(static_cast<std::uint8_t>(packNorm4(m.adsRatio) | (packNorm4(m.muzzleFlash) << 4)));
+        const std::uint8_t lowNibble = m.akimbo ? packNorm4(m.muzzleFlashLeft) : packNorm4(m.adsRatio);
+        w.u8(static_cast<std::uint8_t>(lowNibble | (packNorm4(m.muzzleFlash) << 4)));
         const std::uint8_t mf = (m.onGround ? 1 : 0) | (m.sliding ? 2 : 0) | (m.mantling ? 4 : 0) | (m.dead ? 8 : 0) |
                                 (m.downed ? 16 : 0) | (m.bledOut ? 32 : 0) |
                                 (m.laserOn ? 64 : 0) | (m.knifeEquipped ? 128 : 0);
@@ -1004,7 +1032,9 @@ bool readSnapshotTeammates(Reader& r, std::vector<TeammateState>& teammates) {
         m.pitch = unpackAngle16(pitch16);
         m.crouchRatio = unpackNorm4(cs4);
         m.sprintRatio = unpackNorm4(static_cast<std::uint8_t>(cs4 >> 4));
-        m.adsRatio = unpackNorm4(af4);
+        m.akimbo = (sl & 32u) != 0u;
+        m.adsRatio = m.akimbo ? 0.0f : unpackNorm4(af4);
+        m.muzzleFlashLeft = m.akimbo ? unpackNorm4(af4) : 0.0f;
         m.muzzleFlash = unpackNorm4(static_cast<std::uint8_t>(af4 >> 4));
         m.health = unpackTenths16(hp10);
         m.healthMax = unpackTenths16(hpMax10);

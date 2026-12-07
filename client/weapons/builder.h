@@ -348,12 +348,20 @@ struct WeaponBuilder {
     }
 };
 
+// Accent color for trigger attachments (0 = stock trigger).
+inline unsigned int triggerAccentColor(const std::string& trigger) {
+    if (trigger == "match_trigger") return 0xC43A2Eu;     // anodized red
+    if (trigger == "precision_trigger") return 0xB8C4D0u; // brushed titanium-silver
+    if (trigger == "hair_trigger") return 0xE2A62Eu;      // competition gold-amber
+    return 0u;
+}
+
 // Shared part helpers (client/weapons/common.cpp).
 void drawRailNotches(WeaponBuilder& b, float y, float zStart, float zEnd, float width);
 float drawMuzzle(WeaponBuilder& b, const std::string& muzzle, float barrelEnd);
 void drawStock(WeaponBuilder& b, const std::string& stock, unsigned int polymerColor);
 void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerColor);
-void drawTrigger(WeaponBuilder& b, const std::string& trigger);
+void drawTrigger(WeaponBuilder& b, const std::string& trigger, bool fullAutoSelector = false);
 float drawOptic(WeaponBuilder& b, const std::string& optic);
 float drawMagazine(WeaponBuilder& b, const std::string& magazine, Vec3 offset);
 void drawAmmoTag(WeaponBuilder& b, unsigned int color);

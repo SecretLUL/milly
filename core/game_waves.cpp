@@ -410,11 +410,13 @@ void Game::refillAmmoAndGrenades() {
     for (int k = 0; k < n; ++k) {
         WeaponState& ws = s_.weaponSlots[static_cast<std::size_t>(k)];
         ws.ammo = ws.magazine;
+        if (ws.akimbo) ws.ammoLeft = ws.magazine;
         ws.reserve = ws.reserveMax;
         ws.underbarrelAmmo = ws.underbarrelMag;
         ws.underbarrelReserve = ws.underbarrelReserveMax;
         ws.reloading = false;
         ws.reloadRatio = 0.0f;
+        ws.akimboReloadMask = 0;
     }
     s_.weapon = s_.weaponSlots[static_cast<std::size_t>(act)];
     s_.stowedWeapon = s_.weaponSlots[static_cast<std::size_t>((act + 1) % n)];
@@ -647,6 +649,7 @@ void Game::refillAfterWave() {
         for (int k = 0; k < n; ++k) {
             WeaponState& ws = slots[static_cast<std::size_t>(k)];
             ws.ammo = ws.magazine;
+            if (ws.akimbo) ws.ammoLeft = ws.magazine;
             ws.reserve = ws.reserveMax;
             ws.underbarrelAmmo = ws.underbarrelMag;
             ws.underbarrelReserve = ws.underbarrelReserveMax;

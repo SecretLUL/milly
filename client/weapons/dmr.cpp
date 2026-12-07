@@ -293,7 +293,7 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
     // Rear guard post (connects dark trigger guard from drawTrigger cleanly to chassis)
     b.steel({0.0f, -0.049f, -0.049f}, {0.0114f, 0.028f, 0.006f}, DARK, rotationX(-0.14f));
     b.setBasis(offsetBox(M4_TRIGGER, dmr::TRIGGER));
-    drawTrigger(b, t.model(Slot::Trigger));
+    drawTrigger(b, t.model(Slot::Trigger), conv == "trigger_conversion");
     b.resetBasis();
 
     // --- Optic or classic open SKS iron sights (tangent rear + front post) ---
@@ -365,13 +365,17 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         };
 
         if (mag == "drum") {
-            b.steel(Vec3{0.0f, -0.046f, dmr::MAGAZINE.z}, {0.028f, 0.060f, 0.054f}, DARK);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.118f, 0.054f, STEEL);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.094f, 0.058f, DARK);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.042f, 0.064f, STEEL);
-            b.cylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZINE.z + 0.004f}, 0.018f, 0.068f, PIN,
-                        InstanceKind::WeaponBare);
-            bottomPos = {0.0f, -0.186f, dmr::MAGAZINE.z + 0.004f};
+            // Heavy 7.62 steel feed neck docked into chassis + cylinderZ drum housing
+            b.steel(Vec3{0.0f, -0.058f, dmr::MAGAZINE.z}, {0.028f, 0.064f, 0.060f}, DARK);
+            const Vec3 drumCenter{0.0f, -0.132f, dmr::MAGAZINE.z + 0.002f};
+            b.cylinderZ(drumCenter, 0.118f, 0.062f, DARK);
+            b.cylinderZ(drumCenter, 0.121f, 0.010f, STEEL);                                                     // center reinforcement ring
+            b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, 0.032f}, 0.080f, 0.005f, STEEL);                          // front plate
+            b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, 0.035f}, 0.032f, 0.004f, DARK);                           // front hub
+            b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.032f}, 0.080f, 0.005f, STEEL);                         // rear cover plate
+            b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.036f}, 0.040f, 0.006f, DARK);                          // rear winder boss
+            b.cylinderZ(drumCenter + Vec3{0.0f, 0.0f, -0.039f}, 0.018f, 0.004f, PIN, InstanceKind::WeaponBare); // winding key
+            bottomPos = {0.0f, -0.191f, dmr::MAGAZINE.z + 0.002f};
             bottomAngle = 0.0f;
         } else if (mag == "dual_mag") {
             drawCurvedMag(-0.006f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.024f, dmr::SKS_MAG,
@@ -393,7 +397,7 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
             drawCurvedMag(0.0f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.026f, dmr::SKS_MAG,
                           {{0.056f, -0.18f}, {0.054f, -0.34f}, {0.050f, -0.48f}}, true, bottomPos, bottomAngle);
         }
-        if (t.has(Slot::Ammo)) {
+        if (t.has(Slot::Ammo) && mag != "drum") {
             const Vec3 down{0.0f, -std::cos(bottomAngle), -std::sin(bottomAngle)};
             b.polymer(bottomPos + down * 0.0085f, {0.026f, 0.0065f, 0.052f},
                       t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(bottomAngle));

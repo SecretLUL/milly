@@ -984,7 +984,7 @@ struct HandTransform {
 };
 
 HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadPose& reload, float sightHeight,
-                                  bool sniper = false, bool rpg = false) {
+                                  bool sniper = false, bool rpg = false, float fireModeToggleAge = -1.0f) {
     const PlayerState& p = s.player;
     const ViewState& v = s.view;
     const WeaponState& w = s.weapon;
@@ -1093,6 +1093,32 @@ HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadP
     const float swap = smoothstep(p.swapRatio);
     const float busy = std::max(
         {knife, stim, p.grenadeInHand != 0 ? 1.0f : 0.0f, p.plateRatio > 0.0f ? 1.0f : 0.0f, p.throwRatio, swap});
+
+    // Fire-mode toggle (V key): crisp inward cant/twist + mechanical detent click impulse
+    // synchronized with SoundId::ToggleMode (~0..45 ms); gently damped in ADS so sight alignment holds.
+    constexpr float FIRE_MODE_TOGGLE_DURATION = 0.26f;
+    if (fireModeToggleAge >= 0.0f && fireModeToggleAge < FIRE_MODE_TOGGLE_DURATION && !w.reloading &&
+        p.inspect <= 0.0f && p.inspectReturn <= 0.0f && busy < 0.99f) {
+        const float age = fireModeToggleAge;
+        const float active = 1.0f - busy;
+        // Brisk C2 inward twist/cant (0..65 ms rise, short hold, smooth settle 115..260 ms).
+        const float cant = ramp(age, 0.0f, 0.065f) * (1.0f - ramp(age, 0.115f, FIRE_MODE_TOGGLE_DURATION)) *
+                           lerp(1.0f, 0.65f, sprint) * active;
+        // Tactile mechanical click impulse peaking inside the 45 ms ToggleMode click sound.
+        const float click = dampedBump(age, 0.008f, 0.115f) * active;
+        const float alignDamp = lerp(1.0f, 0.16f, aim);
+        const float rollDamp = lerp(1.0f, 0.34f, aim);
+        const float zDamp = lerp(1.0f, 0.35f, aim);
+        const float scale = pistol ? 1.12f : 1.0f;
+
+        pos.x += (-0.015f * cant + 0.0028f * click) * alignDamp * scale;
+        pos.y += (0.009f * cant - 0.0032f * click) * alignDamp * scale;
+        pos.z += (-0.008f * cant - 0.0040f * click) * zDamp;
+        yaw += (-0.048f * cant + 0.014f * click) * alignDamp * scale;
+        pitch += (-0.045f * cant + 0.024f * click) * alignDamp * scale;
+        roll += (0.175f * cant - 0.056f * click) * rollDamp * scale;
+    }
+
     pos.y -= 0.55f * busy;
     pos.z -= 0.15f * busy;
     pos.x += 0.06f * busy;
@@ -1104,13 +1130,419 @@ HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadP
     return h;
 }
 
+// --- Akimbo 1st-person viewmodel: symmetrical left & right poses, arms, reload & inspect ---
+
+struct AkimboMetrics {
+    Vec3 hipRight;
+    float baseYawRight = -0.055f;
+    float baseRollRight = -0.055f;
+    float basePitch = 0.0f;
+    Vec3 gripCenter;
+    float gripAngle = 0.28f;
+    Vec3 gloveSize;
+    Vec3 knucklePos;
+    Vec3 knuckleSize;
+    Vec3 thumbPos;
+    Vec3 thumbSize;
+    float thumbYaw = 0.22f;
+    Vec3 forearmCenter;
+    float forearmYaw = -0.32f;
+    float forearmPitch = -0.45f;
+    float forearmLen = 0.34f;
+    float forearmThick = 0.058f;
+};
+
+AkimboMetrics akimboMetrics(WeaponClass wc) {
+    AkimboMetrics m;
+    switch (wc) {
+    case WeaponClass::Pistol:
+        m.hipRight = {0.175f, -0.106f, 0.54f};
+        m.baseYawRight = -0.055f;
+        m.baseRollRight = -0.055f;
+        m.gripCenter = {0.004f, -0.049f, -0.026f};
+        m.gripAngle = 0.34f;
+        m.gloveSize = {0.044f, 0.068f, 0.052f};
+        m.knucklePos = {0.025f, -0.047f, -0.018f};
+        m.knuckleSize = {0.007f, 0.048f, 0.022f};
+        m.thumbPos = {-0.015f, -0.021f, -0.034f};
+        m.thumbSize = {0.014f, 0.015f, 0.034f};
+        m.thumbYaw = 0.22f;
+        m.forearmCenter = {0.058f, -0.135f, -0.195f};
+        m.forearmYaw = -0.32f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.34f;
+        m.forearmThick = 0.058f;
+        return m;
+    case WeaponClass::Deagle:
+        m.hipRight = {0.185f, -0.112f, 0.56f};
+        m.baseYawRight = -0.055f;
+        m.baseRollRight = -0.055f;
+        m.gripCenter = {0.004f, -0.060f, -0.022f};
+        m.gripAngle = 0.21f;
+        m.gloveSize = {0.048f, 0.072f, 0.056f};
+        m.knucklePos = {0.027f, -0.058f, -0.014f};
+        m.knuckleSize = {0.007f, 0.050f, 0.024f};
+        m.thumbPos = {-0.016f, -0.028f, -0.032f};
+        m.thumbSize = {0.015f, 0.016f, 0.036f};
+        m.thumbYaw = 0.22f;
+        m.forearmCenter = {0.062f, -0.145f, -0.195f};
+        m.forearmYaw = -0.32f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.34f;
+        m.forearmThick = 0.058f;
+        return m;
+    case WeaponClass::Revolver:
+        m.hipRight = {0.180f, -0.110f, 0.56f};
+        m.baseYawRight = -0.055f;
+        m.baseRollRight = -0.055f;
+        m.gripCenter = {0.004f, -0.056f, -0.032f};
+        m.gripAngle = 0.32f;
+        m.gloveSize = {0.045f, 0.068f, 0.052f};
+        m.knucklePos = {0.025f, -0.054f, -0.024f};
+        m.knuckleSize = {0.007f, 0.048f, 0.022f};
+        m.thumbPos = {-0.015f, -0.026f, -0.038f};
+        m.thumbSize = {0.014f, 0.015f, 0.034f};
+        m.thumbYaw = 0.22f;
+        m.forearmCenter = {0.060f, -0.140f, -0.195f};
+        m.forearmYaw = -0.32f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.34f;
+        m.forearmThick = 0.058f;
+        return m;
+    case WeaponClass::Smg:
+        m.hipRight = {0.195f, -0.132f, 0.49f};
+        m.baseYawRight = -0.065f;
+        m.baseRollRight = -0.075f;
+        m.gripCenter = {0.004f, -0.086f, -0.073f};
+        m.gripAngle = 0.28f;
+        m.gloveSize = {0.052f, 0.072f, 0.056f};
+        m.knucklePos = {0.029f, -0.084f, -0.063f};
+        m.knuckleSize = {0.008f, 0.052f, 0.026f};
+        m.thumbPos = {-0.018f, -0.052f, -0.083f};
+        m.thumbSize = {0.018f, 0.018f, 0.042f};
+        m.thumbYaw = 0.25f;
+        m.forearmCenter = {0.050f, -0.158f, -0.210f};
+        m.forearmYaw = -0.30f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.36f;
+        m.forearmThick = 0.062f;
+        return m;
+    case WeaponClass::P90:
+        m.hipRight = {0.190f, -0.128f, 0.48f};
+        m.baseYawRight = -0.065f;
+        m.baseRollRight = -0.070f;
+        m.gripCenter = {0.004f, -0.044f, 0.052f};
+        m.gripAngle = 0.28f;
+        m.gloveSize = {0.052f, 0.072f, 0.056f};
+        m.knucklePos = {0.029f, -0.042f, 0.062f};
+        m.knuckleSize = {0.008f, 0.052f, 0.026f};
+        m.thumbPos = {-0.018f, -0.010f, 0.042f};
+        m.thumbSize = {0.018f, 0.018f, 0.042f};
+        m.thumbYaw = 0.25f;
+        m.forearmCenter = {0.050f, -0.116f, -0.085f};
+        m.forearmYaw = -0.30f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.36f;
+        m.forearmThick = 0.062f;
+        return m;
+    case WeaponClass::Vector:
+    default:
+        m.hipRight = {0.195f, -0.134f, 0.50f};
+        m.baseYawRight = -0.065f;
+        m.baseRollRight = -0.075f;
+        m.gripCenter = {0.004f, -0.028f, -0.070f};
+        m.gripAngle = 0.28f;
+        m.gloveSize = {0.052f, 0.072f, 0.056f};
+        m.knucklePos = {0.029f, -0.026f, -0.060f};
+        m.knuckleSize = {0.008f, 0.052f, 0.026f};
+        m.thumbPos = {-0.018f, 0.006f, -0.080f};
+        m.thumbSize = {0.018f, 0.018f, 0.042f};
+        m.thumbYaw = 0.25f;
+        m.forearmCenter = {0.050f, -0.100f, -0.207f};
+        m.forearmYaw = -0.30f;
+        m.forearmPitch = -0.45f;
+        m.forearmLen = 0.36f;
+        m.forearmThick = 0.062f;
+        return m;
+    }
+}
+
+ReloadPose akimboReloadMotion(const WeaponState& w, WeaponClass wc, bool leftHand) {
+    ReloadPose n;
+    if (!w.reloading) return n;
+    n.customTransform = true;
+    const float t = std::clamp(w.reloadRatio, 0.0f, 1.0f);
+    const std::uint8_t mask = w.akimboReloadMask != 0u ? w.akimboReloadMask : 3u;
+    const bool reloadingThisHand = (mask & (leftHand ? 2u : 1u)) != 0u;
+    const float side = leftHand ? -1.0f : 1.0f;
+
+    if (!reloadingThisHand) {
+        // Non-reloading hand stays at a subtle sympathetic low-ready while the other reloads.
+        const float stance = ramp(t, 0.0f, 0.16f) * (1.0f - ramp(t, 0.80f, 1.0f));
+        n.weaponPos = Vec3{side * 0.012f, -0.055f, -0.020f} * stance;
+        n.weaponYaw = -side * 0.14f * stance;
+        n.weaponPitch = 0.24f * stance;
+        n.weaponRoll = side * 0.12f * stance;
+        return n;
+    }
+
+    if (wc == WeaponClass::Revolver) {
+        // .357 Revolver Akimbo: both cylinders swing out cleanly, flick eject, dip for speedloaders, snap shut!
+        const float stance = ramp(t, 0.0f, 0.14f) * (1.0f - ramp(t, 0.84f, 1.0f));
+        const float swingOut = ramp(t, 0.06f, 0.18f);
+        const float swingIn = 1.0f - ramp(t, 0.72f, 0.84f);
+        n.magDrop = swingOut * swingIn;
+
+        const float ejectFlick = bell(t, 0.16f, 0.26f, 0.38f);
+        const float loadDip = trapezoid(t, 0.32f, 0.44f, 0.66f, 0.78f);
+        const float seatBump = dampedBump(t, 0.62f, 0.16f);
+        const float closeBump = dampedBump(t, 0.78f, 0.16f);
+
+        n.weaponPos = Vec3{-side * 0.036f, -0.025f, -0.022f} * stance +
+                      Vec3{0.0f, 0.032f, -0.015f} * ejectFlick +
+                      Vec3{-side * 0.015f, -0.145f, -0.035f} * loadDip +
+                      Vec3{0.0f, 0.016f, 0.005f} * seatBump +
+                      Vec3{side * 0.018f, 0.008f, 0.0f} * closeBump;
+        n.weaponYaw = -side * 0.32f * stance - side * 0.12f * loadDip;
+        n.weaponPitch = -0.18f * stance - 0.35f * ejectFlick + 0.48f * loadDip - 0.05f * seatBump;
+        n.weaponRoll = side * 0.58f * stance + side * 0.22f * loadDip - side * 0.18f * closeBump;
+        return n;
+    }
+
+    const bool pistol = isPistol(wc);
+    const float a = std::clamp(w.chamberRatio, 0.0f, 0.9f);
+    const bool empty = a > 0.0f;
+    const float tb = empty ? std::min(t / (1.0f - a), 1.0f) : t;
+    const float c = empty ? std::clamp((t - (1.0f - a)) / a, 0.0f, 1.0f) : 0.0f;
+
+    const float dropT = pistol ? MAG_DROP_PISTOL : MAG_DROP_LONG_GUN;
+    const float tbDrop = empty ? std::min(dropT / (1.0f - a), 0.48f) : dropT;
+    const float tbIns0 = pistol ? 0.50f : 0.54f;
+    const float tbIns1 = pistol ? 0.76f : 0.80f;
+    const bool magOut = tb >= tbDrop && tb < tbIns0;
+
+    n.magOut = magOut;
+    n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.08f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+    if (wc == WeaponClass::P90) {
+        n.magLift = n.magDrop;
+        n.magTilt = 0.22f * n.magDrop;
+    } else if (wc == WeaponClass::Smg) {
+        n.magTilt = -0.14f * n.magDrop;
+    }
+
+    float boltBump = 0.0f;
+    if (empty) {
+        n.slide = c < 0.45f ? 1.0f : (1.0f - ramp(c, 0.45f, 0.58f));
+        boltBump = dampedBump(c, 0.48f, 0.26f);
+    }
+
+    const float stanceOut = empty ? (1.0f - 0.34f * a) : 0.84f;
+    const float stance = ramp(t, 0.0f, 0.13f) * (1.0f - ramp(t, stanceOut, 1.0f));
+    const float beltDip = trapezoid(tb, std::max(0.05f, tbDrop - 0.04f), tbDrop + 0.10f, tbIns0 + 0.04f, tbIns1 + 0.04f);
+    const float seatBump = dampedBump(tb, tbIns1, 0.18f);
+
+    n.weaponPos = Vec3{-side * 0.032f, -0.035f, -0.015f} * stance +
+                  Vec3{-side * 0.018f, -0.185f, -0.045f} * beltDip +
+                  Vec3{0.0f, 0.022f, 0.008f} * seatBump +
+                  Vec3{0.0f, -0.008f, 0.014f} * boltBump;
+    n.weaponYaw = -side * 0.28f * stance - side * 0.14f * beltDip;
+    n.weaponPitch = -0.22f * stance + 0.56f * beltDip - 0.065f * seatBump + 0.055f * boltBump;
+    n.weaponRoll = side * 0.42f * stance + side * 0.26f * beltDip - side * 0.08f * seatBump;
+    return n;
+}
+
+HandTransform akimboHandTransform(const GameState& s, WeaponClass wc, bool leftHand, const ReloadPose& reload,
+                                  float handKick, float fireModeToggleAge = -1.0f) {
+    const PlayerState& p = s.player;
+    const ViewState& v = s.view;
+    const WeaponState& w = s.weapon;
+    const AkimboMetrics m = akimboMetrics(wc);
+    const bool pistol = isPistol(wc);
+    const float side = leftHand ? -1.0f : 1.0f; // +1 right, -1 left
+    const float sprint = smoothstep(p.sprintRatio);
+
+    HandTransform h;
+    h.pos = {side * m.hipRight.x, m.hipRight.y, m.hipRight.z};
+    h.yaw = side * m.baseYawRight;
+    h.pitch = m.basePitch;
+    h.roll = side * m.baseRollRight;
+
+    // Walk bob: mirrored subtle lateral sway & opposite-phase Z stride rhythm.
+    const float bob = v.bobStrength;
+    h.pos.x += 0.008f * std::sin(v.bobPhase) * bob;
+    h.pos.y += (0.006f * std::cos(2.0f * v.bobPhase) - 0.003f) * bob;
+    h.pos.z += side * 0.008f * std::sin(v.bobPhase) * bob;
+
+    // Dual sprint pose: both weapons raised/canted symmetrically inward with alternating arm swing.
+    if (sprint > 0.001f) {
+        const float swing = std::sin(v.bobPhase) * sprint;
+        h.pos = h.pos + Vec3{-side * 0.024f, -0.072f + 0.010f * std::cos(2.0f * v.bobPhase),
+                             -0.045f + side * 0.024f * swing} *
+                            sprint;
+        h.pitch -= 0.36f * sprint;
+        h.yaw -= side * (0.26f + 0.06f * swing) * sprint;
+        h.roll += side * 0.30f * sprint;
+    }
+
+    // Look sway.
+    h.yaw += 1.15f * v.swayYaw;
+    h.pitch += 1.15f * v.swayPitch;
+    h.pos.x += 0.22f * v.swayYaw;
+
+    // Independent per-hand recoil kick & muzzle climb.
+    const float kick = std::clamp(handKick, 0.0f, 1.5f);
+    h.pos.z -= (pistol ? 0.036f : 0.030f) * kick;
+    h.pos.y += (pistol ? 0.012f : 0.009f) * kick;
+    h.pitch -= (pistol ? 0.15f : 0.105f) * kick;
+    h.roll -= side * (pistol ? 0.070f : 0.050f) * kick;
+
+    // Dual reload choreography.
+    h.pos = h.pos + reload.weaponPos;
+    h.yaw += reload.weaponYaw;
+    h.pitch += reload.weaponPitch;
+    h.roll += reload.weaponRoll;
+
+    // Akimbo weapon inspect (key I): showcases both weapons symmetrically side-by-side.
+    if (p.inspect > 0.0f || p.inspectReturn > 0.0f) {
+        const bool returning = p.inspect <= 0.0f;
+        const float u = returning ? p.inspectCancel : p.inspect;
+        float in = smoothstep(u / 0.40f) * (1.0f - smoothstep((u - (INSPECT_DURATION - 0.55f)) / 0.55f));
+        if (returning) {
+            const float rem = std::clamp(p.inspectReturn / INSPECT_RETURN, 0.0f, 1.0f);
+            in *= rem * rem;
+        }
+        const float second = smoothstep((u - 1.40f) / 0.45f);
+        const Vec3 showPos = pistol ? lerp(Vec3{side * 0.125f, -0.055f, 0.39f}, Vec3{side * 0.135f, -0.060f, 0.37f}, second)
+                                    : lerp(Vec3{side * 0.145f, -0.075f, 0.45f}, Vec3{side * 0.155f, -0.080f, 0.43f}, second);
+        h.pos = lerp(h.pos, showPos, in);
+        h.yaw = lerp(h.yaw, side * lerp(0.55f, -0.78f, second), in);
+        h.pitch = lerp(h.pitch, lerp(-0.18f, 0.08f, second), in);
+        h.roll = lerp(h.roll, side * lerp(0.32f, -0.45f, second), in);
+    }
+
+    h.pos.y -= 0.035f * v.landing;
+    if (p.mantling) {
+        const float k = smoothstep(p.mantleRatio / 0.18f) * (1.0f - smoothstep((p.mantleRatio - 0.82f) / 0.18f));
+        h.pos.y -= 0.52f * k;
+        h.pitch += 0.90f * k;
+    }
+
+    const float knife = p.knifeRatio > 0.0f ? smoothstep(p.knifeRatio / 0.12f) * (1.0f - smoothstep((p.knifeRatio - 0.8f) / 0.2f)) : 0.0f;
+    const float stim = p.stimRatio > 0.01f ? std::sin(std::clamp(1.0f - p.stimRatio, 0.0f, 1.0f) * PI) : 0.0f;
+    const float swap = smoothstep(p.swapRatio);
+    const float busy = std::max(
+        {knife, stim, p.grenadeInHand != 0 ? 1.0f : 0.0f, p.plateRatio > 0.0f ? 1.0f : 0.0f, p.throwRatio, swap});
+
+    // Fire-mode toggle (V key): synchronized crisp inward cant + detent click on both weapons.
+    constexpr float FIRE_MODE_TOGGLE_DURATION = 0.26f;
+    if (fireModeToggleAge >= 0.0f && fireModeToggleAge < FIRE_MODE_TOGGLE_DURATION && !w.reloading &&
+        p.inspect <= 0.0f && p.inspectReturn <= 0.0f && busy < 0.99f) {
+        const float age = fireModeToggleAge;
+        const float active = 1.0f - busy;
+        const float cant = ramp(age, 0.0f, 0.065f) * (1.0f - ramp(age, 0.115f, FIRE_MODE_TOGGLE_DURATION)) *
+                           lerp(1.0f, 0.65f, sprint) * active;
+        const float click = dampedBump(age, 0.008f, 0.115f) * active;
+        const float sc = pistol ? 1.12f : 1.0f;
+        h.pos.x += side * (-0.014f * cant + 0.0025f * click) * sc;
+        h.pos.y += (0.009f * cant - 0.0030f * click) * sc;
+        h.pos.z += (-0.008f * cant - 0.0038f * click);
+        h.yaw += side * (-0.048f * cant + 0.014f * click) * sc;
+        h.pitch += (-0.045f * cant + 0.022f * click) * sc;
+        h.roll += side * (0.175f * cant - 0.054f * click) * sc;
+    }
+
+    h.pos.y -= 0.55f * busy;
+    h.pos.z -= 0.15f * busy;
+    h.pos.x += side * 0.05f * busy;
+    h.pitch += 1.08f * busy;
+    if (p.sliding) {
+        h.roll += 0.14f;
+        h.pos.y -= 0.015f;
+    }
+    return h;
+}
+
+void drawAkimboHandArm(std::vector<Instance>& nearInstances, const Mat4& weaponMat, const AkimboMetrics& m,
+                       bool leftHand) {
+    const float sgn = leftHand ? -1.0f : 1.0f;
+    const unsigned int SLEEVE = armColors().sleeve, CUFF = armColors().cuff,
+                       GLOVE = armColors().glove, KNUCKLE = armColors().knuckle;
+
+    const Mat4 gripRot = rotationX(m.gripAngle);
+    nearInstances.push_back(makeInstance(
+        weaponMat * translation({sgn * m.gripCenter.x, m.gripCenter.y, m.gripCenter.z}) * gripRot *
+            scaling(m.gloveSize),
+        GLOVE, InstanceKind::WeaponPolymer, Shape::Bevel));
+    nearInstances.push_back(makeInstance(
+        weaponMat * translation({sgn * m.knucklePos.x, m.knucklePos.y, m.knucklePos.z}) * gripRot *
+            scaling(m.knuckleSize),
+        KNUCKLE, InstanceKind::WeaponPolymer, Shape::Bevel));
+    nearInstances.push_back(makeInstance(
+        weaponMat * translation({sgn * m.thumbPos.x, m.thumbPos.y, m.thumbPos.z}) * rotationY(sgn * m.thumbYaw) *
+            scaling(m.thumbSize),
+        GLOVE, InstanceKind::WeaponPolymer, Shape::Bevel));
+
+    const Mat4 foreBasis = weaponMat * translation({sgn * m.forearmCenter.x, m.forearmCenter.y, m.forearmCenter.z}) *
+                           rotationY(sgn * m.forearmYaw) * rotationX(m.forearmPitch);
+    nearInstances.push_back(
+        makeInstance(foreBasis * scaling({m.forearmThick, m.forearmThick * 0.94f, m.forearmLen}), SLEEVE,
+                     InstanceKind::Normal, Shape::Bevel));
+    nearInstances.push_back(
+        makeInstance(foreBasis * translation({0.0f, 0.0f, 0.5f * m.forearmLen - 0.022f}) *
+                         scaling({m.forearmThick * 1.05f, m.forearmThick * 0.98f, 0.040f}),
+                     CUFF, InstanceKind::WeaponPolymer, Shape::Bevel));
+    if (leftHand) {
+        const float watchZ = 0.5f * m.forearmLen - 0.036f;
+        nearInstances.push_back(
+            makeInstance(foreBasis * translation({0.0f, 0.0f, watchZ}) *
+                             scaling({m.forearmThick * 1.09f, m.forearmThick * 1.02f, 0.018f}),
+                         0x1A1B1D, InstanceKind::WeaponPolymer, Shape::Bevel));
+        nearInstances.push_back(
+            makeInstance(foreBasis * translation({0.0f, 0.5f * m.forearmThick + 0.003f, watchZ}) *
+                             scaling({0.026f, 0.009f, 0.026f}),
+                         0x282C32, InstanceKind::WeaponSteel, Shape::Cylinder));
+        nearInstances.push_back(
+            makeInstance(foreBasis * translation({0.0f, 0.5f * m.forearmThick + 0.008f, watchZ}) *
+                             scaling({0.019f, 0.002f, 0.019f}),
+                         0x14262E, InstanceKind::Glass, Shape::Cylinder));
+    }
+}
+
+void emitMuzzleFlashSpikes(std::vector<Instance>& nearInstances, const Mat4& weaponMat, Vec3 muzzleLocal,
+                           float flashIntensity, int shotNumber, float aim) {
+    if (flashIntensity <= 0.01f) return;
+    const float f = flashIntensity * (1.0f - 0.45f * aim);
+    const std::uint32_t shot = static_cast<std::uint32_t>(shotNumber);
+    const float rot = 1.3f * static_cast<float>(shotNumber);
+    const Vec3 muzzle = muzzleLocal + Vec3{0.0f, 0.0f, 0.02f};
+    const int spikes = 3 + static_cast<int>(hashFloat(shot * 7u + 1u) * 2.999f);
+    for (int k = 0; k < spikes; ++k) {
+        const float len = 0.70f + 0.65f * hashFloat(shot * 13u + static_cast<std::uint32_t>(k));
+        const Mat4 mTransform = weaponMat * translation(muzzle + Vec3{0.0f, 0.0f, 0.03f * f}) *
+                                rotationZ(rot + static_cast<float>(k) * PI / static_cast<float>(spikes)) *
+                                scaling({0.19f * f * len, 0.022f * f, 0.15f * f});
+        nearInstances.push_back(makeInstance(mTransform, k % 2 ? 0xFFC060 : 0xFFD27A, InstanceKind::Emissive));
+    }
+    const float tongue = hashFloat(shot * 31u + 5u);
+    if (tongue > 0.35f) {
+        const float l = 0.10f + 0.16f * tongue;
+        nearInstances.push_back(makeInstance(weaponMat * translation(muzzle + Vec3{0.0f, 0.0f, 0.5f * l * f}) *
+                                                 rotationZ(rot) * scaling({0.040f * f, 0.040f * f, l * f}),
+                                             0xFFE6A8, InstanceKind::Emissive));
+    }
+    nearInstances.push_back(makeInstance(weaponMat * translation(muzzle) * scaling({0.055f * f, 0.055f * f, 0.11f * f}),
+                                         0xFFFFFF, InstanceKind::Emissive));
+}
+
 } // namespace
 
 namespace scene_internal {
 
 bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, const Build* weaponBuild, const GameState& s,
                  const CameraData& camera, std::vector<Instance>& nearInstances, Vec3* laserSource, Vec3* laserDir,
-                 FrameEffects& effects) {
+                 FrameEffects& effects, float fireModeToggleAge,
+                 bool* hasSecondLaser, Vec3* secondLaserOrigin, Vec3* secondLaserDir) {
+    if (hasSecondLaser) *hasSecondLaser = false;
     const PlayerState& p = s.player;
     const ViewState& v = s.view;
     const WeaponState& w = s.weapon;
@@ -1125,7 +1557,213 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     const OverdriveTempWeapon tempWep = s.player.overdrive.tempWeapon;
     const bool isPeaShooter = (tempWep == OverdriveTempWeapon::PeaShooter && weaponClass == WeaponClass::Pistol);
     const bool isQuadRpg = (tempWep == OverdriveTempWeapon::ForbiddenRpg && weaponClass == WeaponClass::Rpg);
+    const bool akimbo = w.akimbo && !p.downed && !isQuadRpg;
 
+    const Mat4 camera0 = cameraTransform(camera);
+    const std::uint64_t valuesSum = values ? values->checksum : 0;
+
+    bool hasLaser = false;
+    auto isArmPart = [](unsigned int rawColor) {
+        return rawColor == ARM_DEFAULT.sleeve || rawColor == ARM_DEFAULT.cuff || rawColor == ARM_DEFAULT.glove ||
+               rawColor == ARM_DEFAULT.knuckle;
+    };
+
+    if (akimbo) {
+        // Independent client-side smooth recoil decay per hand (falls back cleanly to muzzleFlash on shot tick).
+        using Clock = std::chrono::steady_clock;
+        static float kickRight = 0.0f, kickLeft = 0.0f;
+        static int prevShotR = -1, prevShotL = -1;
+        static WeaponClass prevAkClass = WeaponClass::Pistol;
+        static Clock::time_point lastAkClock{};
+        static bool hasAkClock = false;
+
+        const Clock::time_point now = Clock::now();
+        float dt = 0.0f;
+        if (hasAkClock) dt = std::chrono::duration<float>(now - lastAkClock).count();
+        lastAkClock = now;
+        const bool resetAk = !hasAkClock || dt <= 0.0f || dt > 0.25f || prevAkClass != weaponClass;
+        hasAkClock = true;
+        prevAkClass = weaponClass;
+        if (resetAk) {
+            kickRight = std::sqrt(std::clamp(w.muzzleFlash, 0.0f, 1.0f));
+            kickLeft = std::sqrt(std::clamp(w.muzzleFlashLeft, 0.0f, 1.0f));
+            prevShotR = w.shotNumber;
+            prevShotL = w.shotNumberLeft;
+        } else {
+            const float clampedDt = std::clamp(dt, 1.0e-4f, 0.05f);
+            const float decay = std::exp(-14.0f * clampedDt);
+            kickRight *= decay;
+            kickLeft *= decay;
+            if (w.shotNumber != prevShotR) {
+                kickRight = 1.0f;
+                prevShotR = w.shotNumber;
+            }
+            if (w.shotNumberLeft != prevShotL) {
+                kickLeft = 1.0f;
+                prevShotL = w.shotNumberLeft;
+            }
+            kickRight = std::max(kickRight, std::sqrt(std::clamp(w.muzzleFlash, 0.0f, 1.0f)));
+            kickLeft = std::max(kickLeft, std::sqrt(std::clamp(w.muzzleFlashLeft, 0.0f, 1.0f)));
+        }
+
+        struct AkimboModelCache {
+            WeaponModel model;
+            Build build;
+            WeaponClass wClass = WeaponClass::Pistol;
+            std::uint64_t valuesSum = 0;
+            WeaponPose pose;
+            bool cached = false;
+        };
+        static AkimboModelCache akCache[2];
+        static CharmPendulum akPendulum[2];
+        static WeaponClass akCharmClass[2] = {WeaponClass::Pistol, WeaponClass::Pistol};
+        static std::string akCharmId[2];
+        static int akCharmShot[2] = {-1, -1};
+        static Vec3 akFilteredVel{};
+        static bool akPrevSliding = false;
+        static float akPrevLanding = 0.0f;
+
+        const AkimboMetrics metrics = akimboMetrics(weaponClass);
+        const float clampedDt = resetAk ? 0.0f : std::clamp(dt, 1.0e-4f, 0.05f);
+        if (resetAk) {
+            akFilteredVel = p.moving;
+            akPrevSliding = p.sliding;
+            akPrevLanding = v.landing;
+        } else {
+            const float velAlpha = 1.0f - std::exp(-18.0f * clampedDt);
+            akFilteredVel = lerp(akFilteredVel, p.moving, velAlpha);
+        }
+        Vec3 playerAccel = resetAk ? Vec3{} : (p.moving - akFilteredVel) * 14.0f;
+        const float pAccLen = length(playerAccel);
+        if (pAccLen > 16.0f) playerAccel = playerAccel * (16.0f / pAccLen);
+        Vec3 windAccel = p.moving * -0.45f;
+        const float windLen = length(windAccel);
+        if (windLen > 5.5f) windAccel = windAccel * (5.5f / windLen);
+        const float landRise = resetAk ? 0.0f : (v.landing - akPrevLanding);
+        const bool slideStarted = !resetAk && p.sliding && !akPrevSliding;
+        akPrevSliding = p.sliding;
+        akPrevLanding = v.landing;
+
+        CameraData camRotOnly = camera;
+        camRotOnly.eye = {0.0f, 0.0f, 0.0f};
+        const Mat4 camRotMat = cameraTransform(camRotOnly);
+
+        for (int handIdx = 0; handIdx < 2; ++handIdx) {
+            const bool leftHand = (handIdx == 1);
+            const float flash = leftHand ? w.muzzleFlashLeft : w.muzzleFlash;
+            const int shotNum = leftHand ? w.shotNumberLeft : w.shotNumber;
+            const int handAmmo = leftHand ? w.ammoLeft : w.ammo;
+            const float handKick = std::max(leftHand ? kickLeft : kickRight, 0.14f * v.weaponKick);
+
+            const ReloadPose reload = akimboReloadMotion(w, weaponClass, leftHand);
+            WeaponPose pose;
+            pose.hands = false;
+            pose.magDrop = reload.magDrop;
+            pose.magRemoved = reload.magOut;
+            pose.magTilt = reload.magTilt;
+            pose.magLift = reload.magLift;
+            if (weaponClass != WeaponClass::Revolver) {
+                pose.bolt = std::sqrt(std::clamp(flash, 0.0f, 1.0f));
+                if (reload.slide >= 0.0f) pose.bolt = reload.slide;
+                else if (handAmmo == 0 && !w.reloading) pose.bolt = 1.0f;
+            }
+            pose.stockVisible = false;
+
+            AkimboModelCache& mc = akCache[handIdx];
+            if (!mc.cached || !(pose == mc.pose) || valuesSum != mc.valuesSum || weaponClass != mc.wClass ||
+                !weaponBuild || !(*weaponBuild == mc.build)) {
+                std::vector<const AttachmentValues*> parts;
+                if (values && weaponBuild) parts = partsOf(*values, *weaponBuild, weaponClass);
+                buildWeaponModel(parts, pose, mc.model, weaponClass);
+                mc.cached = weaponBuild != nullptr;
+                if (weaponBuild) mc.build = *weaponBuild;
+                mc.wClass = weaponClass;
+                mc.valuesSum = valuesSum;
+                mc.pose = pose;
+            }
+            const WeaponModel& model = mc.model;
+
+            const HandTransform hand = akimboHandTransform(s, weaponClass, leftHand, reload, handKick, fireModeToggleAge);
+            const Mat4 handMat = hand.transform();
+            const Mat4 weaponMat = camera0 * handMat;
+            if (!leftHand && invert(weaponMat, &effects.weaponInvView)) effects.weaponPatternView = true;
+
+            Mat4 charmDelta{};
+            const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
+            if (hasCharm) {
+                const Mat4 weaponRel = camRotMat * handMat;
+                const std::string charmId = weaponBuild ? weaponBuild->in(Slot::Charm) : std::string();
+                const bool charmReset = resetAk || !akPendulum[handIdx].initialized ||
+                                        akCharmClass[handIdx] != weaponClass || akCharmId[handIdx] != charmId;
+                akCharmClass[handIdx] = weaponClass;
+                akCharmId[handIdx] = charmId;
+                if (charmReset) {
+                    akPendulum[handIdx].settle(weaponRel, model.charmPivot, model.charmOutward);
+                    akCharmShot[handIdx] = shotNum;
+                } else {
+                    const Vec3 weaponFwd = normalized({weaponRel.m[8], weaponRel.m[9], weaponRel.m[10]});
+                    const Vec3 weaponOut = normalized(transformDirection(weaponRel, model.charmOutward));
+                    if (shotNum != akCharmShot[handIdx]) {
+                        const float sideScale = (shotNum & 1) ? 1.8f : 0.9f;
+                        akPendulum[handIdx].addImpulse(weaponFwd * -4.8f + weaponOut * sideScale);
+                        akCharmShot[handIdx] = shotNum;
+                    }
+                    if (slideStarted) {
+                        akPendulum[handIdx].addImpulse(weaponFwd * -4.2f + weaponOut * 2.2f);
+                    }
+                    if (landRise > 0.08f) {
+                        akPendulum[handIdx].addImpulse(Vec3{0.0f, -2.5f * landRise, 0.0f} + weaponOut * (3.0f * landRise));
+                    }
+                    akPendulum[handIdx].step(weaponRel, model.charmPivot, model.charmOutward, clampedDt,
+                                             playerAccel * -0.85f + windAccel, 0.072f, 4.0f);
+                }
+                charmDelta = akPendulum[handIdx].localTransform(weaponRel, model.charmPivot);
+            }
+
+            for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
+                const WeaponPart& q = model.parts[qi];
+                if (hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd) {
+                    nearInstances.push_back(makeInstance(weaponMat * charmDelta * q.transform, armColor(q.color), q.kind, q.shape));
+                } else if (isPeaShooter) {
+                    const Mat4 tiny = translation({0.0f, -0.012f, 0.022f}) * scaling({0.55f, 0.55f, 0.55f}) *
+                                      translation({0.0f, 0.012f, -0.022f}) * q.transform;
+                    const unsigned int peaCol = (q.kind == InstanceKind::Emissive) ? q.color
+                                                : ((q.color & 0xFFu) > 0x28u ? 0x62D832u : 0xFFD428u);
+                    nearInstances.push_back(makeInstance(weaponMat * tiny, peaCol, q.kind, q.shape));
+                } else {
+                    nearInstances.push_back(makeInstance(weaponMat * q.transform, armColor(q.color), q.kind, q.shape));
+                }
+            }
+
+            drawAkimboHandArm(nearInstances, weaponMat, metrics, leftHand);
+
+            // Dual tactical lasers (one per weapon when side rail laser is equipped).
+            // Subtract the static viewmodel toe-in (`baseYawRight`) from the beam direction so both
+            // lasers run parallel to the camera line of sight (converging cleanly toward the crosshair
+            // at distance without crossing in an X or clipping across the left barrel), while still
+            // following dynamic recoil, sway, sprint, and reload motion.
+            if (w.laserOn && model.hasSideRail) {
+                const float side = leftHand ? -1.0f : 1.0f;
+                const Mat4 laserRot = rotationY(hand.yaw - side * metrics.baseYawRight) * rotationX(hand.pitch) *
+                                      rotationZ(hand.roll);
+                const Vec3 lSrc = transformPoint(handMat, model.sideRail);
+                const Vec3 lDir = normalized(transformDirection(laserRot, {0.0f, 0.0f, 1.0f}));
+                if (!leftHand) {
+                    if (laserSource) *laserSource = lSrc;
+                    if (laserDir) *laserDir = lDir;
+                    hasLaser = true;
+                } else if (hasSecondLaser && secondLaserOrigin && secondLaserDir) {
+                    *secondLaserOrigin = lSrc;
+                    *secondLaserDir = lDir;
+                    *hasSecondLaser = true;
+                }
+            }
+
+            // Independent per-hand muzzle flash.
+            const float fire = flash * std::clamp(w.muzzleFlashStrength, 0.0f, 1.5f);
+            emitMuzzleFlashSpikes(nearInstances, weaponMat, model.muzzle, fire, shotNum, 0.0f);
+        }
+    } else {
     const ReloadPose reload = reloadMotion(w, weaponClass, shells, pistol, openBolt, rpg);
 
     WeaponPose pose;
@@ -1165,7 +1803,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     static bool cached = false;
     static bool cachedQuadRpg = false;
 
-    const std::uint64_t valuesSum = values ? values->checksum : 0;
     if (!cached || !(pose == cachedPose) || valuesSum != cachedValues || weaponClass != cachedClass ||
         isQuadRpg != cachedQuadRpg || (!isQuadRpg && (!weaponBuild || !(*weaponBuild == cachedBuild)))) {
         if (isQuadRpg) {
@@ -1184,12 +1821,13 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         cachedQuadRpg = isQuadRpg;
     }
 
-    HandTransform hand = weaponHandTransform(s, pistol, reload, model.sightHeight, sniper, rpg);
+    HandTransform hand =
+        weaponHandTransform(s, pistol, reload, model.sightHeight, sniper, rpg, fireModeToggleAge);
     if (isQuadRpg) {
         hand.pos = hand.pos + Vec3{0.026f, -0.016f, -0.025f} * (1.0f - aim);
     }
     const Mat4 handMat = hand.transform();
-    const Mat4 weapon = cameraTransform(camera) * handMat;
+    const Mat4 weapon = camera0 * handMat;
     if (invert(weapon, &effects.weaponInvView)) effects.weaponPatternView = true;
 
     // --- Real hanging pendulum physics for weapon charms (strictly client-side visual) ---
@@ -1273,11 +1911,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         charmDelta = fpPendulum.localTransform(weaponRel, model.charmPivot);
     }
 
-    auto isArmPart = [](unsigned int rawColor) {
-        return rawColor == ARM_DEFAULT.sleeve || rawColor == ARM_DEFAULT.cuff || rawColor == ARM_DEFAULT.glove ||
-               rawColor == ARM_DEFAULT.knuckle;
-    };
-
     for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
         const WeaponPart& q = model.parts[qi];
         const bool armPart = isArmPart(q.color);
@@ -1294,8 +1927,49 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         }
     }
 
+    if (w.laserOn && model.hasSideRail) {
+        if (laserSource) *laserSource = transformPoint(handMat, model.sideRail);
+        if (laserDir) *laserDir = normalized(transformDirection(handMat, {0.0f, 0.0f, 1.0f}));
+        hasLaser = true;
+    }
+
+    const float fire = w.muzzleFlash * std::clamp(w.muzzleFlashStrength, 0.0f, 1.5f);
+    if (fire > 0.01f && weaponClass == WeaponClass::Flamethrower) {
+        const float f = std::clamp(fire * (1.0f - 0.35f * aim), 0.15f, 1.0f);
+        const float flicker = 0.85f + 0.25f * hashFloat(static_cast<std::uint32_t>(w.shotNumber) * 19u + 3u);
+        const Vec3 muzzle = model.muzzle + Vec3{0.0f, 0.0f, 0.02f};
+        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.22f * f}) * rotationX(0.5f * PI) *
+                                                 scaling({0.13f * f * flicker, 0.44f * f * flicker, 0.13f * f * flicker}),
+                                             0xFF6E14, InstanceKind::Emissive, Shape::Cone));
+        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.12f * f}) * rotationX(0.5f * PI) *
+                                                 scaling({0.072f * f * flicker, 0.24f * f * flicker, 0.072f * f * flicker}),
+                                             0xFFDE70, InstanceKind::Emissive, Shape::Cone));
+        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.04f}) *
+                                                 scaling({0.050f * f, 0.050f * f, 0.09f * f}),
+                                             0xFFF6C8, InstanceKind::Emissive, Shape::Bevel));
+    } else if (fire > 0.01f && isQuadRpg) {
+        const float f = fire * (1.0f - 0.45f * aim);
+        const float rot = 1.3f * static_cast<float>(w.shotNumber);
+        for (float sx : {-1.0f, 1.0f}) {
+            for (float sy : {-1.0f, 1.0f}) {
+                const Vec3 muzzle = model.muzzle + Vec3{sx * 0.027f, sy * 0.027f, 0.01f};
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot) *
+                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
+                                                     0xFFD452, InstanceKind::Emissive));
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot + 0.5f * PI) *
+                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
+                                                     0xFFF0B0, InstanceKind::Emissive));
+                nearInstances.push_back(makeInstance(weapon * translation(muzzle) *
+                                                         scaling({0.036f * f, 0.036f * f, 0.075f * f}),
+                                                     0xFFFFFF, InstanceKind::Emissive));
+            }
+        }
+    } else if (fire > 0.01f) {
+        emitMuzzleFlashSpikes(nearInstances, weapon, model.muzzle, fire, w.shotNumber, aim);
+    }
+    }
+
     // --- Knife, grenade, plate, and mantling in hand (M3/M5a/M5b) ---
-    const Mat4 camera0 = cameraTransform(camera);
     const unsigned int SLEEVE = armColors().sleeve, CUFF = armColors().cuff,
                        GLOVE = armColors().glove, KNUCKLE = armColors().knuckle;
     const Vec3 shoulderRight{0.20f, -0.32f, -0.08f}, shoulderLeft{-0.20f, -0.32f, -0.08f};
@@ -1407,68 +2081,6 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
         arm(shoulderRight, tp, rotationX(0.4f * smoothstep(t / 0.22f)), false);
     }
 
-    bool hasLaser = false;
-    if (w.laserOn && model.hasSideRail) {
-        const Mat4 handMat = hand.transform();
-        *laserSource = transformPoint(handMat, model.sideRail);
-        if (laserDir) *laserDir = normalized(transformDirection(handMat, {0.0f, 0.0f, 1.0f}));
-        hasLaser = true;
-    }
-
-    const float fire = w.muzzleFlash * std::clamp(w.muzzleFlashStrength, 0.0f, 1.5f);
-    if (fire > 0.01f && weaponClass == WeaponClass::Flamethrower) {
-        const float f = std::clamp(fire * (1.0f - 0.35f * aim), 0.15f, 1.0f);
-        const float flicker = 0.85f + 0.25f * hashFloat(static_cast<std::uint32_t>(w.shotNumber) * 19u + 3u);
-        const Vec3 muzzle = model.muzzle + Vec3{0.0f, 0.0f, 0.02f};
-        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.22f * f}) * rotationX(0.5f * PI) *
-                                                 scaling({0.13f * f * flicker, 0.44f * f * flicker, 0.13f * f * flicker}),
-                                             0xFF6E14, InstanceKind::Emissive, Shape::Cone));
-        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.12f * f}) * rotationX(0.5f * PI) *
-                                                 scaling({0.072f * f * flicker, 0.24f * f * flicker, 0.072f * f * flicker}),
-                                             0xFFDE70, InstanceKind::Emissive, Shape::Cone));
-        nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.04f}) *
-                                                 scaling({0.050f * f, 0.050f * f, 0.09f * f}),
-                                             0xFFF6C8, InstanceKind::Emissive, Shape::Bevel));
-    } else if (fire > 0.01f && isQuadRpg) {
-        const float f = fire * (1.0f - 0.45f * aim);
-        const float rot = 1.3f * static_cast<float>(w.shotNumber);
-        for (float sx : {-1.0f, 1.0f}) {
-            for (float sy : {-1.0f, 1.0f}) {
-                const Vec3 muzzle = model.muzzle + Vec3{sx * 0.027f, sy * 0.027f, 0.01f};
-                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot) *
-                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
-                                                     0xFFD452, InstanceKind::Emissive));
-                nearInstances.push_back(makeInstance(weapon * translation(muzzle) * rotationZ(rot + 0.5f * PI) *
-                                                         scaling({0.075f * f, 0.016f * f, 0.10f * f}),
-                                                     0xFFF0B0, InstanceKind::Emissive));
-                nearInstances.push_back(makeInstance(weapon * translation(muzzle) *
-                                                         scaling({0.036f * f, 0.036f * f, 0.075f * f}),
-                                                     0xFFFFFF, InstanceKind::Emissive));
-            }
-        }
-    } else if (fire > 0.01f) {
-        const float f = fire * (1.0f - 0.45f * aim);
-        const std::uint32_t shot = static_cast<std::uint32_t>(w.shotNumber);
-        const float rot = 1.3f * static_cast<float>(w.shotNumber);
-        const Vec3 muzzle = model.muzzle + Vec3{0.0f, 0.0f, 0.02f};
-        const int spikes = 3 + static_cast<int>(hashFloat(shot * 7u + 1u) * 2.999f);
-        for (int k = 0; k < spikes; ++k) {
-            const float len = 0.70f + 0.65f * hashFloat(shot * 13u + static_cast<std::uint32_t>(k));
-            const Mat4 mTransform = weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.03f * f}) *
-                                    rotationZ(rot + static_cast<float>(k) * PI / static_cast<float>(spikes)) *
-                                    scaling({0.19f * f * len, 0.022f * f, 0.15f * f});
-            nearInstances.push_back(makeInstance(mTransform, k % 2 ? 0xFFC060 : 0xFFD27A, InstanceKind::Emissive));
-        }
-        const float tongue = hashFloat(shot * 31u + 5u);
-        if (tongue > 0.35f) {
-            const float l = 0.10f + 0.16f * tongue;
-            nearInstances.push_back(makeInstance(weapon * translation(muzzle + Vec3{0.0f, 0.0f, 0.5f * l * f}) *
-                                                     rotationZ(rot) * scaling({0.040f * f, 0.040f * f, l * f}),
-                                                 0xFFE6A8, InstanceKind::Emissive));
-        }
-        nearInstances.push_back(makeInstance(weapon * translation(muzzle) * scaling({0.055f * f, 0.055f * f, 0.11f * f}),
-                                             0xFFFFFF, InstanceKind::Emissive));
-    }
     return hasLaser;
 }
 
@@ -1770,7 +2382,7 @@ void buildKnifeView(const GameState& s, const CameraData& camera, std::vector<In
 }
 
 bool pointOnWeapon(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
-                 WeaponPointKind kind, EjectionPoint* ejection) {
+                 WeaponPointKind kind, EjectionPoint* ejection, bool leftHand) {
     const bool mag = kind == WeaponPointKind::Magazine;
     if (!world.weapon() || !world.values() || !world.build() || s.player.dead || s.player.knifeEquipped) return false;
     const WeaponClass weaponClass = world.weapon()->weaponClass;
@@ -1795,10 +2407,21 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
     const CameraData c = gameCameraInternal(world, s, settings, aspectRatio, LiveLook{});
     const bool pistol = isPistol(weaponClass);
     const bool rpg = weaponClass == WeaponClass::Rpg;
-    const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
-    const HandTransform hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
-                                                   weaponClass == WeaponClass::Sniper, rpg);
+    const bool akimbo = s.weapon.akimbo && !s.player.downed;
+    HandTransform hand;
+    if (akimbo) {
+        const ReloadPose reload = akimboReloadMotion(s.weapon, weaponClass, leftHand);
+        const float flash = leftHand ? s.weapon.muzzleFlashLeft : s.weapon.muzzleFlash;
+        const float handKick = std::max(std::sqrt(std::clamp(flash, 0.0f, 1.0f)), 0.14f * s.view.weaponKick);
+        hand = akimboHandTransform(s, weaponClass, leftHand, reload, handKick);
+    } else {
+        const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
+        hand = weaponHandTransform(s, pistol, reload, model.sightHeight, weaponClass == WeaponClass::Sniper, rpg);
+    }
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
+    if (akimbo && leftHand && kind == WeaponPointKind::Ejection) {
+        inModel.x = -inModel.x;
+    }
     if (mag) {
         inModel = pistol                                      ? Vec3{0.0f, -0.235f, -0.051f}
                   : weaponClass == WeaponClass::Smg                ? Vec3{0.0f, -0.315f, 0.120f}

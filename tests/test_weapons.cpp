@@ -8,6 +8,7 @@
 #include "core/bot.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -251,7 +252,7 @@ TEST_CASE("Weapon swap: shoulder stock and carbine kit make drawing the pistol s
 // Pistol
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Pistol: one shot per click, full-auto conversion on key V also allows full auto") {
+TEST_CASE("Pistol: one shot per click, Full-Auto Carbine Kit on key V also allows full auto") {
     const Values& values = *baseValues();
     {
         Game game(buildEmptyMap(), baseValues(), 1, loadout(ASSAULT));
@@ -268,18 +269,23 @@ TEST_CASE("Pistol: one shot per click, full-auto conversion on key V also allows
         CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
     }
     {
-        const Build build = buildWith(values, {"full_auto_conversion"}, PISTOL);
+        const Build build = buildWith(values, {"carbine_kit"}, PISTOL);
+        CHECK(build.in(Slot::ConversionKit) == "carbine_kit");
+        const WeaponValues w = computeWeapon(values, build, PISTOL);
+        CHECK(w.fireRate > values.pistol.fireRate * 1.9f);
+        CHECK(w.recoilUp < values.pistol.recoilUp);
+        CHECK(w.rangeFull > values.pistol.rangeFull);
         Game game(buildEmptyMap(), baseValues(), 1, loadout(ASSAULT, {}, build));
         REQUIRE(equipWeapon(game, PISTOL));
-        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI); // starts in semi-auto
-        tap(game, BTN_FIRE_MODE);
-        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO); // starts in full-auto
         runTicks(game, BTN_FIRE, 30); // hold for half a second
-        const float expected = 0.5f * computeWeapon(values, build, PISTOL).fireRate / 60.0f;
+        const float expected = 0.5f * w.fireRate / 60.0f;
         CHECK(std::fabs(static_cast<float>(game.state().weapon.shotNumber) - expected) <= 1.5f);
         CHECK(game.state().weapon.shotNumber > 2);
         tap(game, BTN_FIRE_MODE);
-        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI); // only two modes
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        tap(game, BTN_FIRE_MODE);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO); // only two modes
     }
 }
 
@@ -548,11 +554,15 @@ TEST_CASE("SKS (DMR) and AS VAL (suppressed assault rifle): stats, integral supp
     CHECK(findAttachment(values, "scope_8x", DMR) != nullptr);
     CHECK(findAttachment(values, "bipod", DMR) != nullptr);
 
-    // SKS conversions: Extended Mag (30), 7.62x54 precision conversion (10 rounds, more damage), full-auto conversion.
+    // SKS conversions: Extended Mag (30), Drum Mag (50), 7.62x54 precision conversion (10 rounds, more damage), full-auto conversion.
     {
         Build b;
         b.in(Slot::Magazine) = "mag_extended";
         CHECK(computeWeapon(values, b, DMR).magazine == 30);
+
+        Build drum;
+        drum.in(Slot::Magazine) = "mag_drum";
+        CHECK(computeWeapon(values, drum, DMR).magazine == 50);
 
         Build cal;
         cal.in(Slot::ConversionKit) = "caliber_conversion";
@@ -562,14 +572,17 @@ TEST_CASE("SKS (DMR) and AS VAL (suppressed assault rifle): stats, integral supp
         CHECK(wCal.penetration >= 0.29f);
 
         Build fullAuto;
-        fullAuto.in(Slot::Trigger) = "full_auto_conversion";
+        fullAuto.in(Slot::ConversionKit) = "full_auto_conversion";
         Loadout l;
         l.primary = DMR;
         l.buildOf(DMR) = fullAuto;
         Game game(buildEmptyMap(), baseValues(), 1, l);
-        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
         Input inp{};
         inp.buttons = BTN_FIRE_MODE;
+        game.step(inp);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step(Input{});
         game.step(inp);
         CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
     }
@@ -1036,20 +1049,26 @@ TEST_CASE("SCAR-H: battle rifle stats, unlock level, and 7.62mm SSR Marksman con
     CHECK(base.rangeFull > values.assaultRifle.rangeFull);
     CHECK(base.penetration > 0.0f);
 
-    // 7.62mm SSR Marksman Conversion switches to semi-auto, boosts damage/range/penetration, reduces mag to 10.
+    // 7.62mm SSR Marksman Conversion locks SCAR-H to semi-auto only (no V toggle),
+    // boosts damage/range/penetration, reduces mag to 10.
     Build ssrBuild;
     ssrBuild.in(Slot::ConversionKit) = "ssr_conversion";
     const WeaponValues ssr = computeWeapon(values, ssrBuild, SCAR);
     CHECK_FALSE(ssr.automatic);
+    CHECK_FALSE(ssr.canSwitchFireMode());
+    CHECK(ssr.fireModeCount == 1);
+    CHECK(ssr.defaultFireMode() == FIRE_MODE_SEMI);
     CHECK(ssr.damage > base.damage * 1.4f);
     CHECK(ssr.rangeFull > base.rangeFull * 1.4f);
     CHECK(ssr.penetration > base.penetration + 0.15f);
     CHECK(ssr.magazine == 10);
 
-    // Verify firing in-game: base SCAR-H fires full-auto while holding trigger, SSR fires single shot per press.
+    // Verify firing in-game: base SCAR-H fires full-auto while holding trigger, SSR fires single shot per press
+    // and ignores V fire-mode toggle.
     Loadout loBase;
     loBase.primary = SCAR;
     Game gBase(buildEmptyMap(), baseValues(), 42u, loBase);
+    CHECK(gBase.weapon().canSwitchFireMode());
     runTicks(gBase, BTN_FIRE, 18);
     CHECK(gBase.state().weapon.ammo <= 17);
 
@@ -1057,6 +1076,368 @@ TEST_CASE("SCAR-H: battle rifle stats, unlock level, and 7.62mm SSR Marksman con
     loSsr.primary = SCAR;
     loSsr.buildOf(SCAR).in(Slot::ConversionKit) = "ssr_conversion";
     Game gSsr(buildEmptyMap(), baseValues(), 42u, loSsr);
+    CHECK(gSsr.state().weapon.fireMode == FIRE_MODE_SEMI);
+    gSsr.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+    CHECK(gSsr.state().weapon.fireMode == FIRE_MODE_SEMI);
+    CHECK(countEvents(gSsr, EventKind::FireModeSwitch) == 0);
     runTicks(gSsr, BTN_FIRE, 18);
     CHECK(gSsr.state().weapon.ammo == 9);
+}
+
+// ---------------------------------------------------------------------------
+// Akimbo (Dual-Wield) Core Simulation, Co-op Last-Stand, Downed FF & 1v1 PvP
+// ---------------------------------------------------------------------------
+
+TEST_CASE("Akimbo: independent left/right fire, no ADS, dry-fire, shared reload & Revolver speedloader") {
+    const Values& values = *baseValues();
+
+    // 1. Semi-auto Akimbo Glock 17: LMB fires left, RMB fires right, no ADS, dry-fire & shared reload (+1 chamber).
+    {
+        Map map = buildEmptyMap();
+        map.waves = true;
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.secondary = WeaponClass::Pistol;
+        lo.buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) = "akimbo";
+        Game game(map, baseValues(), 77, lo);
+        game.stopWaves();
+        measureSwap(game, BTN_WEAPON_2);
+
+        const WeaponValues akGlock = computeWeapon(values, lo.buildOf(WeaponClass::Pistol), WeaponClass::Pistol);
+        const int mag = akGlock.magazine;
+        REQUIRE(game.state().weapon.akimbo);
+        CHECK(game.state().weapon.ammo == mag);
+        CHECK(game.state().weapon.ammoLeft == mag);
+        CHECK(game.state().weapon.reserve == mag * akGlock.reserveMags);
+        CHECK(game.state().weapon.reserve == mag * values.pistol.reserveMags * 2);
+
+        // LMB (BTN_FIRE) fires LEFT hand only; emits Shot with EVENT_HAND_AKIMBO | EVENT_HAND_LEFT.
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.ammoLeft == mag - 1);
+        CHECK(game.state().weapon.ammo == mag);
+        CHECK(game.state().weapon.shotNumberLeft == 1);
+        CHECK(game.state().weapon.shotNumber == 0);
+        CHECK(game.state().weapon.muzzleFlashLeft > 0.0f);
+        CHECK(game.state().weapon.muzzleFlash == doctest::Approx(0.0f));
+        bool sawLeftShot = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Shot && ev.value == (EVENT_HAND_AKIMBO | EVENT_HAND_LEFT)) sawLeftShot = true;
+        }
+        CHECK(sawLeftShot);
+        game.step({0, 0.0f, 0.0f});
+
+        // RMB (BTN_AIM) fires RIGHT hand only and NEVER enters ADS (adsRatio stays 0).
+        game.step({BTN_AIM, 0.0f, 0.0f});
+        CHECK(game.state().weapon.ammo == mag - 1);
+        CHECK(game.state().weapon.ammoLeft == mag - 1);
+        CHECK(game.state().weapon.shotNumber == 1);
+        CHECK(game.state().weapon.shotNumberLeft == 1);
+        CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
+        bool sawRightShot = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Shot && ev.value == EVENT_HAND_AKIMBO) sawRightShot = true;
+        }
+        CHECK(sawRightShot);
+        runTicks(game, BTN_AIM, 20); // holding RMB stays hipfire (no ADS)
+        CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
+
+        // Simultaneous LMB + RMB fires both hands in one tick.
+        runTicks(game, 0, 12);
+        const int prevL = game.state().weapon.ammoLeft;
+        const int prevR = game.state().weapon.ammo;
+        game.step({BTN_FIRE | BTN_AIM, 0.0f, 0.0f});
+        CHECK(game.state().weapon.ammoLeft == prevL - 1);
+        CHECK(game.state().weapon.ammo == prevR - 1);
+        game.step({0, 0.0f, 0.0f});
+
+        // Drain left hand completely while right hand still has ammo -> NO auto-reload; clicking left emits DryFire
+        // while right hand still fires freely.
+        for (int t = 0; game.state().weapon.ammoLeft > 0 && t < 600; ++t) {
+            game.step({(t % 2 == 0) ? BTN_FIRE : 0u, 0.0f, 0.0f});
+        }
+        REQUIRE(game.state().weapon.ammoLeft == 0);
+        REQUIRE(game.state().weapon.ammo > 2);
+        runTicks(game, 0, 30); // > 0.25 s idle
+        CHECK_FALSE(game.state().weapon.reloading);
+
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        bool sawLeftDry = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::DryFire && ev.value == (EVENT_HAND_AKIMBO | EVENT_HAND_LEFT)) sawLeftDry = true;
+        }
+        CHECK(sawLeftDry);
+        CHECK_FALSE(game.state().weapon.reloading);
+        game.step({0, 0.0f, 0.0f});
+
+        const int rightBefore = game.state().weapon.ammo;
+        game.step({BTN_AIM, 0.0f, 0.0f});
+        CHECK(game.state().weapon.ammo == rightBefore - 1);
+        game.step({0, 0.0f, 0.0f});
+
+        // Manual [R] reload with left empty and right partial: reloads both (right gets +1 chamber, left gets mag).
+        const int resBeforePartial = game.state().weapon.reserve;
+        const int needR = (mag + 1) - game.state().weapon.ammo;
+        const int needL = mag - game.state().weapon.ammoLeft;
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.reloading);
+        bool sawAkimboReloadStart = false;
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::ReloadStart &&
+                ev.value == (EVENT_RELOAD_AKIMBO | EVENT_RELOAD_LEFT | EVENT_RELOAD_RIGHT)) {
+                sawAkimboReloadStart = true;
+            }
+        }
+        CHECK(sawAkimboReloadStart);
+        for (int t = 0; game.state().weapon.reloading && t < 400; ++t) game.step({0, 0.0f, 0.0f});
+        CHECK_FALSE(game.state().weapon.reloading);
+        CHECK(game.state().weapon.ammo == mag + 1);
+        CHECK(game.state().weapon.ammoLeft == mag);
+        CHECK(game.state().weapon.reserve == resBeforePartial - (needR + needL));
+
+        // Drain BOTH magazines to 0 -> auto-reload triggers and refills both to mag (no +1 from empty).
+        for (int t = 0; (game.state().weapon.ammo > 0 || game.state().weapon.ammoLeft > 0) && t < 1200; ++t) {
+            std::uint32_t btn = 0;
+            if (t % 2 == 0) {
+                if (game.state().weapon.ammoLeft > 0) btn |= BTN_FIRE;
+                if (game.state().weapon.ammo > 0) btn |= BTN_AIM;
+            }
+            game.step({btn, 0.0f, 0.0f});
+        }
+        REQUIRE(game.state().weapon.ammo == 0);
+        REQUIRE(game.state().weapon.ammoLeft == 0);
+        const int resBeforeAuto = game.state().weapon.reserve;
+        bool autoStarted = false;
+        for (int t = 0; t < 40; ++t) {
+            game.step({0, 0.0f, 0.0f});
+            if (game.state().weapon.reloading) {
+                autoStarted = true;
+                break;
+            }
+        }
+        REQUIRE(autoStarted);
+        for (int t = 0; game.state().weapon.reloading && t < 400; ++t) game.step({0, 0.0f, 0.0f});
+        CHECK(game.state().weapon.ammo == mag);
+        CHECK(game.state().weapon.ammoLeft == mag);
+        CHECK(game.state().weapon.reserve == resBeforeAuto - 2 * mag);
+    }
+
+    // 2. Revolver Akimbo: single-pass speedloader reloads both cylinders (~2.4 s, zero ShellInsert, open-bolt 6+6).
+    {
+        Map map = buildEmptyMap();
+        map.waves = true;
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        lo.secondary = WeaponClass::Revolver;
+        lo.buildOf(WeaponClass::Revolver).in(Slot::ConversionKit) = "akimbo";
+        Game game(map, baseValues(), 78, lo);
+        game.stopWaves();
+        measureSwap(game, BTN_WEAPON_2);
+        REQUIRE(game.state().weapon.akimbo);
+        REQUIRE_FALSE(game.weapon().singleReload);
+
+        // Fire 2 shots left and 1 shot right.
+        for (int i = 0; i < 2; ++i) {
+            tap(game, BTN_FIRE);
+            runTicks(game, 0, 25);
+        }
+        tap(game, BTN_AIM);
+        runTicks(game, 0, 25);
+        REQUIRE(game.state().weapon.ammoLeft == 4);
+        REQUIRE(game.state().weapon.ammo == 5);
+
+        const int resBefore = game.state().weapon.reserve;
+        game.step({BTN_RELOAD, 0.0f, 0.0f});
+        REQUIRE(game.state().weapon.reloading);
+        int ticks = 0;
+        int shellInserts = 0;
+        while (game.state().weapon.reloading && ticks < 400) {
+            game.step({0, 0.0f, 0.0f});
+            shellInserts += countEvents(game, EventKind::ShellInsert);
+            ++ticks;
+        }
+        CHECK_FALSE(game.state().weapon.reloading);
+        CHECK(shellInserts == 0);
+        CHECK(std::abs(ticks - seconds(game.weapon().reloadTime)) <= 2);
+        CHECK(game.state().weapon.ammo == 6);
+        CHECK(game.state().weapon.ammoLeft == 6);
+        CHECK(game.state().weapon.reserve == resBefore - 3);
+    }
+}
+
+TEST_CASE("Akimbo: Co-op Last-Stand uses single pistol and Hardcore downed firing causes no friendly fire") {
+    auto values = valuesWith([](Values& v) {
+        v.handGrenade.fragCount = 5;
+        v.frag.damage = 1200.0f;
+        v.frag.radius = 0.8f;
+        v.frag.selfDamageFactor = 1.0f;
+        v.pistol.hipSpread = 0.001f;
+        v.pistol.adsSpread = 0.001f;
+    });
+
+    Loadout loAkimbo;
+    loAkimbo.primary = WeaponClass::AssaultRifle;
+    loAkimbo.secondary = WeaponClass::Pistol;
+    loAkimbo.buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) = "akimbo";
+
+    Loadout loMate;
+    loMate.primary = WeaponClass::AssaultRifle;
+    loMate.secondary = WeaponClass::Pistol;
+
+    Map map = buildEmptyMap();
+    map.waves = true;
+    Game game(map, values, 141, loAkimbo);
+    game.enableCoop(true);
+    game.setHardcore(true);
+    REQUIRE(game.addCoopPlayer(0, "AkimboDown", loAkimbo));
+    REQUIRE(game.addCoopPlayer(1, "Teammate", loMate));
+    game.stopWaves();
+
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+
+    // Keep players separated while player 0 cooks a tight frag grenade to go downed.
+    game.teleportCoopPlayer(0, {0.0f, 0.0f, 0.0f}, 0.0f);
+    game.teleportCoopPlayer(1, {0.0f, 0.0f, 12.0f}, PI);
+    for (int round = 0; round < 3 && !game.stateForPlayer(0).player.downed; ++round) {
+        inputs[0].buttons = BTN_GRENADE;
+        for (int t = 0; t < 210 && !game.stateForPlayer(0).player.downed; ++t) {
+            game.stepCoop(inputs, active);
+        }
+        inputs[0].buttons = 0;
+        game.stepCoop(inputs, active);
+    }
+
+    const GameState sDown = game.stateForPlayer(0);
+    REQUIRE(sDown.player.downed);
+    REQUIRE_FALSE(game.stateForPlayer(1).player.downed);
+    // Co-op Last-Stand disables Akimbo and equips a single-handed pistol.
+    CHECK(sDown.activeWeapon == 1);
+    CHECK(sDown.weapon.weaponClass == static_cast<int>(WeaponClass::Pistol));
+    CHECK_FALSE(sDown.weapon.akimbo);
+    CHECK(sDown.weapon.ammoLeft == 0);
+
+    // Move teammate directly in front of downed player 0 in Hardcore Co-op and shoot directly at them:
+    // downed firing MUST NOT deal friendly fire!
+    const Vec3 p0 = sDown.player.pos;
+    game.teleportCoopPlayer(1, p0 + Vec3{0.0f, 0.0f, 3.0f}, PI);
+    inputs[0].yaw = 0.0f;
+    inputs[0].pitch = 0.10f; // aimed straight at standing teammate's chest at 3 m
+    inputs[1].yaw = PI;
+    inputs[1].pitch = 0.0f;
+    game.stepCoop(inputs, active);
+
+    const float mateHpBefore = game.stateForPlayer(1).player.health;
+    const float mateArmorBefore = game.stateForPlayer(1).player.armor;
+    const int shotsBefore = game.stateForPlayer(0).weapon.shotNumber;
+    for (int i = 0; i < 4; ++i) {
+        inputs[0].buttons = BTN_FIRE;
+        game.stepCoop(inputs, active);
+        inputs[0].buttons = 0;
+        for (int k = 0; k < 10; ++k) game.stepCoop(inputs, active);
+    }
+    CHECK(game.stateForPlayer(0).weapon.shotNumber > shotsBefore);
+    CHECK(game.stateForPlayer(1).player.health == doctest::Approx(mateHpBefore));
+    CHECK(game.stateForPlayer(1).player.armor == doctest::Approx(mateArmorBefore));
+    CHECK_FALSE(game.stateForPlayer(1).player.downed);
+
+    // Revive player 0 -> Akimbo is cleanly restored on the secondary pistol.
+    game.teleportCoopPlayer(1, p0 + Vec3{0.0f, 0.0f, 1.2f}, PI);
+    inputs[1].buttons = BTN_PLATE;
+    for (int t = 0; t < 240 && game.stateForPlayer(0).player.downed; ++t) {
+        game.stepCoop(inputs, active);
+    }
+    inputs[1].buttons = 0;
+    REQUIRE_FALSE(game.stateForPlayer(0).player.downed);
+    inputs[0].buttons = BTN_WEAPON_2;
+    game.stepCoop(inputs, active);
+    inputs[0].buttons = 0;
+    for (int t = 0; t < 60; ++t) game.stepCoop(inputs, active);
+    CHECK(game.stateForPlayer(0).weapon.weaponClass == static_cast<int>(WeaponClass::Pistol));
+    CHECK(game.stateForPlayer(0).weapon.akimbo);
+}
+
+TEST_CASE("Akimbo: 1v1 PvP applies akimbo_damage_factor to Akimbo bullet hits") {
+    auto values = valuesWith([](Values& v) {
+        v.smg.hipSpread = 0.001f;
+        v.smg.adsSpread = 0.001f;
+    });
+
+    auto measurePvpBodyDamage = [&](bool akimbo) {
+        Loadout alpha;
+        alpha.primary = WeaponClass::Smg;
+        alpha.secondary = WeaponClass::Pistol;
+        if (akimbo) alpha.buildOf(WeaponClass::Smg).in(Slot::ConversionKit) = "akimbo";
+        Loadout bravo;
+        bravo.primary = WeaponClass::AssaultRifle;
+        bravo.secondary = WeaponClass::Pistol;
+
+        Game g(buildKillhouseMap(), values, 202, alpha);
+        g.enableCoop(true);
+        g.enablePvp1v1(false);
+        REQUIRE(g.addCoopPlayer(0, "Alpha", alpha));
+        REQUIRE(g.addCoopPlayer(1, "Bravo", bravo));
+        g.startPvpMatch();
+
+        const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+        std::array<Input, MAX_COOP_PLAYERS> inp{};
+        for (int i = 0; i < 220 && g.stateForPlayer(0).pvp.phase == PvpPhase::Freeze; ++i) {
+            g.stepCoop(inp, active);
+        }
+        REQUIRE(g.stateForPlayer(0).pvp.phase == PvpPhase::Combat);
+        REQUIRE(g.stateForPlayer(0).weapon.akimbo == akimbo);
+
+        g.teleportCoopPlayer(0, {0.0f, 0.0f, -8.5f}, 0.0f);
+        g.teleportCoopPlayer(1, {0.0f, 0.0f, -4.0f}, PI);
+        inp[0].yaw = 0.0f;
+        inp[0].pitch = -0.06f; // chest level at 4.5 m
+        inp[1].yaw = PI;
+        inp[1].pitch = 0.0f;
+        g.stepCoop(inp, active);
+
+        inp[0].buttons = BTN_FIRE;
+        g.stepCoop(inp, active);
+        inp[0].buttons = 0;
+        g.stepCoop(inp, active);
+        return values->pvp.maxHealth - g.stateForPlayer(1).player.health;
+    };
+
+    const float dmgSingle = measurePvpBodyDamage(false);
+    const float dmgAkimbo = measurePvpBodyDamage(true);
+    REQUIRE(dmgSingle > 10.0f);
+    REQUIRE(dmgAkimbo > 5.0f);
+    CHECK(dmgAkimbo == doctest::Approx(dmgSingle * values->pvp.akimboDamageFactor).epsilon(0.02));
+}
+
+TEST_CASE("Akimbo: deterministic simulation produces identical state and checksum across runs") {
+    Loadout lo;
+    lo.primary = WeaponClass::Smg;
+    lo.secondary = WeaponClass::Pistol;
+    lo.buildOf(WeaponClass::Smg).in(Slot::ConversionKit) = "akimbo";
+
+    Map map = buildEmptyMap();
+    map.waves = true;
+    Game a(map, baseValues(), 9001, lo);
+    Game b(map, baseValues(), 9001, lo);
+    a.stopWaves();
+    b.stopWaves();
+
+    for (int t = 0; t < 240; ++t) {
+        Input in{};
+        if (t < 30) in.buttons = BTN_FIRE;
+        else if (t < 60) in.buttons = BTN_AIM;
+        else if (t < 95) in.buttons = BTN_FIRE | BTN_AIM | BTN_RIGHT;
+        else if (t == 110) in.buttons = BTN_RELOAD;
+        else if (t >= 200 && t < 220) in.buttons = BTN_FIRE | BTN_AIM;
+        a.step(in);
+        b.step(in);
+    }
+    CHECK(a.checksum() == b.checksum());
+    CHECK(a.state().weapon.akimbo);
+    CHECK(a.state().weapon.ammo == b.state().weapon.ammo);
+    CHECK(a.state().weapon.ammoLeft == b.state().weapon.ammoLeft);
+    CHECK(a.state().weapon.shotNumber == b.state().weapon.shotNumber);
+    CHECK(a.state().weapon.shotNumberLeft == b.state().weapon.shotNumberLeft);
+    CHECK(a.state().weapon.reserve == b.state().weapon.reserve);
+    CHECK(a.state().weapon.shotNumber > 0);
+    CHECK(a.state().weapon.shotNumberLeft > 0);
 }

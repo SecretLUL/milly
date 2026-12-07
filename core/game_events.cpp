@@ -498,6 +498,7 @@ bool Game::pickUpLootItem(std::size_t index) {
         const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
         const int prevActive = std::clamp(s_.activeWeapon, 0, n - 1);
         const int oldShotNum = s_.weapon.shotNumber;
+        const int oldShotNumLeft = s_.weapon.shotNumberLeft;
         p_.reloadCounterSlot[static_cast<std::size_t>(prevActive)] = p_.reloadCounter;
         syncWeaponState();
 
@@ -520,6 +521,8 @@ bool Game::pickUpLootItem(std::size_t index) {
                 prevWs.chamberRatio = 0.0f;
                 prevWs.underbarrelActive = false;
                 prevWs.muzzleFlash = 0.0f;
+                prevWs.muzzleFlashLeft = 0.0f;
+                prevWs.akimboReloadMask = 0;
                 prevWs.pumpRatio = 0.0f;
                 prevWs.bipodDeployed = false;
                 prevWs.bipodRatio = 0.0f;
@@ -558,6 +561,7 @@ bool Game::pickUpLootItem(std::size_t index) {
         weapon_ = loanWeapon;
         s_.weaponSlots[static_cast<std::size_t>(targetSlot)] = fullWeapon(targetSlot);
         s_.weaponSlots[static_cast<std::size_t>(targetSlot)].shotNumber = oldShotNum;
+        s_.weaponSlots[static_cast<std::size_t>(targetSlot)].shotNumberLeft = oldShotNumLeft;
         s_.weapon = s_.weaponSlots[static_cast<std::size_t>(targetSlot)];
         p_.reloadCounter = 0;
         p_.reloadCounterSlot[static_cast<std::size_t>(targetSlot)] = 0;
@@ -565,12 +569,14 @@ bool Game::pickUpLootItem(std::size_t index) {
         p_.reloadDuration = 1.0f;
         p_.reloadUnderbarrel = false;
         p_.reloadWithChambered = false;
+        p_.reloadWithChamberedLeft = false;
         p_.shellsLoaded = 0;
         p_.underbarrelTimer = 0.0f;
         s_.weapon.reloading = false;
         s_.weapon.reloadRatio = 0.0f;
         s_.weapon.reloadTime = 0.0f;
         s_.weapon.chamberRatio = 0.0f;
+        s_.weapon.akimboReloadMask = 0;
         s_.weapon.underbarrelActive = false;
         p_.switchTarget = -1;
         p_.switchTime = 0.0f;
@@ -580,10 +586,10 @@ bool Game::pickUpLootItem(std::size_t index) {
         p_.pumpTimer = -1.0f;
         p_.pumpReported = false;
         s_.weapon.pumpRatio = 0.0f;
-        p_.shotTimer = 0.0f;
-        p_.shotQueued = 0;
-        p_.shotInBurst = 0;
-        p_.sprintShotBuffer = 0.0f;
+        p_.shotTimer = p_.shotTimerLeft = 0.0f;
+        p_.shotQueued = p_.shotQueuedLeft = 0;
+        p_.shotInBurst = p_.shotInBurstLeft = 0;
+        p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
         p_.breathWant = false;
         s.holdingBreath = false;
         s.adsRatio = 0.0f;
@@ -632,6 +638,7 @@ void Game::returnLoanWeapon() {
     const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
     const int slot = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
     const int oldShotNum = s_.weapon.shotNumber;
+    const int oldShotNumLeft = s_.weapon.shotNumberLeft;
 
     if (p_.fieldExtra.smLoadSlot == slot) {
         p_.fieldExtra.smLoadingSpecial = false;
@@ -658,24 +665,32 @@ void Game::returnLoanWeapon() {
         weapons_[static_cast<std::size_t>(slot)] = origWeapon;
         origS = fullWeapon(slot);
     } else {
+        origS.akimbo = origWeapon.akimbo;
         origS.magazine = origWeapon.magazine;
         origS.ammo = std::clamp(std::max(origS.ammo, origS.magazine), 0,
                                 origWeapon.magazine + (origWeapon.openBolt ? 0 : 1));
+        origS.ammoLeft = origWeapon.akimbo
+                             ? std::clamp(std::max(origS.ammoLeft, origS.magazine), 0,
+                                          origWeapon.magazine + (origWeapon.openBolt ? 0 : 1))
+                             : 0;
         origS.reloading = false;
         origS.reloadRatio = 0.0f;
         origS.reloadTime = 0.0f;
         origS.chamberRatio = 0.0f;
+        origS.akimboReloadMask = 0;
         origS.underbarrelActive = false;
         origS.pumpRatio = 0.0f;
         origS.laserOn = false;
         origS.bipodDeployed = false;
         origS.bipodRatio = 0.0f;
         origS.muzzleFlash = 0.0f;
+        origS.muzzleFlashLeft = 0.0f;
     }
     origS.shotNumber = oldShotNum;
+    origS.shotNumberLeft = oldShotNumLeft;
     p_.reloadCounterSlot[static_cast<std::size_t>(slot)] = p_.savedLoanReloadCounter;
 
-    if (p_.downedBackupPistolActive && slot == 1) {
+    if ((p_.downedBackupPistolActive || p_.downedAkimboDisabled) && slot == 1) {
         p_.savedSecondaryWeapon = origWeapon;
         p_.savedSecondaryState = origS;
     } else {
@@ -689,12 +704,14 @@ void Game::returnLoanWeapon() {
             p_.reloadDuration = 1.0f;
             p_.reloadUnderbarrel = false;
             p_.reloadWithChambered = false;
+            p_.reloadWithChamberedLeft = false;
             p_.shellsLoaded = 0;
             p_.underbarrelTimer = 0.0f;
             s_.weapon.reloading = false;
             s_.weapon.reloadRatio = 0.0f;
             s_.weapon.reloadTime = 0.0f;
             s_.weapon.chamberRatio = 0.0f;
+            s_.weapon.akimboReloadMask = 0;
             s_.weapon.underbarrelActive = false;
             p_.switchTarget = -1;
             p_.switchTime = 0.0f;
@@ -704,10 +721,10 @@ void Game::returnLoanWeapon() {
             p_.pumpTimer = -1.0f;
             p_.pumpReported = false;
             s_.weapon.pumpRatio = 0.0f;
-            p_.shotTimer = 0.0f;
-            p_.shotQueued = 0;
-            p_.shotInBurst = 0;
-            p_.sprintShotBuffer = 0.0f;
+            p_.shotTimer = p_.shotTimerLeft = 0.0f;
+            p_.shotQueued = p_.shotQueuedLeft = 0;
+            p_.shotInBurst = p_.shotInBurstLeft = 0;
+            p_.sprintShotBuffer = p_.sprintShotBufferLeft = 0.0f;
             p_.breathWant = false;
             s_.player.holdingBreath = false;
             s_.player.adsRatio = 0.0f;
@@ -909,7 +926,7 @@ void Game::handleKillstreaks(const Input& e) {
         const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
         const int lp = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
         const WeaponState& lw = (s_.activeWeapon == lp) ? s_.weapon : s_.weaponSlots[static_cast<std::size_t>(lp)];
-        const bool mainEmpty = (lw.ammo <= 0) && (lw.reserve == 0);
+        const bool mainEmpty = (lw.ammo <= 0) && (!lw.akimbo || lw.ammoLeft <= 0) && (lw.reserve == 0);
         const bool ubEmpty =
             (lw.underbarrelKind == 0) || (lw.underbarrelAmmo <= 0 && lw.underbarrelReserve == 0);
         if (mainEmpty && ubEmpty && !lw.reloading) {
@@ -917,6 +934,7 @@ void Game::handleKillstreaks(const Input& e) {
             const bool dryAttempt =
                 (s_.activeWeapon == lp) && !s.knifeEquipped &&
                 (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE) ||
+                 (lw.akimbo && newlyPressed(e.buttons, p_.prevButtons, BTN_AIM)) ||
                  newlyPressed(e.buttons, p_.prevButtons, BTN_RELOAD));
             if (p_.loanWeaponEmptyTimer >= 0.40f || dryAttempt) {
                 returnLoanWeapon();
@@ -963,6 +981,7 @@ void Game::handleKillstreaks(const Input& e) {
                         for (int k = 0; k < n; ++k) {
                             WeaponState& wsk = slots[static_cast<std::size_t>(k)];
                             wsk.ammo = wsk.magazine;
+                            if (wsk.akimbo) wsk.ammoLeft = wsk.magazine;
                             wsk.reserve = wsk.reserveMax;
                             wsk.underbarrelAmmo = wsk.underbarrelMag;
                             wsk.underbarrelReserve = wsk.underbarrelReserveMax;
@@ -1108,8 +1127,10 @@ void Game::handleKillstreaks(const Input& e) {
                 s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_OVERDRIVE);
                 s.overdriveRemaining = std::max(s.overdriveRemaining, dur);
                 s_.weapon.ammo = std::max(s_.weapon.ammo, s_.weapon.magazine);
+                if (s_.weapon.akimbo) s_.weapon.ammoLeft = std::max(s_.weapon.ammoLeft, s_.weapon.magazine);
                 s_.weapon.reloading = false;
                 s_.weapon.reloadRatio = 0.0f;
+                s_.weapon.akimboReloadMask = 0;
                 p_.reloadRem = 0.0f;
                 syncWeaponState();
             }

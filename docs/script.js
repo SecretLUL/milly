@@ -259,25 +259,37 @@
   }
 
   function appendFormattedInline(target, rawText) {
-    // Render **bold** and `code` safely via DOM nodes (no innerHTML).
-    const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    // Render `code`, ***bold+italic***, **bold**, and *italic* safely via DOM nodes (no innerHTML).
+    // Match `code` first so asterisks inside code spans (e.g. `workbench_*.cpp`) stay literal,
+    // and recurse inside bold/italic spans so nested tokens like **`14`** render cleanly.
+    const tokenRe =
+      /`([^`]+)`|\*\*\*(?!\s)((?:`[^`]+`|[^*`])+?)(?<!\s)\*\*\*|\*\*(?!\s)((?:`[^`]+`|(?<!\*)\*(?!\*)|[^*`])+?)(?<!\s)\*\*|(?<!\*)\*(?!\*|\s)((?:`[^`]+`|[^*`])+?)(?<!\*|\s)\*(?!\*)/g;
     let lastIndex = 0;
     let match;
     while ((match = tokenRe.exec(rawText)) !== null) {
       if (match.index > lastIndex) {
         target.append(document.createTextNode(rawText.slice(lastIndex, match.index)));
       }
-      const token = match[0];
-      if (token.startsWith("**")) {
-        const strong = document.createElement("strong");
-        strong.textContent = token.slice(2, -2);
-        target.append(strong);
-      } else if (token.startsWith("`")) {
+      if (match[1] !== undefined) {
         const code = document.createElement("code");
-        code.textContent = token.slice(1, -1);
+        code.textContent = match[1];
         target.append(code);
+      } else if (match[2] !== undefined) {
+        const strong = document.createElement("strong");
+        const em = document.createElement("em");
+        appendFormattedInline(em, match[2]);
+        strong.append(em);
+        target.append(strong);
+      } else if (match[3] !== undefined) {
+        const strong = document.createElement("strong");
+        appendFormattedInline(strong, match[3]);
+        target.append(strong);
+      } else if (match[4] !== undefined) {
+        const em = document.createElement("em");
+        appendFormattedInline(em, match[4]);
+        target.append(em);
       }
-      lastIndex = match.index + token.length;
+      lastIndex = match.index + match[0].length;
     }
     if (lastIndex < rawText.length) {
       target.append(document.createTextNode(rawText.slice(lastIndex)));

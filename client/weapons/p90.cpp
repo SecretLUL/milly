@@ -148,13 +148,13 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
          0.044f, 0.026f, plastic);
 
     // Authentic P90 sliding trigger: seated flush in housing above horizontal fire-selector dial
-    const unsigned int triggerColor = t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : DARK;
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    const unsigned int triggerColor = triggerAccent ? triggerAccent : DARK;
     b.polymer({0.0f, -0.023f, 0.095f}, {0.015f, 0.036f, 0.024f}, triggerColor);
     b.cylinderX({0.0f, -0.024f, 0.100f}, 0.027f, 0.015f, triggerColor, InstanceKind::WeaponPolymer);
     // Dark guide slot right under trigger + ribbed horizontal P90 fire-selector dial (S / 1 / A)
     b.part({0.0f, -0.0435f, 0.096f}, {0.0450f, 0.0095f, 0.020f}, seam, Mat4{}, InstanceKind::Normal);
-    const unsigned int selColor = t.model(Slot::Trigger) == "trigger_conversion" ? YELLOW : 0x1D2025;
-    b.steel({0.0f, -0.0435f, 0.101f}, {0.036f, 0.0075f, 0.022f}, selColor);
+    b.steel({0.0f, -0.0435f, 0.101f}, {0.036f, 0.0075f, 0.022f}, 0x1D2025);
     for (int i = 0; i < 4; ++i) {
         b.part({0.0f, -0.0435f, 0.095f + 0.0042f * static_cast<float>(i)}, {0.0372f, 0.0068f, 0.0014f}, BLACK,
                Mat4{}, InstanceKind::Normal);

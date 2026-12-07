@@ -81,14 +81,13 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
            Shape::Box);
 
     // Ambidextrous safety/fire-selector levers & characteristic RED fire-mode markings
-    const bool triggerConversion = parts.model(Slot::Trigger) == "trigger_conversion";
     for (float side : {-1.0f, 1.0f}) {
         // Rear safety lever above grip
         b.cylinderX({side * 0.0215f, 0.039f, -0.072f}, 0.0085f, 0.0035f, DARK);
         b.steel({side * 0.0228f, 0.039f, -0.062f}, {0.0032f, 0.0052f, 0.020f}, DARK);
         // Front fire-selector lever behind ejection port
-        b.cylinderX({side * 0.0220f, 0.040f, 0.044f}, 0.0088f, 0.0036f, triggerConversion ? YELLOW : DARK);
-        b.steel({side * 0.0230f, 0.040f, 0.035f}, {0.0034f, 0.0050f, 0.018f}, triggerConversion ? YELLOW : DARK);
+        b.cylinderX({side * 0.0220f, 0.040f, 0.044f}, 0.0088f, 0.0036f, DARK);
+        b.steel({side * 0.0230f, 0.040f, 0.035f}, {0.0034f, 0.0050f, 0.018f}, DARK);
         // Fine red fire-mode dots/bars (semi / burst / full-auto)
         b.part({side * 0.0220f, 0.030f, 0.024f}, {0.0014f, 0.0022f, 0.0036f}, 0xDC2E24, Mat4{}, InstanceKind::Normal);
         b.part({side * 0.0220f, 0.030f, 0.030f}, {0.0014f, 0.0022f, 0.0036f}, 0xDC2E24, Mat4{}, InstanceKind::Normal);
@@ -220,10 +219,10 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     b.strut({0.0f, -0.022f, -0.022f}, {0.0f, -0.010f, 0.010f}, 0.014f, 0.006f, polymer,
             InstanceKind::WeaponPolymer);
     b.cylinderX({0.0f, -0.022f, -0.022f}, 0.0065f, 0.014f, polymer, InstanceKind::WeaponPolymer);
-    const bool matchTrigger = parts.model(Slot::Trigger) == "match_trigger";
-    b.steel({0.0f, 0.010f, -0.024f}, {0.006f, 0.028f, 0.007f}, matchTrigger ? 0xC43A2E : DARK, rotationX(-0.24f));
-    if (matchTrigger) {
-        b.cylinderX({-0.0222f, 0.028f, -0.024f}, 0.010f, 0.0035f, 0xC8372B);
+    const unsigned int triggerAccent = triggerAccentColor(parts.model(Slot::Trigger));
+    b.steel({0.0f, 0.010f, -0.024f}, {0.006f, 0.028f, 0.007f}, triggerAccent ? triggerAccent : DARK, rotationX(-0.24f));
+    if (triggerAccent) {
+        b.cylinderX({-0.0222f, 0.028f, -0.024f}, 0.010f, 0.0035f, triggerAccent);
     }
 
     // --- 4) Short low-bore barrel with muzzle threads (aligned with Super-V) -

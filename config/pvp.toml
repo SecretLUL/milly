@@ -31,6 +31,7 @@ sniper_limb_damage    = 78.0
 crossbow_body_damage  = 105.0
 crossbow_limb_damage  = 75.0
 shotgun_pellet_factor = 0.72
+akimbo_damage_factor  = 0.75
 frag_damage           = 115.0
 c4_damage             = 130.0
 molotov_dps_factor    = 0.85

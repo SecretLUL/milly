@@ -151,6 +151,7 @@ private:
     double serverClockOffset_ = 0.0;
     std::uint32_t lastWeaponActionSeq_ = 0;
     std::uint32_t lastShotSeq_ = 0;
+    std::uint32_t lastShotLeftSeq_ = 0;
     bool wasReloading_ = false;
     std::array<PredictionPoint, 128> prediction_{};
     std::deque<ClientInputEntry> inputHistory_;

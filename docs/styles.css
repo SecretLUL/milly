@@ -916,6 +916,11 @@ button {
   font-weight: 600;
 }
 
+.changelog-bullets em {
+  font-style: italic;
+  color: var(--text);
+}
+
 .changelog-bullets code {
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 0.9em;
@@ -923,6 +928,10 @@ button {
   background: var(--surface);
   border: 1px solid var(--line);
   color: var(--accent-light);
+}
+
+.changelog-bullets strong code {
+  font-weight: 700;
 }
 
 /* --- Getting Started / Download --- */

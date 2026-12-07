@@ -226,12 +226,13 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     metalWedge({0.0f, -0.0055f, 0.073f}, {0.0160f, 0.0095f, 0.012f}, metalMid, rotationX(PI)); // front transition
     metalWedge({0.0f, -0.0325f, 0.009f}, {0.0160f, 0.0080f, 0.012f}, metalMid, rotationZ(PI)); // grip transition
 
-    // Curved black trigger (match trigger red anodized)
-    const unsigned int triggerColor = t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : DARK;
+    // Curved black trigger (upgraded trigger anodized accent)
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    const unsigned int triggerColor = triggerAccent ? triggerAccent : DARK;
     b.steel({0.0f, -0.0135f, 0.030f}, {0.0062f, 0.0135f, 0.0062f}, triggerColor, rotationX(-0.14f));
     b.steel({0.0f, -0.0240f, 0.033f}, {0.0062f, 0.0135f, 0.0058f}, triggerColor, rotationX(-0.48f));
-    if (t.model(Slot::Trigger) == "match_trigger") {
-        b.cylinderX({-0.0148f, -0.003f, 0.030f}, 0.0075f, 0.003f, 0xC8372B);
+    if (triggerAccent) {
+        b.cylinderX({-0.0148f, -0.003f, 0.030f}, 0.0075f, 0.003f, triggerAccent);
     }
 
     // Black frame controls (takedown lever, slide catch, magazine release)

@@ -215,6 +215,21 @@ Mat4 workbenchTransform(const WorkbenchView& view, WeaponClass wClass) {
     return workbenchTransformWithProfile(view, wClass, activeStageProfile(view));
 }
 
+// Relative transform of the second weapon when Akimbo is equipped/previewed on the workbench.
+// Transitions smoothly between resting side-by-side on the mat (free = 0) and staggered twin showcase (free = 1).
+Mat4 akimboTwinLocalTransform(WeaponClass wClass, float freeRatio, bool tableTowardFront = false) {
+    const float free = std::clamp(freeRatio, 0.0f, 1.0f);
+    const bool pistol = isPistol(wClass);
+    const float ySign = tableTowardFront ? -1.0f : 1.0f;
+    const Vec3 tableOff = pistol ? Vec3{0.0f, ySign * 0.135f, 0.030f} : Vec3{0.0f, ySign * 0.195f, 0.040f};
+    const Vec3 floatOff = pistol ? Vec3{0.072f, 0.038f, -0.026f} : Vec3{0.122f, 0.056f, -0.038f};
+    const Vec3 off = lerp(tableOff, floatOff, free);
+    const float tableAngle = (pistol ? 0.16f : 0.10f) * ySign * (1.0f - free);
+    const float floatYaw = (pistol ? -0.08f : -0.06f) * free;
+    const float floatRoll = (pistol ? 0.06f : 0.05f) * free;
+    return translation(off) * rotationY(floatYaw) * rotationZ(floatRoll) * rotationX(tableAngle);
+}
+
 // Shared cache for the current workbench weapon model (used by buildWorkbenchFrame & projectWorkbenchSlots).
 const WeaponModel& workbenchModelCache(const Values& values, const Build& build, WeaponClass wClass) {
     static WeaponModel model;
@@ -535,28 +550,36 @@ WorkbenchProjection projectWorkbenchSlots(const Values& values, const Build& bui
     const Vec3 camFwd{camTransform.m[8], camTransform.m[9], camTransform.m[10]};
     const Mat4 transform = workbenchTransform(view, wClass);
     const WeaponModel& model = workbenchModelCache(values, build, wClass);
+    const bool akimbo = isAkimboBuild(values, build, wClass);
+    const float free = 1.0f - workbenchTableRatio(view);
 
     float minX = 1.0e9f, maxX = -1.0e9f, minY = 1.0e9f, maxY = -1.0e9f;
     bool any = false;
-    for (const WeaponPart& q : model.parts) {
-        const Mat4 worldM = transform * q.transform;
-        for (float sx : {-0.5f, 0.5f}) {
-            for (float sy : {-0.5f, 0.5f}) {
-                for (float sz : {-0.5f, 0.5f}) {
-                    const Vec3 corner = transformPoint(worldM, {sx, sy, sz});
-                    float nx = 0.0f, ny = 0.0f;
-                    if (projectPoint(out.camera, aspectRatio, corner, &nx, &ny)) {
-                        const float px = nx * w;
-                        const float py = ny * h;
-                        minX = std::min(minX, px);
-                        maxX = std::max(maxX, px);
-                        minY = std::min(minY, py);
-                        maxY = std::max(maxY, py);
-                        any = true;
+    auto accumulateBounds = [&](const Mat4& baseTransform) {
+        for (const WeaponPart& q : model.parts) {
+            const Mat4 worldM = baseTransform * q.transform;
+            for (float sx : {-0.5f, 0.5f}) {
+                for (float sy : {-0.5f, 0.5f}) {
+                    for (float sz : {-0.5f, 0.5f}) {
+                        const Vec3 corner = transformPoint(worldM, {sx, sy, sz});
+                        float nx = 0.0f, ny = 0.0f;
+                        if (projectPoint(out.camera, aspectRatio, corner, &nx, &ny)) {
+                            const float px = nx * w;
+                            const float py = ny * h;
+                            minX = std::min(minX, px);
+                            maxX = std::max(maxX, px);
+                            minY = std::min(minY, py);
+                            maxY = std::max(maxY, py);
+                            any = true;
+                        }
                     }
                 }
             }
         }
+    };
+    accumulateBounds(transform);
+    if (akimbo) {
+        accumulateBounds(transform * akimboTwinLocalTransform(wClass, free));
     }
     if (any) {
         out.hasWeaponBounds = true;
@@ -648,14 +671,14 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
         if (fade <= 0.02f) frame.world.push_back(makeInstance(transform, color, kind, shape));
         else frame.world.push_back(makeFadedInstance(transform, color, fade, shape));
     };
-    auto addWeapon = [&](WeaponClass wClass, const Build& build, const Mat4& transform, float fade,
-                         bool isFocus = false) -> int {
+    auto addSingleWeapon = [&](WeaponClass wClass, const Build& build, const Mat4& transform, float fade,
+                               bool useLiveCharm) -> int {
         if (fade >= 0.98f) return 0;
         const WeaponModel& model = idleWeaponModel(values, build, wClass);
         Mat4 charmDelta{};
         const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
         if (hasCharm) {
-            if (isFocus && h > 0.01f) {
+            if (useLiveCharm) {
                 charmDelta = updateWorkbenchCharm(wClass, build.in(Slot::Charm), transform, model, view);
             } else {
                 CharmPendulum staticRest;
@@ -671,6 +694,15 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
         }
         return static_cast<int>(model.parts.size());
     };
+    auto addWeapon = [&](WeaponClass wClass, const Build& build, const Mat4& transform, float fade,
+                         bool isFocus = false, bool tableTowardFront = false) -> int {
+        int total = addSingleWeapon(wClass, build, transform, fade, isFocus && h > 0.01f);
+        if (isAkimboBuild(values, build, wClass)) {
+            const Mat4 twinTransform = transform * akimboTwinLocalTransform(wClass, isFocus ? h : 0.0f, tableTowardFront);
+            total += addSingleWeapon(wClass, build, twinTransform, fade, false);
+        }
+        return total;
+    };
 
     bool focusDrawn = false;
 
@@ -681,7 +713,7 @@ TableLoadoutCounts addTableLoadout(SceneFrame& frame, const Values& values, cons
                                                       {-0.20f, WORKBENCH_MAT_TOP + 0.045f, -2.36f}, 0.06f);
     const std::size_t beforePrim = frame.world.size();
     const Build& buildPrim = (primaryFocus && focusBuildOverride) ? *focusBuildOverride : loadout.buildOf(primary);
-    counts.primary = addWeapon(primary, buildPrim, primaryTransform, primaryFocus ? 0.0f : h, primaryFocus);
+    counts.primary = addWeapon(primary, buildPrim, primaryTransform, primaryFocus ? 0.0f : h, primaryFocus, true);
     if (primaryFocus && frame.world.size() > beforePrim && invert(primaryTransform, &frame.effects.weaponInvWorld)) {
         frame.effects.weaponPatternWorld = true;
     }
@@ -956,17 +988,30 @@ void buildWorkbenchFrame(const Values& values, const Build& build, const Workben
         const WeaponModel& model = workbenchModelCache(values, build, wClass);
         const Mat4 transform = workbenchTransformWithProfile(view, wClass, profile);
         if (invert(transform, &frame.effects.weaponInvWorld)) frame.effects.weaponPatternWorld = true;
-        Mat4 charmDelta{};
-        const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
-        if (hasCharm) {
-            charmDelta = updateWorkbenchCharm(wClass, build.in(Slot::Charm), transform, model, view);
-        }
-        for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
-            const WeaponPart& q = model.parts[qi];
-            const bool isCharmPart = hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd;
-            frame.world.push_back(
-                makeInstance(isCharmPart ? (transform * charmDelta * q.transform) : (transform * q.transform), q.color,
-                             q.kind, q.shape));
+        auto pushShowcaseWeapon = [&](const Mat4& weaponM, bool useLiveCharm) {
+            Mat4 charmDelta{};
+            const bool hasCharm = model.hasCharm && model.charmPartEnd > model.charmPartBegin;
+            if (hasCharm) {
+                if (useLiveCharm) {
+                    charmDelta = updateWorkbenchCharm(wClass, build.in(Slot::Charm), weaponM, model, view);
+                } else {
+                    CharmPendulum staticRest;
+                    staticRest.settle(weaponM, model.charmPivot, model.charmOutward);
+                    charmDelta = staticRest.localTransform(weaponM, model.charmPivot);
+                }
+            }
+            for (std::size_t qi = 0; qi < model.parts.size(); ++qi) {
+                const WeaponPart& q = model.parts[qi];
+                const bool isCharmPart = hasCharm && qi >= model.charmPartBegin && qi < model.charmPartEnd;
+                frame.world.push_back(
+                    makeInstance(isCharmPart ? (weaponM * charmDelta * q.transform) : (weaponM * q.transform), q.color,
+                                 q.kind, q.shape));
+            }
+        };
+        pushShowcaseWeapon(transform, true);
+        if (isAkimboBuild(values, build, wClass)) {
+            const Mat4 twinTransform = transform * akimboTwinLocalTransform(wClass, 1.0f - tableRatio);
+            pushShowcaseWeapon(twinTransform, false);
         }
     }
     addWorkshopCeilingLamp(frame, profile);

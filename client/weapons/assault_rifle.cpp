@@ -195,7 +195,7 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     if (pose.magRemoved) model.parts.resize(beforeMag);
     if (t.has(Slot::Ammo)) {
         const unsigned int color = t.colorOf(Slot::Ammo, 0xC8A23C);
-        if (!pose.magRemoved) {
+        if (!pose.magRemoved && mag != "drum") {
             if (useStick9mm) {
                 b.polymer(Vec3{0.0f, magBottom + 0.024f, 0.039f}, {0.024f, 0.011f, 0.036f}, color, rotationX(-0.04f));
             } else {

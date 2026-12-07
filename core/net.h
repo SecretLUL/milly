@@ -56,7 +56,13 @@ namespace milly {
 //      KILLSTREAK_COUNT = 9, Friendly K9 pack in PacketFieldKsWorld bit 4).
 // v23 (07.12.2026): Teammate reload sync (bit 4 of teammate slot byte + conditional 1-byte reloadRatio when reloading;
 //      0 extra bytes when idle).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 23;
+// v24 (07.12.2026): Akimbo dual-wielding sync:
+//      - Own/spectator WeaponState: reloading byte carries akimbo flag (bit 1) + akimboReloadMask (bits 2..3);
+//        conditional ammoLeft (i16) + muzzleFlashLeft (u8) + shotNumberLeft (uvar) ONLY when akimbo == true
+//        (0 extra bytes for all non-Akimbo weapons).
+//      - Teammates / 1v1 PvP opponent: slot byte bit 5 flags akimbo; when akimbo == true (no ADS), the low 4 bits
+//        of the ads/flash byte carry muzzleFlashLeft (0 extra bytes for both non-Akimbo and Akimbo).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 24;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

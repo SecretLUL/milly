@@ -134,6 +134,7 @@ const ChangeName CHANGE_NAMES[] = {
     {"helm_durchschlag", "workbench_delta.penetrates_helmets", "Penetrates helmets"},
     {"ohne_pumpe", "workbench_delta.fires_without_pumping", "Fires without pumping"},
     {"trommel_nachladen", "workbench_delta.loads_everything_at_once", "Loads everything at once"},
+    {"akimbo", "workbench_delta.akimbo", "Dual-Wield / No ADS"},
 };
 
 const char* changeName(const char* id) {

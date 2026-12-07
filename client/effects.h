@@ -107,6 +107,7 @@ public:
     int xpChain() const { return xpChain_; }
     double xpChainLast() const { return xpChainLast_; }
     double plateBreakTime() const { return plateBreakTime_; }
+    double fireModeSwitchTime() const { return fireModeSwitchTime_; }
 
     int holes() const { return static_cast<int>(holes_.size()); }
     int particles() const { return static_cast<int>(particles_.size()); }
@@ -241,9 +242,11 @@ public:
     };
 
 private:
-    void spawnMagazine(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time);
+    void spawnMagazine(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time,
+                       bool leftHand = false);
     void spawnImpact(const World& world, Vec3 pos, Vec3 normal, Vec3 dir, float strength, bool exitHole, double time);
-    void spawnCasing(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time);
+    void spawnCasing(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time,
+                     bool leftHand = false);
     void spawnEnemyHit(const World& world, Vec3 pos, Vec3 dir, float strength, int kind, int blood, double time);
     void spawnBloodDecal(const Mat4& basis, float width, float length, float rotation, float growTime, bool star, double start);
     void spawnExplosion(const World& world, Vec3 pos, float radius, int source, double time);
@@ -286,6 +289,8 @@ private:
     std::vector<EffectSound> sounds_;
     float lastReloadRatio_ = -1.0f;
     int lastReloadClass_ = -1;
+    bool reloadIsAkimbo_ = false;
+    std::uint8_t reloadAkimboMask_ = 0;
     std::vector<Plume> fire_;
     std::vector<Plume> smoke_;
     std::vector<Plume> scorches_;
@@ -299,6 +304,7 @@ private:
     int xpChain_ = 0;
     double xpChainLast_ = -100.0;
     double plateBreakTime_ = -100.0;
+    double fireModeSwitchTime_ = -100.0;
     std::vector<float> wasBurning_;
     std::vector<double> afterburnUntil_;
     struct JuggernautEffect {
@@ -310,9 +316,12 @@ private:
     };
     std::vector<JuggernautEffect> juggernauts_;
     float heat_ = 0.0f;
+    float heatLeft_ = 0.0f;
     int heatClass_ = -1;
     double lastShot_ = -10.0;
+    double lastShotLeft_ = -10.0;
     float barrelSmokeRem_ = 0.0f;
+    float barrelSmokeRemLeft_ = 0.0f;
 };
 
 } // namespace milly

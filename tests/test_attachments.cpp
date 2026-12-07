@@ -5,6 +5,7 @@
 #include "helpers.h"
 #include "core/build.h"
 #include "core/bot.h"
+#include "core/progress.h"
 #include "core/world.h"
 
 #include <algorithm>
@@ -104,11 +105,12 @@ RecoilMeasure measureRecoil(const Build& build, std::uint32_t extraButtons = 0, 
     Game game(buildEmptyMap(), values, 1, loadoutWith(weaponClass, build));
     REQUIRE(equipWeapon(game, weaponClass));
     runTicks(game, extraButtons, preTicks);
-    for (int tick = 0; game.state().weapon.shotNumber < 6 && tick < 3000; ++tick) {
+    for (int tick = 0; (game.state().weapon.shotNumber + game.state().weapon.shotNumberLeft) < 6 && tick < 3000; ++tick) {
         game.step({fireButton(game, tick) | extraButtons, 0.0f, 0.0f});
     }
     runTicks(game, extraButtons, 18); // last impulse arrives
-    return {game.state().player.recoilPitch, -game.state().player.recoilYaw};
+    const float side = game.weapon().akimbo ? game.state().player.recoilYaw : -game.state().player.recoilYaw;
+    return {game.state().player.recoilPitch, side};
 }
 
 // Shots in three seconds of sustained fire (or fast clicking).
@@ -167,7 +169,7 @@ int measureSprintToFire(const Build& build, WeaponClass weaponClass = WeaponClas
     REQUIRE(equipWeapon(game, weaponClass));
     runTicks(game, BTN_FORWARD | BTN_SPRINT, 90);
     int ticks = 0;
-    while (game.state().weapon.shotNumber == 0 && ticks < 2000) {
+    while ((game.state().weapon.shotNumber + game.state().weapon.shotNumberLeft) == 0 && ticks < 2000) {
         game.step({BTN_FORWARD | BTN_SPRINT | BTN_FIRE, 0.0f, 0.0f});
         ++ticks;
     }
@@ -206,10 +208,10 @@ float weightFactor(float perKg, float weight) {
 // The config file
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Attachments: file contains 43 parts plus cosmetics across all 13 slots for assault rifle") {
+TEST_CASE("Attachments: file contains 44 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 43 parts (incl. 7 lightweight & mobility parts + 2 conversion kits), 53 camos, 10 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 106);
+    // 44 parts (incl. 7 lightweight & mobility parts, 3 triggers, 2 conversion kits), 53 camos, 10 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 107);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
@@ -222,7 +224,7 @@ TEST_CASE("Attachments: file contains 43 parts plus cosmetics across all 13 slot
     CHECK(perSlot[Slot::Stock] == 4);
     CHECK(perSlot[Slot::Grip] == 3);
     CHECK(perSlot[Slot::SideRail] == 3);
-    CHECK(perSlot[Slot::Trigger] == 2);
+    CHECK(perSlot[Slot::Trigger] == 3);
     CHECK(perSlot[Slot::ConversionKit] == 2);
     CHECK(perSlot[Slot::Cosmetic] == 53);
     CHECK(perSlot[Slot::Charm] == 10);
@@ -235,23 +237,25 @@ TEST_CASE("Attachments: file contains 43 parts plus cosmetics across all 13 slot
     }
 }
 
-TEST_CASE("Attachments: SMG 39, Shotgun 34, and Pistol 25 parts (plus cosmetics)") {
+TEST_CASE("Attachments: SMG 41, Shotgun 36, and Pistol 27 parts (plus cosmetics)") {
     const Values& values = *baseValues();
     auto withoutCosmetics = [&](WeaponClass k) {
         int n = 0;
         for (const AttachmentValues* a : partsFor(values, k)) n += isCosmeticSlot(a->slot) ? 0 : 1;
         return n;
     };
-    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 43);
-    CHECK(withoutCosmetics(WeaponClass::Smg) == 39);
-    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 34);
-    CHECK(withoutCosmetics(WeaponClass::Pistol) == 25);
+    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 44);
+    CHECK(withoutCosmetics(WeaponClass::Smg) == 41);
+    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 36);
+    CHECK(withoutCosmetics(WeaponClass::Pistol) == 27);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
         CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 63);
     }
-    // Pistol has no underbarrel slot; shotgun has no fire mode conversion.
+    // Pistol has no underbarrel slot; fire_mode_conversion has been removed completely.
     CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
-    CHECK(findAttachment(values, "fire_mode_conversion", WeaponClass::Shotgun) == nullptr);
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        CHECK(findAttachment(values, "fire_mode_conversion", static_cast<WeaponClass>(i)) == nullptr);
+    }
     CHECK(findAttachment(values, "scope_8x", WeaponClass::Smg) == nullptr);
     CHECK(findAttachment(values, "bipod", WeaponClass::Smg) == nullptr);
     CHECK(findAttachment(values, "grenade_launcher", WeaponClass::Smg) == nullptr);
@@ -262,11 +266,13 @@ TEST_CASE("Attachments: SMG 39, Shotgun 34, and Pistol 25 parts (plus cosmetics)
         CHECK(findAttachment(values, id, WeaponClass::Shotgun) != nullptr);
         CHECK(findAttachment(values, id, WeaponClass::AssaultRifle) == nullptr);
     }
-    for (const char* id : {"shoulder_stock", "full_auto_conversion", "carbine_kit"}) {
+    for (const char* id : {"shoulder_stock", "carbine_kit"}) {
         CAPTURE(id);
         CHECK(findAttachment(values, id, WeaponClass::Pistol) != nullptr);
         CHECK(findAttachment(values, id, WeaponClass::AssaultRifle) == nullptr);
     }
+    CHECK(findAttachment(values, "full_auto_conversion", WeaponClass::Pistol) == nullptr);
+    CHECK(findAttachment(values, "full_auto_conversion", WeaponClass::Dmr) != nullptr);
     // Per-weapon overrides (subsections like [mag_extended.smg]) take effect.
     CHECK(part(values, "mag_extended", WeaponClass::Smg).magazine != part(values, "mag_extended").magazine);
     CHECK(part(values, "mag_extended", WeaponClass::Pistol).magazine != part(values, "mag_extended").magazine);
@@ -327,7 +333,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 107);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 108);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
@@ -430,7 +436,14 @@ int checkAllParts(WeaponClass weaponClass) {
         if (a.adsTime != 0.0f || a.weightKg != 0.0f) {
             const float time = base.adsTime * (1.0f + a.adsTime) * weightFactor(gw.adsTimePerKg, a.weightKg);
             CHECK(w.adsTime == doctest::Approx(time));
-            CHECK(std::abs(measureAds(build, weaponClass) - seconds(time)) <= 1);
+            if (a.akimbo) {
+                Game g(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+                REQUIRE(equipWeapon(g, weaponClass));
+                runTicks(g, BTN_AIM, 20);
+                CHECK(g.state().player.adsRatio == doctest::Approx(0.0f));
+            } else {
+                CHECK(std::abs(measureAds(build, weaponClass) - seconds(time)) <= 1);
+            }
             ++checked;
         }
         if (a.sprintToFire != 0.0f || a.weightKg != 0.0f) {
@@ -452,8 +465,10 @@ int checkAllParts(WeaponClass weaponClass) {
             REQUIRE(equipWeapon(game, weaponClass));
             runTicks(game, 0, 5);
             CHECK(game.state().weapon.spreadDeg == doctest::Approx(base.hipSpread * (1.0f + a.hipSpread)));
-            runTicks(game, BTN_AIM, seconds(w.adsTime) + 3);
-            CHECK(game.state().weapon.spreadDeg == doctest::Approx(base.adsSpread * (1.0f + a.adsSpread)));
+            if (!a.akimbo) {
+                runTicks(game, BTN_AIM, seconds(w.adsTime) + 3);
+                CHECK(game.state().weapon.spreadDeg == doctest::Approx(base.adsSpread * (1.0f + a.adsSpread)));
+            }
             ++checked;
         }
         if (a.damage != 0.0f || a.damageUnarmored != 0.0f || a.damageArmored != 0.0f) {
@@ -542,7 +557,7 @@ TEST_CASE("Weight: all slots equipped simultaneously, weapon becomes heavy and s
     const Values& values = *baseValues();
     const Build full = buildWith(values, {"scope_4x", "silencer", "barrel_heavy", "grenade_launcher", "mag_drum",
                                                 "armor_piercing", "stock_heavy", "grip_ergonomic", "laser",
-                                                "fire_mode_conversion", "caliber_conversion", "camo_olive", "charm_crosshair"});
+                                                "precision_trigger", "caliber_conversion", "camo_olive", "charm_crosshair"});
     CHECK(full.count() == SLOT_COUNT);
     const WeaponValues naked = computeWeapon(values, Build{});
     const WeaponValues w = computeWeapon(values, full);
@@ -720,9 +735,9 @@ TEST_CASE("Workbench: stat bars change with every part that has an effect") {
             CHECK(kz.value >= kz.min);
             CHECK(kz.value <= kz.max);
         }
-        // Parts that only change behavior (e.g. laser beam, fire modes) or cosmetics
+        // Parts that only change behavior (e.g. shell holder) or cosmetics
         // do not move any bar; all others must move at least one.
-        const bool behaviorOnly = isCosmeticSlot(a.slot) || a.id == "fire_mode_conversion" || a.id == "shell_holder";
+        const bool behaviorOnly = isCosmeticSlot(a.slot) || a.id == "shell_holder";
         if (!behaviorOnly) CHECK(changed >= 1);
     }
 
@@ -910,26 +925,34 @@ TEST_CASE("Bipod: deployed while standing when aiming in front of a ledge (shoot
     CHECK_FALSE(game.state().weapon.bipodDeployed);
 }
 
-TEST_CASE("Fire mode conversion: key V cycles full-auto, 3-round burst, and semi-auto") {
+TEST_CASE("Fire modes: M4A1 natively cycles full-auto, 3-round burst, and semi-auto with balancing") {
     const Values& values = *baseValues();
-    const AttachmentValues& conv = part(values, "fire_mode_conversion");
-    const Build build = buildWith(values, {"fire_mode_conversion"});
 
-    // Without the conversion, V does nothing.
+    // Fixed-mode weapons ignore V (e.g. Remington 870).
     {
-        Game game(buildEmptyMap(), baseValues(), 1);
+        Loadout l;
+        l.primary = WeaponClass::Shotgun;
+        Game game(buildEmptyMap(), baseValues(), 1, l);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
         game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
-        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
         CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
     }
 
-    Game game(buildEmptyMap(), baseValues(), 1, build);
+    // Stock M4A1 starts in Full-Auto and cycles Auto -> 3-Round Burst -> Semi-Auto -> Auto.
+    Game game(buildEmptyMap(), baseValues(), 1);
+    CHECK(game.weapon().canSwitchFireMode());
     CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
 
-    // --- 3-round burst: a short click fires exactly three shots ---
+    // --- 3-round burst: a short click fires exactly three shots at normal weapon RPM, followed by a burst pause ---
     game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
     CHECK(countEvents(game, EventKind::FireModeSwitch) == 1);
     CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
+    bool switchHasBurstValue = false;
+    for (const Event& e : game.events()) {
+        if (e.kind == EventKind::FireModeSwitch && e.value == FIRE_MODE_BURST) switchHasBurstValue = true;
+    }
+    CHECK(switchHasBurstValue);
     game.step({0, 0.0f, 0.0f});
     std::vector<double> times;
     for (int t = 0; t < 60; ++t) {
@@ -939,11 +962,30 @@ TEST_CASE("Fire mode conversion: key V cycles full-auto, 3-round burst, and semi
         }
     }
     REQUIRE(times.size() == 3);
-    // In burst mode the weapon fires faster than full-auto.
-    const double interval = 60.0 / (values.assaultRifle.fireRate * (1.0f + conv.burstFireRate));
-    CHECK(times[1] - times[0] == doctest::Approx(interval).epsilon(0.001));
-    CHECK(times[2] - times[1] == doctest::Approx(interval).epsilon(0.001));
-    CHECK(conv.burstFireRate > 0.0f);
+    // Normal 3-round burst uses the weapon's normal fire rate (no free DPS boost).
+    const double interval = 60.0 / values.assaultRifle.fireRate;
+    CHECK(times[1] - times[0] == doctest::Approx(interval).epsilon(0.002));
+    CHECK(times[2] - times[1] == doctest::Approx(interval).epsilon(0.002));
+    // Verify a pause between two consecutive bursts (> normal shot interval).
+    {
+        Game gPause(buildEmptyMap(), baseValues(), 1);
+        gPause.step({BTN_FIRE_MODE, 0.0f, 0.0f}); // -> Burst
+        gPause.step({0, 0.0f, 0.0f});
+        std::vector<double> burstTimes;
+        for (int t = 0; t < 60; ++t) {
+            // Tap on tick 0, then tap rapidly every other tick to trigger burst 2 as soon as allowed.
+            const std::uint32_t btn = (t == 0 || (t >= 10 && (t % 2) == 0)) ? static_cast<std::uint32_t>(BTN_FIRE) : 0u;
+            gPause.step({btn, 0.0f, 0.0f});
+            for (const Event& e : gPause.events()) {
+                if (e.kind == EventKind::Shot) burstTimes.push_back(t * TICK_DURATION + e.delay);
+            }
+            if (burstTimes.size() >= 4) break;
+        }
+        REQUIRE(burstTimes.size() >= 4);
+        const double gapBetweenBursts = burstTimes[3] - burstTimes[2];
+        CHECK(gapBetweenBursts >= interval * values.fireModes.burstPauseFactor - 0.02);
+        CHECK(gapBetweenBursts > interval * 1.5);
+    }
     // Holding the button still fires only one burst.
     int before = game.state().weapon.shotNumber;
     runTicks(game, BTN_FIRE, 60);
@@ -1711,7 +1753,7 @@ TEST_CASE("Recording: weapon build and workbench changes are recorded") {
 TEST_CASE("Bot: fights on shooting range with full build, uses underbarrel and fire modes, bit-identical") {
     const auto values = loadTestValues();
     const Build build = buildWith(*values, {"scope_2_5x", "muzzle_brake", "barrel_long", "grenade_launcher", "mag_extended",
-                                                  "incendiary", "stock_heavy", "grip_tape", "laser", "fire_mode_conversion",
+                                                  "incendiary", "stock_heavy", "grip_tape", "laser", "match_trigger",
                                                   "caliber_conversion", "camo_urban"});
     const Recording rec = generateCombatRecording(values, 2026, 3000, "range", build);
     CHECK(rec.scene == "range");
@@ -1778,17 +1820,22 @@ TEST_CASE("Conversion Kits: all 15 single-kit weapons now have 2 distinct kits w
     for (const KitSpec& spec : expectedKits) {
         CAPTURE(weaponId(spec.wc));
         CAPTURE(spec.id);
-        CHECK(conversionCount(spec.wc) == 2);
+        // DMR has full_auto_conversion (3); Akimbo weapons (Smg, P90, Vector, Pistol, Deagle) also have 3; others have 2.
+        const bool hasThirdKit = spec.wc == WeaponClass::Dmr || spec.wc == WeaponClass::Smg ||
+                                 spec.wc == WeaponClass::P90 || spec.wc == WeaponClass::Vector ||
+                                 spec.wc == WeaponClass::Pistol || spec.wc == WeaponClass::Deagle;
+        const int expectedCount = hasThirdKit ? 3 : 2;
+        CHECK(conversionCount(spec.wc) == expectedCount);
         const AttachmentValues* kit = findAttachment(values, spec.id, spec.wc);
         REQUIRE(kit != nullptr);
         CHECK(kit->slot == Slot::ConversionKit);
         CHECK(hasAdvantage(*kit));
         CHECK_FALSE(kit->model.empty());
     }
-    // Untouched weapons retain their exact conversion counts.
+    // Untouched weapons retain their exact conversion counts (Revolver gained Akimbo -> 3).
     CHECK(conversionCount(WeaponClass::Aa12) == 0);
     CHECK(conversionCount(WeaponClass::Sniper) == 2);
-    CHECK(conversionCount(WeaponClass::Revolver) == 2);
+    CHECK(conversionCount(WeaponClass::Revolver) == 3);
 
     // 1. M4A1 9mm SMG: 32-rd mag, faster RPM, less recoil, lighter.
     {
@@ -1851,18 +1898,39 @@ TEST_CASE("Conversion Kits: all 15 single-kit weapons now have 2 distinct kits w
         CHECK(suppressedShot);
     }
 
-    // 5. KRISS Vector SDP 2-Round Hyper-Burst: starts in burst mode and fires exactly 2 rounds per click.
+    // 5. KRISS Vector SDP 2-Round Hyper-Burst: starts in 2-round burst, toggles Burst <-> Semi only (no Auto),
+    // keeps +65% burst fire rate and burst pause.
     {
         const Build b = buildWith(values, {"conv_vector_burst"}, WeaponClass::Vector);
         const WeaponValues kit = computeWeapon(values, b, WeaponClass::Vector);
         CHECK(kit.forceBurst);
         CHECK(kit.burstCount == 2);
+        CHECK(kit.burstFireRateFactor == doctest::Approx(1.65f));
+        CHECK(kit.canSwitchFireMode());
+        CHECK(kit.fireModeCount == 2);
+        CHECK(kit.defaultFireMode() == FIRE_MODE_BURST);
+        CHECK_FALSE(kit.hasFireMode(FIRE_MODE_AUTO));
+        CHECK(kit.hasFireMode(FIRE_MODE_BURST));
+        CHECK(kit.hasFireMode(FIRE_MODE_SEMI));
         Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Vector, b));
         REQUIRE(equipWeapon(game, WeaponClass::Vector));
         CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
-        game.step({BTN_FIRE, 0.0f, 0.0f});
-        runTicks(game, 0, 12); // release trigger: 2-round hyper-burst completes cleanly
-        CHECK(game.state().weapon.shotNumber == 2);
+        std::vector<double> shotTimes;
+        for (int t = 0; t < 20; ++t) {
+            game.step({t == 0 ? static_cast<std::uint32_t>(BTN_FIRE) : 0u, 0.0f, 0.0f});
+            for (const Event& e : game.events()) {
+                if (e.kind == EventKind::Shot) shotTimes.push_back(t * TICK_DURATION + e.delay);
+            }
+        }
+        REQUIRE(shotTimes.size() == 2);
+        const double expectedInterval = 60.0 / (kit.fireRate * kit.burstFireRateFactor);
+        CHECK(shotTimes[1] - shotTimes[0] == doctest::Approx(expectedInterval).epsilon(0.002));
+        // V cycles Burst -> Semi -> Burst (never Auto).
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step({0, 0.0f, 0.0f});
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
     }
 
     // 6. Remington 870 Rifled Slug Master: 1 slug, helmet penetration, higher head factor, long range.
@@ -1933,4 +2001,438 @@ TEST_CASE("Conversion Kits: all 15 single-kit weapons now have 2 distinct kits w
         CHECK(kit.burnDuration >= 6.0f);
         CHECK(kit.explosionRadius > base.explosionRadius * 1.25f);
     }
+}
+
+TEST_CASE("Per-weapon fire modes: all 18 weapons match exact mode lists, start modes, and V cycling") {
+    const Values& values = *baseValues();
+
+    const WeaponClass autoBurstSemi[] = {
+        WeaponClass::AssaultRifle, WeaponClass::ScarH, WeaponClass::Smg, WeaponClass::P90, WeaponClass::Vector,
+    };
+    for (WeaponClass wc : autoBurstSemi) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues w = computeWeapon(values, Build{}, wc);
+        CHECK(w.fireModeCount == 3);
+        CHECK(w.canSwitchFireMode());
+        CHECK(w.fireModes);
+        CHECK(w.defaultFireMode() == FIRE_MODE_AUTO);
+        CHECK(w.nextFireMode(FIRE_MODE_AUTO) == FIRE_MODE_BURST);
+        CHECK(w.nextFireMode(FIRE_MODE_BURST) == FIRE_MODE_SEMI);
+        CHECK(w.nextFireMode(FIRE_MODE_SEMI) == FIRE_MODE_AUTO);
+
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, Build{}));
+        REQUIRE(equipWeapon(game, wc));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
+        CHECK(countEvents(game, EventKind::FireModeSwitch) == 1);
+        game.step({0, 0.0f, 0.0f});
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step({0, 0.0f, 0.0f});
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+    }
+
+    const WeaponClass autoSemi[] = {
+        WeaponClass::AssaultRifleSilenced, WeaponClass::Aa12, WeaponClass::Lmg,
+    };
+    for (WeaponClass wc : autoSemi) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues w = computeWeapon(values, Build{}, wc);
+        CHECK(w.fireModeCount == 2);
+        CHECK(w.canSwitchFireMode());
+        CHECK(w.fireModes);
+        CHECK(w.defaultFireMode() == FIRE_MODE_AUTO);
+        CHECK_FALSE(w.hasFireMode(FIRE_MODE_BURST));
+        CHECK(w.nextFireMode(FIRE_MODE_AUTO) == FIRE_MODE_SEMI);
+        CHECK(w.nextFireMode(FIRE_MODE_SEMI) == FIRE_MODE_AUTO);
+
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, Build{}));
+        REQUIRE(equipWeapon(game, wc));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step({0, 0.0f, 0.0f});
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+    }
+
+    const WeaponClass fixedSemi[] = {
+        WeaponClass::Pistol,   WeaponClass::Dmr,      WeaponClass::Deagle,
+        WeaponClass::Revolver, WeaponClass::Shotgun,  WeaponClass::Sniper,
+        WeaponClass::GrenadeLauncher, WeaponClass::Crossbow, WeaponClass::Rpg,
+    };
+    for (WeaponClass wc : fixedSemi) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues w = computeWeapon(values, Build{}, wc);
+        CHECK(w.fireModeCount == 1);
+        CHECK_FALSE(w.canSwitchFireMode());
+        CHECK_FALSE(w.fireModes);
+        CHECK(w.defaultFireMode() == FIRE_MODE_SEMI);
+
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, Build{}));
+        REQUIRE(equipWeapon(game, wc));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
+    }
+
+    // M2 Flamethrower: fixed Full-Auto (no V toggle).
+    {
+        const WeaponValues w = computeWeapon(values, Build{}, WeaponClass::Flamethrower);
+        CHECK(w.fireModeCount == 1);
+        CHECK_FALSE(w.canSwitchFireMode());
+        CHECK_FALSE(w.fireModes);
+        CHECK(w.defaultFireMode() == FIRE_MODE_AUTO);
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Flamethrower, Build{}));
+        REQUIRE(equipWeapon(game, WeaponClass::Flamethrower));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
+    }
+}
+
+TEST_CASE("Fire mode balancing: burst -15% recoil, switchable semi -15% recoil & -20% ADS spread, fixed semi unchanged") {
+    const Values& values = *baseValues();
+    CHECK(values.fireModes.burstRecoilFactor == doctest::Approx(0.85f));
+    CHECK(values.fireModes.semiRecoilFactor == doctest::Approx(0.85f));
+    CHECK(values.fireModes.semiAdsSpreadFactor == doctest::Approx(0.80f));
+    CHECK(values.fireModes.burstPauseFactor > 1.0f);
+
+    // Measure first-shot recoil pitch on M4A1 in Auto vs Burst vs Semi.
+    auto measureSingleShotPitch = [&](WeaponClass wc, const Build& b, int targetMode) {
+        Game g(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, b));
+        REQUIRE(equipWeapon(g, wc));
+        for (int tries = 0; tries < 4 && g.state().weapon.fireMode != targetMode; ++tries) {
+            g.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+            g.step({0, 0.0f, 0.0f});
+        }
+        REQUIRE(g.state().weapon.fireMode == targetMode);
+        g.step({BTN_FIRE, 0.0f, 0.0f});
+        return g.state().player.recoilPitch;
+    };
+
+    const float autoPitch = measureSingleShotPitch(WeaponClass::AssaultRifle, Build{}, FIRE_MODE_AUTO);
+    const float burstPitch = measureSingleShotPitch(WeaponClass::AssaultRifle, Build{}, FIRE_MODE_BURST);
+    const float semiPitch = measureSingleShotPitch(WeaponClass::AssaultRifle, Build{}, FIRE_MODE_SEMI);
+    CHECK(autoPitch > 0.0f);
+    CHECK(burstPitch == doctest::Approx(autoPitch * values.fireModes.burstRecoilFactor).epsilon(0.01));
+    CHECK(semiPitch == doctest::Approx(autoPitch * values.fireModes.semiRecoilFactor).epsilon(0.01));
+
+    // Measure full-ADS spread on M4A1 (switchable) in Auto vs Burst vs Semi.
+    auto measureFullAdsSpread = [&](const std::shared_ptr<const Values>& vals, WeaponClass wc, const Build& b,
+                                    int targetMode) {
+        Game g(buildEmptyMap(), vals, 1, loadoutWith(wc, b));
+        REQUIRE(equipWeapon(g, wc));
+        for (int tries = 0; tries < 4 && g.state().weapon.fireMode != targetMode; ++tries) {
+            g.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+            g.step({0, 0.0f, 0.0f});
+        }
+        REQUIRE(g.state().weapon.fireMode == targetMode);
+        runTicks(g, BTN_AIM, 30);
+        REQUIRE(g.state().player.adsRatio == doctest::Approx(1.0f));
+        return g.state().weapon.spreadDeg;
+    };
+
+    const float m4AdsAuto = measureFullAdsSpread(baseValues(), WeaponClass::AssaultRifle, Build{}, FIRE_MODE_AUTO);
+    const float m4AdsBurst = measureFullAdsSpread(baseValues(), WeaponClass::AssaultRifle, Build{}, FIRE_MODE_BURST);
+    const float m4AdsSemi = measureFullAdsSpread(baseValues(), WeaponClass::AssaultRifle, Build{}, FIRE_MODE_SEMI);
+    CHECK(m4AdsAuto == doctest::Approx(values.assaultRifle.adsSpread).epsilon(0.001));
+    CHECK(m4AdsBurst == doctest::Approx(values.assaultRifle.adsSpread).epsilon(0.001));
+    CHECK(m4AdsSemi == doctest::Approx(values.assaultRifle.adsSpread * values.fireModes.semiAdsSpreadFactor).epsilon(0.001));
+
+    // Permanently fixed semi-auto weapons (base Glock 17, SCAR-H + SSR) do NOT get the switchable semi ADS bonus.
+    const float glockAds = measureFullAdsSpread(baseValues(), WeaponClass::Pistol, Build{}, FIRE_MODE_SEMI);
+    CHECK(glockAds == doctest::Approx(values.pistol.adsSpread).epsilon(0.001));
+
+    const Build ssrBuild = buildWith(values, {"ssr_conversion"}, WeaponClass::ScarH);
+    const WeaponValues ssrW = computeWeapon(values, ssrBuild, WeaponClass::ScarH);
+    const float ssrAds = measureFullAdsSpread(baseValues(), WeaponClass::ScarH, ssrBuild, FIRE_MODE_SEMI);
+    CHECK(ssrAds == doctest::Approx(ssrW.adsSpread).epsilon(0.001));
+
+    // Glock 17 with Full-Auto Carbine Kit IS switchable -> gets semi ADS spread reduction when switched to Semi.
+    const Build g17FullAuto = buildWith(values, {"carbine_kit"}, WeaponClass::Pistol);
+    const WeaponValues g17FaW = computeWeapon(values, g17FullAuto, WeaponClass::Pistol);
+    const float g17FaAutoAds = measureFullAdsSpread(baseValues(), WeaponClass::Pistol, g17FullAuto, FIRE_MODE_AUTO);
+    const float g17FaSemiAds = measureFullAdsSpread(baseValues(), WeaponClass::Pistol, g17FullAuto, FIRE_MODE_SEMI);
+    CHECK(g17FaAutoAds == doctest::Approx(g17FaW.adsSpread).epsilon(0.001));
+    CHECK(g17FaSemiAds == doctest::Approx(g17FaW.adsSpread * values.fireModes.semiAdsSpreadFactor).epsilon(0.001));
+
+    // Live reload of [fire_modes] updates spread immediately via Game::setValues.
+    {
+        auto custom = valuesWith([](Values& v) { v.fireModes.semiAdsSpreadFactor = 0.50f; });
+        Game g(buildEmptyMap(), baseValues(), 1);
+        g.step({BTN_FIRE_MODE, 0.0f, 0.0f}); // Burst
+        g.step({0, 0.0f, 0.0f});
+        g.step({BTN_FIRE_MODE, 0.0f, 0.0f}); // Semi
+        runTicks(g, BTN_AIM, 30);
+        CHECK(g.state().weapon.spreadDeg == doctest::Approx(values.assaultRifle.adsSpread * 0.80f).epsilon(0.001));
+        g.setValues(custom);
+        g.step({BTN_AIM, 0.0f, 0.0f});
+        CHECK(g.state().weapon.spreadDeg == doctest::Approx(values.assaultRifle.adsSpread * 0.50f).epsilon(0.001));
+    }
+}
+
+TEST_CASE("Save migration: old trigger=full_auto_conversion migrates to conversion slot, fire_mode_conversion dropped") {
+    const Values& values = *baseValues();
+
+    // 1. Free conversion slot -> migrates full_auto_conversion from trigger to carbine_kit on Glock 17 & conversion on SKS.
+    {
+        const std::string text =
+            "current = \"primary=dmr;secondary=pistol;dmr:trigger=full_auto_conversion;"
+            "pistol:trigger=full_auto_conversion;assault_rifle:trigger=fire_mode_conversion\"\n"
+            "slot_1 = \"primary=assault_rifle;assault_rifle:trigger=fire_mode_conversion;"
+            "pistol:trigger=full_auto_conversion,conversion=carbine_kit\"\n";
+        const BuildStore store = buildStoreFromText(text, values);
+
+        CHECK(store.current.buildOf(WeaponClass::Pistol).in(Slot::Trigger).empty());
+        CHECK(store.current.buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) == "carbine_kit");
+
+        CHECK(store.current.buildOf(WeaponClass::Dmr).in(Slot::Trigger).empty());
+        CHECK(store.current.buildOf(WeaponClass::Dmr).in(Slot::ConversionKit) == "full_auto_conversion");
+
+        CHECK(store.current.buildOf(WeaponClass::AssaultRifle).in(Slot::Trigger).empty());
+
+        // 2. Occupied conversion slot (carbine_kit) -> keeps carbine_kit, safely clears trigger.
+        CHECK(store.slots[0].buildOf(WeaponClass::AssaultRifle).in(Slot::Trigger).empty());
+        CHECK(store.slots[0].buildOf(WeaponClass::Pistol).in(Slot::Trigger).empty());
+        CHECK(store.slots[0].buildOf(WeaponClass::Pistol).in(Slot::ConversionKit) == "carbine_kit");
+    }
+
+    // 3. Invalid/obsolete conversion kit + old trigger=full_auto_conversion -> Pass 1 clears invalid kit,
+    //    Pass 2 migrates full_auto_conversion (aliased to carbine_kit on Pistol) into the freed conversion slot.
+    {
+        Build b;
+        b.in(Slot::Trigger) = "full_auto_conversion";
+        b.in(Slot::ConversionKit) = "obsolete_nonexistent_kit";
+        CHECK(sanitize(b, values, WeaponClass::Pistol) == 1);
+        CHECK(b.in(Slot::Trigger).empty());
+        CHECK(b.in(Slot::ConversionKit) == "carbine_kit");
+    }
+
+    // 4. Progress save drops obsolete unseen badges for fire_mode_conversion.
+    {
+        Progress p;
+        p.unseen = {"assault_rifle:fire_mode_conversion", "assault_rifle:match_trigger", "smg:fire_mode_conversion"};
+        const std::string saved = toText(p);
+        Progress loaded;
+        std::string err;
+        REQUIRE_MESSAGE(progressFromText(saved, &loaded, &err), err);
+        CHECK(loaded.unseen.size() == 1);
+        CHECK(loaded.unseen[0] == "assault_rifle:match_trigger");
+    }
+}
+
+TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms with tuned effects, excluded on 4 specials") {
+    const Values& values = *baseValues();
+
+    const WeaponClass firearms[] = {
+        WeaponClass::AssaultRifle, WeaponClass::ScarH,  WeaponClass::AssaultRifleSilenced,
+        WeaponClass::Dmr,          WeaponClass::Smg,    WeaponClass::P90,
+        WeaponClass::Vector,       WeaponClass::Lmg,    WeaponClass::Shotgun,
+        WeaponClass::Aa12,         WeaponClass::Sniper, WeaponClass::Pistol,
+        WeaponClass::Deagle,       WeaponClass::Revolver,
+    };
+    const WeaponClass excluded[] = {
+        WeaponClass::Rpg, WeaponClass::Flamethrower, WeaponClass::GrenadeLauncher, WeaponClass::Crossbow,
+    };
+
+    for (WeaponClass wc : firearms) {
+        CAPTURE(weaponId(wc));
+        const AttachmentValues* prec = findAttachment(values, "precision_trigger", wc);
+        const AttachmentValues* hair = findAttachment(values, "hair_trigger", wc);
+        const AttachmentValues* match = findAttachment(values, "match_trigger", wc);
+        REQUIRE(prec != nullptr);
+        REQUIRE(hair != nullptr);
+        REQUIRE(match != nullptr);
+        CHECK(prec->slot == Slot::Trigger);
+        CHECK(hair->slot == Slot::Trigger);
+        CHECK(hasAdvantage(*prec));
+        CHECK(hasAdvantage(*hair));
+
+        // Precision Trigger: less recoil, tighter ADS spread (or less sway on Sniper), slightly slower fire rate.
+        CHECK(prec->recoilUp < 0.0f);
+        CHECK(prec->recoilSide < 0.0f);
+        CHECK(prec->fireRate < 0.0f);
+        if (wc == WeaponClass::Sniper) {
+            CHECK(prec->sway < 0.0f);
+        } else {
+            CHECK(prec->adsSpread < 0.0f);
+        }
+
+        // Hair Trigger: faster fire rate (> Match Trigger), faster sprint-to-fire, noticeably more recoil.
+        CHECK(hair->fireRate > match->fireRate);
+        CHECK(hair->sprintToFire < 0.0f);
+        CHECK(hair->recoilUp > 0.0f);
+        CHECK(hair->recoilSide > 0.0f);
+
+        // Verify computed weapon stats reflect both triggers cleanly.
+        const WeaponValues base = computeWeapon(values, Build{}, wc);
+        const WeaponValues wPrec = computeWeapon(values, buildWith(values, {"precision_trigger"}, wc), wc);
+        const WeaponValues wHair = computeWeapon(values, buildWith(values, {"hair_trigger"}, wc), wc);
+        CHECK(wPrec.recoilUp < base.recoilUp);
+        CHECK(wPrec.fireRate < base.fireRate);
+        if (wc == WeaponClass::Sniper) CHECK(wPrec.sway < base.sway);
+        else CHECK(wPrec.adsSpread < base.adsSpread);
+        CHECK(wHair.fireRate > base.fireRate);
+        CHECK(wHair.sprintToFire < base.sprintToFire);
+        CHECK(wHair.recoilUp > base.recoilUp);
+    }
+
+    for (WeaponClass wc : excluded) {
+        CAPTURE(weaponId(wc));
+        CHECK(findAttachment(values, "precision_trigger", wc) == nullptr);
+        CHECK(findAttachment(values, "hair_trigger", wc) == nullptr);
+    }
+}
+
+TEST_CASE("Akimbo: 6 supported weapons, slot blocking, sanitize, 2x reserve, Revolver speedloader & rental builds") {
+    const Values& values = *baseValues();
+
+    const WeaponClass akimboWeapons[] = {
+        WeaponClass::Pistol, WeaponClass::Deagle, WeaponClass::Revolver,
+        WeaponClass::Smg,    WeaponClass::P90,    WeaponClass::Vector,
+    };
+    auto isSupported = [&](WeaponClass wc) {
+        for (WeaponClass k : akimboWeapons) {
+            if (k == wc) return true;
+        }
+        return false;
+    };
+
+    // Exactly the 6 pistols/SMGs have the Akimbo conversion kit; all other 12 weapons exclude it.
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        CAPTURE(weaponId(wc));
+        const AttachmentValues* ak = findAttachment(values, "akimbo", wc);
+        if (isSupported(wc)) {
+            REQUIRE(ak != nullptr);
+            CHECK(ak->slot == Slot::ConversionKit);
+            CHECK(ak->akimbo);
+            CHECK(hasAdvantage(*ak));
+            CHECK(ak->weightKg > 0.0f);
+            CHECK(ak->hipSpread > 0.0f);
+            CHECK(ak->recoilUp > 0.0f);
+            CHECK(ak->recoilSide > 0.0f);
+            CHECK(ak->drawTime > 0.0f);
+            CHECK(ak->sprintToFire > 0.0f);
+        } else {
+            CHECK(ak == nullptr);
+        }
+    }
+
+    // Slot blocking, sanitize stripping, stat propagation, 2x reserve, and workbench metrics for all 6 weapons.
+    for (WeaponClass wc : akimboWeapons) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues base = computeWeapon(values, Build{}, wc);
+        Build b;
+        b.in(Slot::ConversionKit) = "akimbo";
+        CHECK(isAkimboBuild(values, b, wc));
+        CHECK_FALSE(isAkimboBuild(values, Build{}, wc));
+
+        // Optic, Underbarrel, and Stock are blocked; all other slots remain usable.
+        for (int s = 0; s < SLOT_COUNT; ++s) {
+            const Slot sl = static_cast<Slot>(s);
+            const bool expectBlocked = (sl == Slot::Optic || sl == Slot::Underbarrel || sl == Slot::Stock);
+            CHECK(isSlotBlockedByAkimbo(sl) == expectBlocked);
+            CHECK(isSlotBlockedByBuild(values, b, wc, sl) == expectBlocked);
+            CHECK_FALSE(isSlotBlockedByBuild(values, Build{}, wc, sl));
+        }
+
+        // Attach blocked parts (Optic, Stock, and Underbarrel where available) + compatible parts (Laser, Grip).
+        Build dirty = b;
+        int expectedRemoved = 0;
+        if (findAttachment(values, "red_dot", wc)) {
+            dirty.in(Slot::Optic) = "red_dot";
+            ++expectedRemoved;
+        }
+        if (findAttachment(values, "vertical_grip", wc)) {
+            dirty.in(Slot::Underbarrel) = "vertical_grip";
+            ++expectedRemoved;
+        }
+        if (findAttachment(values, "shoulder_stock", wc)) {
+            dirty.in(Slot::Stock) = "shoulder_stock";
+            ++expectedRemoved;
+        } else if (findAttachment(values, "stock_light", wc)) {
+            dirty.in(Slot::Stock) = "stock_light";
+            ++expectedRemoved;
+        }
+        dirty.in(Slot::SideRail) = "laser";
+        dirty.in(Slot::Grip) = "grip_tape";
+
+        // Even before sanitize, computeWeapon ignores blocked slots cleanly.
+        const WeaponValues wDirty = computeWeapon(values, dirty, wc);
+        CHECK(wDirty.akimbo);
+        CHECK(wDirty.optic == OpticKind::None);
+        CHECK(wDirty.zoom == doctest::Approx(0.0f));
+        CHECK(wDirty.underbarrel == UnderbarrelKind::None);
+        CHECK_FALSE(wDirty.bipod);
+        CHECK(wDirty.laser);
+
+        // sanitize strips Optic, Underbarrel, and Stock while keeping Akimbo and compatible slots.
+        CHECK(sanitize(dirty, values, wc) == expectedRemoved);
+        CHECK(dirty.in(Slot::Optic).empty());
+        CHECK(dirty.in(Slot::Underbarrel).empty());
+        CHECK(dirty.in(Slot::Stock).empty());
+        CHECK(dirty.in(Slot::ConversionKit) == "akimbo");
+        CHECK(dirty.in(Slot::SideRail) == "laser");
+        CHECK(dirty.in(Slot::Grip) == "grip_tape");
+
+        // Stat propagation: akimbo flag, 2x reserveMags, added weight, workbench bars & practical stats.
+        const WeaponValues w = computeWeapon(values, b, wc);
+        CHECK(w.akimbo);
+        CHECK(w.reserveMags == base.reserveMags * 2);
+        CHECK(w.magazine == base.magazine); // per-hand magazine unchanged
+        CHECK(w.totalWeight > base.totalWeight + 0.5f);
+
+        const auto baseBars = coreBars(base);
+        const auto akBars = coreBars(w);
+        CHECK(akBars[static_cast<std::size_t>(CoreBarKind::FireRate)].value ==
+              doctest::Approx(2.0f * baseBars[static_cast<std::size_t>(CoreBarKind::FireRate)].value));
+        CHECK(akBars[static_cast<std::size_t>(CoreBarKind::Control)].value <
+              baseBars[static_cast<std::size_t>(CoreBarKind::Control)].value);
+
+        const PracticalStats psBase = computePracticalStats(values, base);
+        const PracticalStats psAk = computePracticalStats(values, w);
+        CHECK(psAk.magazine == base.magazine * 2);
+        CHECK(psAk.dps == doctest::Approx(psBase.dps * 2.0f).epsilon(0.01));
+
+        bool hasAkimboToggle = false;
+        for (const ExtraStatChange& ch : extraStatChanges(base, w)) {
+            if (std::string(ch.id) == "akimbo" && ch.isToggle && ch.after > 0.5f) hasAkimboToggle = true;
+        }
+        CHECK(hasAkimboToggle);
+    }
+
+    // Revolver Akimbo uses single-pass speedloader (~2.4 s total instead of 12 single rounds).
+    {
+        const WeaponValues revBase = computeWeapon(values, Build{}, WeaponClass::Revolver);
+        const WeaponValues revAk =
+            computeWeapon(values, buildWith(values, {"akimbo"}, WeaponClass::Revolver), WeaponClass::Revolver);
+        CHECK(revBase.singleReload);
+        CHECK_FALSE(revAk.singleReload);
+        CHECK(revAk.reloadTime == doctest::Approx(2.40f).epsilon(0.05));
+    }
+
+    // Rental weapon build generator may roll Akimbo and always respects blocked slots.
+    for (WeaponClass wc : akimboWeapons) {
+        CAPTURE(weaponId(wc));
+        int akimboRolled = 0;
+        for (std::uint32_t seed = 1; seed <= 80; ++seed) {
+            const Build rental = generateRentalWeaponBuild(values, wc, seed);
+            if (isAkimboBuild(values, rental, wc)) {
+                ++akimboRolled;
+                CHECK(rental.in(Slot::Optic).empty());
+                CHECK(rental.in(Slot::Underbarrel).empty());
+                CHECK(rental.in(Slot::Stock).empty());
+            }
+        }
+        CHECK(akimboRolled >= 1);
+    }
+
+    // PvP config loads akimbo_damage_factor.
+    CHECK(values.pvp.akimboDamageFactor == doctest::Approx(0.75f));
 }

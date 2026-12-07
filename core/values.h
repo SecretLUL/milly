@@ -41,6 +41,14 @@ struct WeightValues {
     float adsTimePerKg = 0, sprintToFirePerKg = 0, moveSpeedPerKg = 0;
 };
 
+// Fire-mode balancing modifiers (live-reloaded from [fire_modes] in config/weapons.toml).
+struct FireModeValues {
+    float burstRecoilFactor = 0.85f;   // recoil multiplier in normal 3-round burst (-15%)
+    float burstPauseFactor = 2.2f;     // post-burst delay in multiples of base shot interval
+    float semiRecoilFactor = 0.85f;    // recoil multiplier in semi-auto on switchable weapons (-15%)
+    float semiAdsSpreadFactor = 0.80f; // ADS spread multiplier in semi-auto on switchable weapons (-20%)
+};
+
 // Underbarrel grenade launcher: projectile arcs and explodes on impact.
 struct GrenadeLauncherValues {
     float damage = 0, radius = 0, speed = 0, gravity = 0;
@@ -110,6 +118,10 @@ struct WeaponValues {
     OpticKind optic = OpticKind::None;
     UnderbarrelKind underbarrel = UnderbarrelKind::None;
     bool suppressor = false, tracer = true, laser = false, flashlight = false, fireModes = false;
+    // Ordered list of allowed fire modes (FIRE_MODE_AUTO / FIRE_MODE_BURST / FIRE_MODE_SEMI).
+    // fireModeList[0] is the start mode; pressing V cycles through [0 .. fireModeCount-1].
+    std::array<std::uint8_t, MAX_FIRE_MODES> fireModeList = {FIRE_MODE_AUTO, FIRE_MODE_SEMI, FIRE_MODE_SEMI};
+    int fireModeCount = 1;
     bool bipod = false;
     float bipodFactor = 1;            // recoil multiplier when deployed
     float fastReloadFactor = 1;       // reloadTime multiplier on every second reload
@@ -120,6 +132,35 @@ struct WeaponValues {
     float unarmoredDamageFactor = 1, armoredDamageFactor = 1;
     float burnDamagePerSec = 0, burnDuration = 0;
     bool fireZone = false;            // spawns lingering ground fire zone on projectile impact / gel stream
+    bool akimbo = false;              // dual-wield active (two weapons, no ADS, 2x reserve)
+
+    int defaultFireMode() const {
+        if (fireModeCount > 0) return static_cast<int>(fireModeList[0]);
+        return forceBurst ? FIRE_MODE_BURST : (automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI);
+    }
+    bool canSwitchFireMode() const { return fireModeCount > 1; }
+    bool hasFireMode(int mode) const {
+        for (int i = 0; i < fireModeCount && i < MAX_FIRE_MODES; ++i) {
+            if (static_cast<int>(fireModeList[static_cast<std::size_t>(i)]) == mode) return true;
+        }
+        return false;
+    }
+    int nextFireMode(int current) const {
+        if (fireModeCount <= 0) return defaultFireMode();
+        for (int i = 0; i < fireModeCount && i < MAX_FIRE_MODES; ++i) {
+            if (static_cast<int>(fireModeList[static_cast<std::size_t>(i)]) == current) {
+                return static_cast<int>(fireModeList[static_cast<std::size_t>((i + 1) % fireModeCount)]);
+            }
+        }
+        return defaultFireMode();
+    }
+    void setFixedFireMode(int mode) {
+        const std::uint8_t m = static_cast<std::uint8_t>(mode);
+        fireModeList = {m, m, m};
+        fireModeCount = 1;
+        fireModes = false;
+        automatic = (mode == FIRE_MODE_AUTO);
+    }
 };
 
 // --- Player Equipment -------------------------------------------------------
@@ -879,6 +920,7 @@ struct PvpValues {
     float crossbowBodyDamage = 105.0f;
     float crossbowLimbDamage = 75.0f;
     float shotgunPelletFactor = 0.72f;
+    float akimboDamageFactor = 0.75f;
     float fragDamage = 115.0f;
     float c4Damage = 130.0f;
     float molotovDpsFactor = 0.85f;
@@ -1220,6 +1262,7 @@ struct Values {
     SoldierValues soldier;
     DummyValues dummy;
     WeightValues weight;
+    FireModeValues fireModes;
     GrenadeLauncherValues grenadeLauncher;
     UnderbarrelShotgunValues underbarrelShotgun;
     ArmorValues armor;

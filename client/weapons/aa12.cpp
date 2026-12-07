@@ -231,23 +231,18 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
     b.bare({0.0f, -0.0805f, -0.002f}, {0.0082f, 0.015f, 0.0095f}, aa12::STAINLESS);
     b.cylinderX({0.0f, -0.0875f, -0.002f}, 0.0092f, 0.0082f, aa12::STAINLESS, InstanceKind::WeaponBare);
 
-    // 3) Curved stainless trigger (match trigger red anodized; fire selector left)
-    const std::string& trigger = t.model(Slot::Trigger);
-    const bool matchTrigger = trigger == "match_trigger";
-    const InstanceKind triggerKind = matchTrigger ? InstanceKind::WeaponSteel : InstanceKind::WeaponBare;
-    const unsigned int triggerColor = matchTrigger ? 0xC43A2E : aa12::STAINLESS;
+    // 3) Curved stainless trigger (upgraded trigger accent; fire selector left)
+    const unsigned int triggerAccent = triggerAccentColor(t.model(Slot::Trigger));
+    const InstanceKind triggerKind = triggerAccent ? InstanceKind::WeaponSteel : InstanceKind::WeaponBare;
+    const unsigned int triggerColor = triggerAccent ? triggerAccent : aa12::STAINLESS;
     b.part({0.0f, -0.050f, -0.025f}, {0.0052f, 0.015f, 0.0055f}, triggerColor, rotationX(-0.12f), triggerKind, Shape::Bevel);
     b.part({0.0f, -0.061f, -0.021f}, {0.0052f, 0.013f, 0.0050f}, triggerColor, rotationX(-0.52f), triggerKind, Shape::Bevel);
-    if (matchTrigger) {
-        b.cylinderX({-0.0244f, -0.024f, -0.024f}, 0.010f, 0.0036f, 0xC8372B);
-        b.steel({-0.0244f, -0.024f, -0.008f}, {0.0036f, 0.0055f, 0.016f}, 0xC8372B, Mat4{}, Shape::Box);
+    if (triggerAccent) {
+        b.cylinderX({-0.0244f, -0.024f, -0.024f}, 0.010f, 0.0036f, triggerAccent);
+        b.steel({-0.0244f, -0.024f, -0.008f}, {0.0036f, 0.0055f, 0.016f}, triggerAccent, Mat4{}, Shape::Box);
     }
     b.cylinderX({-0.0244f, -0.016f, -0.056f}, 0.009f, 0.0046f, PIN, InstanceKind::WeaponBare);
-    if (trigger == "trigger_conversion") {
-        b.steel({-0.0248f, -0.016f, -0.066f}, {0.0042f, 0.0075f, 0.024f}, YELLOW, rotationX(-0.55f));
-    } else {
-        b.steel({-0.0246f, -0.016f, -0.064f}, {0.0034f, 0.0055f, 0.018f}, DARK, rotationX(-0.30f));
-    }
+    b.steel({-0.0246f, -0.016f, -0.064f}, {0.0034f, 0.0055f, 0.018f}, DARK, rotationX(-0.30f));
 
     // 4) Signature angled stainless wire support strut (grip heel -> mag rail)
     b.tube({0.0f, -0.137f, -0.114f}, {0.0f, -0.163f, 0.034f}, 0.0038f, aa12::STAINLESS, InstanceKind::WeaponBare);

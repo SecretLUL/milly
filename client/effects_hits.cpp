@@ -311,9 +311,9 @@ void Effects::spawnEnemyHit(const World& world, Vec3 pos, Vec3 dir, float streng
 }
 
 void Effects::spawnMagazine(const World& world, int weaponClass, const Settings& settings, float aspectRatio,
-                            double time) {
+                            double time, bool leftHand) {
     EjectionPoint ep;
-    if (!magazinePoint(world, world.state().game, settings, aspectRatio, &ep)) return;
+    if (!magazinePoint(world, world.state().game, settings, aspectRatio, &ep, leftHand)) return;
     const WeaponClass k = static_cast<WeaponClass>(weaponClass);
     DroppedMag m;
     m.start = time;
@@ -323,9 +323,10 @@ void Effects::spawnMagazine(const World& world, int weaponClass, const Settings&
              : k == WeaponClass::Lmg                                               ? 4
                                                                                    : 0;
     m.p0 = ep.pos;
-    // Falls downward, slightly to the side, inheriting player velocity.
-    m.v0 = ep.up * randRange(-0.6f, -0.2f) + ep.right * randRange(-0.15f, 0.25f) + ep.forward * randRange(0.0f, 0.3f) +
-           world.state().game.player.vel;
+    // Falls downward, slightly outward per hand, inheriting player velocity.
+    const float sideSign = leftHand ? -1.0f : 1.0f;
+    m.v0 = ep.up * randRange(-0.6f, -0.2f) + ep.right * (randRange(-0.15f, 0.25f) * sideSign) +
+           ep.forward * randRange(0.0f, 0.3f) + world.state().game.player.vel;
     m.yaw = std::atan2(ep.forward.x, ep.forward.z) + randRange(-0.4f, 0.4f);
     m.tiltSpeed = randRange(4.0f, 7.0f) * (rand01() < 0.5f ? -1.0f : 1.0f);
     const float r = m.type == 2 ? 0.012f : 0.015f; // half thickness: how high the center rests above the floor
@@ -529,9 +530,12 @@ void Effects::spawnImpact(const World& world, Vec3 pos, Vec3 normal, Vec3 dir, f
 }
 
 void Effects::spawnCasing(const World& world, int weaponClass, const Settings& settings, float aspectRatio,
-                          double time) {
+                          double time, bool leftHand) {
     EjectionPoint ep;
-    if (!hasGameRules(world.scene()) || !ejectionPoint(world, world.state().game, settings, aspectRatio, &ep)) return;
+    if (!hasGameRules(world.scene()) ||
+        !ejectionPoint(world, world.state().game, settings, aspectRatio, &ep, leftHand)) {
+        return;
+    }
     const WeaponClass k = static_cast<WeaponClass>(weaponClass);
 
     Casing h;
@@ -542,8 +546,8 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
                 k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH)
                  ? 0
                  : 1;
-    // Ejection direction: mostly right, only slightly up (so the casing doesn't rise right in front
-    // of the eye and block the target), plus player velocity.
+    // Ejection direction: mostly outward (right for right hand, left for left hand), only slightly up
+    // (so the casing doesn't rise right in front of the eye and block the target), plus player velocity.
     float right = randRange(2.6f, 3.4f), up = randRange(0.45f, 0.85f), forward = randRange(-0.35f, 0.05f);
     if (isPistol(k)) {
         right = randRange(2.0f, 2.8f), up = randRange(0.8f, 1.3f), forward = randRange(-0.3f, 0.0f);
@@ -554,7 +558,8 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
     } else if (k == WeaponClass::Sniper) {
         right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // sniper bolt-action
     }
-    const Vec3 v0 = ep.right * right + ep.up * up + ep.forward * forward + world.state().game.player.vel;
+    const float sideSign = leftHand ? -1.0f : 1.0f;
+    const Vec3 v0 = ep.right * (right * sideSign) + ep.up * up + ep.forward * forward + world.state().game.player.vel;
     const Vec3 p0 = ep.pos;
     h.yaw = std::atan2(ep.forward.x, ep.forward.z) + randRange(-0.3f, 0.3f);
     h.yawSpeed = randRange(-9.0f, 9.0f);

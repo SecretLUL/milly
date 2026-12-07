@@ -204,11 +204,13 @@ void Game::flushEndlessRushRefill() {
     }
 
     s_.weapon.ammo = std::max(s_.weapon.ammo, weapon_.magazine);
+    if (weapon_.akimbo) s_.weapon.ammoLeft = std::max(s_.weapon.ammoLeft, weapon_.magazine);
     if (s_.weapon.reloading && !p_.reloadUnderbarrel && !p_.fieldExtra.smLoadingSpecial) {
         s_.weapon.reloading = false;
         s_.weapon.reloadRatio = 0.0f;
         s_.weapon.reloadTime = 0.0f;
         s_.weapon.chamberRatio = 0.0f;
+        s_.weapon.akimboReloadMask = 0;
         p_.reloadRem = 0.0f;
         p_.reloadUnderbarrel = false;
         emit(EventKind::ReloadEnd, eye());

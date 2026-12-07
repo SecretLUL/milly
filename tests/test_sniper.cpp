@@ -165,7 +165,7 @@ TEST_CASE("Sniper: 33 parts, two only for L115A3, each unlocked at a weapon leve
         CAPTURE(a->id);
         CHECK(hasAdvantage(*a));
     }
-    CHECK(parts == 33);
+    CHECK(parts == 35);
     // Only for L115A3: straight-pull bolt; semi-auto conversion has its own values here.
     CHECK(findAttachment(w, "straight_pull", SNIPER) != nullptr);
     CHECK(findAttachment(w, "straight_pull", ASSAULT) == nullptr);
@@ -173,7 +173,7 @@ TEST_CASE("Sniper: 33 parts, two only for L115A3, each unlocked at a weapon leve
     // No underbarrel except bipod, no 8x as an attachment (it is built-in).
     CHECK(findAttachment(w, "bipod", SNIPER) != nullptr);
     for (const char* nope : {"vertical_grip", "angled_grip", "grenade_launcher", "underbarrel_shotgun", "scope_8x", "holo",
-                             "compensator", "mag_drum", "dual_mag", "fire_mode_conversion", "caliber_conversion"}) {
+                             "compensator", "mag_drum", "dual_mag", "full_auto_conversion", "caliber_conversion"}) {
         CAPTURE(nope);
         CHECK(findAttachment(w, nope, SNIPER) == nullptr);
     }
