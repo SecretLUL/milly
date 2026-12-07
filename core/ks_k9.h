@@ -53,6 +53,14 @@ struct KsK9Internal {
     std::size_t pathStep = 0;
     float pathTimer = 0.0f;
     Vec3 pathTarget{};
+    bool pathUsesClimb = false;   // true when path uses off-mesh climb links (fallback)
+    Vec3 stuckPos{};              // reference position for stuck detection
+    float stuckTimer = 0.0f;      // seconds spent without progress while following a path
+    bool jumping = false;         // airborne in a deterministic jump-down arc off an elevated ledge
+    Vec3 jumpVel{};               // current velocity (m/s) while airborne
+    bool seekingDrop = false;     // running toward a verified roof/ledge drop-off edge
+    Vec3 dropLaunch{};            // roof/ledge edge point to launch from
+    Vec3 dropLand{};              // verified lower landing point (ground/navmesh)
     float targetTimer = 0.0f;
     float biteCooldown = 0.0f;
     float barkTimer = 0.0f;

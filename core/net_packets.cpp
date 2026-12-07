@@ -899,7 +899,10 @@ void writeSnapshotTeammates(Writer& w, const std::vector<TeammateState>& teammat
     w.u8(nTm);
     for (std::size_t i = 0; i < nTm; ++i) {
         const TeammateState& m = teammates[i];
-        w.u8(static_cast<std::uint8_t>(m.slot));
+        // v23: slot uses low 4 bits (0..9); bit 4 flags active reload (0 extra bytes when idle, +1 B reloadRatio when reloading).
+        const std::uint8_t slByte = static_cast<std::uint8_t>((static_cast<std::uint8_t>(m.slot) & 0x0Fu) |
+                                                              (m.reloading ? 16u : 0u));
+        w.u8(slByte);
         w.text8(m.name, 32);
         w.pos16(m.pos);
         w.pos16(m.vel);
@@ -921,6 +924,9 @@ void writeSnapshotTeammates(Writer& w, const std::vector<TeammateState>& teammat
                                                            (m.hasRentalWeapon ? 32u : 0u) | (hasDowned ? 64u : 0u) |
                                                            (hasStats ? 128u : 0u));
         w.u8(wCl);
+        if (m.reloading) {
+            w.u8(packNorm8(m.reloadRatio));
+        }
         if (hasDowned) {
             w.u16(packTenths16(m.bleedoutRemaining));
             w.u8(packNorm8(m.reviveProgress));
@@ -964,8 +970,15 @@ bool readSnapshotTeammates(Reader& r, std::vector<TeammateState>& teammates) {
             !r.i16(pitch16) || !r.u8(cs4) || !r.u8(af4) || !r.u8(mf) || !r.u8(fk) || !r.u8(wCl)) {
             return false;
         }
+        const bool isReloading = (sl & 16u) != 0u;
         const bool hasDowned = (wCl & 64u) != 0u;
         const bool hasStats = (wCl & 128u) != 0u;
+        if (isReloading) {
+            std::uint8_t rel8 = 0;
+            if (!r.u8(rel8)) return false;
+            m.reloading = true;
+            m.reloadRatio = unpackNorm8(rel8);
+        }
         if (hasDowned) {
             std::uint16_t bleed10 = 0;
             std::uint8_t rev8 = 0, prot8 = 0;
@@ -1000,7 +1013,7 @@ bool readSnapshotTeammates(Reader& r, std::vector<TeammateState>& teammates) {
         m.shotNumber = static_cast<int>(shotNr);
         m.stepPhase = unpackPhase8(phase8);
         m.sparePlates = sparePl;
-        m.slot = sl;
+        m.slot = sl & 0x0Fu;
         m.onGround = (mf & 1) != 0;
         m.sliding = (mf & 2) != 0;
         m.mantling = (mf & 4) != 0;

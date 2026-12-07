@@ -552,7 +552,7 @@ void zeichneReiterTon(Settings& e, const SettingsData& daten, MenuResult& ergebn
     abschnitt(T("settings.comfort_output_device", "COMFORT & OUTPUT DEVICE"));
     ergebnis.changed |= ImGui::Checkbox(T("settings.mute_in_background_after_alt", "Mute in background (after Alt-Tab)"), &e.muteInBackground);
     ergebnis.changed |= ImGui::Checkbox(T("settings.subtitles_for_boss_voices", "Subtitles for boss voices"), &e.subtitles);
-    ergebnis.changed |= ImGui::Checkbox(T("settings.overdrive_combat_music", "Overdrive combat music"), &e.overdriveMusic);
+    ergebnis.changed |= ImGui::Checkbox(T("settings.overdrive_combat_music", "Combat music (Boss & Overdrive)"), &e.overdriveMusic);
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
 
     ImGui::TextUnformatted(T("settings.output_device_headphones_or_speakers", "Output device (headphones or speakers)"));

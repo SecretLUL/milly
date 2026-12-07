@@ -985,6 +985,12 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                 break;
             }
         }
+        const bool reloadingWeapon = m.reloading && !m.downed && !m.knifeEquipped && !juggernautSuit &&
+                                     odVis.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun &&
+                                     odVis.tempWeapon != OverdriveTempWeapon::VexCannon;
+        if (reloadingWeapon) {
+            applyTeammateReloadPose(pose, m, &frame.world);
+        }
         Vec3 laserSource;
         bool laserOnRail = false;
         for (const FigurePart& part : pose) {
@@ -1045,7 +1051,7 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
                     0xFF332A, InstanceKind::Emissive));
             }
         }
-        if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit &&
+        if (m.laserOn && !m.downed && !m.knifeEquipped && !juggernautSuit && !reloadingWeapon &&
             odVis.tempWeapon != OverdriveTempWeapon::ForbiddenMinigun) {
             addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);
         }

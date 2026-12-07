@@ -237,13 +237,14 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         switch (e.kind) {
         case EventKind::TestSound: audio.play(SoundId::TestTone, &e.pos); break;
         case EventKind::Shot: {
+            constexpr float OWN_SHOT_GAIN = 0.68f;
             const float volVar = 0.96f + (jitter.pitch(0.04f) - 1.0f);
             if (otherPlayer) {
                 audio.play(shotSound(e.weapon, false), &e.pos, volVar, jitter.pitch(0.035f), e.delay,
                            occluded(e.pos));
                 break;
             }
-            audio.play(shotSound(e.weapon, false), nullptr, volVar, jitter.pitch(0.035f), e.delay);
+            audio.play(shotSound(e.weapon, false), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.035f), e.delay);
             // Last rounds in the magazine sound more metallic so the player hears it running low.
             if (hasGameRules(world.scene())) {
                 const GameState& gs = world.state().game;
@@ -330,13 +331,14 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             ts.lastBossCallTick = -600;
             break;
         case EventKind::ShotSuppressed: {
+            constexpr float OWN_SHOT_GAIN = 0.68f;
             const float volVar = 0.96f + (jitter.pitch(0.04f) - 1.0f);
             if (otherPlayer) {
                 audio.play(shotSound(e.weapon, true), &e.pos, volVar, jitter.pitch(0.04f), e.delay,
                            occluded(e.pos));
                 break;
             }
-            audio.play(shotSound(e.weapon, true), nullptr, volVar, jitter.pitch(0.04f), e.delay);
+            audio.play(shotSound(e.weapon, true), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.04f), e.delay);
             if (hasGameRules(world.scene())) {
                 const GameState& gs = world.state().game;
                 const WeaponState& ws =
@@ -351,12 +353,12 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             break;
         }
         case EventKind::ShotgunShot:
-            audio.play(SoundId::ShotgunBlast, otherPlayer ? &e.pos : nullptr, 1.0f, jitter.pitch(0.04f),
-                       e.delay, otherPlayer ? occluded(e.pos) : false);
+            audio.play(SoundId::ShotgunBlast, otherPlayer ? &e.pos : nullptr, otherPlayer ? 1.0f : 0.68f,
+                       jitter.pitch(0.04f), e.delay, otherPlayer ? occluded(e.pos) : false);
             break;
         case EventKind::GrenadeLaunch:
-            audio.play(SoundId::GrenadeLaunch, otherPlayer ? &e.pos : nullptr, 1.0f, jitter.pitch(0.05f), 0.0f,
-                       otherPlayer ? occluded(e.pos) : false);
+            audio.play(SoundId::GrenadeLaunch, otherPlayer ? &e.pos : nullptr, otherPlayer ? 1.0f : 0.68f,
+                       jitter.pitch(0.05f), 0.0f, otherPlayer ? occluded(e.pos) : false);
             break;
         case EventKind::Explosion:
             if (e.value == EXPLOSION_FORBIDDEN_MINIGUN) {
@@ -808,20 +810,39 @@ void updateAudioFrame(AppState& a, double frameTime) {
         else audio.setAmbient(0.0f, 0.0f, 0.0f);
         audio.setMusic(a.ui.soundTestMusic);
         audio.setOverdriveMusic(false, false);
+        audio.setBossMusic(false, false);
     } else {
         const bool musicActive = a.isOverlayOpen() && !a.ui.sandboxMenuOpen; // keep combat atmosphere in sandbox panel
         audio.setMusic(musicActive);
         bool odMusicActive = false;
         bool odIntense = false;
+        bool bossMusicActive = false;
+        bool bossFinal = false;
         if (a.isGame && a.world->game() && a.settings.overdriveMusic && !musicActive) {
             const GameState& gs = a.world->state().game;
-            if ((gs.overdrive.active || gs.overdrive.evacActive) &&
-                gs.waves.phase != WavePhase::End && gs.waves.phase != WavePhase::Off) {
-                odMusicActive = true;
-                odIntense = gs.overdrive.evacActive || gs.overdrive.midWaveEvent != MidWaveEvent::None;
+            if (gs.waves.phase != WavePhase::End && gs.waves.phase != WavePhase::Off) {
+                // Boss music plays exclusively while Commander VEX is active (Phase 2 of Wave 10, 20, 30, ... or Sandbox VEX).
+                if (gs.vex.active) {
+                    bossMusicActive = true;
+                    bossFinal = gs.vex.phase >= 2 || gs.vex.overheated;
+                } else {
+                    for (const SoldierState& soldier : gs.soldiers) {
+                        if (soldier.alive && !soldier.dummy && !soldier.mini && isFinalBoss(soldier.type)) {
+                            bossMusicActive = true;
+                            break;
+                        }
+                    }
+                }
+                if (gs.overdrive.active || gs.overdrive.evacActive) {
+                    odMusicActive = true;
+                    odIntense = gs.overdrive.evacActive || gs.overdrive.midWaveEvent != MidWaveEvent::None;
+                }
             }
         }
-        audio.setOverdriveMusic(odMusicActive, odIntense);
+        // When Boss music is available and a live boss is active, crossfade cleanly from Overdrive to Boss.
+        const bool playBoss = bossMusicActive && audio.status().bossMusicReady;
+        audio.setBossMusic(playBoss, bossFinal);
+        audio.setOverdriveMusic(odMusicActive && !playBoss, odIntense);
         float aWind = 0.0f, aInd = 0.0f, aHall = 0.0f;
         ambientZones(*a.scene, a.frame.camera.eye, &aWind, &aInd, &aHall);
         const float ambFactor = musicActive ? 0.22f : 1.0f;

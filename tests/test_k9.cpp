@@ -436,3 +436,261 @@ TEST_CASE("K9 + New Equipment: Cryo slows K9, EMP stuns K9, and Throwing Knife 1
         CHECK_FALSE(g.state().soldiers[0].alive);
     }
 }
+
+TEST_CASE("K9 Unit killstreak: descends and climbs office building stairs without running into walls") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+    Loadout lo;
+    lo.killstreaks = {KillstreakKind::K9Unit, KillstreakKind::Uav, KillstreakKind::Overdrive};
+
+    // 1. Activated on office 1st floor (y = 3.5 m): dogs descend stairs to ground floor (y = 0 m)
+    //    and kill enemies both directly below inside the office and outside in the yard.
+    {
+        Game game(buildIndustrialMap(), values, 401, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({-37.0f, 3.5f, -17.0f}, 0.0f);
+
+        const int eYard = game.spawnEnemy(EnemyType::Soldier, {-22.0f, 0.0f, -16.0f}, PI);
+        const int eGroundOffice = game.spawnEnemy(EnemyType::Soldier, {-37.0f, 0.0f, -15.0f}, PI);
+        REQUIRE(eYard >= 0);
+        REQUIRE(eGroundOffice >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y >= 3.0f);
+        }
+
+        float minDogY = 10.0f;
+        for (int t = 0; t < seconds(12.0f); ++t) {
+            game.step(Input{});
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                minDogY = std::min(minDogY, dog.pos.y);
+            }
+            if (game.livingSoldiers() == 0 && minDogY < 0.5f) break;
+        }
+        CHECK(minDogY < 0.5f);
+        CHECK(game.livingSoldiers() == 0);
+    }
+
+    // 2. Activated on office roof (y = 7.0 m): dogs descend two flights of stairs to the yard (y = 0 m).
+    {
+        Game game(buildIndustrialMap(), values, 402, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({-46.0f, 7.0f, -16.0f}, 0.0f);
+
+        const int eYard = game.spawnEnemy(EnemyType::Soldier, {-22.0f, 0.0f, -16.0f}, PI);
+        REQUIRE(eYard >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y >= 6.5f);
+        }
+
+        float minDogY = 10.0f;
+        for (int t = 0; t < seconds(16.0f); ++t) {
+            game.step(Input{});
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                minDogY = std::min(minDogY, dog.pos.y);
+            }
+            if (game.livingSoldiers() == 0 && minDogY < 0.5f) break;
+        }
+        CHECK(minDogY < 0.5f);
+        CHECK(game.livingSoldiers() == 0);
+    }
+
+    // 3. Activated downstairs: dogs climb stairs to hunt an upstairs enemy, then escort owner back downstairs.
+    {
+        Game game(buildIndustrialMap(), values, 403, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({-24.0f, 0.0f, -19.0f}, 0.0f);
+
+        const int eUpstairs = game.spawnEnemy(EnemyType::Soldier, {-37.0f, 3.5f, -17.0f}, PI);
+        REQUIRE(eUpstairs >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+
+        float maxDogY = 0.0f;
+        for (int t = 0; t < seconds(12.0f); ++t) {
+            game.step(Input{});
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                maxDogY = std::max(maxDogY, dog.pos.y);
+            }
+            if (game.livingSoldiers() == 0 && maxDogY >= 3.0f) break;
+        }
+        CHECK(maxDogY >= 3.0f);
+        CHECK(game.livingSoldiers() == 0);
+
+        // No enemies left: owner stands downstairs, so dogs descend stairs to rejoin escort formation.
+        runTicks(game, 0, seconds(10.0f));
+        REQUIRE_FALSE(game.state().fieldKs.k9.dogs.empty());
+        bool anyDescended = false;
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            if (dog.pos.y < 0.5f) anyDescended = true;
+        }
+        CHECK(anyDescended);
+    }
+}
+
+TEST_CASE("K9 Unit killstreak: jumps down from warehouse roof, trusses, and elevated off-navmesh perches") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+    Loadout lo;
+    lo.killstreaks = {KillstreakKind::K9Unit, KillstreakKind::Uav, KillstreakKind::Overdrive};
+
+    // 1. Activated on warehouse (Main Hall) 9 m south roof wall: dogs jump down in a smooth arc,
+    //    land on the ground/navmesh, and kill enemies outside in the yard and inside the hall.
+    auto runWarehouseRoof = [&](std::uint32_t seed) {
+        Game game(buildIndustrialMap(), values, seed, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({-6.0f, 9.0f, -15.0f}, 0.0f);
+
+        const int eYard = game.spawnEnemy(EnemyType::Soldier, {-6.0f, 0.0f, -4.0f}, PI);
+        const int eHall = game.spawnEnemy(EnemyType::Soldier, {-6.0f, 0.0f, -21.0f}, 0.0f);
+        REQUIRE(eYard >= 0);
+        REQUIRE(eHall >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y >= 8.5f);
+        }
+
+        bool sawMidAirArc = false;
+        float minDogY = 12.0f;
+        for (int t = 0; t < seconds(10.0f); ++t) {
+            game.step(Input{});
+            bool allDown = !game.state().fieldKs.k9.dogs.empty();
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                if (dog.pos.y > 1.5f && dog.pos.y < 7.5f) sawMidAirArc = true;
+                minDogY = std::min(minDogY, dog.pos.y);
+                if (dog.pos.y >= 1.0f) allDown = false;
+            }
+            if (game.livingSoldiers() == 0 && allDown) break;
+        }
+        CHECK(sawMidAirArc);
+        CHECK(minDogY < 0.5f);
+        CHECK(game.livingSoldiers() == 0);
+        // Verify all surviving dogs actually left the 9 m roof (none stayed stuck upstairs).
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y < 1.0f);
+        }
+        return game.checksum();
+    };
+    // Deterministic across identical runs.
+    CHECK(runWarehouseRoof(501) == runWarehouseRoof(501));
+
+    // 2. Activated on warehouse 9 m steel roof truss: dogs jump down onto the hall floor and engage enemy.
+    {
+        Game game(buildIndustrialMap(), values, 502, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({-12.0f, 9.0f, -28.0f}, 0.0f);
+
+        const int eHall = game.spawnEnemy(EnemyType::Soldier, {-8.0f, 0.0f, -20.0f}, PI);
+        REQUIRE(eHall >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y >= 8.5f);
+        }
+
+        float minDogY = 12.0f;
+        for (int t = 0; t < seconds(10.0f); ++t) {
+            game.step(Input{});
+            bool allDown = !game.state().fieldKs.k9.dogs.empty();
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                minDogY = std::min(minDogY, dog.pos.y);
+                if (dog.pos.y >= 1.0f) allDown = false;
+            }
+            if (game.livingSoldiers() == 0 && allDown) break;
+        }
+        CHECK(minDogY < 0.5f);
+        CHECK(game.livingSoldiers() == 0);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y < 1.0f);
+        }
+    }
+
+    // 3. Activated on a 2-high container roof without stairs (y = 5.2 m): dogs run to the roof edge,
+    //    jump down cleanly, and eliminate the enemy below.
+    {
+        Game game(buildIndustrialMap(), values, 503, lo);
+        game.stopWaves();
+        game.removeAllEnemies();
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({46.7f, 5.2f, -17.0f}, 0.0f);
+
+        const int eGround = game.spawnEnemy(EnemyType::Soldier, {46.7f, 0.0f, -11.5f}, PI);
+        REQUIRE(eGround >= 0);
+
+        game.grantAllKillstreaks();
+        game.step(Input{});
+        Input act{};
+        act.buttons = BTN_STREAK_1;
+        game.step(act);
+
+        REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y >= 4.8f);
+        }
+
+        float minDogY = 12.0f;
+        for (int t = 0; t < seconds(10.0f); ++t) {
+            game.step(Input{});
+            bool allDown = !game.state().fieldKs.k9.dogs.empty();
+            for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+                minDogY = std::min(minDogY, dog.pos.y);
+                if (dog.pos.y >= 1.0f) allDown = false;
+            }
+            if (game.livingSoldiers() == 0 && allDown) break;
+        }
+        CHECK(minDogY < 0.5f);
+        CHECK(game.livingSoldiers() == 0);
+        for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
+            CHECK(dog.pos.y < 1.0f);
+        }
+    }
+}

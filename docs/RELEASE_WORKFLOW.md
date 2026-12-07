@@ -24,17 +24,17 @@ Full friend/GitHub releases run **only on the owner's PC**:
 
 ## 3. Curated GitHub Release Notes (Every Release)
 
-After every versioned release (major, minor, or patch), replace the auto-generated stub using `gh release edit vX.Y.Z`:
+When a versioned release (`vX.Y.Z`) is published, `.github/workflows/release-assets.yml` runs the `release-notes` job automatically using the `GEMINI_API_KEY` repository secret and `tools/generate_changelog.py` (`gemini-4-neon`, `thinking_level="low"`, `store=False`):
 
-- **Language:** English.
-- **Title convention:**
-  - Minor & patch releases: short title (`Milly vX.Y.Z`).
-  - Major releases (`vX.0.0`): longer descriptive title.
-- **Required sections** (matching `v2.0.0` / `v2.0.1`):
-  - Overview
-  - Grouped highlights & fixes
-  - Downloads table
-  - Full changelog link
+- **Automatic replacement of stubs:** Replaces GitHub's `--generate-notes` stub with Milly's curated English release notes and deterministically appends the Downloads table and `Full Changelog` compare link.
+- **Overwrite protection & fallback:** Already-curated notes are preserved on workflow re-runs unless `regenerate_notes=true` is selected in `workflow_dispatch`. If `GEMINI_API_KEY` is missing or the API fails, asset uploads still succeed and GitHub's fallback notes remain intact.
+- **Manual polish / local preview:**
+  - Preview collected git context locally without an API call: `python tools/generate_changelog.py --tag vX.Y.Z --dry-run`
+  - Manually edit at any time with `gh release edit vX.Y.Z` (e.g. to set a descriptive title on major `vX.0.0` releases).
+- **Style & required sections** (matching `v3.1.1` / `v3.3.0`):
+  - **Language:** English.
+  - **Title convention:** Short title (`Milly vX.Y.Z`) for minor/patch releases; longer descriptive title for major releases (`vX.0.0`).
+  - **Required sections:** Overview (including `NET_PROTOCOL_VERSION` status), grouped highlights & fixes, Downloads table, and Full Changelog link.
 
 ## 4. Major Releases Only (`vX.0.0`): Website Changelog & Deploy
 

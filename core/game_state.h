@@ -758,6 +758,8 @@ struct TeammateState {
     float health = 100.0f, healthMax = 100.0f;
     float armor = 0.0f, armorMax = 0.0f;
     int activeWeaponKind = 0; // WeaponKind as int
+    bool reloading = false;
+    float reloadRatio = 0.0f; // 0..1 reload progress for 3rd-person animation
     float muzzleFlash = 0.0f;
     bool laserOn = false;     // weapon laser active (teammates see beam and dot)
     int shotNumber = 0;

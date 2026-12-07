@@ -1337,7 +1337,8 @@ struct FigureWeapon {
 };
 
 const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponClass, const std::string* loadoutText,
-                                   bool hasLoanerWeapon = false, std::uint32_t loanerWeaponSeed = 0) {
+                                   bool hasLoanerWeapon = false, std::uint32_t loanerWeaponSeed = 0,
+                                   const WeaponPose* customPose = nullptr) {
     struct Entry {
         bool built = false;
         const Values* values = nullptr;
@@ -1346,6 +1347,7 @@ const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponCla
         std::string loadoutText;
         bool hasLoanerWeapon = false;
         std::uint32_t loanerWeaponSeed = 0;
+        WeaponPose pose;
         FigureWeapon weapon;
     };
     static Entry cache[MAX_COOP_PLAYERS + 1];
@@ -1353,11 +1355,15 @@ const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponCla
     const bool loanerActive = values && hasLoanerWeapon && loanerWeaponSeed != 0u;
     const bool withLoadout = !loanerActive && values && loadoutText && !loadoutText->empty() && slot >= 0 && slot < MAX_COOP_PLAYERS;
     const int cacheIdx = (slot >= 0 && slot < MAX_COOP_PLAYERS) ? slot : MAX_COOP_PLAYERS;
-    Entry& e = cache[(loanerActive || withLoadout) ? cacheIdx : MAX_COOP_PLAYERS];
+    Entry& e = cache[(loanerActive || withLoadout || customPose != nullptr) ? cacheIdx : MAX_COOP_PLAYERS];
     const std::string& text = withLoadout ? *loadoutText : std::string();
     const std::uint64_t sum = values ? values->checksum : 0;
+    WeaponPose pose;
+    if (customPose) pose = *customPose;
+    pose.hands = false;
     if (e.built && e.values == values && e.valuesSum == sum && e.wClass == static_cast<int>(wClass) &&
-        e.hasLoanerWeapon == loanerActive && e.loanerWeaponSeed == (loanerActive ? loanerWeaponSeed : 0u) && e.loadoutText == text) {
+        e.hasLoanerWeapon == loanerActive && e.loanerWeaponSeed == (loanerActive ? loanerWeaponSeed : 0u) &&
+        e.loadoutText == text && e.pose == pose) {
         return e.weapon;
     }
     e.built = true;
@@ -1367,6 +1373,7 @@ const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponCla
     e.loadoutText = text;
     e.hasLoanerWeapon = loanerActive;
     e.loanerWeaponSeed = loanerActive ? loanerWeaponSeed : 0u;
+    e.pose = pose;
     std::vector<const AttachmentValues*> parts;
     if (loanerActive) {
         const Build loanerBuild = generateRentalWeaponBuild(*values, wClass, loanerWeaponSeed);
@@ -1375,8 +1382,6 @@ const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponCla
         const Loadout loadout = loadoutFromText(text);
         parts = partsOf(*values, loadout.buildOf(wClass), wClass);
     }
-    WeaponPose pose;
-    pose.hands = false;
     WeaponModel model;
     buildWeaponModel(parts, pose, model, wClass);
     const Mat4& fit = fitFigureWeapon(wClass);
@@ -1439,9 +1444,12 @@ bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, 
     const WeaponClass wc = static_cast<WeaponClass>(std::clamp(m.activeWeaponKind, 0, WEAPON_COUNT - 1));
     const bool isPea = (tempWeapon == OverdriveTempWeapon::PeaShooter && wc == WeaponClass::Pistol);
     const bool isQuadRpg = (tempWeapon == OverdriveTempWeapon::ForbiddenRpg && wc == WeaponClass::Rpg);
+    WeaponPose reloadPose;
+    if (m.reloading) fillTeammateReloadWeaponPose(m, reloadPose);
     const FigureWeapon& weapon =
         isQuadRpg ? forbiddenQuadRpgFigure()
-                  : teammateWeapon(values, m.slot, m.activeWeaponKind, loadoutText, m.hasRentalWeapon, m.rentalWeaponSeed);
+                  : teammateWeapon(values, m.slot, m.activeWeaponKind, loadoutText, m.hasRentalWeapon,
+                                   m.rentalWeaponSeed, m.reloading ? &reloadPose : nullptr);
     const Mat4 wepFrame = isPea ? (frame * scaling({0.55f, 0.55f, 0.55f})) : frame;
     for (const WeaponPart& q : weapon.boxes) {
         const unsigned int col = isPea ? 0x62D832u : q.color;

@@ -571,6 +571,10 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
             mb.muzzleFlash = mb.muzzleFlash > ma.muzzleFlash
                                  ? mb.muzzleFlash
                                  : lerp(ma.muzzleFlash, mb.muzzleFlash, t);
+            mb.reloadRatio = (ma.reloading && mb.reloading && ma.activeWeaponKind == mb.activeWeaponKind &&
+                              mb.reloadRatio >= ma.reloadRatio)
+                                 ? lerp(ma.reloadRatio, mb.reloadRatio, t)
+                                 : mb.reloadRatio;
             break;
         }
     }

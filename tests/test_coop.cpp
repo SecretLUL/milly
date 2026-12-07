@@ -270,7 +270,7 @@ TEST_CASE("Co-op protocol: all packets pack and unpack exactly") {
     }
 
     {
-        CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
+        CHECK(NET_PROTOCOL_VERSION == 23); // v23: Teammate reload sync
         PacketSnapshot three = snap;
         three.waves.riskOffer = WaveRisk::MoreSpecialists;
         three.waves.riskActive = WaveRisk::Aggressive;
@@ -2069,7 +2069,7 @@ TEST_CASE("Co-op spectating: input, snapshot protocol, MTU, and 1st-person view 
 TEST_CASE("Co-op up to 10 players (protocol v13): spawns, scaling, 16-bit masks, snapshot & 10-client server") {
     using namespace milly;
     CHECK(MAX_COOP_PLAYERS == 10);
-    CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
+    CHECK(NET_PROTOCOL_VERSION == 23); // v23: Teammate reload sync
 
     auto values = testValues();
     Loadout lo;
@@ -2883,5 +2883,143 @@ TEST_CASE("Co-op protocol & simulation: non-finite view angles (NaN/Inf) are rej
         game.step({0u, infVal, -infVal});
         CHECK(std::isfinite(game.state().player.yaw));
         CHECK(std::isfinite(game.state().player.pitch));
+    }
+}
+
+TEST_CASE("Teammate reload state (protocol v23): snapshot packing, co-op sync, cancel & interpolation") {
+    using namespace milly;
+
+    // 1. Snapshot wire format: 0 extra bytes when idle, +1 byte reloadRatio when reloading, slot & feature bits preserved.
+    {
+        PacketSnapshot idleSnap;
+        idleSnap.serverTick = 500;
+        TeammateState tm;
+        tm.slot = 9;
+        tm.name = "ReloadMate";
+        tm.active = true;
+        tm.activeWeaponKind = static_cast<int>(WeaponClass::AssaultRifle);
+        tm.ksTurretBits = 2;
+        tm.reloading = false;
+        tm.reloadRatio = 0.0f;
+        idleSnap.teammates.push_back(tm);
+
+        const auto idleRaw = packSnapshot(idleSnap);
+        PacketSnapshot idleOut;
+        REQUIRE(unpackSnapshot(idleRaw.data(), idleRaw.size(), idleOut));
+        REQUIRE(idleOut.teammates.size() == 1);
+        CHECK(idleOut.teammates[0].slot == 9);
+        CHECK(idleOut.teammates[0].ksTurretBits == 2);
+        CHECK_FALSE(idleOut.teammates[0].reloading);
+        CHECK(idleOut.teammates[0].reloadRatio == doctest::Approx(0.0f));
+
+        PacketSnapshot reloadSnap = idleSnap;
+        reloadSnap.teammates[0].reloading = true;
+        reloadSnap.teammates[0].reloadRatio = 0.62f;
+        const auto reloadRaw = packSnapshot(reloadSnap);
+        CHECK(reloadRaw.size() == idleRaw.size() + 1u); // strictly +1 byte only while reloading
+
+        PacketSnapshot reloadOut;
+        REQUIRE(unpackSnapshot(reloadRaw.data(), reloadRaw.size(), reloadOut));
+        REQUIRE(reloadOut.teammates.size() == 1);
+        CHECK(reloadOut.teammates[0].slot == 9);
+        CHECK(reloadOut.teammates[0].ksTurretBits == 2);
+        CHECK(reloadOut.teammates[0].reloading);
+        CHECK(reloadOut.teammates[0].reloadRatio == doctest::Approx(0.62f).epsilon(0.01));
+    }
+
+    // 2. Co-op simulation: teammate reload progress is synced to other players and clears cleanly on finish or cancel.
+    {
+        auto values = testValues();
+        Loadout lo;
+        lo.primary = WeaponClass::AssaultRifle;
+        Game game(buildIndustrialMap(), values, 2323, lo);
+        game.enableCoop(true);
+        game.stopWaves();
+        REQUIRE(game.addCoopPlayer(0, "Observer", lo));
+        REQUIRE(game.addCoopPlayer(1, "Reloader", lo));
+
+        std::array<Input, MAX_COOP_PLAYERS> inputs{};
+        std::array<bool, MAX_COOP_PLAYERS> active{};
+        std::array<std::uint32_t, MAX_COOP_PLAYERS> lagTick{};
+        active[0] = true;
+        active[1] = true;
+
+        // Fire one round with Player 1 so the magazine is below full and reload can start.
+        inputs[1].buttons = BTN_FIRE;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = 0;
+        game.stepCoop(inputs, active, lagTick);
+
+        // Press reload on Player 1.
+        inputs[1].buttons = BTN_RELOAD;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = 0;
+
+        bool sawMidReload = false;
+        float prevRatio = -1.0f;
+        for (int t = 0; t < 240; ++t) {
+            game.stepCoop(inputs, active, lagTick);
+            const GameState obs = game.stateForPlayer(0);
+            REQUIRE(obs.teammates.size() == 1);
+            const TeammateState& mate = obs.teammates[0];
+            if (mate.reloading) {
+                if (mate.reloadRatio > 0.25f && mate.reloadRatio < 0.85f) sawMidReload = true;
+                CHECK(mate.reloadRatio >= prevRatio);
+                prevRatio = mate.reloadRatio;
+            } else if (sawMidReload) {
+                CHECK(mate.reloadRatio == doctest::Approx(0.0f));
+                break;
+            }
+        }
+        CHECK(sawMidReload);
+        const GameState doneObs = game.stateForPlayer(0);
+        REQUIRE(doneObs.teammates.size() == 1);
+        CHECK_FALSE(doneObs.teammates[0].reloading);
+        CHECK(doneObs.teammates[0].reloadRatio == doctest::Approx(0.0f));
+
+        // Fire again, start reload, then cancel via weapon swap to secondary: teammate reload clears immediately.
+        inputs[1].buttons = BTN_FIRE;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = 0;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = BTN_RELOAD;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = 0;
+        for (int t = 0; t < 15; ++t) game.stepCoop(inputs, active, lagTick);
+        REQUIRE(game.stateForPlayer(0).teammates[0].reloading);
+
+        inputs[1].buttons = BTN_WEAPON_2;
+        game.stepCoop(inputs, active, lagTick);
+        inputs[1].buttons = 0;
+        game.stepCoop(inputs, active, lagTick);
+        CHECK_FALSE(game.stateForPlayer(0).teammates[0].reloading);
+        CHECK(game.stateForPlayer(0).teammates[0].reloadRatio == doctest::Approx(0.0f));
+    }
+
+    // 3. State interpolation smoothly blends reloadRatio forward and clears when finished.
+    {
+        GameState a, b;
+        TeammateState ma, mb;
+        ma.slot = 1;
+        ma.active = true;
+        ma.activeWeaponKind = static_cast<int>(WeaponClass::Smg);
+        ma.reloading = true;
+        ma.reloadRatio = 0.20f;
+        mb = ma;
+        mb.reloadRatio = 0.60f;
+        a.teammates.push_back(ma);
+        b.teammates.push_back(mb);
+
+        const GameState mid = lerp(a, b, 0.5f);
+        REQUIRE(mid.teammates.size() == 1);
+        CHECK(mid.teammates[0].reloading);
+        CHECK(mid.teammates[0].reloadRatio == doctest::Approx(0.40f));
+
+        b.teammates[0].reloading = false;
+        b.teammates[0].reloadRatio = 0.0f;
+        const GameState end = lerp(a, b, 0.5f);
+        REQUIRE(end.teammates.size() == 1);
+        CHECK_FALSE(end.teammates[0].reloading);
+        CHECK(end.teammates[0].reloadRatio == doctest::Approx(0.0f));
     }
 }

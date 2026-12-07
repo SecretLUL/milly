@@ -32,11 +32,10 @@ Mat4 k9LimbBox(const Mat4& joint, float len, float w, float d) {
     return joint * translation({0.0f, -0.5f * len, 0.0f}) * scaling({w, len, d});
 }
 
-} // namespace
-
-void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw, float walkPhase,
-               float stride, float lunge, float biteRatio, float hitFlash, float burning, float blinded, float scale,
-               bool friendly, float hpRatio, float gameTime, float cryoSlow) {
+void drawK9DogInternal(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw,
+                       float walkPhase, float stride, float lunge, float biteRatio, float hitFlash, float burning,
+                       float blinded, float scale, bool friendly, float hpRatio, float gameTime, float cryoSlow,
+                       const CameraData* camera) {
     const float p = walkPhase;
     const float st = std::clamp(stride, 0.0f, 1.0f);
     const float lg = std::clamp(lunge, 0.0f, 1.0f);
@@ -235,27 +234,43 @@ void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, 
             const float barW = 0.42f * sc;
             const float barH = 0.040f * sc;
             const Vec3 barPos = pos + Vec3{0.0f, 0.98f * sc, 0.0f};
-            const Mat4 barFrame = translation(barPos) * rotationY(yaw);
+            float barYaw = yaw;
+            if (camera) {
+                const float dx = camera->eye.x - barPos.x;
+                const float dz = camera->eye.z - barPos.z;
+                barYaw = (dx * dx + dz * dz > 1.0e-6f) ? yawTo(barPos, camera->eye) : (camera->yaw + PI);
+            }
+            const Mat4 barFrame = translation(barPos) * rotationY(barYaw);
+            // Dark backing frame (Z in [-0.006, +0.006]) and centered double-sided fill (Z in [-0.012, +0.012])
+            // so the colored bar protrudes cleanly on both front and back faces without Z-fighting from any angle.
             addGlow(barFrame * scaling({barW + 0.03f, barH + 0.02f, 0.012f}), 0x101822, Shape::Box);
             const float fillW = std::max(barW * std::clamp(hpRatio, 0.0f, 1.0f), 0.01f);
             const unsigned int hpCol = hpRatio < 0.35f ? 0xFF5540 : 0x38D8FF;
-            addGlow(barFrame * translation({-0.5f * (barW - fillW), 0.0f, 0.008f}) * scaling({fillW, barH, 0.014f}),
+            addGlow(barFrame * translation({-0.5f * (barW - fillW), 0.0f, 0.0f}) * scaling({fillW, barH, 0.024f}),
                     hpCol, Shape::Box);
         }
     }
 }
 
+} // namespace
+
+void drawK9Dog(std::vector<Instance>& world, std::vector<Instance>& shadowless, Vec3 pos, float yaw, float walkPhase,
+               float stride, float lunge, float biteRatio, float hitFlash, float burning, float blinded, float scale,
+               bool friendly, float hpRatio, float gameTime, float cryoSlow) {
+    drawK9DogInternal(world, shadowless, pos, yaw, walkPhase, stride, lunge, biteRatio, hitFlash, burning, blinded,
+                      scale, friendly, hpRatio, gameTime, cryoSlow, nullptr);
+}
+
 void appendSceneKsK9(const World& world, const GameState& s, const CameraData& camera, double gameTime,
                      SceneFrame& frame, std::vector<Instance>& shadowless) {
     (void)world;
-    (void)camera;
     const float t = static_cast<float>(gameTime);
     for (const FriendlyK9& dog : s.fieldKs.k9.dogs) {
         if (dog.health <= 0.0f) continue;
         const float hpRatio = dog.healthMax > 0.0f ? std::clamp(dog.health / dog.healthMax, 0.0f, 1.0f) : 1.0f;
         const float lunge = dog.targetEnemy >= 0 ? std::clamp(dog.biteRatio + 0.25f * dog.stride, 0.0f, 1.0f) : 0.0f;
-        drawK9Dog(frame.world, shadowless, dog.pos, dog.yaw, dog.walkPhase, dog.stride, lunge, dog.biteRatio,
-                  dog.hitFlash, 0.0f, 0.0f, 1.0f, true /* friendly */, hpRatio, t);
+        drawK9DogInternal(frame.world, shadowless, dog.pos, dog.yaw, dog.walkPhase, dog.stride, lunge, dog.biteRatio,
+                          dog.hitFlash, 0.0f, 0.0f, 1.0f, true /* friendly */, hpRatio, t, 0.0f, &camera);
     }
 }
 

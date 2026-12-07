@@ -1060,6 +1060,9 @@ void CoopClient::interpolateForFrame(WorldState& state, double timeSec) {
                     mb.sprintRatio = lerp(ma.sprintRatio, mb.sprintRatio, t);
                     mb.adsRatio = lerp(ma.adsRatio, mb.adsRatio, t);
                     mb.stepPhase = lerp(ma.stepPhase, mb.stepPhase, t);
+                    mb.reloadRatio = (ma.reloading && mb.reloading && ma.activeWeaponKind == mb.activeWeaponKind)
+                                         ? mixFractionForward(ma.reloadRatio, mb.reloadRatio, t)
+                                         : mb.reloadRatio;
                 }
                 break;
             }

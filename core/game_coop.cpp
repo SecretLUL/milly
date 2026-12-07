@@ -1232,6 +1232,8 @@ void Game::buildTeammateList(int withoutSlot, std::vector<TeammateState>& out) c
         m.armor = sl.player.armor;
         m.armorMax = sl.player.armorMax;
         m.activeWeaponKind = sl.weaponState.weaponClass;
+        m.reloading = sl.weaponState.reloading;
+        m.reloadRatio = sl.weaponState.reloading ? std::clamp(sl.weaponState.reloadRatio, 0.0f, 1.0f) : 0.0f;
         m.muzzleFlash = sl.weaponState.muzzleFlash;
         m.laserOn = sl.weaponState.laserOn;
         m.knifeEquipped = sl.player.knifeEquipped;

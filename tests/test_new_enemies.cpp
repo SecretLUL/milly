@@ -2246,3 +2246,146 @@ TEST_CASE("Infiltrator upgrade: deterministic evasive zig-zags while sprinting")
     CHECK(a.first >= 2);
     CHECK(a.second == b.second); // 100% deterministic
 }
+
+TEST_CASE("Phantom: teleports onto warehouse roof, trusses, shelves & climb-only containers without floating") {
+    const auto values = loadTestValues();
+
+    auto aimCompensated = [](const Game& game, Vec3 target, std::uint32_t buttons) {
+        const PlayerState& ps = game.state().player;
+        const Vec3 eye = ps.pos + Vec3{0.0f, ps.eyeHeight, 0.0f};
+        const Vec3 d = target - eye;
+        const float flat = std::max(std::hypot(d.x, d.z), 1.0e-4f);
+        Input in{};
+        in.buttons = buttons;
+        in.yaw = std::atan2(d.x, d.z) - ps.recoilYaw;
+        in.pitch = std::clamp(std::atan2(d.y, flat) - ps.recoilPitch, -1.4f, 1.4f);
+        return in;
+    };
+
+    auto shootUntilTeleport = [&](Game& game, int idx, int maxTicks = 45) {
+        bool teleported = false;
+        for (int t = 0; t < maxTicks && !teleported; ++t) {
+            const Vec3 chest = enemy(game, idx).figure.pos + Vec3{0.0f, 1.2f, 0.0f};
+            game.step(aimCompensated(game, chest, BTN_FIRE | BTN_AIM));
+            if (countEvents(game, EventKind::PhantomTeleport) > 0) teleported = true;
+        }
+        return teleported;
+    };
+
+    auto groundedAt = [](Game& game, Vec3 pos) {
+        const RayHit hit = game.physics().raycast({pos.x, pos.y + 0.35f, pos.z}, {0.0f, -1.0f, 0.0f}, 0.65f, false);
+        return hit.hit && hit.normal.y >= 0.75f && std::fabs(hit.pos.y - pos.y) <= 0.25f;
+    };
+
+    // 1. Warehouse ("Lagerhalle") 9 m south wall top (0.5 m wide, zero navmesh) with diagonal player aim:
+    // Phantom teleports onto the 9 m roof, stays up there (does not snap back to ground), lands katana slash,
+    // and shadow-drops cleanly back onto the navmesh once the player leaves the roof.
+    auto runWarehouseWall = [&]() {
+        Game game(buildIndustrialMap(), values, 411);
+        game.stopWaves();
+        game.setInvulnerable(false);
+
+        const Vec3 roofPos{-4.0f, 9.0f, -15.0f};
+        const Vec3 phantomGround{2.0f, 0.0f, -5.0f};
+        game.teleportPlayer(roofPos, 0.54f);
+        const int idx = game.spawnEnemy(EnemyType::Phantom, phantomGround, PI);
+        REQUIRE(idx >= 0);
+
+        REQUIRE(shootUntilTeleport(game, idx));
+        const Vec3 landed = enemy(game, idx).figure.pos;
+        CHECK(landed.y == doctest::Approx(9.0f).epsilon(0.35));
+        CHECK(flatDist(landed, roofPos) >= 0.80f);
+        CHECK(flatDist(landed, roofPos) <= 4.25f);
+        CHECK(game.physics().characterFits(landed, false));
+        CHECK(groundedAt(game, landed));
+
+        // Must stay on the 9 m roof across subsequent ticks (never snap back to y = 0) and connect katana slash.
+        bool sawSlashHit = false;
+        float minRoofY = landed.y;
+        for (int t = 0; t < seconds(1.0f); ++t) {
+            game.step({0, 0.54f, 0.0f});
+            const Vec3 p = enemy(game, idx).figure.pos;
+            minRoofY = std::min(minRoofY, p.y);
+            for (const Event& ev : game.events()) {
+                if (ev.kind == EventKind::PhantomKatanaSlash && ev.value == 1) sawSlashHit = true;
+            }
+        }
+        CHECK(minRoofY > 8.5f);
+        CHECK(sawSlashHit);
+
+        // Once the player drops back to the yard floor, Phantom shadow-drops cleanly back onto the navmesh.
+        game.setInvulnerable(true);
+        game.teleportPlayer({0.0f, 0.0f, 4.0f}, PI);
+        bool returnedToNav = false;
+        for (int t = 0; t < seconds(3.0f) && !returnedToNav; ++t) {
+            game.step({0, PI, 0.0f});
+            if (enemy(game, idx).figure.pos.y < 6.0f) returnedToNav = true;
+        }
+        CHECK(returnedToNav);
+        CHECK(groundedAt(game, enemy(game, idx).figure.pos));
+        return game.checksum();
+    };
+    const std::uint64_t hashA = runWarehouseWall();
+    const std::uint64_t hashB = runWarehouseWall();
+    CHECK(hashA == hashB); // 100% deterministic
+
+    // 2. Warehouse 9 m roof truss (0.3 m wide, zero navmesh) and 3 m warehouse shelf (zero navmesh):
+    for (const std::pair<Vec3, Vec3>& spot :
+         {std::pair<Vec3, Vec3>{{-4.0f, 9.0f, -27.0f}, {-2.5f, 0.0f, -20.0f}},
+          std::pair<Vec3, Vec3>{{-10.0f, 3.0f, -24.0f}, {-8.0f, 0.0f, -18.0f}}}) {
+        CAPTURE(spot.first.x);
+        CAPTURE(spot.first.y);
+        CAPTURE(spot.first.z);
+        Game game(buildIndustrialMap(), values, 412);
+        game.stopWaves();
+        game.setInvulnerable(true);
+        game.teleportPlayer(spot.first, 0.0f);
+        const int idx = game.spawnEnemy(EnemyType::Phantom, spot.second, PI);
+        REQUIRE(idx >= 0);
+
+        REQUIRE(shootUntilTeleport(game, idx));
+        const Vec3 landed = enemy(game, idx).figure.pos;
+        CHECK(landed.y == doctest::Approx(spot.first.y).epsilon(0.35));
+        CHECK(flatDist(landed, spot.first) <= 4.25f);
+        CHECK(game.physics().characterFits(landed, false));
+        CHECK(groundedAt(game, landed));
+        // Remains elevated after stepping several ticks.
+        runTicks(game, 0, 15, 0.0f, 0.0f);
+        CHECK(enemy(game, idx).figure.pos.y == doctest::Approx(spot.first.y).epsilon(0.35));
+    }
+
+    // 3. Climb-only container roof (FLAG_CLIMB only, excluded from default nearestPoint):
+    {
+        Game game(buildIndustrialMap(), values, 413);
+        game.stopWaves();
+        game.setInvulnerable(true);
+        const Vec3 containerRoof{-18.8f, 2.6f, 21.0f};
+        const Vec3 phantomGround{-10.0f, 0.0f, 21.0f};
+        game.teleportPlayer(containerRoof, 0.5f * PI);
+        const int idx = game.spawnEnemy(EnemyType::Phantom, phantomGround, -0.5f * PI);
+        REQUIRE(idx >= 0);
+
+        REQUIRE(shootUntilTeleport(game, idx));
+        const Vec3 landed = enemy(game, idx).figure.pos;
+        CHECK(landed.y == doctest::Approx(2.6f).epsilon(0.35));
+        CHECK(flatDist(landed, containerRoof) <= 4.25f);
+        CHECK(game.physics().characterFits(landed, false));
+        CHECK(groundedAt(game, landed));
+    }
+
+    // 4. Safety check: player perched on a tiny isolated 0.20 m pillar surrounded by a 6 m drop ->
+    // Phantom must NOT teleport floating in midair.
+    {
+        auto game = newGame(openArea({wall({0.0f, 3.0f, 0.0f}, {0.20f, 6.0f, 0.20f})}), values);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 6.0f, 0.0f}, 0.0f);
+        const int idx = game->spawnEnemy(EnemyType::Phantom, {0.0f, 0.0f, 10.0f}, PI);
+        REQUIRE(idx >= 0);
+        const float hpBefore = enemy(*game, idx).health;
+
+        const bool teleported = shootUntilTeleport(*game, idx, 35);
+        CHECK_FALSE(teleported);
+        CHECK(enemy(*game, idx).health < hpBefore); // shot actually hit the Phantom
+        CHECK(enemy(*game, idx).figure.pos.y < 0.5f);
+    }
+}

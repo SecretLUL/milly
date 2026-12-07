@@ -335,6 +335,8 @@ struct AudioStatus {
     bool musicActive = false;
     bool overdriveMusicReady = false;
     bool overdriveMusicActive = false;
+    bool bossMusicReady = false;
+    bool bossMusicActive = false;
 };
 
 class Audio {
@@ -370,8 +372,10 @@ public:
     void setAmbient(float wind, float industrial, float hall);
     // Menu/workbench music: active = true fades in smoothly, false fades out (always off in combat).
     void setMusic(bool active);
-    // v3.0 Overdrive combat synth music (routed through SoundGroup::Music).
+    // v3.0 Overdrive combat music (streams music_overdrive.ogg if present, otherwise procedural synth).
     void setOverdriveMusic(bool active, bool intense = false);
+    // Boss fight combat music (streams music_boss.ogg if present; finalBoss boosts intensity for Commander VEX).
+    void setBossMusic(bool active, bool finalBoss = false);
     // Audio ducking (lower gunfire/music during critical alarms, klaxons, or victory fanfares).
     void triggerDuck(float durationSec, float sfxFactor, bool includeMusic = true, float delaySec = 0.0f);
     // Brief pre-alarm silence drop (e.g. 1.0 s before Overdrive klaxon).

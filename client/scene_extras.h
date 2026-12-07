@@ -144,7 +144,10 @@ void appendSceneVex(const World& world, const GameState& s, const CameraData& ca
                     SceneFrame& frame, std::vector<Instance>& shadowless);
 void appendVexLights(const GameState& s, SceneFrame& frame, double visualTime);
 
-// --- Track C (Co-op & Ping): 3D ping markers & pistol while downed ---
+// --- Track C (Co-op & Ping): 3D ping markers, teammate reload animation & pistol while downed ---
+struct WeaponPose;
+void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose);
+void applyTeammateReloadPose(FigurePose& pose, const TeammateState& m, std::vector<Instance>* extraParts = nullptr);
 void appendSceneCoop(const World& world, const GameState& s, const CameraData& camera, double gameTime,
                      SceneFrame& frame, std::vector<Instance>& shadowless, int occludedTeammateSlot = -1);
 void adjustWeaponWhileDowned(const GameState& s, const CameraData& camera, SceneFrame& frame);

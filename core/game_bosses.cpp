@@ -450,22 +450,29 @@ std::optional<Vec3> Game::findPhantomTeleportPoint(Vec3 shooterPos, float shoote
     const Vec3 back{-fwd.x, 0.0f, -fwd.z};
     const Vec3 right{-std::cos(shooterYaw), 0.0f, std::sin(shooterYaw)};
 
-    auto check = [&](Vec3 wish) -> std::optional<Vec3> {
-        const auto p = nav_.nearestPoint(wish, 1.4f);
-        if (!p) return std::nullopt;
-        if (std::fabs(p->y - shooterPos.y) > 1.25f) return std::nullopt;
-        const float d = horizontalDistance(*p, shooterPos);
-        if (d < 0.85f || d > 4.2f) return std::nullopt;
-        if (!physics_.characterFits(*p, false)) return std::nullopt;
-        // No wall between landing point and shooter (so it never lands behind a partition).
-        const Vec3 from = *p + Vec3{0.0f, 1.0f, 0.0f};
-        const Vec3 to = shooterPos + Vec3{0.0f, 1.0f, 0.0f};
+    auto losClear = [&](Vec3 p) -> bool {
+        // No wall or railing between landing point and shooter (never lands behind a partition or railing).
+        const Vec3 from = p + Vec3{0.0f, 0.85f, 0.0f};
+        const Vec3 to = shooterPos + Vec3{0.0f, 0.85f, 0.0f};
         const Vec3 diff = to - from;
         const float l = length(diff);
-        if (l > 0.1f) {
-            const RayHit wall = physics_.raycast(from, diff * (1.0f / l), l);
-            if (wall.hit && wall.distance < l - 0.15f) return std::nullopt;
-        }
+        if (l <= 0.1f) return true;
+        const RayHit wall = physics_.raycast(from, diff * (1.0f / l), l, true);
+        return !(wall.hit && wall.distance < l - 0.15f);
+    };
+
+    auto validLanding = [&](Vec3 p) -> bool {
+        if (std::fabs(p.y - shooterPos.y) > 1.25f) return false;
+        const float d = horizontalDistance(p, shooterPos);
+        if (d < 0.85f || d > 4.2f) return false;
+        if (!physics_.characterFits(p, false)) return false;
+        return losClear(p);
+    };
+
+    // Tier 1: Navmesh lookup including climb-only surfaces (container roofs, kiosks, dumpsters, etc.).
+    auto checkNav = [&](Vec3 wish) -> std::optional<Vec3> {
+        const auto p = nav_.nearestPoint(wish, 1.4f, true);
+        if (!p || !validLanding(*p)) return std::nullopt;
         return p;
     };
 
@@ -488,9 +495,72 @@ std::optional<Vec3> Game::findPhantomTeleportPoint(Vec3 shooterPos, float shoote
         shooterPos + fwd * (h + 0.5f),
     };
     for (const Vec3& k : candidates) {
-        if (const auto ok = check(k)) return ok;
+        if (const auto ok = checkNav(k)) return ok;
     }
-    return std::nullopt;
+
+    // Tier 2: Physics-grounded roof/ledge fallback for walkable solid surfaces without navmesh polygons
+    // (e.g. 9 m warehouse hall wall tops & roof trusses, 3 m hall shelves, tanks, narrow parapets).
+    auto hasSolidGroundAt = [&](Vec3 probe, float refY) -> bool {
+        const RayHit hit = physics_.raycast({probe.x, refY + 0.25f, probe.z}, {0.0f, -1.0f, 0.0f}, 0.45f, false);
+        return hit.hit && hit.normal.y >= 0.75f && std::fabs(hit.pos.y - refY) <= 0.15f;
+    };
+
+    auto checkPhysicsSurface = [&](Vec3 wish) -> std::optional<Vec3> {
+        const RayHit ground =
+            physics_.raycast({wish.x, shooterPos.y + 1.1f, wish.z}, {0.0f, -1.0f, 0.0f}, 2.35f, false);
+        if (!ground.hit || ground.normal.y < 0.75f) return std::nullopt;
+        const Vec3 p = ground.pos;
+        if (!validLanding(p)) return std::nullopt;
+        // Ensure a real continuous supporting surface under the feet (never floating on a razor edge).
+        const Vec3 toShooter = normalized(horizontal(shooterPos - p));
+        const bool supportX = hasSolidGroundAt({p.x + 0.12f, p.y, p.z}, p.y) &&
+                              hasSolidGroundAt({p.x - 0.12f, p.y, p.z}, p.y);
+        const bool supportZ = hasSolidGroundAt({p.x, p.y, p.z + 0.12f}, p.y) &&
+                              hasSolidGroundAt({p.x, p.y, p.z - 0.12f}, p.y);
+        const bool supportLine = length(toShooter) > 0.1f &&
+                                 hasSolidGroundAt(p + toShooter * 0.12f, p.y) &&
+                                 hasSolidGroundAt(p - toShooter * 0.12f, p.y);
+        if (!supportX && !supportZ && !supportLine) return std::nullopt;
+        return p;
+    };
+
+    // First try the same shooter-relative priorities (wide non-navmesh roofs/shelves/tanks).
+    for (const Vec3& k : candidates) {
+        if (const auto ok = checkPhysicsSurface(k)) return ok;
+    }
+
+    // For narrow linear surfaces (0.5 m hall walls, 0.3 m roof trusses) when the player looks diagonally,
+    // probe cardinal then diagonal world directions ordered by how far behind the shooter each direction is.
+    auto probeDirGroup = [&](std::array<Vec3, 4> dirs) -> std::optional<Vec3> {
+        std::array<int, 4> order = {0, 1, 2, 3};
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+            const float da = dot(dirs[static_cast<std::size_t>(a)], back);
+            const float db = dot(dirs[static_cast<std::size_t>(b)], back);
+            if (std::fabs(da - db) > 1.0e-5f) return da > db;
+            return a < b;
+        });
+        const std::array<float, 4> dists = {h, 1.45f, 1.15f, h + 0.6f};
+        const std::array<float, 3> nudges = {0.0f, 0.16f, -0.16f};
+        for (const float dist : dists) {
+            for (const int oi : order) {
+                const Vec3 dir = dirs[static_cast<std::size_t>(oi)];
+                const Vec3 perp{-dir.z, 0.0f, dir.x};
+                for (const float nudge : nudges) {
+                    const Vec3 wish = shooterPos + dir * dist + perp * nudge;
+                    if (const auto ok = checkPhysicsSurface(wish)) return ok;
+                }
+            }
+        }
+        return std::nullopt;
+    };
+
+    if (const auto ok = probeDirGroup({Vec3{1.0f, 0.0f, 0.0f}, Vec3{-1.0f, 0.0f, 0.0f},
+                                       Vec3{0.0f, 0.0f, 1.0f}, Vec3{0.0f, 0.0f, -1.0f}})) {
+        return ok;
+    }
+    constexpr float INV_SQRT2 = 0.70710678f;
+    return probeDirGroup({Vec3{INV_SQRT2, 0.0f, INV_SQRT2}, Vec3{-INV_SQRT2, 0.0f, INV_SQRT2},
+                          Vec3{INV_SQRT2, 0.0f, -INV_SQRT2}, Vec3{-INV_SQRT2, 0.0f, -INV_SQRT2}});
 }
 
 bool Game::triggerPhantomTeleportCounter(std::size_t index, int shooterSlot) {
@@ -514,22 +584,54 @@ bool Game::triggerPhantomTeleportCounter(std::size_t index, int shooterSlot) {
     if (!target) return false;
 
     const Vec3 takeoff = g.figure.pos;
-    g.teleportFrom = takeoff;
-    g.teleportEffect = 1.0f;
-    g.figure.pos = *target;
-    g.figure.yaw = yawTo(*target, shooterPos);
-    g.figure.crouch = 0.0f;
-    g.figure.aim = 1.0f;
-    if (intern.agent >= 0) {
-        Navigation& n = navForSoldier(index);
-        n.teleportAgent(intern.agent, *target);
-        n.stopAgent(intern.agent);
+    Navigation& n = navForSoldier(index);
+    const auto navSnap = n.nearestPoint(*target, 0.75f, true);
+    const bool onNav = navSnap && horizontalDistance(*navSnap, *target) < 0.65f &&
+                       std::fabs(navSnap->y - target->y) < 0.45f &&
+                       physics_.characterFits(*navSnap, false);
+    Vec3 landing = onNav ? *navSnap : *target;
+    if (onNav) {
+        if (intern.agent < 0) {
+            intern.agent = n.addAgent(landing, ph.walkSpeed, false, true);
+        } else {
+            n.teleportAgent(intern.agent, landing);
+            n.stopAgent(intern.agent);
+        }
+        if (intern.agent >= 0) {
+            const Vec3 agentPos = n.position(intern.agent);
+            if (horizontalDistance(agentPos, landing) <= 1.0f && std::fabs(agentPos.y - landing.y) <= 0.6f) {
+                landing = agentPos;
+            } else {
+                // Guard against Detour snapping away from an elevated surface: detach onto roof perch cleanly.
+                n.removeAgent(intern.agent);
+                intern.agent = -1;
+                landing = *target;
+            }
+        }
+    } else if (intern.agent >= 0) {
+        // Detach crowd agent on non-navmesh roofs so moveEnemyFigure does not snap Phantom back to the ground
+        // and no phantom crowd obstacle remains on the floor below.
+        n.removeAgent(intern.agent);
+        intern.agent = -1;
+    }
+    if (intern.agent < 0) {
+        intern.vel = {};
+        g.figure.stride = 0.0f;
+        g.figure.climb = 0.0f;
+        g.move = {};
     }
 
+    g.teleportFrom = takeoff;
+    g.teleportEffect = 1.0f;
+    g.figure.pos = landing;
+    g.figure.yaw = yawTo(landing, shooterPos);
+    g.figure.crouch = 0.0f;
+    g.figure.aim = 1.0f;
+
     // 1. Teleport event (sound + shadow VFX from normal=takeoff to pos=landing).
-    emit(EventKind::PhantomTeleport, *target, 1.0f);
+    emit(EventKind::PhantomTeleport, landing, 1.0f);
     events_.back().normal = takeoff;
-    events_.back().direction = normalized(horizontal(shooterPos - *target));
+    events_.back().direction = normalized(horizontal(shooterPos - landing));
     events_.back().player = -1;
 
     // 2. Drop smoke cloud right next to the player (making co-op assistance harder).
@@ -563,20 +665,68 @@ bool Game::triggerPhantomTeleportCounter(std::size_t index, int shooterSlot) {
     intern.reaction = 0.0f;
     intern.aiTimer = 0.35f;
 
-    emit(EventKind::PhantomKatanaDraw, *target + Vec3{0.0f, 1.25f, 0.0f});
+    emit(EventKind::PhantomKatanaDraw, landing + Vec3{0.0f, 1.25f, 0.0f});
     events_.back().player = -1;
     return true;
 }
 
 void Game::thinkPhantom(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
     SoldierInternal& intern = soldiers_[index];
     const PhantomValues& ph = values_->phantom;
-    const Vec3 pos = s_.soldiers[index].figure.pos;
+    const Vec3 pos = g.figure.pos;
     if (intern.katanaTimer >= 0.0f) {
         stopEnemy(index);
         intern.aiTimer = 0.15f;
         return;
     }
+
+    // Off-navmesh roof perch (e.g. 9 m warehouse hall wall/truss or 3 m shelf): stay and fight while the
+    // player remains on the roof, and shadow-drop cleanly back onto the navmesh once they leave or break sight.
+    if (intern.agent < 0) {
+        Navigation& n = navForSoldier(index);
+        if (n.ready()) {
+            if (const auto directNav = n.nearestPoint(pos, 0.55f, true);
+                directNav && std::fabs(directNav->y - pos.y) < 0.35f && physics_.characterFits(*directNav, false)) {
+                intern.agent = n.addAgent(*directNav, ph.runSpeed, false, true);
+                if (intern.agent >= 0) {
+                    g.figure.pos = n.position(intern.agent);
+                }
+            }
+        }
+        if (intern.agent < 0) {
+            const bool needDrop = std::fabs(pos.y - intern.lastPos.y) > 2.0f ||
+                                  (!intern.sees && intern.withoutSight > 2.5f);
+            if (needDrop && !enemiesStandStill_ && intern.staggerTimer <= 0.0f &&
+                intern.empDisruptTimer <= 0.0f && n.ready()) {
+                std::optional<Vec3> drop = n.nearestPoint({pos.x, intern.lastPos.y, pos.z}, 8.0f, true);
+                if (!drop) drop = n.nearestPoint({pos.x, map_.playerSpawn.y, pos.z}, 12.0f, true);
+                if (!drop) drop = n.nearestPoint(intern.lastPos, 8.0f, true);
+                if (!drop) drop = scatterOnMap(false, &n);
+                if (drop) {
+                    intern.agent = n.addAgent(*drop, ph.runSpeed, false, true);
+                    if (intern.agent >= 0) {
+                        const Vec3 landed = n.position(intern.agent);
+                        g.teleportFrom = pos;
+                        g.teleportEffect = 1.0f;
+                        g.figure.pos = landed;
+                        intern.vel = {};
+                        g.figure.stride = 0.0f;
+                        g.figure.climb = 0.0f;
+                        g.move = {};
+                        emit(EventKind::PhantomTeleport, landed, 0.8f);
+                        events_.back().normal = pos;
+                        events_.back().direction = normalized(horizontal(intern.lastPos - landed));
+                        events_.back().player = -1;
+                        setMoveTarget(index, intern.lastPos, true);
+                    }
+                }
+            }
+            intern.aiTimer = 0.25f;
+            return;
+        }
+    }
+
     const float d = horizontalDistance(pos, intern.lastPos);
     const bool diffHeight = std::fabs(pos.y - intern.lastPos.y) > 1.0f;
     if (d <= ph.katanaRange * 0.75f && !diffHeight && intern.sees) {
@@ -703,6 +853,17 @@ void Game::fightPhantom(std::size_t index, float distance) {
     intern.katanaCooldown = std::max(intern.katanaCooldown - DT, 0.0f);
     intern.pause = std::max(intern.pause - DT, 0.0f);
 
+    if (intern.agent < 0) {
+        f.climb = approach(f.climb, 0.0f, 8.0f * DT);
+    }
+
+    auto settleOffNav = [&]() {
+        if (intern.agent >= 0) return;
+        intern.vel = {};
+        f.stride = approach(f.stride, 0.0f, 6.0f * DT);
+        g.move = lerp(g.move, Vec3{}, 0.3f);
+    };
+
     if (p.dead || p.downed || p.bledOut) {
         intern.katanaTimer = -1.0f;
         intern.katanaHit = false;
@@ -710,6 +871,33 @@ void Game::fightPhantom(std::size_t index, float distance) {
         intern.shotTimer = 0.0f;
         g.katanaFraction = 0.0f;
         f.aim = approach(f.aim, 0.0f, 3.0f * DT);
+        if (intern.agent < 0 && !enemiesStandStill_ && intern.staggerTimer <= 0.0f && intern.empDisruptTimer <= 0.0f) {
+            Navigation& n = navForSoldier(index);
+            if (n.ready()) {
+                const Vec3 cur = f.pos;
+                std::optional<Vec3> drop = n.nearestPoint({cur.x, map_.playerSpawn.y, cur.z}, 12.0f, true);
+                if (!drop) drop = scatterOnMap(false, &n);
+                if (drop) {
+                    intern.agent = n.addAgent(*drop, ph.walkSpeed, false, true);
+                    if (intern.agent >= 0) {
+                        const Vec3 landed = n.position(intern.agent);
+                        g.teleportFrom = cur;
+                        g.teleportEffect = 1.0f;
+                        f.pos = landed;
+                        intern.vel = {};
+                        f.stride = 0.0f;
+                        f.climb = 0.0f;
+                        g.move = {};
+                        emit(EventKind::PhantomTeleport, landed, 0.8f);
+                        events_.back().normal = cur;
+                        events_.back().direction = {};
+                        events_.back().player = -1;
+                        return;
+                    }
+                }
+            }
+        }
+        settleOffNav();
         return;
     }
 
@@ -726,6 +914,7 @@ void Game::fightPhantom(std::size_t index, float distance) {
 
     // Ongoing katana attack (after teleport counter or regular melee):
     if (intern.katanaTimer >= 0.0f) {
+        settleOffNav();
         intern.inBurst = 0;
         intern.shotTimer = 0.0f;
         intern.katanaTimer += DT;
@@ -763,10 +952,54 @@ void Game::fightPhantom(std::size_t index, float distance) {
 
     g.katanaFraction = 0.0f;
     if (intern.staggerTimer > 0.0f || enemyBlinded(index)) {
+        settleOffNav();
         intern.inBurst = 0;
         intern.shotTimer = 0.0f;
         f.aim = approach(f.aim, 0.0f, 5.0f * DT);
         return;
+    }
+
+    // Off-navmesh roof perch movement: step safely along continuous solid roof surfaces toward the player,
+    // stopping cleanly before any dropoff or obstacle.
+    if (intern.agent < 0) {
+        bool movedOffNav = false;
+        const float flatDist = horizontalDistance(f.pos, p.pos);
+        if (!enemiesStandStill_ && intern.sees && sameHeight && flatDist > ph.katanaRange * 0.75f) {
+            const Vec3 dir = normalized(horizontal(p.pos - f.pos));
+            if (length(dir) > 0.1f) {
+                float speed = ph.runSpeed;
+                if (intern.cryoTimer > 0.0f) speed *= std::clamp(values_->cryoGrenade.speedFactor, 0.1f, 1.0f);
+                const Vec3 cand = f.pos + dir * (speed * DT);
+                const RayHit ground =
+                    physics_.raycast({cand.x, f.pos.y + 0.45f, cand.z}, {0.0f, -1.0f, 0.0f}, 0.85f, false);
+                const Vec3 lead = cand + dir * 0.12f;
+                const RayHit groundAhead =
+                    physics_.raycast({lead.x, f.pos.y + 0.45f, lead.z}, {0.0f, -1.0f, 0.0f}, 0.85f, false);
+                if (ground.hit && ground.normal.y >= 0.75f && std::fabs(ground.pos.y - f.pos.y) <= 0.35f &&
+                    groundAhead.hit && groundAhead.normal.y >= 0.75f &&
+                    std::fabs(groundAhead.pos.y - ground.pos.y) <= 0.25f &&
+                    physics_.characterFits(ground.pos, false)) {
+                    const Vec3 stepVec = (ground.pos + Vec3{0.0f, 0.85f, 0.0f}) - (f.pos + Vec3{0.0f, 0.85f, 0.0f});
+                    const float stepLen = length(stepVec);
+                    const RayHit wall =
+                        stepLen > 1.0e-4f
+                            ? physics_.raycast(f.pos + Vec3{0.0f, 0.85f, 0.0f}, stepVec * (1.0f / stepLen),
+                                               stepLen + 0.25f, true)
+                            : RayHit{};
+                    if (!wall.hit) {
+                        const Vec3 prevPos = f.pos;
+                        f.pos = ground.pos;
+                        intern.vel = (f.pos - prevPos) * (1.0f / DT);
+                        const float hSpeed = length(horizontal(intern.vel));
+                        g.move = lerp(g.move, horizontal(intern.vel), 0.3f);
+                        f.walkPhase += 2.0f * PI * hSpeed / STEP_CYCLE * DT;
+                        f.stride = approach(f.stride, std::clamp(hSpeed / 2.0f, 0.0f, 1.0f), 5.0f * DT);
+                        movedOffNav = true;
+                    }
+                }
+            }
+        }
+        if (!movedOffNav) settleOffNav();
     }
 
     f.aim = approach(f.aim, 1.0f, 6.0f * DT);

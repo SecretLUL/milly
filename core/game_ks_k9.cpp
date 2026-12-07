@@ -22,6 +22,8 @@ namespace {
 constexpr Vec3 UP{0.0f, 1.0f, 0.0f};
 constexpr float K9_CENTER_Y = 0.48f;
 constexpr float K9_TURN_SPEED_RAD = 11.0f; // agile canine turning (~630 deg/s)
+constexpr float K9_JUMP_GRAVITY = 22.0f;   // deterministic drop-down arc gravity (m/s^2)
+constexpr float K9_JUMP_UP_VEL = 4.2f;     // athletic upward hop clearing roof edges (m/s)
 
 Vec3 k9Center(const FriendlyK9& dog) {
     return dog.pos + Vec3{0.0f, K9_CENTER_Y, 0.0f};
@@ -77,23 +79,64 @@ struct KsK9Logic {
         return !t.hit || t.distance >= l - 0.15f;
     }
 
+    static std::optional<Vec3> probeFloor(const Game& g, Vec3 p, float upPad, float maxDrop) {
+        const RayHit hit = g.physics_.raycast(p + Vec3{0.0f, upPad, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, upPad + maxDrop, true);
+        if (!hit.hit || hit.normal.y < 0.72f) return std::nullopt;
+        return hit.pos;
+    }
+
+    static bool segmentClearWithRailings(const Game& g, Vec3 a, Vec3 b) {
+        const Vec3 d = b - a;
+        const float l = length(d);
+        if (l < 0.03f) return true;
+        const RayHit hit = g.physics_.raycast(a, d * (1.0f / l), l, true);
+        return !hit.hit || hit.distance >= l - 0.08f;
+    }
+
     static Vec3 findSpawnSpot(Game& g, const PlayerState& owner, int idx, int count) {
         const float baseAngle = owner.yaw + (static_cast<float>(idx) - 0.5f * static_cast<float>(count - 1)) * 0.85f;
         const std::array<float, 3> radii = {2.1f, 3.0f, 1.3f};
-        for (float r : radii) {
-            const Vec3 wish = owner.pos + Vec3{std::sin(baseAngle) * r, 0.0f, std::cos(baseAngle) * r};
-            if (g.nav_.ready()) {
-                if (const auto pt = g.nav_.nearestPoint(wish, 3.0f, true)) {
-                    if (horizontalDistance(*pt, owner.pos) <= 5.5f && std::fabs(pt->y - owner.pos.y) < 1.5f) {
+        if (!g.nav_.ready()) {
+            return owner.pos + Vec3{std::sin(baseAngle) * radii[0], 0.0f, std::cos(baseAngle) * radii[0]};
+        }
+        // Prefer a walkable spot on the same floor with clear navmesh line from owner.
+        for (bool requireClear : {true, false}) {
+            for (float r : radii) {
+                const Vec3 wish = owner.pos + Vec3{std::sin(baseAngle) * r, 0.0f, std::cos(baseAngle) * r};
+                if (const auto pt = g.nav_.nearestPoint(wish, 3.0f, false)) {
+                    if (horizontalDistance(*pt, owner.pos) <= 5.5f && std::fabs(pt->y - owner.pos.y) < 1.5f &&
+                        (!requireClear || g.nav_.isLineClear(owner.pos, *pt))) {
                         return *pt;
                     }
                 }
-            } else {
-                return wish;
             }
         }
-        if (g.nav_.ready()) {
-            if (const auto pt = g.nav_.nearestPoint(owner.pos, 4.0f, true)) return *pt;
+        if (const auto pt = g.nav_.nearestPoint(owner.pos, 4.0f, false)) {
+            if (std::fabs(pt->y - owner.pos.y) < 1.5f) return *pt;
+        }
+        if (const auto pt = g.nav_.nearestPoint(owner.pos, 4.0f, true)) {
+            if (std::fabs(pt->y - owner.pos.y) < 1.5f) return *pt;
+        }
+        // Off-navmesh elevated perch (e.g. warehouse 9 m roof wall, truss, shelf, or 2-high container):
+        // stagger dogs onto verified solid footing near the owner instead of spawning in mid-air.
+        const std::array<float, 5> angles = {
+            baseAngle,
+            static_cast<float>(idx) * (0.5f * PI),
+            static_cast<float>(idx) * (0.5f * PI) + PI,
+            static_cast<float>(idx) * (0.5f * PI) + 0.5f * PI,
+            static_cast<float>(idx) * (0.5f * PI) - 0.5f * PI,
+        };
+        for (float r : {0.75f, 1.35f, 0.40f}) {
+            for (float a : angles) {
+                const Vec3 wish = owner.pos + Vec3{std::sin(a) * r, 0.0f, std::cos(a) * r};
+                if (const auto floor = probeFloor(g, wish, 0.45f, 0.55f)) {
+                    if (std::fabs(floor->y - owner.pos.y) < 0.45f &&
+                        segmentClearWithRailings(g, owner.pos + Vec3{0.0f, 0.45f, 0.0f},
+                                                 *floor + Vec3{0.0f, 0.45f, 0.0f})) {
+                        return *floor;
+                    }
+                }
+            }
         }
         return owner.pos;
     }
@@ -135,6 +178,14 @@ struct KsK9Logic {
             di.barkTimer = g.rng_.range(1.2f, 2.8f);
             di.targetTimer = 0.0f;
             di.pathTimer = 0.0f;
+            di.pathUsesClimb = false;
+            di.stuckPos = dog.pos;
+            di.stuckTimer = 0.0f;
+            di.jumping = false;
+            di.jumpVel = {};
+            di.seekingDrop = false;
+            di.dropLaunch = {};
+            di.dropLand = {};
             di.biteCooldown = 0.25f;
         }
 
@@ -168,6 +219,7 @@ struct KsK9Logic {
 
             const float dDog = length(e.figure.pos - dog.pos);
             if (dDog > maxDist) continue;
+            if (g.nav_.ready() && !g.nav_.nearestPoint(e.figure.pos, 3.0f, true)) continue;
             const float dOwner = owner ? length(e.figure.pos - owner->pos) : dDog;
 
             // Lower score = higher priority: prioritize threats near the owner and close to the dog.
@@ -189,10 +241,299 @@ struct KsK9Logic {
         return bestIdx;
     }
 
+    // Scans outward from an elevated off-navmesh perch (e.g. warehouse 9 m roof walls/trusses,
+    // shelves, 2-high containers, trailers) to find a safe drop-off edge and lower landing point.
+    static bool findDropOff(const Game& g, Vec3 startPos, Vec3 dest, Vec3& outLaunch, Vec3& outLand) {
+        std::array<Vec3, 17> dirs{};
+        std::size_t dirCount = 0;
+        const Vec3 toDest = horizontal(dest - startPos);
+        if (length(toDest) > 0.2f) {
+            dirs[dirCount++] = normalized(toDest);
+        }
+        for (int k = 0; k < 16; ++k) {
+            const float a = static_cast<float>(k) * (2.0f * PI / 16.0f);
+            dirs[dirCount++] = {std::sin(a), 0.0f, std::cos(a)};
+        }
+
+        bool found = false;
+        float bestScore = 1.0e9f;
+        Vec3 bestLaunch{};
+        Vec3 bestLand{};
+
+        constexpr float STEP = 0.45f;
+        constexpr int MAX_STEPS = 14; // up to 6.3 m across wider container/trailer/tank roofs
+        constexpr float MAX_DROP = 16.0f;
+
+        for (std::size_t di = 0; di < dirCount; ++di) {
+            const Vec3 dir = dirs[di];
+            Vec3 lastRoof = startPos;
+            for (int s = 1; s <= MAX_STEPS; ++s) {
+                const Vec3 probeXZ = startPos + dir * (STEP * static_cast<float>(s));
+                const Vec3 fromLow = lastRoof + Vec3{0.0f, 0.45f, 0.0f};
+                const Vec3 toLow{probeXZ.x, lastRoof.y + 0.45f, probeXZ.z};
+                const Vec3 fromHi = lastRoof + Vec3{0.0f, 0.85f, 0.0f};
+                const Vec3 toHi{probeXZ.x, lastRoof.y + 0.85f, probeXZ.z};
+                if (!segmentClearWithRailings(g, fromLow, toLow) || !segmentClearWithRailings(g, fromHi, toHi)) {
+                    break;
+                }
+
+                const auto floor = probeFloor(g, Vec3{probeXZ.x, lastRoof.y, probeXZ.z}, 0.35f, MAX_DROP);
+                if (!floor) break;
+
+                // Still on the same roof surface: keep walking toward the edge.
+                if (std::fabs(floor->y - lastRoof.y) <= 0.45f) {
+                    lastRoof = *floor;
+                    continue;
+                }
+
+                // Found a drop-off edge! Verify a clear landing spot past the edge.
+                if (floor->y <= lastRoof.y - 0.75f) {
+                    for (float pastEdge : {0.70f, 1.15f, 1.60f}) {
+                        const Vec3 landXZ = lastRoof + dir * pastEdge;
+                        const Vec3 edgeLow{landXZ.x, lastRoof.y + 0.45f, landXZ.z};
+                        const Vec3 edgeHi{landXZ.x, lastRoof.y + 0.85f, landXZ.z};
+                        if (!segmentClearWithRailings(g, fromLow, edgeLow) ||
+                            !segmentClearWithRailings(g, fromHi, edgeHi)) {
+                            break;
+                        }
+                        const auto landFloor = probeFloor(g, Vec3{landXZ.x, lastRoof.y, landXZ.z}, 0.35f, MAX_DROP);
+                        if (!landFloor || landFloor->y > lastRoof.y - 0.75f) continue;
+
+                        // Ensure the vertical drop shaft is clear down to the landing surface.
+                        const Vec3 shaftTop{landFloor->x, lastRoof.y + 0.45f, landFloor->z};
+                        const Vec3 shaftBot{landFloor->x, landFloor->y + 0.15f, landFloor->z};
+                        if (!segmentClearWithRailings(g, shaftTop, shaftBot)) continue;
+
+                        if (!g.physics_.characterFits(*landFloor + Vec3{0.0f, 0.05f, 0.0f}, true)) continue;
+
+                        Vec3 candidateLand = *landFloor;
+                        bool onWalkNav = false;
+                        bool onAnyNav = false;
+                        if (g.nav_.ready()) {
+                            if (const auto navWalk = g.nav_.nearestPoint(candidateLand, 1.5f, false)) {
+                                if (horizontalDistance(*navWalk, candidateLand) < 1.2f &&
+                                    std::fabs(navWalk->y - candidateLand.y) < 0.65f) {
+                                    onWalkNav = true;
+                                    onAnyNav = true;
+                                }
+                            }
+                            if (!onAnyNav) {
+                                if (const auto navClimb = g.nav_.nearestPoint(candidateLand, 1.5f, true)) {
+                                    if (horizontalDistance(*navClimb, candidateLand) < 1.2f &&
+                                        std::fabs(navClimb->y - candidateLand.y) < 0.65f) {
+                                        onAnyNav = true;
+                                    }
+                                }
+                            }
+                        } else {
+                            onWalkNav = true;
+                            onAnyNav = true;
+                        }
+
+                        float score = horizontalDistance(startPos, lastRoof) * 1.4f +
+                                      horizontalDistance(candidateLand, dest) * 0.45f;
+                        if (!onWalkNav) score += 25.0f;
+                        if (!onAnyNav) score += 25.0f;
+
+                        if (score < bestScore) {
+                            bestScore = score;
+                            bestLaunch = lastRoof;
+                            bestLand = candidateLand;
+                            found = true;
+                        }
+                        if (onWalkNav) break;
+                    }
+                }
+                break;
+            }
+        }
+
+        if (!found) return false;
+        outLaunch = bestLaunch;
+        outLand = bestLand;
+        return true;
+    }
+
+    static void startJump(FriendlyK9& dog, KsK9Internal& di, Vec3 landPos) {
+        const Vec3 flat = horizontal(landPos - dog.pos);
+        const float flatDist = length(flat);
+        const Vec3 dir = flatDist > 1.0e-4f ? (flat * (1.0f / flatDist))
+                                            : Vec3{std::sin(dog.yaw), 0.0f, std::cos(dog.yaw)};
+        const float dropH = std::max(dog.pos.y - landPos.y, 0.25f);
+        const float vy = K9_JUMP_UP_VEL;
+        const float flightTime = (vy + std::sqrt(vy * vy + 2.0f * K9_JUMP_GRAVITY * dropH)) / K9_JUMP_GRAVITY;
+        const float horizSpeed = std::clamp(flatDist / std::max(flightTime, 0.15f), 1.4f, 7.5f);
+
+        di.jumping = true;
+        di.seekingDrop = false;
+        di.dropLand = landPos;
+        di.jumpVel = {dir.x * horizSpeed, vy, dir.z * horizSpeed};
+        di.path.clear();
+        di.pathStep = 0;
+        di.pathUsesClimb = false;
+        di.stuckTimer = 0.0f;
+        di.stuckPos = dog.pos;
+        dog.yaw = std::atan2(dir.x, dir.z);
+    }
+
+    static void stepJump(Game& g, FriendlyK9& dog, KsK9Internal& di) {
+        const Vec3 prev = dog.pos;
+        di.jumpVel.y = std::max(di.jumpVel.y - K9_JUMP_GRAVITY * DT, -28.0f);
+        Vec3 next = prev + di.jumpVel * DT;
+
+        // Prevent horizontal clipping into walls/railings while airborne.
+        const Vec3 horizStep = horizontal(next - prev);
+        const float horizLen = length(horizStep);
+        if (horizLen > 1.0e-4f) {
+            const Vec3 hDir = horizStep * (1.0f / horizLen);
+            const RayHit wall = g.physics_.raycast(prev + Vec3{0.0f, 0.35f, 0.0f}, hDir, horizLen + 0.32f, true);
+            if (wall.hit && std::fabs(wall.normal.y) < 0.5f) {
+                const float safeDist = std::max(wall.distance - 0.32f, 0.0f);
+                next.x = prev.x + hDir.x * safeDist;
+                next.z = prev.z + hDir.z * safeDist;
+                di.jumpVel.x = 0.0f;
+                di.jumpVel.z = 0.0f;
+            }
+        }
+
+        // Prevent clipping through ceilings on the upward hop.
+        if (di.jumpVel.y > 0.0f) {
+            const float upLen = next.y - prev.y;
+            if (upLen > 1.0e-4f) {
+                const RayHit ceil = g.physics_.raycast(prev + Vec3{0.0f, 0.75f, 0.0f}, UP, upLen + 0.10f, true);
+                if (ceil.hit) {
+                    next.y = prev.y + std::max(ceil.distance - 0.10f, 0.0f);
+                    di.jumpVel.y = 0.0f;
+                }
+            }
+        }
+
+        // Detect landing on solid walkable ground when descending.
+        bool landed = false;
+        if (di.jumpVel.y <= 0.0f) {
+            const float probeTopY = std::max(prev.y, next.y) + 0.30f;
+            const float probeDist = std::max(probeTopY - next.y + 0.08f, 0.38f);
+            const RayHit floor = g.physics_.raycast(Vec3{next.x, probeTopY, next.z}, Vec3{0.0f, -1.0f, 0.0f},
+                                                    probeDist, true);
+            if (floor.hit && floor.normal.y >= 0.65f && floor.pos.y >= next.y - 0.06f) {
+                next = floor.pos;
+                landed = true;
+            }
+        }
+
+        if (!landed && next.y < -2.0f) {
+            next = di.dropLand;
+            landed = true;
+        }
+
+        dog.pos = next;
+        const Vec3 flatV = horizontal(di.jumpVel);
+        if (length(flatV) > 0.2f) {
+            const float targetYaw = std::atan2(flatV.x, flatV.z);
+            dog.yaw += std::clamp(angleDiff(dog.yaw, targetYaw), -K9_TURN_SPEED_RAD * DT, K9_TURN_SPEED_RAD * DT);
+        }
+
+        if (landed) {
+            if (g.nav_.ready()) {
+                if (const auto snapped = g.nav_.nearestPoint(dog.pos, 0.9f, false)) {
+                    if (horizontalDistance(*snapped, dog.pos) < 0.65f && std::fabs(snapped->y - dog.pos.y) < 0.55f) {
+                        dog.pos = *snapped;
+                    }
+                } else if (const auto snappedClimb = g.nav_.nearestPoint(dog.pos, 0.9f, true)) {
+                    if (horizontalDistance(*snappedClimb, dog.pos) < 0.65f &&
+                        std::fabs(snappedClimb->y - dog.pos.y) < 0.55f) {
+                        dog.pos = *snappedClimb;
+                    }
+                }
+            }
+            di.jumping = false;
+            di.seekingDrop = false;
+            di.jumpVel = {};
+            di.path.clear();
+            di.pathStep = 0;
+            di.pathTimer = 0.0f;
+            di.stuckPos = dog.pos;
+            di.stuckTimer = 0.0f;
+            dog.stride = 0.6f;
+        } else {
+            dog.stride = approach(dog.stride, 1.0f, 12.0f * DT);
+            dog.walkPhase = wrapAngle2Pi(dog.walkPhase + 4.5f * DT);
+        }
+    }
+
+    static void stepSeekDrop(Game& g, FriendlyK9& dog, KsK9Internal& di, float moveSpeed) {
+        const Vec3 flat = horizontal(di.dropLaunch - dog.pos);
+        const float flatL = length(flat);
+        if (flatL <= 0.32f) {
+            startJump(dog, di, di.dropLand);
+            stepJump(g, dog, di);
+            return;
+        }
+        const Vec3 dir = flat * (1.0f / flatL);
+        const float step = std::min(moveSpeed * DT, flatL);
+        Vec3 next = dog.pos + dir * step;
+
+        const RayHit wall = g.physics_.raycast(dog.pos + Vec3{0.0f, 0.45f, 0.0f}, dir, step + 0.25f, true);
+        if (wall.hit && std::fabs(wall.normal.y) < 0.5f) {
+            di.seekingDrop = false;
+            dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
+            return;
+        }
+
+        const auto floor = probeFloor(g, next, 0.45f, 0.65f);
+        if (!floor || floor->y < dog.pos.y - 0.55f) {
+            startJump(dog, di, di.dropLand);
+            stepJump(g, dog, di);
+            return;
+        }
+        next.y = floor->y;
+        const float moved = horizontalDistance(dog.pos, next);
+        dog.pos = next;
+        const float targetYaw = std::atan2(dir.x, dir.z);
+        dog.yaw += std::clamp(angleDiff(dog.yaw, targetYaw), -K9_TURN_SPEED_RAD * DT, K9_TURN_SPEED_RAD * DT);
+        dog.stride = approach(dog.stride, std::clamp(moved / std::max(moveSpeed * DT, 0.01f), 0.0f, 1.0f), 10.0f * DT);
+        dog.walkPhase = wrapAngle2Pi(dog.walkPhase + moved * 3.4f);
+    }
+
+    static void computePath(Game& g, const FriendlyK9& dog, KsK9Internal& di, Vec3 dest) {
+        di.path.clear();
+        di.pathStep = 0;
+        di.pathTarget = dest;
+        di.pathTimer = 0.32f;
+        di.pathUsesClimb = false;
+
+        // First plan an on-foot path (avoidBuildings=false, withClimbing=false) so dogs freely
+        // navigate inside buildings and use stairs up/down without stalling on off-mesh links.
+        const auto fromWalk = g.nav_.nearestPoint(dog.pos, 3.0f, false);
+        const auto toWalk = g.nav_.nearestPoint(dest, 3.0f, false);
+        if (fromWalk && toWalk) {
+            di.path = g.nav_.findPath(*fromWalk, *toWalk, false, false);
+        }
+        // Fallback: if either endpoint is on a climb-only perch (e.g. single container roof),
+        // allow off-mesh climb links while still permitting building interiors.
+        if (di.path.empty()) {
+            const auto fromClimb = fromWalk ? fromWalk : g.nav_.nearestPoint(dog.pos, 3.0f, true);
+            const auto toClimb = toWalk ? toWalk : g.nav_.nearestPoint(dest, 3.0f, true);
+            if (fromClimb && toClimb) {
+                di.path = g.nav_.findPath(*fromClimb, *toClimb, false, true);
+                di.pathUsesClimb = !di.path.empty();
+            }
+        }
+
+        // Advance past start waypoint(s) already at the dog's current position and elevation.
+        while (di.pathStep + 1 < di.path.size() &&
+               horizontalDistance(dog.pos, di.path[di.pathStep]) < 0.28f &&
+               std::fabs(dog.pos.y - di.path[di.pathStep].y) < 0.85f) {
+            ++di.pathStep;
+        }
+    }
+
     static void moveDogAlongPath(Game& g, FriendlyK9& dog, KsK9Internal& di, Vec3 dest, float moveSpeed) {
         const float flatDist = horizontalDistance(dog.pos, dest);
         if (flatDist < 0.35f && std::fabs(dog.pos.y - dest.y) < 1.0f) {
             dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
+            di.stuckTimer = 0.0f;
+            di.stuckPos = dog.pos;
             return;
         }
 
@@ -205,34 +546,55 @@ struct KsK9Logic {
             di.pathTimer -= DT;
             const bool needRecompute =
                 di.path.empty() || di.pathStep >= di.path.size() || di.pathTimer <= 0.0f ||
-                horizontalDistance(di.pathTarget, dest) > 1.8f;
+                horizontalDistance(di.pathTarget, dest) > 1.8f ||
+                std::fabs(di.pathTarget.y - dest.y) > 0.85f;
             if (needRecompute) {
-                di.path = g.nav_.findPath(dog.pos, dest, true);
-                di.pathStep = 0;
-                di.pathTarget = dest;
-                di.pathTimer = 0.32f;
-                // Advance past start waypoint if already standing on it.
-                while (di.pathStep + 1 < di.path.size() &&
-                       horizontalDistance(dog.pos, di.path[di.pathStep]) < 0.45f) {
-                    ++di.pathStep;
-                }
+                computePath(g, dog, di, dest);
             }
+            // Tight arrival radius + elevation check prevents cutting corners on narrow doorways
+            // and stairwells, and prevents skipping waypoints on another floor.
             while (di.pathStep + 1 < di.path.size() &&
-                   horizontalDistance(dog.pos, di.path[di.pathStep]) < 0.55f) {
+                   horizontalDistance(dog.pos, di.path[di.pathStep]) < 0.28f &&
+                   std::fabs(dog.pos.y - di.path[di.pathStep].y) < 0.85f) {
                 ++di.pathStep;
             }
             if (di.pathStep < di.path.size()) {
+                di.seekingDrop = false;
                 nextWaypoint = di.path[di.pathStep];
+            } else {
+                // No walkable navmesh path (e.g. stranded on warehouse 9 m roof/truss, shelf, or 2-high container):
+                // find a safe roof/ledge drop-off and jump down instead of freezing or running into walls.
+                const bool offNavHigh = dog.pos.y > 0.65f && !g.nav_.nearestPoint(dog.pos, 1.2f, true);
+                const bool aboveDest = dog.pos.y > dest.y + 0.65f;
+                if (offNavHigh || aboveDest) {
+                    const bool dropValid = di.seekingDrop && std::fabs(di.dropLaunch.y - dog.pos.y) < 1.0f &&
+                                           di.dropLand.y < dog.pos.y - 0.5f;
+                    if (dropValid || findDropOff(g, dog.pos, dest, di.dropLaunch, di.dropLand)) {
+                        di.seekingDrop = true;
+                        stepSeekDrop(g, dog, di, moveSpeed);
+                        return;
+                    }
+                }
+                di.seekingDrop = false;
+                dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
+                di.stuckTimer = 0.0f;
+                di.stuckPos = dog.pos;
+                return;
             }
         } else {
             di.path.clear();
             di.pathStep = 0;
+            di.pathUsesClimb = false;
+            di.seekingDrop = false;
         }
 
         const Vec3 delta = nextWaypoint - dog.pos;
         const Vec3 flat{delta.x, 0.0f, delta.z};
         const float flatL = length(flat);
         if (flatL < 1.0e-4f) {
+            if (std::fabs(delta.y) > 0.05f) {
+                dog.pos.y = approach(dog.pos.y, nextWaypoint.y, moveSpeed * DT);
+            }
             dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
             return;
         }
@@ -247,8 +609,15 @@ struct KsK9Logic {
             newPos.y = dog.pos.y + delta.y * yFrac;
         }
         if (g.nav_.ready()) {
-            if (const auto snapped = g.nav_.nearestPoint(newPos, 1.2f, true)) {
-                if (horizontalDistance(*snapped, newPos) < 0.85f && std::fabs(snapped->y - newPos.y) < 1.3f) {
+            const float snapRange = di.pathUsesClimb ? 0.65f : 0.95f;
+            if (const auto snapped = g.nav_.nearestPoint(newPos, snapRange, di.pathUsesClimb)) {
+                const bool heightOk = std::fabs(snapped->y - newPos.y) < 0.85f;
+                const bool flatOk = horizontalDistance(*snapped, newPos) < 0.65f;
+                // On off-mesh climb segments, do not let nearestPoint pull the dog backward.
+                const bool climbBacktrack =
+                    di.pathUsesClimb &&
+                    horizontalDistance(*snapped, nextWaypoint) >= horizontalDistance(dog.pos, nextWaypoint) - 0.01f;
+                if (heightOk && flatOk && !climbBacktrack) {
                     newPos = *snapped;
                 }
             }
@@ -257,18 +626,54 @@ struct KsK9Logic {
             if (floor.hit && floor.normal.y >= 0.7f) newPos.y = floor.pos.y;
         }
 
-        // Light separation between friendly dogs so they don't stack on top of each other.
+        // Light separation between friendly dogs on the same floor, kept on the navmesh so dogs
+        // never push each other off narrow stairs or through walls.
+        Vec3 sepOffset{};
         for (const FriendlyK9& other : g.s_.fieldKs.k9.dogs) {
             if (other.id == dog.id || other.health <= 0.0f) continue;
+            if (std::fabs(newPos.y - other.pos.y) > 1.5f) continue;
             const Vec3 sep = horizontal(newPos - other.pos);
             const float d = length(sep);
             if (d > 1.0e-4f && d < 0.75f) {
-                newPos = newPos + sep * ((0.75f - d) * 0.35f / d);
+                sepOffset = sepOffset + sep * ((0.75f - d) * 0.35f / d);
+            }
+        }
+        if (length(sepOffset) > 1.0e-4f) {
+            const Vec3 candidate = newPos + sepOffset;
+            if (!g.nav_.ready()) {
+                newPos = candidate;
+            } else if (!di.pathUsesClimb) {
+                if (const auto snappedSep = g.nav_.nearestPoint(candidate, 0.45f, false)) {
+                    if (horizontalDistance(*snappedSep, candidate) < 0.25f &&
+                        std::fabs(snappedSep->y - newPos.y) < 0.55f) {
+                        newPos = *snappedSep;
+                    }
+                }
             }
         }
 
         const float moved = horizontalDistance(dog.pos, newPos);
         dog.pos = newPos;
+
+        // Stuck recovery: if the dog fails to make progress while pathing, snap back onto the
+        // navmesh and trigger an immediate repath.
+        if (length(dog.pos - di.stuckPos) > 0.45f) {
+            di.stuckPos = dog.pos;
+            di.stuckTimer = 0.0f;
+        } else {
+            di.stuckTimer += DT;
+            if (di.stuckTimer > 0.6f && g.nav_.ready()) {
+                if (const auto safe = g.nav_.nearestPoint(dog.pos, 2.0f, false)) {
+                    if (std::fabs(safe->y - dog.pos.y) < 1.2f) dog.pos = *safe;
+                }
+                di.path.clear();
+                di.pathStep = 0;
+                di.pathTimer = 0.0f;
+                di.stuckPos = dog.pos;
+                di.stuckTimer = 0.0f;
+            }
+        }
+
         const float targetYaw = std::atan2(dir.x, dir.z);
         dog.yaw += std::clamp(angleDiff(dog.yaw, targetYaw), -K9_TURN_SPEED_RAD * DT, K9_TURN_SPEED_RAD * DT);
         dog.stride = approach(dog.stride, std::clamp(moved / std::max(moveSpeed * DT, 0.01f), 0.0f, 1.0f), 10.0f * DT);
@@ -345,6 +750,26 @@ struct KsK9Logic {
             di.targetTimer = std::max(di.targetTimer - DT, 0.0f);
             di.barkTimer = std::max(di.barkTimer - DT, 0.0f);
 
+            // Finish any active jump-down arc before normal ground combat/navigation.
+            if (di.jumping) {
+                stepJump(g, dog, di);
+                ++i;
+                continue;
+            }
+
+            // Gravity guard: if a dog is ever suspended off-navmesh with no solid footing underneath,
+            // fall cleanly to the surface below instead of hovering in mid-air.
+            if (dog.pos.y > 0.65f && g.nav_.ready() && !g.nav_.nearestPoint(dog.pos, 0.9f, true) &&
+                !probeFloor(g, dog.pos, 0.35f, 0.65f)) {
+                di.jumping = true;
+                di.seekingDrop = false;
+                di.jumpVel = {0.0f, 0.0f, 0.0f};
+                di.dropLand = {dog.pos.x, 0.0f, dog.pos.z};
+                stepJump(g, dog, di);
+                ++i;
+                continue;
+            }
+
             // Validate current target or acquire best threat.
             bool targetValid = dog.targetEnemy >= 0 &&
                                static_cast<std::size_t>(dog.targetEnemy) < g.s_.soldiers.size() &&
@@ -380,6 +805,8 @@ struct KsK9Logic {
                     const float targetYaw = yawTo(dog.pos, target.figure.pos);
                     dog.yaw += std::clamp(angleDiff(dog.yaw, targetYaw), -K9_TURN_SPEED_RAD * DT, K9_TURN_SPEED_RAD * DT);
                     dog.stride = approach(dog.stride, 0.25f, 8.0f * DT);
+                    di.stuckTimer = 0.0f;
+                    di.stuckPos = dog.pos;
                     if (di.biteCooldown <= 0.0f) {
                         biteEnemy(g, dog, di, eIdx);
                     }
@@ -389,14 +816,25 @@ struct KsK9Logic {
             } else {
                 // No living enemies: escort owner in a loose tactical guard formation.
                 const float ang = owner->yaw + di.guardAngle;
-                const Vec3 guardPos = owner->pos + Vec3{std::sin(ang) * 2.8f, 0.0f, std::cos(ang) * 2.8f};
+                Vec3 guardPos = owner->pos + Vec3{std::sin(ang) * 2.8f, 0.0f, std::cos(ang) * 2.8f};
+                if (g.nav_.ready()) {
+                    const auto snappedGuard = g.nav_.nearestPoint(guardPos, 2.5f, false);
+                    if (snappedGuard && std::fabs(snappedGuard->y - owner->pos.y) < 1.5f) {
+                        guardPos = *snappedGuard;
+                    } else {
+                        guardPos = owner->pos;
+                    }
+                }
                 const float dGuard = horizontalDistance(dog.pos, guardPos);
-                if (dGuard > 1.2f) {
-                    const float trotSpeed = dGuard > 7.0f ? cfg.speed : cfg.speed * 0.62f;
+                const float dyGuard = std::fabs(dog.pos.y - guardPos.y);
+                if (dGuard > 1.2f || dyGuard > 1.0f) {
+                    const float trotSpeed = (dGuard > 7.0f || dyGuard > 1.5f) ? cfg.speed : cfg.speed * 0.62f;
                     moveDogAlongPath(g, dog, di, guardPos, trotSpeed);
                 } else {
                     dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
                     dog.yaw += std::clamp(angleDiff(dog.yaw, owner->yaw), -5.0f * DT, 5.0f * DT);
+                    di.stuckTimer = 0.0f;
+                    di.stuckPos = dog.pos;
                 }
             }
 

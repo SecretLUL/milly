@@ -54,7 +54,9 @@ namespace milly {
 // v21 (06.12.2026): FN SCAR-H (18th weapon, WEAPON_COUNT = 18).
 // v22 (06.12.2026): K9 Dogs (EnemyType::K9, ENEMY_TYPE_COUNT = 14) & K9 Unit killstreak (KillstreakKind::K9Unit,
 //      KILLSTREAK_COUNT = 9, Friendly K9 pack in PacketFieldKsWorld bit 4).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 22;
+// v23 (07.12.2026): Teammate reload sync (bit 4 of teammate slot byte + conditional 1-byte reloadRatio when reloading;
+//      0 extra bytes when idle).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 23;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -707,14 +708,18 @@ struct Audio::Impl {
         float targetPitch = 1.0f;
         float baseVolume = 0.78f;
     };
-    LoopStream ambient[3]{}; // wind, industrial, hall
-    LoopStream music{};      // menu & workbench music ("Pondering the Cosmos")
-    BufferLoop overdriveMusic{};
+    LoopStream ambient[3]{};        // wind, industrial, hall
+    LoopStream music{};             // menu & workbench music ("Pondering the Cosmos")
+    LoopStream overdriveMusicStream{}; // optional studio Overdrive track (music_overdrive.ogg)
+    LoopStream bossMusic{};         // optional studio Boss track (music_boss.ogg)
+    BufferLoop overdriveMusic{};    // procedural fallback when music_overdrive.ogg is absent
     bool ambientReady = false;
     bool musicReady = false;
     bool musicActive = false;
     bool overdriveMusicActive = false;
     bool overdriveMusicIntense = false;
+    bool bossMusicActive = false;
+    bool bossMusicFinal = false;
 
     SoundData sounds[static_cast<int>(SoundId::COUNT)];
     AudioStatus status;
@@ -1044,16 +1049,21 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
         }
     }
 
-    // 5. Ambient loops (wind, industrial, hall), menu/workbench music, and procedural Overdrive combat music.
+    // 5. Ambient loops (wind, industrial, hall), menu/workbench music, and Boss/Overdrive combat music.
     ma_node* musicTarget = impl_->groupsReady
                                ? static_cast<ma_node*>(&impl_->groupMeters[static_cast<int>(SoundGroup::Music)].base)
                                : masterInput;
     if (!soundDir.empty()) {
-        auto loadStream = [&](Impl::LoopStream& stream, const char* file, ma_node* targetBus, float base) -> bool {
+        auto loadStream = [&](Impl::LoopStream& stream, const char* file, ma_node* targetBus, float base,
+                              bool optional = false) -> bool {
             const std::string path = soundDir + "/" + file;
+            if (optional) {
+                std::error_code ec;
+                if (!std::filesystem::is_regular_file(path, ec)) return false;
+            }
             const ma_uint32 flags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_NO_SPATIALIZATION;
             if (ma_sound_init_from_file(&impl_->engine, path.c_str(), flags, nullptr, nullptr, &stream.sound) != MA_SUCCESS) {
-                if (s.filesMissing++ == 0) s.missingFile = path;
+                if (!optional && s.filesMissing++ == 0) s.missingFile = path;
                 return false;
             }
             if (targetBus) ma_node_attach_output_bus(&stream.sound, 0, targetBus, 0);
@@ -1071,8 +1081,10 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
         }
         impl_->ambientReady = ambientOk == 3;
         impl_->musicReady = loadStream(impl_->music, "music_menu.ogg", musicTarget, 0.50f);
+        loadStream(impl_->overdriveMusicStream, "music_overdrive.ogg", musicTarget, 0.86f, true);
+        loadStream(impl_->bossMusic, "music_boss.ogg", musicTarget, 0.95f, true);
     }
-    {
+    if (!impl_->overdriveMusicStream.ready) {
         Impl::BufferLoop& om = impl_->overdriveMusic;
         om.pcm = generateOverdriveMusicLoop();
         if (!om.pcm.data.empty()) {
@@ -1100,7 +1112,8 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
     s.limiterReady = impl_->limiterReady;
     s.ambientReady = impl_->ambientReady;
     s.musicReady = impl_->musicReady;
-    s.overdriveMusicReady = impl_->overdriveMusic.ready;
+    s.overdriveMusicReady = impl_->overdriveMusicStream.ready || impl_->overdriveMusic.ready;
+    s.bossMusicReady = impl_->bossMusic.ready;
     s.reverbAmount = impl_->reverbAmount;
     ma_device* dev = ma_engine_get_device(&impl_->engine);
     if (dev) {
@@ -1143,6 +1156,14 @@ void Audio::shutdown() {
         ma_sound_uninit(&impl_->music.sound);
         impl_->music.ready = false;
     }
+    if (impl_->overdriveMusicStream.ready) {
+        ma_sound_uninit(&impl_->overdriveMusicStream.sound);
+        impl_->overdriveMusicStream.ready = false;
+    }
+    if (impl_->bossMusic.ready) {
+        ma_sound_uninit(&impl_->bossMusic.sound);
+        impl_->bossMusic.ready = false;
+    }
     if (impl_->overdriveMusic.ready) {
         ma_sound_uninit(&impl_->overdriveMusic.sound);
         ma_audio_buffer_uninit(&impl_->overdriveMusic.buffer);
@@ -1184,6 +1205,8 @@ bool Audio::switchDevice(const std::string& deviceName, std::string* error) {
     const bool music = impl_->musicActive;
     const bool odMusic = impl_->overdriveMusicActive;
     const bool odIntense = impl_->overdriveMusicIntense;
+    const bool bMusic = impl_->bossMusicActive;
+    const bool bFinal = impl_->bossMusicFinal;
     const float a0 = impl_->ambient[0].target, a1 = impl_->ambient[1].target, a2 = impl_->ambient[2].target;
     if (!start(dir, error, deviceName)) return false;
     setVolume(vol);
@@ -1193,6 +1216,7 @@ bool Audio::switchDevice(const std::string& deviceName, std::string* error) {
     setAmbient(a0, a1, a2);
     setMusic(music);
     setOverdriveMusic(odMusic, odIntense);
+    setBossMusic(bMusic, bFinal);
     return true;
 }
 
@@ -1274,8 +1298,16 @@ void Audio::setOverdriveMusic(bool active, bool intense) {
     if (!impl_) return;
     impl_->overdriveMusicActive = active;
     impl_->overdriveMusicIntense = intense;
+    impl_->overdriveMusicStream.target = active ? (intense ? 1.0f : 0.92f) : 0.0f;
     impl_->overdriveMusic.target = active ? (intense ? 1.0f : 0.90f) : 0.0f;
     impl_->overdriveMusic.targetPitch = intense ? 1.06f : 1.00f;
+}
+
+void Audio::setBossMusic(bool active, bool finalBoss) {
+    if (!impl_) return;
+    impl_->bossMusicActive = active;
+    impl_->bossMusicFinal = finalBoss;
+    impl_->bossMusic.target = active ? (finalBoss ? 1.0f : 0.94f) : 0.0f;
 }
 
 void Audio::triggerDuck(float durationSec, float sfxFactor, bool includeMusic, float delaySec) {
@@ -1383,7 +1415,29 @@ void Audio::update(float deltaSec) {
             }
         }
     }
-    // Fade procedural Overdrive combat synth music cleanly.
+    // Fade streamed combat music (Overdrive / Boss) cleanly, respecting pre-alarm silence cues.
+    auto updateCombatStream = [&](Impl::LoopStream& st) {
+        if (!st.ready) return;
+        const float effTarget = silenced ? 0.0f : st.target;
+        const float rate = silenced ? 20.0f : (effTarget > st.level ? 1.6f : 2.8f);
+        st.level += (effTarget - st.level) * std::min(1.0f, dt * rate);
+        if (effTarget > 0.002f && !st.playing) {
+            ma_sound_start(&st.sound);
+            st.playing = true;
+        }
+        if (st.playing) {
+            ma_sound_set_volume(&st.sound, st.level * st.baseVolume);
+            if (effTarget <= 0.002f && st.level < 0.003f) {
+                st.level = 0.0f;
+                ma_sound_set_volume(&st.sound, 0.0f);
+                ma_sound_stop(&st.sound);
+                st.playing = false;
+            }
+        }
+    };
+    updateCombatStream(impl_->overdriveMusicStream);
+    updateCombatStream(impl_->bossMusic);
+    // Fade procedural Overdrive combat synth music cleanly (fallback when music_overdrive.ogg is absent).
     if (impl_->overdriveMusic.ready) {
         Impl::BufferLoop& om = impl_->overdriveMusic;
         const float effTarget = silenced ? 0.0f : om.target;
@@ -1569,8 +1623,10 @@ AudioStatus Audio::status() {
     impl_->status.musicReady = impl_->musicReady;
     for (int i = 0; i < 3; ++i) impl_->status.ambientLevels[i] = impl_->ambient[i].level;
     impl_->status.musicActive = impl_->musicActive;
-    impl_->status.overdriveMusicReady = impl_->overdriveMusic.ready;
+    impl_->status.overdriveMusicReady = impl_->overdriveMusicStream.ready || impl_->overdriveMusic.ready;
     impl_->status.overdriveMusicActive = impl_->overdriveMusicActive;
+    impl_->status.bossMusicReady = impl_->bossMusic.ready;
+    impl_->status.bossMusicActive = impl_->bossMusicActive;
     return impl_->status;
 }
 

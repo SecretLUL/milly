@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 5);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 22); // v22: K9 Dogs & K9 Unit killstreak
+    CHECK(NET_PROTOCOL_VERSION == 23); // v23: Teammate reload sync
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");
@@ -870,7 +870,7 @@ TEST_CASE("VEX M2 Phase 1 Abilities: burst rifle, warn-laser penetration, mortar
             playerTookDamage = true;
             hpBefore = hpNow;
         }
-        if (game.state().player.health < 40.0f) {
+        if (game.state().player.health < 75.0f) { // Stay above single-hit mortar/laser damage (55)
             game.healAndArmorFull();
             hpBefore = game.state().player.health + game.state().player.armor;
         }
