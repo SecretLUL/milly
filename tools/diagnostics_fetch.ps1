@@ -1,4 +1,4 @@
-# Holt anonyme Absturz- und Freeze-Berichte vom eigenen Server/NAS (<StackOrdner>/data/diagnostics)
+# Holt anonyme Absturz- und Freeze-Berichte vom eigenen Server/NAS (<StackOrdner>/daten/diagnostics)
 # nach output\nas_diagnose\ und zeigt eine uebersichtliche deutsche Zusammenfassung.
 # (Zugangsdaten aus tools\nas_local.psd1.)
 #
@@ -35,7 +35,10 @@ Set-Location $wurzel
 $ziel = "$Konto@$Nas"
 $sshOptionen = @('-i', $Schluessel, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR')
 $scpOptionen = @('-O') + $sshOptionen
-$remoteOrdner = "$StackOrdner/data/diagnostics"
+# nas_coop_server.ps1 mounts ./daten:/app/daten; fall back to ./data/diagnostics if only that exists.
+$remoteOrdnerPrimary = "$StackOrdner/daten/diagnostics"
+$remoteOrdnerFallback = "$StackOrdner/data/diagnostics"
+$remoteOrdner = $remoteOrdnerPrimary
 $lokalOrdner = Join-Path $wurzel 'output\nas_diagnose'
 
 if (-not (Test-Path $Schluessel)) {
@@ -43,13 +46,18 @@ if (-not (Test-Path $Schluessel)) {
     exit 2
 }
 
-Write-Host "=== Frage anonyme Diagnoseberichte auf NAS ab ($ziel`:$remoteOrdner) ===" -ForegroundColor Cyan
+Write-Host "=== Frage anonyme Diagnoseberichte auf NAS ab ($ziel`:$remoteOrdnerPrimary) ===" -ForegroundColor Cyan
 $listeSkript = @"
-if [ ! -d "$remoteOrdner" ]; then
+if [ -d "$remoteOrdnerPrimary" ]; then
+    DIR="$remoteOrdnerPrimary"
+elif [ -d "$remoteOrdnerFallback" ]; then
+    DIR="$remoteOrdnerFallback"
+else
     echo "KEIN_ORDNER"
     exit 0
 fi
-cd "$remoteOrdner" || exit 1
+echo "ORDNER=`$DIR"
+cd "`$DIR" || exit 1
 ls -1t *.txt 2>/dev/null | head -n $Anzahl || true
 "@
 $listeSkript = $listeSkript -replace "`r`n", "`n"
@@ -66,6 +74,10 @@ foreach ($z in $dateienRaw) {
     if ($t -eq 'KEIN_ORDNER') {
         Write-Host 'Auf dem NAS liegt noch kein Diagnose-Ordner (noch keine Berichte empfangen).' -ForegroundColor Yellow
         exit 0
+    }
+    if ($t.StartsWith('ORDNER=')) {
+        $remoteOrdner = $t.Substring(7).Trim()
+        continue
     }
     if ($t -match '^[A-Za-z0-9_.-]+\.txt$') {
         $dateien += $t
@@ -115,11 +127,17 @@ foreach ($d in $dateien) {
     $typ = LeseFeld $zeilen 'type ='
     $utc = LeseFeld $zeilen 'received_utc ='
     $ver = LeseFeld $zeilen 'version ='
-    $grund = LeseFeld $zeilen 'Fehler:'
+    # Parse English report labels (v2.0+) with fallback to legacy German labels.
+    $grund = LeseFeld $zeilen 'Error:'
+    if ($grund -eq '') { $grund = LeseFeld $zeilen 'Freeze type:' }
+    if ($grund -eq '') { $grund = LeseFeld $zeilen 'Source:' }
+    if ($grund -eq '') { $grund = LeseFeld $zeilen 'Possible causes:' }
+    if ($grund -eq '') { $grund = LeseFeld $zeilen 'Fehler:' }
     if ($grund -eq '') { $grund = LeseFeld $zeilen 'Freeze-Art:' }
     if ($grund -eq '') { $grund = LeseFeld $zeilen 'Quelle:' }
     if ($grund -eq '') { $grund = '(ohne Detailzeile)' }
-    $kontext = LeseFeld $zeilen 'Kontext:'
+    $kontext = LeseFeld $zeilen 'Context:'
+    if ($kontext -eq '') { $kontext = LeseFeld $zeilen 'Kontext:' }
     $phase = ''
     if ($kontext -match 'Phase=([^\s|]+)') { $phase = $Matches[1] }
     $topFrame = ''

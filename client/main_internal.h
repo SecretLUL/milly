@@ -401,6 +401,7 @@ struct AppState {
     int windowWidth = 0;
     int windowHeight = 0;
     bool fullscreenActive = false;
+    int appliedTargetFps = -1;
     float aspectRatio = 16.0f / 9.0f;
     std::string gpu;
     std::string opengl;
@@ -504,6 +505,7 @@ struct AppState {
     RendererSettings buildRendererSettings(const Settings& s) const;
     void saveSettingsNow() const;
     void applyWindow();
+    void applyTargetFps();
     int today() const;
     void switchToOnline(Progress&& onlineP, BuildStore&& onlineB, const std::string& accountName);
     void switchToOffline();

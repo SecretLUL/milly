@@ -1051,7 +1051,7 @@ void drawSettingsMenu(AppState& a, FrameContext& f) {
         }
     }
     if (result.changed) {
-        SetTargetFPS(a.settings.fpsLimit);
+        a.applyTargetFps();
         if (a.settings.vsync) SetWindowState(FLAG_VSYNC_HINT);
         else ClearWindowState(FLAG_VSYNC_HINT);
         if (a.audioOn) {

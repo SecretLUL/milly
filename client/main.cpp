@@ -134,6 +134,22 @@ void AppState::applyWindow() {
              renderer->width(), renderer->height());
 }
 
+void AppState::applyTargetFps() {
+    // Throttle frame pacing when unfocused (e.g. Alt-Tab in borderless co-op) to reduce
+    // SwapBuffers/DWM contention on GPU drivers while keeping the 60 Hz sim & network alive.
+    constexpr int BACKGROUND_FPS_LIMIT = 30;
+    const bool throttleBackground =
+        live && !o.hidden && !test.testRun && !o.benchmark && !o.fast && !playback && !IsWindowFocused();
+    const int target = throttleBackground
+                           ? (settings.fpsLimit > 0 ? std::min(settings.fpsLimit, BACKGROUND_FPS_LIMIT)
+                                                    : BACKGROUND_FPS_LIMIT)
+                           : settings.fpsLimit;
+    if (target != appliedTargetFps) {
+        SetTargetFPS(target);
+        appliedTargetFps = target;
+    }
+}
+
 int AppState::today() const {
     return o.todayDay >= 0 ? o.todayDay : todayFromClock();
 }
@@ -499,7 +515,7 @@ int checkUpdateAndLoadAssets(AppState& a, InstanceLockGuard& instanceLock, int& 
         CloseWindow();
         return ok ? 0 : 1;
     }
-    SetTargetFPS(a.settings.fpsLimit);
+    a.applyTargetFps();
     return -1;
 }
 
@@ -1959,6 +1975,7 @@ int play(const Options& o) {
             PollInputEvents();
             WaitTime(0.015);
         } else {
+            a.applyTargetFps();
             renderFrameAndMenus(a, f, hudExtras, activeMood, gpuPacer);
         }
 
