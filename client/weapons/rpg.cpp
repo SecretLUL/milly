@@ -192,8 +192,9 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
 
     // --- 4. Black trigger housing with guard, front wood pistol grip & second vertical wood grip ---
     const std::string& grip = modelOf(Slot::Grip);
-    const unsigned int gripC = grip == "grip_ergonomic" ? 0x24272C : woodColor;
-    const unsigned int gripD = grip == "grip_ergonomic" ? 0x181A1E : woodDark;
+    const bool controlGrip = grip == "grip_control";
+    const unsigned int gripC = controlGrip ? RPG_RUBBER : (grip == "grip_ergonomic" ? 0x24272C : woodColor);
+    const unsigned int gripD = (controlGrip || grip == "grip_ergonomic") ? 0x181A1E : woodDark;
 
     b.steel({0.0f, -0.022f, 0.195f}, {0.027f, 0.056f, 0.092f}, RPG_DARK);
     b.steel({0.0f, -0.014f, 0.146f}, {0.015f, 0.012f, 0.024f}, RPG_STEEL, rotationX(-0.24f));
@@ -227,6 +228,21 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
             b.polymer({0.0f, -0.076f - 0.020f * static_cast<float>(i), 0.207f},
                       {0.025f, 0.008f, 0.007f}, RPG_RUBBER, gripTilt, Shape::Bevel);
         }
+    } else if (controlGrip) {
+        // Thicker full-coverage rubberized grip sleeve, pronounced finger grooves & 1st-person thumb pad
+        b.polymer({0.0f, -0.097f, 0.188f}, {0.034f, 0.088f, 0.043f}, RPG_RUBBER, gripTilt, Shape::Bevel);
+        b.polymer({0.0f, -0.097f, 0.188f}, {0.0365f, 0.064f, 0.029f}, 0x282C33, gripTilt, Shape::Bevel);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({0.0f, -0.076f - 0.020f * static_cast<float>(i), 0.210f},
+                      {0.028f, 0.0085f, 0.0085f}, RPG_DARK, gripTilt, Shape::Bevel);
+        }
+        // Rubberized sleeve on rear vertical grip + dark rubber thumb pad on left trigger housing
+        b.polymer({0.0f, -0.066f, 0.022f}, {0.0315f, 0.088f, 0.040f}, RPG_RUBBER, Mat4{}, Shape::Bevel);
+        b.polymer({-0.0150f, -0.026f, 0.192f}, {0.0052f, 0.020f, 0.042f}, RPG_RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0178f, -0.026f, 0.181f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.014f, 0.0038f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // 4b) Second vertical wood grip behind trigger (right ahead of wooden heatshield, z = 0.022)
@@ -251,6 +267,15 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
             b.steel({-0.044f, y0, 0.305f}, {0.019f, 0.021f, 0.062f}, 0x826842);
             b.cylinderZ({-0.044f, y0, 0.338f}, 0.008f, 0.005f, 0x38FF68, InstanceKind::Emissive);
             model.sideRail = {-0.044f, y0, 0.342f};
+        } else if (side == "counterweight") {
+            // Solid milled tungsten/steel counterweight block on left front tube (NO emissive lens!)
+            b.steel({-0.046f, y0, 0.305f}, {0.022f, 0.026f, 0.080f}, 0x5A616C);
+            b.steel({-0.0574f, y0, 0.305f}, {0.0018f, 0.006f, 0.060f}, RPG_DARK, Mat4{}, Shape::Box);
+            b.cylinderX({-0.0575f, y0, 0.284f}, 0.0085f, 0.006f, RPG_PIN, InstanceKind::WeaponBare);
+            b.cylinderX({-0.0575f, y0, 0.326f}, 0.0085f, 0.006f, RPG_PIN, InstanceKind::WeaponBare);
+            b.steel({-0.046f, y0, 0.2645f}, {0.018f, 0.022f, 0.005f}, RPG_DARK);
+            b.steel({-0.046f, y0, 0.3455f}, {0.018f, 0.022f, 0.005f}, RPG_DARK);
+            model.sideRail = {-0.046f, y0, 0.348f};
         } else {
             b.cylinderZ({-0.047f, y0, 0.305f}, 0.025f, 0.088f, RPG_DARK);
             b.cylinderZ({-0.047f, y0, 0.351f}, 0.021f, 0.005f, 0xFFF2CC, InstanceKind::Emissive);

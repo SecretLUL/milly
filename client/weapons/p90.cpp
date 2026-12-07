@@ -173,6 +173,20 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         }
     } else if (t.model(Slot::Grip) == "grip_ergonomic") {
         b.polymer({0.0f, -0.036f, 0.053f}, {0.0485f, 0.060f, 0.042f}, RUBBER, gripTilt);
+    } else if (t.model(Slot::Grip) == "grip_control") {
+        // Full-coverage rubberized grip wrap around P90 pistol-grip web + finger grooves + 1st-person thumb pad
+        b.polymer({0.0f, -0.036f, 0.054f}, {0.050f, 0.066f, 0.045f}, RUBBER, gripTilt);
+        b.polymer({0.0f, -0.036f, 0.053f}, {0.0525f, 0.048f, 0.030f}, 0x282C33, gripTilt);
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.022f - 0.015f * f, 0.075f - 0.0050f * f}, {0.042f, 0.0070f, 0.008f}, DARK, gripTilt);
+        }
+        // Dark rubber thumb pad on left receiver flank above grip (visible in first-person!)
+        b.polymer({-0.0252f, 0.006f, 0.042f}, {0.0046f, 0.018f, 0.042f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0277f, 0.006f, 0.031f + 0.011f * static_cast<float>(i)}, {0.0014f, 0.012f, 0.0038f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // Bottom-rear shell ejection (P90 signature!)
@@ -285,6 +299,16 @@ void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
                   Shape::Box);
         if (longMag) {
             b.polymer({0.0f, magY + 0.0180f, magCenterZ - 0.024f}, {0.036f, 0.009f, magL - 0.072f}, magSmoke);
+        } else if (t.model(Slot::Magazine) == "mag_fast") {
+            // Fast-reload flared rubberized rear grip bumper & sculpted accent Ranger pull loop on top mag rear
+            constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+            const float rearZ = magBack + 0.036f;
+            b.polymer({0.0f, magY + 0.003f, rearZ}, {0.047f, 0.025f, 0.064f}, RUBBER);
+            // Sculpted U-shaped pull loop rising cleanly behind optic bridge and ahead of release latch
+            const float loopZ = magBack + 0.028f;
+            b.polymer({-0.012f, magY + 0.021f, loopZ}, {0.006f, 0.015f, 0.018f}, LOOP_ACCENT);
+            b.polymer({0.012f, magY + 0.021f, loopZ}, {0.006f, 0.015f, 0.018f}, LOOP_ACCENT);
+            b.polymer({0.0f, magY + 0.0285f, loopZ}, {0.031f, 0.006f, 0.020f}, LOOP_ACCENT);
         }
         if (magMoving) b.resetBasis();
     }

@@ -812,7 +812,7 @@ void Game::handleWeapon(const Input& e) {
                 ws.ammo = std::max(ws.ammo, w.magazine);
             }
             flushEndlessRushRefill();
-            if (w.weaponClass == WeaponClass::Sniper && ws.ammo == 0) {
+            if ((w.weaponClass == WeaponClass::Sniper || w.weaponClass == WeaponClass::Kar98k) && ws.ammo == 0) {
                 p_.pumpTimer = -1.0f;
                 ws.pumpRatio = 0.0f;
                 p_.shotTimer = 0.0f;
@@ -839,7 +839,8 @@ void Game::handleWeapon(const Input& e) {
         p_.fireIdleLeft += DT;
         p_.fireIdleRight += DT;
         if (canAct && ws.ammo == 0 && !ws.reloading && pumpDone) {
-            const float autoReloadDelay = w.weaponClass == WeaponClass::Sniper ? 0.30f : 0.25f;
+            const float autoReloadDelay =
+                (w.weaponClass == WeaponClass::Sniper || w.weaponClass == WeaponClass::Kar98k) ? 0.30f : 0.25f;
             if (fireNew && shotsNow == 0) {
                 emit(EventKind::DryFire, eye());
                 if (hasReserve) startReload();

@@ -630,9 +630,9 @@ TEST_CASE("Camos: Woodland, Tiger, Digital, then Gold, and Diamond for Gold on a
     CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_gold"));
     recordProgressEvent(prog, v, kill(m, true));
     CHECK(isPartUnlocked(v, prog, SMG, "camo_gold"));
-    // Diamond: only when all weapons have Gold (all 17 weapons).
+    // Diamond: only when all weapons have Gold (all 20 weapons).
     CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_diamond"));
-    REQUIRE(WEAPON_COUNT == 18);
+    REQUIRE(WEAPON_COUNT == 20);
     const WeaponClass GL = WeaponClass::GrenadeLauncher;
     const std::string ofTotal = "/" + std::to_string(WEAPON_COUNT) + ")";
     CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(1" + ofTotal) != std::string::npos);
@@ -1591,4 +1591,15 @@ TEST_CASE("ProgressNotice carries itemId for weapon skins, trophy charms, level 
             CHECK(findProfileItem(v, n.itemId) != nullptr);
         }
     }
+}
+
+TEST_CASE("Progress: Kar98k unlock level and 10 new attachments unlock cleanly across weapon levels") {
+    const Values& v = *baseValues();
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::Kar98k)] == 9);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Sniper, "stock_precision") == 19);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::AssaultRifle, "silencer_heavy") == 19);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Browning725, "silencer_heavy") == 17);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "silencer_heavy") == 17);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "conv_kar98k_obrez") == 19);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "conv_kar98k_trench") == 20);
 }

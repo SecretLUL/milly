@@ -920,6 +920,122 @@ draw_time           = 0.54
 reserve_magazines = 6
 fire_modes        = ["auto", "burst", "semi"]
 
+[browning_725]
+name = "Browning 725"
+
+# --- Damage (12-gauge over-under break-action sporting shotgun) ---
+damage            = 28
+head_factor       = 1.55
+body_factor       = 1.0
+limb_factor       = 0.8
+range_full        = 12.0
+range_min         = 32.0
+damage_min_factor = 0.34
+
+# --- Firing & Reloading ---
+fire_rate         = 320
+magazine          = 2
+reload_time       = 1.55
+reload_empty      = 0.35
+
+# --- Handling ---
+ads_time          = 0.21
+sprint_to_fire    = 0.19
+move_speed_factor = 0.98
+ads_fov           = 0.84
+ads_sensitivity   = 0.85
+
+# --- Spread (degrees) ---
+hip_spread        = 1.15
+ads_spread        = 0.22
+move_spread       = 0.95
+air_spread        = 1.9
+
+# --- Recoil ---
+recoil_up         = 7.6
+recoil_side       = 1.85
+recoil_ads_factor = 0.78
+recoil_recovery   = 4.9
+recoil_speed      = 42.0
+camera_kick       = 3.85
+recoil_pattern    = [[ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 1.0], [ 0.15, 1.0]]
+
+# ---
+weight_kg                 = 3.5
+loudness                  = 1.15
+penetration               = 0.0
+penetration_damage_factor = 0.5
+
+# ---
+draw_time         = 0.52
+reserve_magazines = 12
+
+automatic         = false
+fire_modes        = ["semi"]
+pellets           = 8
+pellet_spread     = 2.4
+pump              = false
+single_reload     = false
+no_chamber        = true
+
+[kar98k]
+name = "Kar98k"
+
+# --- Damage (7.92x57mm Mauser bolt-action marksman rifle) ---
+damage            = 105
+head_factor       = 2.65
+body_factor       = 1.0
+limb_factor       = 0.72
+range_full        = 75.0
+range_min         = 130.0
+damage_min_factor = 0.75
+
+# --- Firing & Reloading ---
+fire_rate         = 68.0
+magazine          = 5
+reload_time       = 2.35
+reload_empty      = 0.25
+
+# --- Handling ---
+ads_time          = 0.24
+sprint_to_fire    = 0.21
+move_speed_factor = 0.97
+ads_fov           = 0.74
+ads_sensitivity   = 0.78
+
+# --- Spread (degrees) ---
+hip_spread        = 4.2
+ads_spread        = 0.0
+move_spread       = 2.4
+air_spread        = 4.0
+
+# --- Recoil ---
+recoil_up         = 4.6
+recoil_side       = 0.95
+recoil_ads_factor = 0.76
+recoil_recovery   = 5.6
+recoil_speed      = 38.0
+camera_kick       = 2.95
+recoil_pattern    = [[ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 1.0], [ 0.15, 1.0]]
+
+# ---
+weight_kg                 = 3.9
+loudness                  = 1.45
+penetration               = 0.14
+penetration_damage_factor = 0.68
+
+# ---
+draw_time           = 0.50
+reserve_magazines   = 7
+
+automatic           = false
+fire_modes          = ["semi"]
+pump                = true
+no_chamber          = true
+sway                = 0.18
+penetration_enemies = 1
+penetration_factor  = 0.80
+
 [weight]
 ads_time_per_kg         = 0.06
 sprint_to_fire_per_kg = 0.06

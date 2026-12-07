@@ -208,22 +208,22 @@ float weightFactor(float perKg, float weight) {
 // The config file
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Attachments: file contains 44 parts plus cosmetics across all 13 slots for assault rifle") {
+TEST_CASE("Attachments: file contains 53 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 44 parts (incl. 7 lightweight & mobility parts, 3 triggers, 2 conversion kits), 53 camos, 10 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 107);
+    // 53 parts (incl. 7 lightweight & mobility parts, 3 triggers, 2 conversion kits, 9 new attachments), 53 camos, 10 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 116);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
     CHECK(perSlot[Slot::Optic] == 7);
-    CHECK(perSlot[Slot::Muzzle] == 4);
+    CHECK(perSlot[Slot::Muzzle] == 6);
     CHECK(perSlot[Slot::Barrel] == 4);
-    CHECK(perSlot[Slot::Underbarrel] == 6);
-    CHECK(perSlot[Slot::Magazine] == 4);
-    CHECK(perSlot[Slot::Ammo] == 4);
+    CHECK(perSlot[Slot::Underbarrel] == 8);
+    CHECK(perSlot[Slot::Magazine] == 5);
+    CHECK(perSlot[Slot::Ammo] == 6);
     CHECK(perSlot[Slot::Stock] == 4);
-    CHECK(perSlot[Slot::Grip] == 3);
-    CHECK(perSlot[Slot::SideRail] == 3);
+    CHECK(perSlot[Slot::Grip] == 4);
+    CHECK(perSlot[Slot::SideRail] == 4);
     CHECK(perSlot[Slot::Trigger] == 3);
     CHECK(perSlot[Slot::ConversionKit] == 2);
     CHECK(perSlot[Slot::Cosmetic] == 53);
@@ -237,22 +237,25 @@ TEST_CASE("Attachments: file contains 44 parts plus cosmetics across all 13 slot
     }
 }
 
-TEST_CASE("Attachments: SMG 41, Shotgun 36, and Pistol 27 parts (plus cosmetics)") {
+TEST_CASE("Attachments: SMG 50, Shotgun 42, Pistol 33, and Kar98k 43 parts (plus cosmetics)") {
     const Values& values = *baseValues();
     auto withoutCosmetics = [&](WeaponClass k) {
         int n = 0;
         for (const AttachmentValues* a : partsFor(values, k)) n += isCosmeticSlot(a->slot) ? 0 : 1;
         return n;
     };
-    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 44);
-    CHECK(withoutCosmetics(WeaponClass::Smg) == 41);
-    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 36);
-    CHECK(withoutCosmetics(WeaponClass::Pistol) == 27);
+    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 53);
+    CHECK(withoutCosmetics(WeaponClass::Smg) == 50);
+    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 42);
+    CHECK(withoutCosmetics(WeaponClass::Pistol) == 33);
+    CHECK(withoutCosmetics(WeaponClass::Browning725) == 41);
+    CHECK(withoutCosmetics(WeaponClass::Kar98k) == 43);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
         CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 63);
     }
-    // Pistol has no underbarrel slot; fire_mode_conversion has been removed completely.
+    // Pistol has no underbarrel slot; Kar98k has no magazine slot; fire_mode_conversion has been removed completely.
     CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
+    CHECK_FALSE(hasSlot(values, WeaponClass::Kar98k, Slot::Magazine));
     for (int i = 0; i < WEAPON_COUNT; ++i) {
         CHECK(findAttachment(values, "fire_mode_conversion", static_cast<WeaponClass>(i)) == nullptr);
     }
@@ -333,7 +336,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 108);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 117);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
@@ -2062,6 +2065,7 @@ TEST_CASE("Per-weapon fire modes: all 18 weapons match exact mode lists, start m
         WeaponClass::Pistol,   WeaponClass::Dmr,      WeaponClass::Deagle,
         WeaponClass::Revolver, WeaponClass::Shotgun,  WeaponClass::Sniper,
         WeaponClass::GrenadeLauncher, WeaponClass::Crossbow, WeaponClass::Rpg,
+        WeaponClass::Browning725, WeaponClass::Kar98k,
     };
     for (WeaponClass wc : fixedSemi) {
         CAPTURE(weaponId(wc));
@@ -2234,7 +2238,8 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         WeaponClass::Dmr,          WeaponClass::Smg,    WeaponClass::P90,
         WeaponClass::Vector,       WeaponClass::Lmg,    WeaponClass::Shotgun,
         WeaponClass::Aa12,         WeaponClass::Sniper, WeaponClass::Pistol,
-        WeaponClass::Deagle,       WeaponClass::Revolver,
+        WeaponClass::Deagle,       WeaponClass::Revolver, WeaponClass::Browning725,
+        WeaponClass::Kar98k,
     };
     const WeaponClass excluded[] = {
         WeaponClass::Rpg, WeaponClass::Flamethrower, WeaponClass::GrenadeLauncher, WeaponClass::Crossbow,
@@ -2257,7 +2262,7 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         CHECK(prec->recoilUp < 0.0f);
         CHECK(prec->recoilSide < 0.0f);
         CHECK(prec->fireRate < 0.0f);
-        if (wc == WeaponClass::Sniper) {
+        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k) {
             CHECK(prec->sway < 0.0f);
         } else {
             CHECK(prec->adsSpread < 0.0f);
@@ -2275,7 +2280,7 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         const WeaponValues wHair = computeWeapon(values, buildWith(values, {"hair_trigger"}, wc), wc);
         CHECK(wPrec.recoilUp < base.recoilUp);
         CHECK(wPrec.fireRate < base.fireRate);
-        if (wc == WeaponClass::Sniper) CHECK(wPrec.sway < base.sway);
+        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k) CHECK(wPrec.sway < base.sway);
         else CHECK(wPrec.adsSpread < base.adsSpread);
         CHECK(wHair.fireRate > base.fireRate);
         CHECK(wHair.sprintToFire < base.sprintToFire);
@@ -2435,4 +2440,286 @@ TEST_CASE("Akimbo: 6 supported weapons, slot blocking, sanitize, 2x reserve, Rev
 
     // PvP config loads akimbo_damage_factor.
     CHECK(values.pvp.akimboDamageFactor == doctest::Approx(0.75f));
+}
+
+TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headshot, and extraStatChanges") {
+    const Values& values = *baseValues();
+    auto countWeaponsWith = [&](const char* id) {
+        int n = 0;
+        for (int i = 0; i < WEAPON_COUNT; ++i) {
+            if (findAttachment(values, id, static_cast<WeaponClass>(i)) != nullptr) ++n;
+        }
+        return n;
+    };
+
+    // 1. Heavy Suppressor (silencer_heavy): 14 weapons (13 silencer weapons + Kar98k), shotgun Salvo-12 override,
+    //    sniper/Kar98k sway bonus, clear trade-off vs. standard Suppressor.
+    CHECK(countWeaponsWith("silencer_heavy") == 14);
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const WeaponValues stdSil = computeWeapon(values, buildWith(values, {"silencer"}), WeaponClass::AssaultRifle);
+        const WeaponValues hvySil = computeWeapon(values, buildWith(values, {"silencer_heavy"}), WeaponClass::AssaultRifle);
+        CHECK(hvySil.suppressor);
+        CHECK(hvySil.loudness == doctest::Approx(base.loudness * 0.15f));
+        CHECK(hvySil.muzzleFlashFactor == doctest::Approx(0.0f));
+        CHECK(hvySil.rangeFull == doctest::Approx(base.rangeFull * 1.15f));
+        CHECK(hvySil.rangeFull > stdSil.rangeFull);
+        CHECK(hvySil.recoilUp == doctest::Approx(base.recoilUp * 0.88f));
+        CHECK(hvySil.recoilSide == doctest::Approx(base.recoilSide * 0.90f));
+        CHECK(hvySil.totalWeight == doctest::Approx(base.weightKg + 0.80f));
+        CHECK(hvySil.totalWeight > stdSil.totalWeight);
+        CHECK(hvySil.adsTime > stdSil.adsTime);
+
+        for (WeaponClass sg : {WeaponClass::Shotgun, WeaponClass::Aa12, WeaponClass::Browning725}) {
+            CAPTURE(weaponId(sg));
+            const AttachmentValues& a = part(values, "silencer_heavy", sg);
+            CHECK(a.name == "Heavy 12ga Suppressor");
+            CHECK(a.model == "silencer_shotgun_heavy");
+            CHECK(a.recoilUp == doctest::Approx(-0.15f));
+            CHECK(a.recoilSide == doctest::Approx(-0.12f));
+            CHECK(a.pelletSpread == doctest::Approx(-0.15f));
+            CHECK(a.adsTime == doctest::Approx(0.16f));
+            CHECK(a.weightKg == doctest::Approx(0.98f));
+        }
+        CHECK(part(values, "silencer_heavy", WeaponClass::Pistol).weightKg == doctest::Approx(0.42f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Deagle).weightKg == doctest::Approx(0.55f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Smg).weightKg == doctest::Approx(0.65f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::P90).weightKg == doctest::Approx(0.65f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Vector).weightKg == doctest::Approx(0.65f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Lmg).weightKg == doctest::Approx(1.05f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Sniper).weightKg == doctest::Approx(1.10f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Sniper).sway == doctest::Approx(-0.12f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Kar98k).weightKg == doctest::Approx(0.90f));
+        CHECK(part(values, "silencer_heavy", WeaponClass::Kar98k).sway == doctest::Approx(-0.10f));
+    }
+
+    // 2. Dual-Port Heavy Brake (heavy_brake): beats brake/compensator combined recoil, louder & brighter.
+    CHECK(countWeaponsWith("heavy_brake") == 14);
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const WeaponValues brake = computeWeapon(values, buildWith(values, {"muzzle_brake"}), WeaponClass::AssaultRifle);
+        const WeaponValues comp = computeWeapon(values, buildWith(values, {"compensator"}), WeaponClass::AssaultRifle);
+        const WeaponValues heavy = computeWeapon(values, buildWith(values, {"heavy_brake"}), WeaponClass::AssaultRifle);
+        CHECK(heavy.recoilUp < brake.recoilUp);
+        CHECK(heavy.recoilSide < brake.recoilSide);
+        CHECK(heavy.recoilUp < comp.recoilUp);
+        CHECK(heavy.adsCameraKickFactor == doctest::Approx(0.85f));
+        CHECK(heavy.loudness == doctest::Approx(base.loudness * 1.30f));
+        CHECK(heavy.muzzleFlashFactor == doctest::Approx(base.muzzleFlashFactor * 1.40f));
+        CHECK(heavy.adsTime > brake.adsTime);
+        CHECK(part(values, "heavy_brake", WeaponClass::Deagle).weightKg == doctest::Approx(0.20f));
+        CHECK(part(values, "heavy_brake", WeaponClass::Revolver).weightKg == doctest::Approx(0.20f));
+        CHECK(part(values, "heavy_brake", WeaponClass::Sniper).weightKg == doctest::Approx(0.42f));
+        CHECK(part(values, "heavy_brake", WeaponClass::Lmg).weightKg == doctest::Approx(0.42f));
+    }
+
+    // 3. Rubberized Control Grip (grip_control): all 20 weapons, recoil + kick + sniper/Kar98k sway vs. ADS/STF.
+    CHECK(countWeaponsWith("grip_control") == WEAPON_COUNT);
+    {
+        const AttachmentValues& gc = part(values, "grip_control", WeaponClass::AssaultRifle);
+        CHECK(gc.recoilUp == doctest::Approx(-0.12f));
+        CHECK(gc.recoilSide == doctest::Approx(-0.12f));
+        CHECK(gc.cameraKick == doctest::Approx(-0.15f));
+        CHECK(gc.adsTime == doctest::Approx(0.06f));
+        CHECK(gc.sprintToFire == doctest::Approx(0.06f));
+        CHECK(gc.weightKg == doctest::Approx(0.18f));
+        CHECK(part(values, "grip_control", WeaponClass::Pistol).weightKg == doctest::Approx(0.10f));
+        CHECK(part(values, "grip_control", WeaponClass::Sniper).sway == doctest::Approx(-0.15f));
+        CHECK(part(values, "grip_control", WeaponClass::Kar98k).sway == doctest::Approx(-0.15f));
+    }
+
+    // 4. CQB Foregrip (hipfire_grip): 13 weapons like vertical_grip, -25% hip spread, -10% recoil up, +8% ADS.
+    CHECK(countWeaponsWith("hipfire_grip") == 13);
+    {
+        const AttachmentValues& hg = part(values, "hipfire_grip", WeaponClass::AssaultRifle);
+        CHECK(hg.hipSpread == doctest::Approx(-0.25f));
+        CHECK(hg.recoilUp == doctest::Approx(-0.10f));
+        CHECK(hg.adsTime == doctest::Approx(0.08f));
+        CHECK(hg.weightKg == doctest::Approx(0.25f));
+        CHECK(findAttachment(values, "hipfire_grip", WeaponClass::Sniper) == nullptr);
+        CHECK(findAttachment(values, "hipfire_grip", WeaponClass::Kar98k) == nullptr);
+    }
+
+    // 5. Stubby Stabilizer Grip (stubby_grip): 15 weapons (14 handstop + Kar98k), sniper/Kar98k sway override.
+    CHECK(countWeaponsWith("stubby_grip") == 15);
+    {
+        const AttachmentValues& sg = part(values, "stubby_grip", WeaponClass::AssaultRifle);
+        CHECK(sg.recoilSide == doctest::Approx(-0.20f));
+        CHECK(sg.adsSpread == doctest::Approx(-0.15f));
+        CHECK(sg.cameraKick == doctest::Approx(-0.10f));
+        CHECK(sg.adsMoveSpeed == doctest::Approx(-0.08f));
+        CHECK(sg.weightKg == doctest::Approx(0.22f));
+        CHECK(part(values, "stubby_grip", WeaponClass::Sniper).adsSpread == doctest::Approx(0.0f));
+        CHECK(part(values, "stubby_grip", WeaponClass::Sniper).sway == doctest::Approx(-0.15f));
+        CHECK(part(values, "stubby_grip", WeaponClass::Kar98k).sway == doctest::Approx(-0.15f));
+    }
+
+    // 6. Fast Magazine (mag_fast): 11 mag weapons, keeps mag capacity, accelerates EVERY reload by 25%.
+    CHECK(countWeaponsWith("mag_fast") == 11);
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const Build fastBuild = buildWith(values, {"mag_fast"}, WeaponClass::AssaultRifle);
+        const WeaponValues fast = computeWeapon(values, fastBuild, WeaponClass::AssaultRifle);
+        CHECK(fast.magazine == base.magazine);
+        CHECK(fast.reloadTime == doctest::Approx(base.reloadTime * 0.75f));
+        CHECK(fast.drawTime == doctest::Approx(base.drawTime * 0.90f));
+        CHECK(fast.sprintToFire > base.sprintToFire);
+        CHECK(part(values, "mag_fast", WeaponClass::Pistol).weightKg == doctest::Approx(0.12f));
+        CHECK(part(values, "mag_fast", WeaponClass::Deagle).weightKg == doctest::Approx(0.12f));
+
+        // Verify consecutive reloads are BOTH faster (unlike Dual Magazine).
+        Game gBase(buildEmptyMap(), baseValues(), 1, Build{});
+        Game gFast(buildEmptyMap(), baseValues(), 1, fastBuild);
+        const int baseTicks = measureReload(gBase);
+        const int fastFirst = measureReload(gFast);
+        const int fastSecond = measureReload(gFast);
+        CHECK(fastFirst < baseTicks - 10);
+        CHECK(std::abs(fastSecond - fastFirst) <= 1);
+    }
+
+    // 7. +P Overpressure Ammo (overpressure): 13 bullet weapons, +20% range, +10% dmg, +10 cm pen, heavy recoil/noise.
+    CHECK(countWeaponsWith("overpressure") == 13);
+    {
+        const AttachmentValues& op = part(values, "overpressure", WeaponClass::AssaultRifle);
+        CHECK(op.range == doctest::Approx(0.20f));
+        CHECK(op.damage == doctest::Approx(0.10f));
+        CHECK(op.penetration == doctest::Approx(0.10f));
+        CHECK(op.recoilUp == doctest::Approx(0.22f));
+        CHECK(op.recoilSide == doctest::Approx(0.15f));
+        CHECK(op.loudness == doctest::Approx(0.20f));
+        CHECK(op.muzzleFlash == doctest::Approx(0.25f));
+        CHECK(op.weightKg == doctest::Approx(0.0f));
+    }
+
+    // 8. Match Precision Ammo (match_ammo): 13 bullet weapons, +20% headshot mult measured in combat + extraStatChanges!
+    CHECK(countWeaponsWith("match_ammo") == 13);
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const Build matchBuild = buildWith(values, {"match_ammo"}, WeaponClass::AssaultRifle);
+        const WeaponValues match = computeWeapon(values, matchBuild, WeaponClass::AssaultRifle);
+        CHECK(match.headFactor == doctest::Approx(base.headFactor * 1.20f));
+        CHECK(match.adsSpread == doctest::Approx(base.adsSpread * 0.65f));
+        CHECK(match.rangeFull == doctest::Approx(base.rangeFull * 1.15f));
+        CHECK(match.fireRate == doctest::Approx(base.fireRate * 0.90f));
+        CHECK(match.armoredDamageFactor == doctest::Approx(base.armoredDamageFactor * 0.90f));
+        CHECK(part(values, "match_ammo", WeaponClass::Sniper).sway == doctest::Approx(-0.12f));
+        CHECK(part(values, "match_ammo", WeaponClass::Kar98k).sway == doctest::Approx(-0.12f));
+
+        // Workbench delta panel exposes "headshot_mult" as a positive change.
+        bool foundHeadshotDelta = false;
+        for (const ExtraStatChange& sc : extraStatChanges(base, match)) {
+            if (std::string(sc.id) == "headshot_mult") {
+                foundHeadshotDelta = true;
+                CHECK_FALSE(sc.isToggle);
+                CHECK(sc.before == doctest::Approx(base.headFactor));
+                CHECK(sc.after == doctest::Approx(match.headFactor));
+                CHECK(sc.rating > 0);
+            }
+        }
+        CHECK(foundHeadshotDelta);
+
+        // Actual in-game headshot damage is 20% higher against an unarmored dummy.
+        const auto tough = valuesWith([](Values& w) {
+            w.dummy.health = 10000.0f;
+            forMeasurements(w);
+        });
+        const Vec3 pos{0.0f, 0.0f, 10.0f};
+        auto headDmg = [&](const Build& b) {
+            Game game(mapWithDummies({{pos, PI, false}}), tough, 1, b);
+            shootAt(game, pos + HEAD);
+            return 10000.0f - game.state().soldiers[0].health;
+        };
+        const float nakedHead = headDmg(Build{});
+        const float matchHead = headDmg(matchBuild);
+        CHECK(matchHead == doctest::Approx(nakedHead * 1.20f).epsilon(0.002));
+    }
+
+    // 9. Marksman Cheek-Rest Stock (stock_precision): sniper_rifle ONLY, big sway & kick reduction.
+    CHECK(countWeaponsWith("stock_precision") == 1);
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        CAPTURE(weaponId(wc));
+        CHECK((findAttachment(values, "stock_precision", wc) != nullptr) == (wc == WeaponClass::Sniper));
+    }
+    {
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::Sniper);
+        const WeaponValues heavy =
+            computeWeapon(values, buildWith(values, {"stock_heavy"}, WeaponClass::Sniper), WeaponClass::Sniper);
+        const WeaponValues prec =
+            computeWeapon(values, buildWith(values, {"stock_precision"}, WeaponClass::Sniper), WeaponClass::Sniper);
+        CHECK(prec.sway == doctest::Approx(base.sway * 0.65f));
+        CHECK(prec.sway < heavy.sway);
+        CHECK(prec.adsCameraKickFactor < heavy.adsCameraKickFactor);
+        CHECK(prec.recoilUp < heavy.recoilUp);
+        CHECK(prec.adsMoveSpeedFactor == doctest::Approx(base.adsMoveSpeedFactor * 0.85f));
+        CHECK(prec.totalWeight == doctest::Approx(base.weightKg + 0.65f));
+    }
+
+    // 10. Barrel Counterweight (counterweight): all 20 weapons, NO laser beam, recoil + kick + sniper sway.
+    CHECK(countWeaponsWith("counterweight") == WEAPON_COUNT);
+    {
+        const Build cwBuild = buildWith(values, {"counterweight"}, WeaponClass::AssaultRifle);
+        const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+        const WeaponValues cw = computeWeapon(values, cwBuild, WeaponClass::AssaultRifle);
+        CHECK_FALSE(cw.laser);
+        CHECK(cw.recoilUp == doctest::Approx(base.recoilUp * 0.90f));
+        CHECK(cw.recoilSide == doctest::Approx(base.recoilSide * 0.90f));
+        CHECK(cw.adsCameraKickFactor == doctest::Approx(0.85f));
+        CHECK(cw.totalWeight == doctest::Approx(base.weightKg + 0.35f));
+        CHECK(part(values, "counterweight", WeaponClass::Pistol).weightKg == doctest::Approx(0.18f));
+        CHECK(part(values, "counterweight", WeaponClass::Deagle).weightKg == doctest::Approx(0.22f));
+        CHECK(part(values, "counterweight", WeaponClass::Revolver).weightKg == doctest::Approx(0.20f));
+        CHECK(part(values, "counterweight", WeaponClass::Sniper).sway == doctest::Approx(-0.18f));
+        CHECK(part(values, "counterweight", WeaponClass::Kar98k).sway == doctest::Approx(-0.18f));
+
+        Game game(buildEmptyMap(), baseValues(), 1, cwBuild);
+        runTicks(game, 0, 5);
+        CHECK_FALSE(game.state().weapon.laserOn);
+    }
+}
+
+TEST_CASE("Kar98k: attachment slots, overrides, and both conversion kits (Obrez & Grabenmagazin)") {
+    const Values& values = *baseValues();
+    const WeaponClass K = WeaponClass::Kar98k;
+
+    CHECK_FALSE(hasSlot(values, K, Slot::Magazine));
+    CHECK(hasSlot(values, K, Slot::Optic));
+    CHECK(hasSlot(values, K, Slot::Muzzle));
+    CHECK(hasSlot(values, K, Slot::Underbarrel));
+    CHECK(hasSlot(values, K, Slot::ConversionKit));
+
+    int convCount = 0;
+    for (const AttachmentValues* a : partsFor(values, K)) {
+        if (a->slot == Slot::ConversionKit) ++convCount;
+    }
+    CHECK(convCount == 2);
+
+    const WeaponValues base = computeWeapon(values, Build{}, K);
+    const WeaponValues obrez = computeWeapon(values, buildWith(values, {"conv_kar98k_obrez"}, K), K);
+    const WeaponValues trench = computeWeapon(values, buildWith(values, {"conv_kar98k_trench"}, K), K);
+
+    // Obrez Scout Carbine Kit: agile, lighter, faster bolt & ADS, shorter range & lower damage.
+    CHECK(obrez.totalWeight == doctest::Approx(base.weightKg - 1.25f));
+    CHECK(obrez.adsTime < base.adsTime * 0.75f);
+    CHECK(obrez.fireRate > base.fireRate * 1.25f);
+    CHECK(obrez.hipSpread < base.hipSpread * 0.70f);
+    CHECK(obrez.damage < base.damage);
+    CHECK(obrez.rangeFull < base.rangeFull);
+    CHECK(obrez.sway > base.sway);
+
+    // Grabenmagazin 10-Round Trench Kit: 10 rounds, helmet penetration, armor bonus, extended range, steadier sway.
+    CHECK(trench.magazine == 10);
+    CHECK(trench.helmetPenetration);
+    CHECK(trench.armoredDamageFactor > base.armoredDamageFactor * 1.20f);
+    CHECK(trench.penetration == doctest::Approx(base.penetration + 0.12f));
+    CHECK(trench.rangeFull > base.rangeFull * 1.20f);
+    CHECK(trench.sway < base.sway);
+    CHECK(trench.reloadTime > base.reloadTime);
+    CHECK(trench.totalWeight == doctest::Approx(base.weightKg + 0.75f));
+
+    // Kar98k-specific overrides take effect cleanly.
+    const WeaponValues scout = computeWeapon(values, buildWith(values, {"quickscope_optic"}, K), K);
+    CHECK(scout.zoom == doctest::Approx(3.5f));
+    const WeaponValues ap = computeWeapon(values, buildWith(values, {"armor_piercing"}, K), K);
+    CHECK(ap.helmetPenetration);
 }

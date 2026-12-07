@@ -325,8 +325,10 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
         } else {
             const bool extended = mag == "mag_extended";
             const bool compact = (vssConversion || mag == "mag_compact") && !extended;
+            const bool fastMag = mag == "mag_fast";
             const float height = compact ? 0.076f : (extended ? 0.168f : 0.118f);
-            const Mat4 tilt = rotationX(extended ? -0.18f : -0.12f);
+            const float tiltA = extended ? -0.18f : -0.12f;
+            const Mat4 tilt = rotationX(tiltA);
             const float centerY = -0.036f - 0.5f * height;
             b.polymer(Vec3{0.0f, centerY, 0.048f + (extended ? 0.008f : 0.0f)}, {0.026f, height, 0.056f}, DARK, tilt);
             // Cross ribs (waffle look of real AS-VAL & VSS magazines!)
@@ -337,11 +339,28 @@ void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, W
                           tilt, Shape::Box);
             }
             magBottom = -0.036f - height;
-            b.polymer(Vec3{0.0f, magBottom, 0.055f + (extended ? 0.014f : 0.0f)}, {0.030f, 0.009f, 0.060f}, RUBBER, tilt);
+            if (fastMag) {
+                // Flared rubberized fast-reload bumper + sculpted accent Ranger pull loop
+                constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+                const Vec3 down{0.0f, -std::cos(tiltA), -std::sin(tiltA)};
+                const Vec3 fwd{0.0f, -std::sin(tiltA), std::cos(tiltA)};
+                const Vec3 bp{0.0f, magBottom - 0.002f, 0.055f};
+                b.polymer(bp, {0.037f, 0.014f, 0.067f}, RUBBER, tilt);
+                b.polymer(bp + down * 0.013f + fwd * 0.014f, {0.020f, 0.017f, 0.006f}, LOOP_ACCENT, tilt);
+                b.polymer(bp + down * 0.013f - fwd * 0.014f, {0.020f, 0.017f, 0.006f}, LOOP_ACCENT, tilt);
+                b.polymer(bp + down * 0.021f, {0.022f, 0.0065f, 0.035f}, LOOP_ACCENT, tilt);
+            } else {
+                b.polymer(Vec3{0.0f, magBottom, 0.055f + (extended ? 0.014f : 0.0f)}, {0.030f, 0.009f, 0.060f}, RUBBER, tilt);
+            }
         }
         if (t.has(Slot::Ammo)) {
-            b.polymer(Vec3{0.0f, magBottom - 0.006f, 0.056f}, {0.026f, 0.007f, 0.050f},
-                      t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(-0.14f));
+            if (mag == "mag_fast") {
+                b.polymer(Vec3{0.0f, magBottom + 0.018f, 0.053f}, {0.031f, 0.008f, 0.059f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(-0.12f));
+            } else {
+                b.polymer(Vec3{0.0f, magBottom - 0.006f, 0.056f}, {0.026f, 0.007f, 0.050f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(-0.14f));
+            }
         }
         if (magMoving) b.resetBasis();
     }

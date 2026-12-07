@@ -497,7 +497,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
     CHECK(simulate() == simulate());
 
     // 2. Co-op snapshot roundtrip & MTU check (< 1350 B) with all 4 mini-bosses, 3 sentries, 9 teammates + 20 enemies!
-    CHECK(NET_PROTOCOL_VERSION == 24); // v24: Akimbo dual-wield sync
+    CHECK(NET_PROTOCOL_VERSION == 25); // v24: Akimbo dual-wield sync
     PacketSnapshot snap;
     snap.serverTick = 555;
     snap.player.stunRemaining = 0.48f;
@@ -681,7 +681,7 @@ TEST_CASE("M2 Flamethrower (Special Weapon): core contract, flame stream, afterb
     using namespace milly;
     const auto w = loadBossValues();
 
-    CHECK(WEAPON_COUNT == 18);
+    CHECK(WEAPON_COUNT == 20);
     CHECK(std::string(weaponId(WeaponClass::Flamethrower)) == "flamethrower");
     CHECK(weaponFromId("flamethrower") == WeaponClass::Flamethrower);
     CHECK(isSpecialWeapon(WeaponClass::Flamethrower));

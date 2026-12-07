@@ -188,12 +188,17 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
     const Mat4 gripTilt = rotationX(0.38f);
     const std::string& grip = parts.model(Slot::Grip);
     const bool ergoGrip = grip == "grip_ergonomic";
-    b.polymer({0.0f, -0.021f, -0.071f}, {ergoGrip ? 0.039f : 0.034f, 0.106f, ergoGrip ? 0.048f : 0.043f},
-              polymer, gripTilt);
+    const bool controlGrip = grip == "grip_control";
+    b.polymer({0.0f, -0.021f, -0.071f},
+              {controlGrip ? 0.040f : (ergoGrip ? 0.039f : 0.034f), 0.106f,
+               controlGrip ? 0.049f : (ergoGrip ? 0.048f : 0.043f)},
+              controlGrip ? RUBBER : polymer, gripTilt);
     // Fine dark grip texture panels on sides & rear
-    b.polymer({0.0f, -0.028f, -0.073f}, {ergoGrip ? 0.0415f : 0.0365f, 0.068f, 0.028f},
-              camo ? b.tone(polymer, 0.80f) : RUBBER, gripTilt);
-    b.polymer({0.0f, -0.068f, -0.090f}, {0.036f, 0.009f, 0.045f}, RUBBER, gripTilt); // grip base
+    b.polymer({0.0f, -0.028f, -0.073f},
+              {controlGrip ? 0.0430f : (ergoGrip ? 0.0415f : 0.0365f), 0.068f, 0.030f},
+              controlGrip ? 0x282C33 : (camo ? b.tone(polymer, 0.80f) : RUBBER), gripTilt);
+    b.polymer({0.0f, -0.068f, -0.090f}, {controlGrip ? 0.041f : 0.036f, 0.010f, controlGrip ? 0.051f : 0.045f},
+              controlGrip ? DARK : RUBBER, gripTilt); // grip base
     if (grip == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.006f - 0.022f * static_cast<float>(i), -0.064f - 0.0085f * static_cast<float>(i)},
@@ -206,6 +211,17 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
                       {0.0388f, 0.009f, 0.0485f}, 0xC83A28, gripTilt);
         }
         b.polymer({-0.0218f, 0.026f, -0.072f}, {0.005f, 0.015f, 0.038f}, 0xC83A28);
+    } else if (controlGrip) {
+        // Pronounced front finger grooves + dark rubber thumb pad on upper left receiver (visible in 1st-person!)
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.005f - 0.021f * f, -0.044f - 0.0084f * f}, {0.034f, 0.0085f, 0.009f}, DARK, gripTilt);
+        }
+        b.polymer({-0.0218f, 0.026f, -0.072f}, {0.0052f, 0.019f, 0.042f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0245f, 0.026f, -0.083f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.013f, 0.0038f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // Large closed handguard/trigger-guard bridge from grip base forward to Super-V receiver
@@ -394,6 +410,7 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
         } else {
             const bool extended = mag == "mag_extended";
             const bool compact = mag == "mag_compact";
+            const bool fastMag = mag == "mag_fast";
             const float h = extended ? 0.218f : (compact ? 0.092f : 0.165f);
             const Vec3 mid = magExit + magDir * (0.5f * h - 0.010f) + offset;
             const Vec3 base = magExit + magDir * (h - 0.006f) + offset;
@@ -401,10 +418,20 @@ void buildVector(const EquippedParts& parts, const WeaponPose& pose, WeaponModel
             // Subtle front grip ribs on mag body & baseplate with side cutout
             b.polymer(mid + Vec3{0.0f, -0.004f, 0.0185f}, {0.018f, h - 0.024f, 0.0022f}, 0x16181C, magTilt,
                       Shape::Box);
-            b.polymer(base, {0.0285f, extended ? 0.022f : 0.015f, 0.0415f}, 0x181A1E, magTilt);
-            for (float side : {-1.0f, 1.0f}) {
-                b.part(base + Vec3{side * 0.0144f, 0.001f, 0.001f}, {0.0012f, 0.0075f, 0.009f}, BLACK, magTilt,
-                       InstanceKind::Normal);
+            if (fastMag) {
+                // Flared rubberized fast-reload bumper + sculpted accent Ranger pull loop
+                constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+                const Vec3 magFwd{0.0f, -std::sin(magAngle), std::cos(magAngle)};
+                b.polymer(base, {0.034f, 0.017f, 0.048f}, RUBBER, magTilt);
+                b.polymer(base + magDir * 0.014f + magFwd * 0.011f, {0.019f, 0.016f, 0.0055f}, LOOP_ACCENT, magTilt);
+                b.polymer(base + magDir * 0.014f - magFwd * 0.011f, {0.019f, 0.016f, 0.0055f}, LOOP_ACCENT, magTilt);
+                b.polymer(base + magDir * 0.022f, {0.021f, 0.006f, 0.028f}, LOOP_ACCENT, magTilt);
+            } else {
+                b.polymer(base, {0.0285f, extended ? 0.022f : 0.015f, 0.0415f}, 0x181A1E, magTilt);
+                for (float side : {-1.0f, 1.0f}) {
+                    b.part(base + Vec3{side * 0.0144f, 0.001f, 0.001f}, {0.0012f, 0.0075f, 0.009f}, BLACK, magTilt,
+                           InstanceKind::Normal);
+                }
             }
         }
     }

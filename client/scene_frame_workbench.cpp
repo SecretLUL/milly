@@ -180,6 +180,12 @@ void workbenchDimensions(WeaponClass wClass, Vec3* pivotOut, float* sizeOut) {
     } else if (wClass == WeaponClass::ScarH) {
         pivot = {0.0f, -0.01f, 0.08f};
         size = 0.96f;
+    } else if (wClass == WeaponClass::Browning725) {
+        pivot = {0.0f, -0.01f, 0.08f};
+        size = 0.86f;
+    } else if (wClass == WeaponClass::Kar98k) {
+        pivot = {0.0f, -0.02f, 0.12f};
+        size = 0.84f;
     }
     *pivotOut = pivot;
     *sizeOut = size;

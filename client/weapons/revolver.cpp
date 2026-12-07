@@ -119,6 +119,21 @@ void buildRevolver(const EquippedParts& t, const WeaponPose& pose, WeaponModel& 
         }
     } else if (grip == "grip_ergonomic") {
         b.polymer({0.0f, -0.058f, -0.028f}, {0.034f, 0.088f, 0.044f}, RUBBER, gripTilt);
+    } else if (grip == "grip_control") {
+        // Full-coverage rubberized combat revolver grip with finger grooves & 1st-person thumb pad
+        b.polymer({0.0f, -0.058f, -0.027f}, {0.036f, 0.096f, 0.047f}, RUBBER, gripTilt);
+        b.polymer({0.0f, -0.058f, -0.028f}, {0.0385f, 0.068f, 0.032f}, 0x282C33, gripTilt);
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.036f - 0.020f * f, -0.002f - 0.0074f * f}, {0.030f, 0.0075f, 0.0085f}, DARK, gripTilt);
+        }
+        b.polymer({0.0f, -0.104f, -0.046f}, {0.036f, 0.014f, 0.050f}, DARK, gripTilt);
+        // Dark rubber thumb pad on left recoil shield above grip (visible in first-person!)
+        b.polymer({-0.0135f, -0.004f, -0.006f}, {0.0045f, 0.016f, 0.026f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0160f, -0.004f, -0.013f + 0.007f * static_cast<float>(i)}, {0.0014f, 0.011f, 0.0026f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // --- Muzzle & shoulder stock -------------------------------------------

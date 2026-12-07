@@ -263,6 +263,22 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
             b.polymer({0.0f, -0.082f, -0.090f}, {0.0395f, 0.066f, 0.032f}, b.tone(plastic, 0.80f), tilt);
             b.polymer({0.0f, -0.042f, -0.106f}, {0.036f, 0.014f, 0.026f}, plastic);
             b.polymer({0.0f, -0.127f, -0.101f}, {0.040f, 0.010f, 0.052f}, RUBBER, tilt);
+        } else if (grip == "grip_control") {
+            // Full-coverage rubberized grip with thicker profile, finger grooves & 1st-person thumb pad
+            b.polymer({0.0f, -0.082f, -0.090f}, {0.0385f, 0.094f, 0.049f}, RUBBER, tilt);
+            b.polymer({0.0f, -0.082f, -0.091f}, {0.0415f, 0.068f, 0.033f}, 0x282C33, tilt);
+            b.polymer({0.0f, -0.042f, -0.106f}, {0.038f, 0.015f, 0.027f}, RUBBER);
+            for (int i = 0; i < 3; ++i) {
+                const float f = static_cast<float>(i);
+                b.polymer({0.0f, -0.058f - 0.022f * f, -0.063f - 0.0054f * f}, {0.034f, 0.0085f, 0.009f}, DARK, tilt);
+            }
+            b.polymer({0.0f, -0.128f, -0.101f}, {0.041f, 0.011f, 0.053f}, DARK, tilt);
+            // Dark rubber thumb pad on left chassis above grip (visible in first-person!)
+            b.polymer({-0.0222f, -0.018f, -0.084f}, {0.0050f, 0.018f, 0.040f}, RUBBER);
+            for (int i = 0; i < 3; ++i) {
+                b.polymer({-0.0248f, -0.018f, -0.095f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.013f, 0.0038f},
+                          0x323740, Mat4{}, Shape::Box);
+            }
         } else {
             b.polymer({0.0f, -0.082f, -0.090f}, {0.033f, 0.090f, 0.042f}, plastic, tilt);
             for (int i = 0; i < 7; ++i) {
@@ -393,14 +409,32 @@ void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model
         } else if (caliber || mag == "mag_compact") {
             drawCurvedMag(0.0f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.026f, dmr::SKS_MAG,
                           {{0.050f, -0.16f}, {0.044f, -0.28f}}, true, bottomPos, bottomAngle);
+        } else if (mag == "mag_fast") {
+            drawCurvedMag(0.0f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.026f, dmr::SKS_MAG,
+                          {{0.056f, -0.18f}, {0.054f, -0.34f}, {0.050f, -0.48f}}, false, bottomPos, bottomAngle);
+            // Flared rubberized fast-reload bumper + sculpted accent Ranger pull loop
+            constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+            const Mat4 bRot = rotationX(bottomAngle);
+            const Vec3 down{0.0f, -std::cos(bottomAngle), -std::sin(bottomAngle)};
+            const Vec3 fwd{0.0f, -std::sin(bottomAngle), std::cos(bottomAngle)};
+            const Vec3 bp = bottomPos + down * 0.003f;
+            b.polymer(bp, {0.036f, 0.014f, 0.068f}, RUBBER, bRot);
+            b.polymer(bp + down * 0.013f + fwd * 0.015f, {0.020f, 0.017f, 0.006f}, LOOP_ACCENT, bRot);
+            b.polymer(bp + down * 0.013f - fwd * 0.015f, {0.020f, 0.017f, 0.006f}, LOOP_ACCENT, bRot);
+            b.polymer(bp + down * 0.021f, {0.022f, 0.0065f, 0.037f}, LOOP_ACCENT, bRot);
         } else {
             drawCurvedMag(0.0f, -0.018f, dmr::MAGAZINE.z - 0.001f, 0.026f, dmr::SKS_MAG,
                           {{0.056f, -0.18f}, {0.054f, -0.34f}, {0.050f, -0.48f}}, true, bottomPos, bottomAngle);
         }
         if (t.has(Slot::Ammo) && mag != "drum") {
             const Vec3 down{0.0f, -std::cos(bottomAngle), -std::sin(bottomAngle)};
-            b.polymer(bottomPos + down * 0.0085f, {0.026f, 0.0065f, 0.052f},
-                      t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(bottomAngle));
+            if (mag == "mag_fast") {
+                b.polymer(bottomPos - down * 0.016f, {0.030f, 0.008f, 0.060f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(bottomAngle));
+            } else {
+                b.polymer(bottomPos + down * 0.0085f, {0.026f, 0.0065f, 0.052f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(bottomAngle));
+            }
         }
         if (magMoving) b.resetBasis();
     }

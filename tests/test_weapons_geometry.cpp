@@ -262,3 +262,95 @@ TEST_CASE("Arm colors: markers only appear on hands and default skin swaps nothi
     CHECK(armColor(POLYMER) == POLYMER);
     setArmColors(ArmColors{});
 }
+
+TEST_CASE("Weapon geometry: all 10 new attachments visibly alter 3D geometry and meet design constraints") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+
+    auto modelsDiffer = [](const WeaponModel& a, const WeaponModel& b) {
+        if (a.parts.size() != b.parts.size()) return true;
+        for (std::size_t i = 0; i < a.parts.size(); ++i) {
+            if (a.parts[i].color != b.parts[i].color || a.parts[i].kind != b.parts[i].kind ||
+                a.parts[i].shape != b.parts[i].shape) {
+                return true;
+            }
+            for (int k = 0; k < 16; ++k) {
+                if (std::fabs(a.parts[i].transform.m[k] - b.parts[i].transform.m[k]) > 1e-4f) return true;
+            }
+        }
+        return false;
+    };
+    auto countEmissive = [](const WeaponModel& m) {
+        int n = 0;
+        for (const WeaponPart& p : m.parts) {
+            if (p.kind == InstanceKind::Emissive) ++n;
+        }
+        return n;
+    };
+
+    const char* newAttIds[] = {
+        "silencer_heavy", "heavy_brake", "grip_control", "hipfire_grip", "stubby_grip",
+        "mag_fast",       "overpressure", "match_ammo",  "stock_precision", "counterweight",
+    };
+
+    WeaponPose rest;
+    rest.hands = false;
+
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        const std::string wName = weaponId(wc);
+        CAPTURE(wName);
+        WeaponModel base;
+        buildWeaponModel({}, rest, base, wc);
+
+        for (const char* id : newAttIds) {
+            const AttachmentValues* att = findAttachment(*values, id, wc);
+            if (!att) continue;
+            const std::string attId = id;
+            CAPTURE(attId);
+            WeaponModel withAtt;
+            buildWeaponModel({att}, rest, withAtt, wc);
+            CHECK(modelsDiffer(base, withAtt));
+
+            if (std::string(id) == "counterweight") {
+                // Counterweight must deliberately NOT add any emissive laser/flashlight lens.
+                CHECK(countEmissive(withAtt) == countEmissive(base));
+            }
+            if (std::string(id) == "silencer_heavy") {
+                if (const AttachmentValues* stdSil = findAttachment(*values, "silencer", wc)) {
+                    WeaponModel withStd;
+                    buildWeaponModel({stdSil}, rest, withStd, wc);
+                    CHECK(modelsDiffer(withStd, withAtt));
+                }
+                if (wc == WeaponClass::Shotgun || wc == WeaponClass::Aa12 || wc == WeaponClass::Browning725) {
+                    // Salvo-12 heavy 12ga suppressor: matte gray block below sight line.
+                    bool hasSalvoBody = false;
+                    float salvoMaxY = -10.0f;
+                    for (const WeaponPart& p : withAtt.parts) {
+                        if (p.color == 0x585D64u) {
+                            hasSalvoBody = true;
+                            const PartBox box = computePartBox(p.transform);
+                            salvoMaxY = std::max(salvoMaxY, box.max.y);
+                        }
+                    }
+                    CHECK(hasSalvoBody);
+                    CHECK(salvoMaxY < withAtt.sightHeight);
+                }
+            }
+            if (std::string(id) == "heavy_brake") {
+                if (const AttachmentValues* stdBrake = findAttachment(*values, "muzzle_brake", wc)) {
+                    WeaponModel withStd;
+                    buildWeaponModel({stdBrake}, rest, withStd, wc);
+                    CHECK(modelsDiffer(withStd, withAtt));
+                }
+            }
+            if (std::string(id) == "stock_precision") {
+                if (const AttachmentValues* stdHeavy = findAttachment(*values, "stock_heavy", wc)) {
+                    WeaponModel withHeavy;
+                    buildWeaponModel({stdHeavy}, rest, withHeavy, wc);
+                    CHECK(modelsDiffer(withHeavy, withAtt));
+                }
+            }
+        }
+    }
+}

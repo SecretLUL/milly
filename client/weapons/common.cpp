@@ -171,6 +171,73 @@ float drawMuzzle(WeaponBuilder& b, const std::string& muzzle, float barrelEnd) {
         b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.168f}, 0.035f, 0.009f, STEEL);                  // endcap
         b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.172f}, 0.016f, 0.004f, BLACK, InstanceKind::Normal);
         front = barrelEnd + 0.17f;
+    } else if (muzzle == "silencer_heavy") {
+        // Long, thick cylindrical monolithic heavy suppressor with cooling flutes/ribs, QD collar & heavy front cap.
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.011f}, 0.044f, 0.026f, STEEL);                  // rear QD mount
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.024f}, 0.052f, 0.010f, DARK);                   // heavy locking collar
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.024f}, 0.0536f, 0.0036f, PIN, InstanceKind::WeaponBare); // ratchet ring
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.123f}, 0.048f, 0.194f, 0x202328);               // thick monolithic tube
+        // Longitudinal machined cooling flutes (4 cardinal flats, 0.6 mm proud of tube, clear of outer ribs)
+        b.steel({0.0f, 0.010f, barrelEnd + 0.119f}, {0.0492f, 0.0065f, 0.154f}, STEEL, Mat4{}, Shape::Box);
+        b.steel({0.0f, 0.010f, barrelEnd + 0.119f}, {0.0065f, 0.0492f, 0.154f}, STEEL, Mat4{}, Shape::Box);
+        // 6 circumferential cooling ribs along suppressor body
+        for (int i = 0; i < 6; ++i) {
+            b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.044f + 0.028f * static_cast<float>(i)}, 0.0518f, 0.0060f, DARK);
+        }
+        // Heavy stepped front cap & deep muzzle bore
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.222f}, 0.045f, 0.014f, STEEL);
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.230f}, 0.036f, 0.006f, DARK);
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.2335f}, 0.017f, 0.003f, BLACK, InstanceKind::Normal);
+        front = barrelEnd + 0.235f;
+    } else if (muzzle == "silencer_shotgun_heavy") {
+        // Massive Salvo-12 style rectangular-beveled, segmented block suppressor hanging eccentrically
+        // below the bore axis (keeps iron sights unobstructed!).
+        constexpr unsigned int SALVO_GRAY = 0x585D64;
+        constexpr unsigned int SALVO_TRIM = 0x4B5057;
+        // Rear upper thread collar & knurled lock nut at bore axis (y = 0.010)
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.009f}, 0.029f, 0.022f, DARK);
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.014f}, 0.033f, 0.008f, STEEL);
+        // Rear eccentric mounting block bridging bore axis downward into main block
+        b.steel({0.0f, -0.006f, barrelEnd + 0.025f}, {0.038f, 0.056f, 0.016f}, DARK);
+        // Massive matte-gray beveled rectangular body (top = +0.023, bottom = -0.035, 13 mm above bore)
+        b.steel({0.0f, -0.006f, barrelEnd + 0.139f}, {0.042f, 0.058f, 0.216f}, SALVO_GRAY);
+        // Stepped upper crown & lower keel rails for authentic beveled rectangular Salvo-12 cross-section
+        b.steel({0.0f, 0.0242f, barrelEnd + 0.139f}, {0.030f, 0.0040f, 0.214f}, SALVO_TRIM);
+        b.steel({0.0f, -0.0362f, barrelEnd + 0.139f}, {0.030f, 0.0040f, 0.214f}, SALVO_TRIM);
+        // 9 modular segment seam dividers cleanly proud on all 4 sides
+        for (int i = 0; i < 9; ++i) {
+            const float sz = barrelEnd + 0.051f + 0.022f * static_cast<float>(i);
+            b.steel({0.0f, -0.006f, sz}, {0.0434f, 0.0594f, 0.0026f}, 0x22252A, Mat4{}, Shape::Box);
+        }
+        // Dark front endcap (inset 0.75 mm in X/Y from main body -> zero side Z-fighting)
+        b.steel({0.0f, -0.006f, barrelEnd + 0.252f}, {0.0405f, 0.0565f, 0.014f}, DARK);
+        // Upper 12ga bore aperture aligned with bore axis (y = 0.010)
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.2595f}, 0.022f, 0.003f, STEEL);
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.2612f}, 0.0175f, 0.0025f, BLACK, InstanceKind::Normal);
+        // Two side tie-rod caps on front endcap
+        for (float sx : {-1.0f, 1.0f}) {
+            b.cylinderZ({sx * 0.0135f, -0.006f, barrelEnd + 0.2598f}, 0.0065f, 0.0032f, PIN, InstanceKind::WeaponBare);
+        }
+        // Lower circular emblem ring on front endcap
+        b.cylinderZ({0.0f, -0.022f, barrelEnd + 0.2596f}, 0.014f, 0.0028f, STEEL);
+        b.cylinderZ({0.0f, -0.022f, barrelEnd + 0.2612f}, 0.0095f, 0.0020f, DARK);
+        front = barrelEnd + 0.263f;
+    } else if (muzzle == "heavy_brake") {
+        // Angular dual-chamber heavy muzzle brake with deep side baffle chambers, top gas ports & heavy lock nut.
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.005f}, 0.031f, 0.014f, PIN, InstanceKind::WeaponBare); // heavy lock nut
+        b.steel({0.0f, 0.010f, barrelEnd + 0.016f}, {0.044f, 0.033f, 0.012f}, DARK);                  // rear flange
+        b.steel({0.0f, 0.010f, barrelEnd + 0.052f}, {0.046f, 0.031f, 0.068f}, STEEL);                 // brake core
+        // Three proud angular baffle walls framing the two deep lateral blast chambers
+        b.steel({0.0f, 0.010f, barrelEnd + 0.024f}, {0.050f, 0.0335f, 0.009f}, DARK);
+        b.steel({0.0f, 0.010f, barrelEnd + 0.052f}, {0.050f, 0.0335f, 0.010f}, DARK);
+        b.steel({0.0f, 0.010f, barrelEnd + 0.080f}, {0.050f, 0.0335f, 0.011f}, DARK);
+        // Two deep side baffle chambers + top anti-rise gas ports
+        for (float pz : {barrelEnd + 0.038f, barrelEnd + 0.066f}) {
+            b.part({0.0f, 0.010f, pz}, {0.0478f, 0.019f, 0.016f}, BLACK, Mat4{}, InstanceKind::Normal);
+            b.part({0.0f, 0.0262f, pz}, {0.014f, 0.0028f, 0.011f}, BLACK, Mat4{}, InstanceKind::Normal);
+        }
+        b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.0868f}, 0.017f, 0.003f, BLACK, InstanceKind::Normal);
+        front = barrelEnd + 0.088f;
     } else if (muzzle == "muzzle_brake") {
         b.cylinderZ({0.0f, 0.010f, barrelEnd + 0.004f}, 0.026f, 0.008f, PIN, InstanceKind::WeaponBare); // jam nut
         b.steel({0.0f, 0.010f, barrelEnd + 0.030f}, {0.036f, 0.027f, 0.052f}, STEEL);
@@ -285,6 +352,22 @@ void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerCol
         b.polymer({0.0f, -0.080f, -0.075f}, {0.041f, 0.068f, 0.034f}, b.tone(polymerColor, 0.82f), tilt);
         b.polymer({0.0f, -0.040f, -0.105f}, {0.042f, 0.014f, 0.030f}, polymerColor);
         b.polymer({0.0f, -0.123f, -0.089f}, {0.042f, 0.012f, 0.054f}, RUBBER, tilt);
+    } else if (grip == "grip_control") {
+        // Full-coverage rubberized control grip with thicker profile, finger grooves & 1st-person thumb pad.
+        b.polymer({0.0f, -0.080f, -0.075f}, {0.039f, 0.098f, 0.050f}, RUBBER, tilt);
+        b.polymer({0.0f, -0.080f, -0.076f}, {0.042f, 0.072f, 0.034f}, 0x282C33, tilt);
+        b.polymer({0.0f, -0.040f, -0.104f}, {0.040f, 0.015f, 0.028f}, RUBBER); // beavertail backstrap
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.056f - 0.022f * f, -0.047f - 0.0063f * f}, {0.034f, 0.0085f, 0.009f}, DARK, tilt);
+        }
+        b.polymer({0.0f, -0.125f, -0.089f}, {0.042f, 0.012f, 0.055f}, DARK, tilt); // reinforced rubber heel
+        // Dark rubber thumb pad on upper left receiver above grip (clearly visible in first-person, clear of charms!)
+        b.polymer({-0.0200f, -0.022f, -0.068f}, {0.0078f, 0.018f, 0.032f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0238f, -0.022f, -0.077f + 0.009f * static_cast<float>(i)}, {0.0014f, 0.012f, 0.0034f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     } else {
         b.polymer({0.0f, -0.078f, -0.075f}, {0.033f, 0.092f, 0.044f}, polymerColor, tilt);
         b.polymer({0.0f, -0.080f, -0.075f}, {0.0355f, 0.064f, 0.030f}, b.tone(polymerColor, 0.82f), tilt);
@@ -510,6 +593,24 @@ float drawMagazine(WeaponBuilder& b, const std::string& magazine, Vec3 offset) {
         b.polymer(Vec3{0.0f, -0.107f, 0.038f} + offset, {0.031f, 0.010f, 0.057f}, RUBBER, rotationX(-0.04f));
         b.steel(Vec3{0.0f, -0.118f, 0.038f} + offset, {0.018f, 0.012f, 0.022f}, PIN, rotationX(-0.04f)); // pull loop
         magBottom = -0.118f;
+    } else if (magazine == "mag_fast") {
+        // Standard 30-round magazine with flared fast-reload rubber bumper and accent Ranger pull loop.
+        const float a = -0.22f;
+        const Mat4 lowRot = rotationX(a);
+        const Vec3 down{0.0f, -std::cos(a), -std::sin(a)};
+        const Vec3 fwd{0.0f, -std::sin(a), std::cos(a)};
+        b.steel(Vec3{0.0f, -0.074f, 0.036f} + offset, {0.027f, 0.070f, 0.054f}, DARK, rotationX(-0.08f));
+        b.steel(Vec3{0.0f, -0.124f, 0.044f} + offset, {0.027f, 0.064f, 0.054f}, DARK, lowRot);
+        b.steel(Vec3{0.0f, -0.098f, 0.040f} + offset, {0.0295f, 0.056f, 0.014f}, STEEL, rotationX(-0.15f), Shape::Box);
+        // Flared rubberized fast-reload bumper baseplate
+        const Vec3 bp = Vec3{0.0f, -0.157f, 0.053f} + offset;
+        b.polymer(bp, {0.038f, 0.014f, 0.066f}, RUBBER, lowRot);
+        // Sculpted U-shaped rubber Ranger pull loop in high-visibility tactical accent color
+        constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+        b.polymer(bp + down * 0.013f + fwd * 0.014f, {0.020f, 0.018f, 0.006f}, LOOP_ACCENT, lowRot);
+        b.polymer(bp + down * 0.013f - fwd * 0.014f, {0.020f, 0.018f, 0.006f}, LOOP_ACCENT, lowRot);
+        b.polymer(bp + down * 0.022f, {0.022f, 0.0065f, 0.035f}, LOOP_ACCENT, lowRot);
+        magBottom = -0.150f;
     } else if (!magazine.empty()) {
         // Extended curved STANAG/PMAG (curved forward at bottom, seamless).
         b.polymer(Vec3{0.0f, -0.084f, 0.036f} + offset, {0.027f, 0.092f, 0.054f}, DARK, rotationX(-0.10f));
@@ -563,6 +664,35 @@ Vec3 drawUnderbarrel(WeaponBuilder& b, WeaponModel& model, const std::string& un
         b.steel({0.0f, -0.036f, 0.212f}, {0.018f, 0.016f, 0.014f}, STEEL, rotationX(0.30f));        // rear stop
         b.cylinderX({0.0f, -0.027f, 0.245f}, 0.0055f, 0.026f, PIN, InstanceKind::WeaponBare);
         leftHand = {-0.004f, -0.040f, 0.228f};
+    } else if (underbarrel == "hipfire_grip") {
+        // Compact, slightly forward-angled CQB vertical foregrip with rubberized grip & wide handstop flange.
+        const Mat4 cqbTilt = rotationX(-0.22f);
+        b.steel({0.0f, -0.028f, 0.240f}, {0.030f, 0.012f, 0.044f}, DARK);
+        b.cylinderX({-0.016f, -0.028f, 0.240f}, 0.006f, 0.004f, PIN, InstanceKind::WeaponBare);
+        b.polymer({0.0f, -0.038f, 0.248f}, {0.032f, 0.011f, 0.054f}, polymerColor);                   // wide handstop flange
+        b.polymer({0.0f, -0.048f, 0.272f}, {0.028f, 0.018f, 0.012f}, RUBBER, rotationX(-0.32f));      // front stop lip
+        b.polymer({0.0f, -0.068f, 0.246f}, {0.026f, 0.064f, 0.030f}, RUBBER, cqbTilt);                // rubberized grip
+        for (int i = 0; i < 4; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.049f - 0.012f * f, 0.242f + 0.0027f * f}, {0.029f, 0.0055f, 0.033f},
+                      b.tone(polymerColor, 0.76f), cqbTilt);
+        }
+        b.polymer({0.0f, -0.098f, 0.253f}, {0.029f, 0.008f, 0.034f}, DARK, cqbTilt);                  // flared base cap
+        leftHand = {-0.004f, -0.068f, 0.246f};
+    } else if (underbarrel == "stubby_grip") {
+        // Short, chunky stability stubby grip with side finger grooves and wide rail clamp.
+        b.steel({0.0f, -0.028f, 0.240f}, {0.034f, 0.013f, 0.056f}, DARK);                             // wide rail clamp
+        b.cylinderX({-0.018f, -0.028f, 0.224f}, 0.0065f, 0.004f, PIN, InstanceKind::WeaponBare);
+        b.cylinderX({-0.018f, -0.028f, 0.256f}, 0.0065f, 0.004f, PIN, InstanceKind::WeaponBare);
+        b.cylinderY({0.0f, -0.040f, 0.240f}, 0.036f, 0.014f, DARK);                                   // upper collar
+        b.cylinderY({0.0f, -0.063f, 0.240f}, 0.034f, 0.042f, polymerColor, InstanceKind::WeaponPolymer); // chunky stubby
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({0.0f, -0.050f - 0.011f * static_cast<float>(i), 0.240f}, {0.0368f, 0.0045f, 0.024f}, RUBBER,
+                      Mat4{}, Shape::Box);                                                            // side finger grooves
+        }
+        b.cylinderY({0.0f, -0.084f, 0.240f}, 0.036f, 0.010f, RUBBER, InstanceKind::WeaponPolymer);    // rubber cap
+        b.cylinderY({0.0f, -0.090f, 0.240f}, 0.028f, 0.004f, STEEL);                                  // bottom plug
+        leftHand = {-0.004f, -0.060f, 0.240f};
     } else if (underbarrel == "bipod") {
         // Two round legs with pivot block, spring rings, and rubber feet.
         const float open = std::clamp(bipodRatio, 0.0f, 1.0f);
@@ -632,6 +762,17 @@ Vec3 drawSideRail(WeaponBuilder& b, const std::string& side) {
         b.cylinderZ({-0.040f, 0.012f, 0.327f}, 0.034f, 0.004f, DARK);                              // cooling fin
         b.cylinderZ({-0.040f, 0.012f, 0.346f}, 0.024f, 0.003f, 0xFFF4D6, InstanceKind::Emissive);
         return {-0.040f, 0.012f, 0.348f};
+    }
+    if (side == "counterweight") {
+        // Solid milled steel/tungsten barrel counterweight block on left rail (deliberately NO emissive lens).
+        b.steel({-0.024f, 0.012f, 0.298f}, {0.014f, 0.016f, 0.058f}, DARK);   // rail clamp base
+        b.steel({-0.038f, 0.012f, 0.298f}, {0.022f, 0.026f, 0.072f}, 0x5A616C); // milled tungsten billet (beveled)
+        b.steel({-0.0494f, 0.012f, 0.298f}, {0.0018f, 0.006f, 0.056f}, DARK, Mat4{}, Shape::Box); // side fuller groove
+        b.cylinderX({-0.0495f, 0.012f, 0.278f}, 0.0085f, 0.006f, PIN, InstanceKind::WeaponBare);  // rear clamp bolt
+        b.cylinderX({-0.0495f, 0.012f, 0.318f}, 0.0085f, 0.006f, PIN, InstanceKind::WeaponBare);  // front clamp bolt
+        b.steel({-0.038f, 0.012f, 0.2615f}, {0.018f, 0.022f, 0.005f}, DARK);  // rear endcap
+        b.steel({-0.038f, 0.012f, 0.3345f}, {0.018f, 0.022f, 0.005f}, DARK);  // front endcap
+        return {-0.038f, 0.012f, 0.336f};
     }
     if (!side.empty()) b.steel({-0.038f, 0.012f, 0.30f}, {0.020f, 0.022f, 0.05f}, DARK);
     return {-0.040f, 0.012f, 0.34f};

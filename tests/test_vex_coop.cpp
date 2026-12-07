@@ -1243,7 +1243,7 @@ TEST_CASE("VEX Co-op Scaling: bodyguards (P1 delay, Wave 10 P2/P3, Flare, caps) 
 }
 
 TEST_CASE("VEX Co-op Scaling: Protocol v17 unchanged & 10-player VEX snapshot strictly < 1350 B") {
-    CHECK(NET_PROTOCOL_VERSION == 24);
+    CHECK(NET_PROTOCOL_VERSION == 25);
     CHECK(NET_MTU_BUDGET_BYTES == 1350);
 
     PacketSnapshot snap;

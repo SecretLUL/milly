@@ -66,6 +66,8 @@ SoundId shotSound(std::uint8_t weapon, bool suppressed) {
     case WeaponClass::Rpg: return SoundId::ShotRpg;
     case WeaponClass::Flamethrower: return SoundId::ShotFlamethrower;
     case WeaponClass::ScarH: return suppressed ? SoundId::ShotScarHSuppressed : SoundId::ShotScarH;
+    case WeaponClass::Browning725: return suppressed ? SoundId::ShotBrowning725Suppressed : SoundId::ShotBrowning725;
+    case WeaponClass::Kar98k: return suppressed ? SoundId::ShotKar98kSuppressed : SoundId::ShotKar98k;
     case WeaponClass::AssaultRifle: break;
     }
     return suppressed ? SoundId::ShotSuppressed : SoundId::Shot;
@@ -267,8 +269,12 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                 break;
             }
             const float pan = akimboPan(e.value);
-            audio.play(shotSound(e.weapon, false), nullptr, volVar * OWN_SHOT_GAIN, jitter.pitch(0.035f), e.delay, false,
-                       pan);
+            const bool salvoBoom = e.weapon == static_cast<std::uint8_t>(WeaponClass::Browning725) && world.weapon() &&
+                                   world.weapon()->doubleSalvo;
+            const float gainMult = salvoBoom ? 1.14f : 1.0f;
+            const float pitchMult = salvoBoom ? 0.89f : 1.0f;
+            audio.play(shotSound(e.weapon, false), nullptr, volVar * OWN_SHOT_GAIN * gainMult,
+                       jitter.pitch(0.035f) * pitchMult, e.delay, false, pan);
             // Last rounds in the magazine sound more metallic so the player hears it running low.
             if (hasGameRules(world.scene())) {
                 const GameState& gs = world.state().game;
@@ -593,14 +599,20 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             break;
         case EventKind::PlayerFlashed: audio.play(SoundId::EarRing, nullptr, e.strength); break;
         case EventKind::Pump:
-            if (static_cast<WeaponClass>(e.weapon) == WeaponClass::Sniper) {
+            if (static_cast<WeaponClass>(e.weapon) == WeaponClass::Sniper ||
+                static_cast<WeaponClass>(e.weapon) == WeaponClass::Kar98k) {
+                const bool kar = static_cast<WeaponClass>(e.weapon) == WeaponClass::Kar98k;
                 const float fireInterval =
-                    (world.weapon() && world.weapon()->weaponClass == WeaponClass::Sniper && world.weapon()->fireRate > 1.0f)
+                    (world.weapon() &&
+                     (world.weapon()->weaponClass == WeaponClass::Sniper ||
+                      world.weapon()->weaponClass == WeaponClass::Kar98k) &&
+                     world.weapon()->fireRate > 1.0f)
                         ? (60.0f / world.weapon()->fireRate)
-                        : 1.0f;
+                        : (kar ? 0.88f : 1.0f);
                 const float closeDelay = std::clamp(0.36f * fireInterval, 0.18f, 0.55f);
-                audio.play(SoundId::RackBack, nullptr, 0.85f, jitter.pitch(0.04f) * 1.10f);
-                audio.play(SoundId::RackForward, nullptr, 0.95f, jitter.pitch(0.04f) * 0.98f, closeDelay);
+                audio.play(SoundId::RackBack, nullptr, 0.85f, jitter.pitch(0.04f) * (kar ? 1.18f : 1.10f));
+                audio.play(SoundId::RackForward, nullptr, 0.95f, jitter.pitch(0.04f) * (kar ? 1.05f : 0.98f),
+                           closeDelay);
                 break;
             }
             audio.play(SoundId::PumpBack, nullptr, 1.0f, jitter.pitch(0.04f) * 0.85f);

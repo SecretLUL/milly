@@ -142,9 +142,21 @@ float drawScarMagazine(WeaponBuilder& b, const std::string& mag, Vec3 offset, un
         const Vec3 p1 = Vec3{0.0f, magTop - 0.52f * magH, magZ + 0.28f * fwdCurve} + offset;
         const Vec3 p2 = Vec3{0.0f, magTop - magH, magZ + fwdCurve} + offset;
         b.arc(p0, p1, p2, 0.024f, 0.058f, 5, magCol, InstanceKind::WeaponSteel, Shape::Bevel);
-        // STANAG floorplate angled cleanly with bottom tangent
-        const Mat4 padRot = rotationX(compact ? -0.20f : -0.30f);
-        b.steel(p2 + Vec3{0.0f, -0.004f, 0.002f}, {0.027f, 0.008f, 0.062f}, DARK, padRot);
+        // STANAG floorplate angled cleanly with bottom tangent (or flared fast-reload bumper + Ranger pull loop)
+        const float padA = compact ? -0.20f : -0.30f;
+        const Mat4 padRot = rotationX(padA);
+        if (mag == "mag_fast") {
+            constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+            const Vec3 down{0.0f, -std::cos(padA), -std::sin(padA)};
+            const Vec3 fwd{0.0f, -std::sin(padA), std::cos(padA)};
+            const Vec3 bp = p2 + Vec3{0.0f, -0.005f, 0.002f};
+            b.polymer(bp, {0.034f, 0.013f, 0.070f}, RUBBER, padRot);
+            b.polymer(bp + down * 0.012f + fwd * 0.014f, {0.019f, 0.016f, 0.006f}, LOOP_ACCENT, padRot);
+            b.polymer(bp + down * 0.012f - fwd * 0.014f, {0.019f, 0.016f, 0.006f}, LOOP_ACCENT, padRot);
+            b.polymer(bp + down * 0.020f, {0.021f, 0.006f, 0.035f}, LOOP_ACCENT, padRot);
+        } else {
+            b.steel(p2 + Vec3{0.0f, -0.004f, 0.002f}, {0.027f, 0.008f, 0.062f}, DARK, padRot);
+        }
         return magTop - magH - 0.008f;
     }
 
@@ -184,7 +196,19 @@ float drawScarMagazine(WeaponBuilder& b, const std::string& mag, Vec3 offset, un
         b.steel(center + Vec3{sx, 0.002f, -0.018f}, {0.0022f, magH - 0.016f, 0.010f}, ribCol, magRot, Shape::Box);
         b.steel(center + Vec3{sx, 0.002f, 0.016f}, {0.0022f, magH - 0.016f, 0.010f}, ribCol, magRot, Shape::Box);
     }
-    // Black steel baseplate floorplate (thicker bumper on extended mag)
+    // Black steel baseplate floorplate (or flared rubberized fast-reload bumper + Ranger pull loop)
+    if (mag == "mag_fast") {
+        constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+        const float magA = -0.02f;
+        const Vec3 down{0.0f, -std::cos(magA), -std::sin(magA)};
+        const Vec3 fwd{0.0f, -std::sin(magA), std::cos(magA)};
+        const Vec3 bp = center + Vec3{0.0f, -0.5f * magH - 0.006f, 0.0f};
+        b.polymer(bp, {0.038f, 0.014f, 0.094f}, RUBBER, magRot);
+        b.polymer(bp + down * 0.013f + fwd * 0.020f, {0.021f, 0.017f, 0.0065f}, LOOP_ACCENT, magRot);
+        b.polymer(bp + down * 0.013f - fwd * 0.020f, {0.021f, 0.017f, 0.0065f}, LOOP_ACCENT, magRot);
+        b.polymer(bp + down * 0.022f, {0.023f, 0.0065f, 0.048f}, LOOP_ACCENT, magRot);
+        return magTop - magH - 0.006f;
+    }
     const float padH = (mag == "mag_extended") ? 0.014f : 0.006f;
     b.steel(center + Vec3{0.0f, -0.5f * magH - 0.5f * padH + 0.001f, 0.0f}, {0.030f, padH, 0.086f}, DARK, magRot);
     return magTop - magH - padH;

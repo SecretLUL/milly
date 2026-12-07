@@ -181,13 +181,16 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     // Transition neck under receiver
     b.steel({0.0f, -0.034f, fGripZ + 0.014f}, {0.034f, 0.022f, 0.056f}, olive);
     // Main pistol grip body
-    const float gWidth = grip == "grip_ergonomic" ? 0.038f : 0.032f;
-    const float gDepth = grip == "grip_ergonomic" ? 0.050f : 0.045f;
-    b.polymer({0.0f, -0.088f, fGripZ - 0.006f}, {gWidth, 0.122f, gDepth}, olive, frontTilt);
+    const bool controlGrip = grip == "grip_control";
+    const float gWidth = controlGrip ? 0.039f : (grip == "grip_ergonomic" ? 0.038f : 0.032f);
+    const float gDepth = controlGrip ? 0.052f : (grip == "grip_ergonomic" ? 0.050f : 0.045f);
+    b.polymer({0.0f, -0.088f, fGripZ - 0.006f}, {gWidth, 0.122f, gDepth}, controlGrip ? RUBBER : olive, frontTilt);
     // Inset grip panels left and right (proud by 1.8 mm -> no Z-fighting)
-    b.polymer({0.0f, -0.088f, fGripZ - 0.006f}, {gWidth + 0.0036f, 0.092f, gDepth - 0.014f}, gripPanel, frontTilt);
+    b.polymer({0.0f, -0.088f, fGripZ - 0.006f}, {gWidth + 0.0036f, 0.092f, gDepth - 0.014f},
+              controlGrip ? 0x282C33 : gripPanel, frontTilt);
     // Grip floorplate
-    b.polymer({0.0f, -0.143f, fGripZ - 0.026f}, {gWidth + 0.003f, 0.010f, gDepth + 0.003f}, oliveDark, frontTilt);
+    b.polymer({0.0f, -0.143f, fGripZ - 0.026f}, {gWidth + 0.003f, 0.010f, gDepth + 0.003f},
+              controlGrip ? DARK : oliveDark, frontTilt);
 
     // Grip attachments (grip tape / quick-ADS tape / ergonomic finger grooves)
     if (grip == "grip_tape") {
@@ -210,6 +213,19 @@ void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponMod
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.066f - 0.021f * f, fGripZ + 0.026f - 0.0075f * f},
                       {gWidth - 0.004f, 0.009f, 0.008f}, RUBBER, frontTilt);
+        }
+    } else if (controlGrip) {
+        // Pronounced finger grooves on front grip + rubberized sleeve & thumb pad on rear safety grip (1st-person!)
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.064f - 0.022f * f, fGripZ + 0.026f - 0.0080f * f},
+                      {gWidth - 0.003f, 0.009f, 0.009f}, DARK, frontTilt);
+        }
+        b.polymer({0.0f, -0.081f, -0.114f}, {0.0385f, 0.114f, 0.049f}, 0x282C33, rearTilt);
+        b.polymer({-0.0185f, -0.016f, -0.104f}, {0.0052f, 0.020f, 0.042f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0213f, -0.016f, -0.115f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.014f, 0.0038f},
+                      0x323740, Mat4{}, Shape::Box);
         }
     }
 

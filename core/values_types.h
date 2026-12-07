@@ -229,9 +229,11 @@ enum class WeaponClass : std::uint8_t {
     Crossbow,
     Rpg,
     Flamethrower,
-    ScarH
+    ScarH,
+    Browning725,
+    Kar98k
 };
-inline constexpr int WEAPON_COUNT = 18;
+inline constexpr int WEAPON_COUNT = 20;
 inline constexpr int MAX_WEAPON_SLOTS = 3; // Primary + Secondary (+ Special weapon with Gunsmith perk)
 
 // Class identifier in config/save files, e.g. "smg".
@@ -341,6 +343,7 @@ struct AttachmentValues {
     bool noSingleReload = false; // speedloader cylinder: loads all chambers at once
     bool semiAuto = false;       // conversion kit: forces semi-auto fire mode (e.g. SCAR-H SSR)
     bool akimbo = false;         // conversion kit: dual-wield two weapons (no ADS, independent left/right fire)
+    bool doubleSalvo = false;    // conversion kit: fires both barrels simultaneously (2x pellets, 1 salvo per reload)
 
     bool hasProjectileEffect = false;
     ProjectileEffect projectileEffect = ProjectileEffect::Explosion;

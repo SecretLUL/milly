@@ -188,9 +188,10 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
     // --- 4) Muzzle (default: clean barrel crown, no M4 flash hider!) ------
     const std::string& muzzle = t.model(Slot::Muzzle);
     if (!muzzle.empty()) {
+        const std::string muzzleModel = (muzzle == "silencer_heavy") ? "silencer_shotgun_heavy" : muzzle;
         b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, shotgun_parts::BARREL_Y, barrelEnd},
                              barrelThick > 0.027f ? 1.1f : 1.0f));
-        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzle, barrelEnd)});
+        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzleModel, barrelEnd)});
         b.resetBasis();
     } else {
         b.cylinderZ({0.0f, shotgun_parts::BARREL_Y, barrelEnd + 0.004f}, barrelThick - 0.001f, 0.004f, barrelColor);
@@ -207,11 +208,16 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
         b.cylinderX({0.0f, 0.014f, -0.118f}, 0.028f, 0.036f, plastic, InstanceKind::WeaponPolymer);
         const Mat4 gripTilt = rotationX(0.32f);
         const bool ergoGrip = grip == "grip_ergonomic";
-        b.polymer({0.0f, -0.064f, -0.132f}, {ergoGrip ? 0.038f : 0.033f, 0.112f, ergoGrip ? 0.044f : 0.039f},
-                  plastic, gripTilt);
-        b.polymer({0.0f, -0.066f, -0.133f}, {ergoGrip ? 0.0405f : 0.0355f, 0.072f, 0.025f},
-                  camoed ? b.tone(plastic, 0.82f) : RUBBER, gripTilt);
-        b.polymer({0.0f, -0.118f, -0.150f}, {0.036f, 0.011f, 0.047f}, plastic, gripTilt);
+        const bool controlGrip = grip == "grip_control";
+        b.polymer({0.0f, -0.064f, -0.132f},
+                  {controlGrip ? 0.039f : (ergoGrip ? 0.038f : 0.033f), 0.112f,
+                   controlGrip ? 0.045f : (ergoGrip ? 0.044f : 0.039f)},
+                  controlGrip ? RUBBER : plastic, gripTilt);
+        b.polymer({0.0f, -0.066f, -0.133f},
+                  {controlGrip ? 0.0420f : (ergoGrip ? 0.0405f : 0.0355f), 0.072f, 0.028f},
+                  controlGrip ? 0x282C33 : (camoed ? b.tone(plastic, 0.82f) : RUBBER), gripTilt);
+        b.polymer({0.0f, -0.118f, -0.150f}, {controlGrip ? 0.041f : 0.036f, 0.011f, controlGrip ? 0.052f : 0.047f},
+                  controlGrip ? DARK : plastic, gripTilt);
         b.cylinderX({0.0f, -0.022f, -0.106f}, 0.022f, 0.034f, plastic, InstanceKind::WeaponPolymer);
         b.cylinderX({0.0f, -0.024f, -0.146f}, 0.024f, 0.035f, plastic, InstanceKind::WeaponPolymer);
 
@@ -241,6 +247,18 @@ void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& m
             for (int i = 0; i < 3; ++i) {
                 b.polymer({0.0f, -0.044f - 0.023f * static_cast<float>(i), -0.125f - 0.0075f * static_cast<float>(i)},
                           {0.0378f, 0.009f, 0.0435f}, 0xC83A28, gripTilt);
+            }
+        } else if (grip == "grip_control") {
+            // Pronounced finger grooves + dark rubber thumb pad on left stock wrist (visible in 1st-person)
+            for (int i = 0; i < 3; ++i) {
+                const float f = static_cast<float>(i);
+                b.polymer({0.0f, -0.044f - 0.022f * f, -0.107f - 0.0072f * f}, {0.034f, 0.0085f, 0.009f}, DARK,
+                          gripTilt);
+            }
+            b.polymer({-0.0195f, -0.008f, -0.114f}, {0.0050f, 0.020f, 0.042f}, RUBBER);
+            for (int i = 0; i < 3; ++i) {
+                b.polymer({-0.0222f, -0.008f, -0.125f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.014f, 0.0038f},
+                          0x323740, Mat4{}, Shape::Box);
             }
         }
     } else {

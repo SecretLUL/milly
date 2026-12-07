@@ -106,7 +106,7 @@ float swayMagnitude(Game& game, std::uint32_t buttons, int ticks) {
 TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml") {
     const Values& w = *baseVals();
     const WeaponValues& g = w.baseWeapon(SNIPER);
-    CHECK(WEAPON_COUNT == 18);
+    CHECK(WEAPON_COUNT == 20);
     CHECK(weaponId(SNIPER) == std::string("sniper_rifle"));
     CHECK(g.weaponClass == SNIPER);
     CHECK_FALSE(g.name.empty());
@@ -150,7 +150,12 @@ TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml"
         CHECK(computeWeapon(w, Build{}, k).zoom == 0.0f);
         CHECK(computeWeapon(w, Build{}, k).optic == OpticKind::None);
         CHECK(computeWeapon(w, buildWith(w, {"red_dot"}, k), k).zoom == 0.0f);
-        CHECK(computeWeapon(w, Build{}, k).sway == 0.0f);
+        if (k == WeaponClass::Kar98k) {
+            CHECK(computeWeapon(w, Build{}, k).sway > 0.0f);
+            CHECK(computeWeapon(w, Build{}, k).sway < g.sway);
+        } else {
+            CHECK(computeWeapon(w, Build{}, k).sway == 0.0f);
+        }
     }
 }
 
@@ -165,7 +170,7 @@ TEST_CASE("Sniper: 33 parts, two only for L115A3, each unlocked at a weapon leve
         CAPTURE(a->id);
         CHECK(hasAdvantage(*a));
     }
-    CHECK(parts == 35);
+    CHECK(parts == 44);
     // Only for L115A3: straight-pull bolt; semi-auto conversion has its own values here.
     CHECK(findAttachment(w, "straight_pull", SNIPER) != nullptr);
     CHECK(findAttachment(w, "straight_pull", ASSAULT) == nullptr);

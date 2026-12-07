@@ -222,6 +222,21 @@ void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, Weapon
             b.polymer({-0.020f, -0.014f, -0.116f}, {0.008f, 0.018f, 0.034f}, 0x8F7F5E);
         } else if (grip == "grip_ergonomic") {
             b.polymer({0.0f, -0.072f, -0.130f}, {0.041f, 0.088f, 0.052f}, plastic, gTilt);
+        } else if (grip == "grip_control") {
+            // Full-coverage rubberized control grip with thicker profile, finger grooves & 1st-person thumb pad
+            b.polymer({0.0f, -0.072f, -0.129f}, {0.042f, 0.102f, 0.053f}, RUBBER, gTilt);
+            b.polymer({0.0f, -0.072f, -0.130f}, {0.0445f, 0.072f, 0.034f}, 0x282C33, gTilt);
+            for (int i = 0; i < 3; ++i) {
+                const float f = static_cast<float>(i);
+                b.polymer({0.0f, -0.048f - 0.022f * f, -0.098f - 0.0095f * f}, {0.035f, 0.0085f, 0.009f}, DARK, gTilt);
+            }
+            b.polymer({0.0f, -0.123f, -0.151f}, {0.043f, 0.011f, 0.055f}, DARK, gTilt);
+            // Dark rubber thumb pad on left trigger housing above grip (visible in first-person!)
+            b.polymer({-0.020f, -0.014f, -0.116f}, {0.007f, 0.020f, 0.040f}, RUBBER);
+            for (int i = 0; i < 3; ++i) {
+                b.polymer({-0.0238f, -0.014f, -0.127f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.014f, 0.0038f},
+                          0x323740, Mat4{}, Shape::Box);
+            }
         }
     }
 

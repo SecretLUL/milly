@@ -950,8 +950,9 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
     if (bullet && !soldier.dummy && hitWasFull_ && soldierIntern.maxHealth >= 50.0f) {
         awardMedal(Medal::OneShot);
     }
-    if (bullet && !shotUnderbarrel_ && weapon_.weaponClass == WeaponClass::Sniper && s.adsRatio >= 0.85f &&
-        p_.adsTime <= mw.quickscopeMaxTime) {
+    if (bullet && !shotUnderbarrel_ &&
+        (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k) &&
+        s.adsRatio >= 0.85f && p_.adsTime <= mw.quickscopeMaxTime) {
         awardMedal(Medal::Quickscope);
     }
     if ((bullet || hitKind == HitKind::Knife) && p_.sinceWeaponSwitch <= mw.quickdrawMaxTime) {

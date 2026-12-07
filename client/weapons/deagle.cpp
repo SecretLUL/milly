@@ -279,6 +279,20 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
             b.polymer({0.0f, -0.038f - 0.022f * static_cast<float>(i), 0.012f - 0.0046f * static_cast<float>(i)},
                       {0.026f, 0.0065f, 0.006f}, RUBBER, gripTilt);
         }
+    } else if (grip == "grip_control") {
+        // Full-coverage rubberized control grip with thicker profile, finger grooves & 1st-person thumb pad
+        b.polymer({0.0f, -0.058f, -0.017f}, {0.0390f, 0.102f, 0.0545f}, RUBBER, gripTilt);
+        b.polymer({0.0f, -0.058f, -0.018f}, {0.0415f, 0.072f, 0.036f}, 0x282C33, gripTilt);
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.038f - 0.022f * f, 0.0135f - 0.0046f * f}, {0.032f, 0.0080f, 0.0085f}, DARK, gripTilt);
+        }
+        // Dark rubber thumb pad on left frame above grip (visible in first-person!)
+        b.polymer({-0.0155f, -0.003f, -0.014f}, {0.0048f, 0.012f, 0.032f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0181f, -0.003f, -0.023f + 0.009f * static_cast<float>(i)}, {0.0014f, 0.0085f, 0.0030f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // --- Magazine (7 standard, 10 extended, 5 compact) -------------------------
@@ -293,6 +307,17 @@ void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.steel(Vec3{0.0f, -0.161f, -0.037f} + magOffset, {0.032f, 0.010f, 0.053f}, STEEL, gripTilt);
     } else if (t.model(Slot::Magazine) == "mag_compact") {
         b.steel(Vec3{0.0f, -0.120f, -0.027f} + magOffset, {0.028f, 0.005f, 0.048f}, DARK, gripTilt);
+    } else if (t.model(Slot::Magazine) == "mag_fast") {
+        // Standard magazine with flared rubberized fast-reload bumper & sculpted accent Ranger pull loop
+        constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+        const float gA = 0.21f;
+        const Vec3 down{0.0f, -std::cos(gA), -std::sin(gA)};
+        const Vec3 fwd{0.0f, -std::sin(gA), std::cos(gA)};
+        const Vec3 bp = Vec3{0.0f, -0.124f, -0.0280f} + magOffset;
+        b.polymer(bp, {0.0365f, 0.014f, 0.059f}, RUBBER, gripTilt);
+        b.polymer(bp + down * 0.012f + fwd * 0.014f, {0.019f, 0.015f, 0.0055f}, LOOP_ACCENT, gripTilt);
+        b.polymer(bp + down * 0.012f - fwd * 0.014f, {0.019f, 0.015f, 0.0055f}, LOOP_ACCENT, gripTilt);
+        b.polymer(bp + down * 0.020f, {0.021f, 0.006f, 0.034f}, LOOP_ACCENT, gripTilt);
     } else {
         // Flat black Desert Eagle floorplate (or +3 .357 competition bumper on rapid357 kit)
         if (rapid357) {

@@ -167,6 +167,10 @@ WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass
             w.damage *= static_cast<float>(w.pellets) / static_cast<float>(a->pellets);
             w.pellets = a->pellets;
         }
+        if (a->doubleSalvo) {
+            w.doubleSalvo = true;
+            w.pellets = std::max(2, w.pellets * 2);
+        }
         w.damage *= 1.0f + a->damage;
         w.fireRate *= 1.0f + a->fireRate;
         w.rangeFull *= 1.0f + a->range;
@@ -367,17 +371,18 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     std::vector<WeaponStat> k;
     auto add = [&k](const char* name, const char* unit, float value, float min, float max, bool higher,
                     int decimals) { k.push_back({name, unit, value, min, max, higher, decimals}); };
-    const bool shotgun = w.weaponClass == WeaponClass::Shotgun || w.weaponClass == WeaponClass::Aa12;
+    const bool shotgun = w.weaponClass == WeaponClass::Shotgun || w.weaponClass == WeaponClass::Aa12 ||
+                         w.weaponClass == WeaponClass::Browning725;
     const bool pistol = isPistol(w.weaponClass);
     const bool heavyPistol = w.weaponClass == WeaponClass::Deagle || w.weaponClass == WeaponClass::Revolver;
-    const bool sniper = w.weaponClass == WeaponClass::Sniper;
+    const bool sniper = w.weaponClass == WeaponClass::Sniper || w.weaponClass == WeaponClass::Kar98k;
     const bool lmg = w.weaponClass == WeaponClass::Lmg;
     const bool dmr = w.weaponClass == WeaponClass::Dmr;
     const bool rpg = w.weaponClass == WeaponClass::Rpg;
     const bool flame = w.weaponClass == WeaponClass::Flamethrower;
     const bool launcher = w.weaponClass == WeaponClass::GrenadeLauncher || w.isProjectile;
     add("Damage", "", w.damage * static_cast<float>(std::max(w.pellets, 1)), 0.0f,
-        rpg ? 1500.0f : ((shotgun || launcher) ? 260.0f : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f))), true, 0);
+        rpg ? 1500.0f : (w.doubleSalvo ? 460.0f : ((shotgun || launcher) ? 260.0f : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f)))), true, 0);
     add("Fire Rate", "/min", w.akimbo ? 2.0f * w.fireRate : w.fireRate,
         (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
         (shotgun || sniper || launcher) ? 450.0f
@@ -388,29 +393,35 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
         add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 15.0f : 11.0f, true, 1);
         add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 195.0f, true, 0);
     } else {
-        const bool longRange = dmr || w.weaponClass == WeaponClass::ScarH || w.weaponClass == WeaponClass::Shotgun;
-        add("Range", "m", w.rangeFull, 0.0f, sniper ? 150.0f : (longRange ? 100.0f : 60.0f), true, 0);
+        const bool longRange = dmr || w.weaponClass == WeaponClass::ScarH || w.weaponClass == WeaponClass::Shotgun ||
+                               w.weaponClass == WeaponClass::Browning725;
+        add("Range", "m", w.rangeFull, 0.0f, sniper ? 175.0f : (longRange ? 100.0f : 60.0f), true, 0);
     }
     add("Vertical Recoil", "deg", w.recoilUp, 0.0f,
-        rpg ? 18.0f : ((shotgun || sniper || launcher || heavyPistol) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f))), false, 2);
+        w.weaponClass == WeaponClass::Browning725
+            ? 20.0f
+            : (rpg ? 18.0f : ((shotgun || sniper || launcher || heavyPistol) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f)))),
+        false, 2);
     add("Horizontal Recoil", "deg", w.recoilSide, 0.0f,
         (shotgun || sniper || launcher || heavyPistol) ? 4.5f : ((dmr || lmg) ? 2.5f : 2.3f), false, 2);
-    add("Scope Camera Kick", "%", 100.0f * w.adsCameraKickFactor, 25.0f, 150.0f, false, 0);
+    add("Scope Camera Kick", "%", 100.0f * w.adsCameraKickFactor, 20.0f, 150.0f, false, 0);
     add("Hip Spread", "deg", w.hipSpread, 0.0f, sniper ? 10.0f : (dmr ? 6.0f : 4.5f), false, 2);
     add("ADS Time", "s", w.adsTime, 0.0f,
-        (sniper || lmg || rpg) ? 0.85f : ((launcher || dmr || flame || w.weaponClass == WeaponClass::Aa12) ? 0.6f : 0.45f), false, 3);
-    add("Sprint to Fire", "s", w.sprintToFire, 0.0f, (sniper || lmg || rpg) ? 0.6f : 0.45f, false, 3);
+        (sniper || lmg || rpg) ? 1.05f : ((launcher || dmr || flame || w.weaponClass == WeaponClass::Aa12) ? 0.85f : 0.65f), false, 3);
+    add("Sprint to Fire", "s", w.sprintToFire, 0.0f, (sniper || lmg || rpg) ? 0.70f : 0.55f, false, 3);
     add("Move Speed", "%", 100.0f * w.moveSpeedFactor, 75.0f, 135.0f, true, 0);
     add("ADS Move Speed", "%", 100.0f * w.adsMoveSpeedFactor, 50.0f, 150.0f, true, 0);
     add("Slide Speed", "%", 100.0f * w.slideSpeedFactor, 60.0f, 140.0f, true, 0);
     add("Reload Time", "s", w.reloadTime, 0.0f, w.weaponClass == WeaponClass::Shotgun ? 1.0f : ((lmg || flame) ? 7.0f : 4.5f), false, 2);
     add("Magazine", "", static_cast<float>(w.magazine * (w.akimbo ? 2 : 1)), 0.0f,
-        w.weaponClass == WeaponClass::Shotgun ? 12.0f
+        w.weaponClass == WeaponClass::Browning725 ? 4.0f
+        : (w.weaponClass == WeaponClass::Shotgun ? 12.0f
         : (w.weaponClass == WeaponClass::Aa12 ? 24.0f
            : (launcher ? 12.0f
-                       : (sniper ? 24.0f : (dmr ? 60.0f : ((lmg || flame) ? 220.0f : (w.akimbo ? 160.0f : 80.0f)))))),
+                       : (sniper ? 24.0f : (dmr ? 60.0f : ((lmg || flame) ? 220.0f : (w.akimbo ? 160.0f : 80.0f))))))),
         true, 0);
-    add("Loudness", "%", 100.0f * w.loudness, 0.0f, (sniper || lmg || heavyPistol || rpg) ? 220.0f : 140.0f, false, 0);
+    add("Loudness", "%", 100.0f * w.loudness, 0.0f,
+        (sniper || lmg || heavyPistol || rpg || w.weaponClass == WeaponClass::Browning725) ? 260.0f : 185.0f, false, 0);
     if (!launcher) add("Penetration", "cm", 100.0f * w.penetration, 0.0f, 50.0f, true, 0);
     add("Vs. Unarmored", "%", 100.0f * w.unarmoredDamageFactor, 50.0f, 150.0f, true, 0);
     add("Vs. Armored", "%", 100.0f * w.armoredDamageFactor, 50.0f, rpg ? 340.0f : 280.0f, true, 0);
@@ -418,7 +429,7 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     add("Draw Time", "s", w.drawTime, 0.0f, 1.2f, false, 2);
     if (sniper || w.sway > 0.0f) add("Scope Sway", "deg", w.sway, 0.0f, 1.4f, false, 2);
     add("Weight", "kg", w.totalWeight, pistol ? 0.0f : 0.8f,
-        pistol ? 5.0f : (lmg ? 16.0f : (sniper ? 13.0f : ((rpg || flame) ? 12.0f : 9.0f))), false, 2);
+        pistol ? 5.5f : (lmg ? 16.0f : (sniper ? 13.0f : ((rpg || flame) ? 12.0f : 10.5f))), false, 2);
     return k;
 }
 
@@ -479,6 +490,7 @@ std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const Weapo
     num("muendungsfeuer", 100.0f * v.muzzleFlashFactor, 100.0f * n.muzzleFlashFactor, "%", 0, -1);
     num("gegen_panzerung", 100.0f * v.armoredDamageFactor, 100.0f * n.armoredDamageFactor, "%", 0, 1);
     num("gegen_ungepanzerte", 100.0f * v.unarmoredDamageFactor, 100.0f * n.unarmoredDamageFactor, "%", 0, 1);
+    num("headshot_mult", v.headFactor, n.headFactor, "x", 2, 1);
     num("durchschlag", 100.0f * v.penetration, 100.0f * n.penetration, "cm", 0, 1);
     num("explosionsradius", v.explosionRadius, n.explosionRadius, "m", 1, 1);
     num("zoom", zoomOf(v), zoomOf(n), "x", 1, 0);
@@ -533,6 +545,7 @@ std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const Weapo
     toggle("ohne_pumpe", !v.pumpAction, !n.pumpAction);
     toggle("trommel_nachladen", !v.singleReload, !n.singleReload);
     toggle("akimbo", v.akimbo, n.akimbo);
+    toggle("double_salvo", v.doubleSalvo, n.doubleSalvo);
     return list;
 }
 

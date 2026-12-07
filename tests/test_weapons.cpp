@@ -730,7 +730,7 @@ TEST_CASE("Weapon slots: pistol and grenade launcher never go in slot 1, Gunsmit
 
 TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
     const Values& values = *baseValues();
-    REQUIRE(WEAPON_COUNT == 18);
+    REQUIRE(WEAPON_COUNT == 20);
 
     const WeaponClass DEAGLE = WeaponClass::Deagle;
     const WeaponClass REV = WeaponClass::Revolver;
@@ -1082,6 +1082,173 @@ TEST_CASE("SCAR-H: battle rifle stats, unlock level, and 7.62mm SSR Marksman con
     CHECK(countEvents(gSsr, EventKind::FireModeSwitch) == 0);
     runTicks(gSsr, BTN_FIRE, 18);
     CHECK(gSsr.state().weapon.ammo == 9);
+}
+
+TEST_CASE("Browning 725: over-under double-barrel stats, unlock level, Sawed-Off and Double-Trigger Salvo") {
+    const Values& values = *baseValues();
+    const WeaponClass B725 = WeaponClass::Browning725;
+
+    CHECK(weaponId(B725) == std::string("browning_725"));
+    CHECK(weaponFromId("browning_725") == B725);
+    CHECK(weaponCategory(B725) == WeaponCategory::Shotguns);
+    CHECK(isPrimaryWeapon(B725));
+    CHECK_FALSE(isPistol(B725));
+    CHECK_FALSE(isSpecialWeapon(B725));
+    CHECK(values.progress.weaponUnlockLevel[static_cast<int>(B725)] == 16);
+
+    const WeaponValues& base = values.baseWeapon(B725);
+    CHECK(base.name == "Browning 725");
+    CHECK_FALSE(base.automatic);
+    CHECK_FALSE(base.pumpAction);
+    CHECK_FALSE(base.singleReload);
+    CHECK(base.openBolt); // no_chamber: strictly 2/2 barrels, never 2+1
+    CHECK(base.magazine == 2);
+    CHECK(base.pellets == 8);
+    CHECK(base.damage > values.shotgun.damage);
+    CHECK(base.rangeFull > values.shotgun.rangeFull);
+    CHECK(base.pelletSpread < values.shotgun.pelletSpread);
+
+    // Sawed-Off Breacher Kit: lighter, much faster handling & reload, wider spread, shorter range.
+    Build sawedBuild;
+    sawedBuild.in(Slot::ConversionKit) = "conv_725_sawed_off";
+    const WeaponValues sawed = computeWeapon(values, sawedBuild, B725);
+    CHECK(sawed.adsTime < base.adsTime * 0.72f);
+    CHECK(sawed.reloadTime < base.reloadTime * 0.82f);
+    CHECK(sawed.moveSpeedFactor > base.moveSpeedFactor);
+    CHECK(sawed.pelletSpread > base.pelletSpread * 1.35f);
+    CHECK(sawed.rangeFull < base.rangeFull * 0.72f);
+    CHECK(sawed.magazine == 2);
+
+    // Double-Trigger Salvo Kit: fires both barrels simultaneously (16 pellets buckshot, 1 blast per reload, ~1.85x dmg).
+    Build salvoBuild;
+    salvoBuild.in(Slot::ConversionKit) = "conv_725_salvo";
+    const WeaponValues salvo = computeWeapon(values, salvoBuild, B725);
+    CHECK(salvo.doubleSalvo);
+    CHECK(salvo.magazine == 1);
+    CHECK(salvo.pellets == 16);
+    CHECK(salvo.damage * static_cast<float>(salvo.pellets) ==
+          doctest::Approx(base.damage * static_cast<float>(base.pellets) * 1.85f).epsilon(0.02f));
+
+    // Double-Trigger Salvo + Slug: fires 2 simultaneous slugs!
+    Build salvoSlugBuild = salvoBuild;
+    salvoSlugBuild.in(Slot::Ammo) = "slug";
+    const WeaponValues salvoSlug = computeWeapon(values, salvoSlugBuild, B725);
+    CHECK(salvoSlug.doubleSalvo);
+    CHECK(salvoSlug.pellets == 2);
+    CHECK(salvoSlug.magazine == 1);
+
+    // Verify in-game 2-round capacity & break-action reload (no +1 chambered round).
+    Loadout loBase;
+    loBase.primary = B725;
+    Game gBase(buildEmptyMap(), baseValues(), 725u, loBase);
+    CHECK(gBase.state().weapon.ammo == 2);
+    CHECK(gBase.state().weapon.magazine == 2);
+    gBase.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(gBase.state().weapon.ammo == 1);
+    runTicks(gBase, 0, 15);
+    gBase.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(gBase.state().weapon.ammo == 0);
+    // Wait for automatic empty break-action reload to complete back to strictly 2/2.
+    runTicks(gBase, 0, 130);
+    CHECK(gBase.state().weapon.ammo == 2);
+    CHECK_FALSE(gBase.state().weapon.reloading);
+
+    // Verify Salvo in-game: 1 shot empties both barrels and triggers reload.
+    Loadout loSalvo;
+    loSalvo.primary = B725;
+    loSalvo.buildOf(B725).in(Slot::ConversionKit) = "conv_725_salvo";
+    Game gSalvo(buildEmptyMap(), baseValues(), 726u, loSalvo);
+    CHECK(gSalvo.state().weapon.ammo == 1);
+    gSalvo.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(gSalvo.state().weapon.ammo == 0);
+}
+
+TEST_CASE("Kar98k: bolt-action iron-sight rifle stats, unlock level, Obrez and Trench conversions") {
+    const Values& values = *baseValues();
+    const WeaponClass KAR = WeaponClass::Kar98k;
+
+    CHECK(weaponId(KAR) == std::string("kar98k"));
+    CHECK(weaponFromId("kar98k") == KAR);
+    CHECK(weaponCategory(KAR) == WeaponCategory::SniperRifles);
+    CHECK(isPrimaryWeapon(KAR));
+    CHECK_FALSE(isPistol(KAR));
+    CHECK_FALSE(isSpecialWeapon(KAR));
+    CHECK(values.progress.weaponUnlockLevel[static_cast<int>(KAR)] == 9);
+
+    const WeaponValues& base = values.baseWeapon(KAR);
+    CHECK(base.name == "Kar98k");
+    CHECK_FALSE(base.automatic);
+    CHECK(base.pumpAction);
+    CHECK_FALSE(base.singleReload);
+    CHECK(base.openBolt); // no_chamber: strictly 5/5 internal Mauser magazine
+    CHECK(base.optic == OpticKind::None);
+    CHECK(base.magazine == 5);
+    CHECK(base.damage > values.dmr.damage);
+    CHECK(base.damage < values.sniper.damage);
+    CHECK(base.adsTime < values.sniper.adsTime);
+    CHECK(base.weightKg < values.sniper.weightKg);
+    CHECK(base.fireRate > values.sniper.fireRate);
+    CHECK(base.sway > 0.0f);
+    CHECK(base.sway < values.sniper.sway);
+    CHECK(base.enemyPenetration == 1);
+
+    // Obrez Scout Carbine Kit: much faster ADS/mobility/bolt cycle, lighter, shorter range & slightly lower damage.
+    Build obrezBuild;
+    obrezBuild.in(Slot::ConversionKit) = "conv_kar98k_obrez";
+    const WeaponValues obrez = computeWeapon(values, obrezBuild, KAR);
+    CHECK(obrez.adsTime < base.adsTime * 0.72f);
+    CHECK(obrez.fireRate > base.fireRate * 1.20f);
+    CHECK(obrez.reloadTime < base.reloadTime * 0.85f);
+    CHECK(obrez.moveSpeedFactor > base.moveSpeedFactor);
+    CHECK(obrez.damage < base.damage);
+    CHECK(obrez.rangeFull < base.rangeFull * 0.70f);
+    CHECK(obrez.magazine == 5);
+    CHECK(obrez.pumpAction);
+
+    // Grabenmagazin 10-Round Trench Kit: doubles capacity to 10 rounds, adds armor/helmet penetration & range.
+    Build trenchBuild;
+    trenchBuild.in(Slot::ConversionKit) = "conv_kar98k_trench";
+    const WeaponValues trench = computeWeapon(values, trenchBuild, KAR);
+    CHECK(trench.magazine == 10);
+    CHECK(trench.helmetPenetration);
+    CHECK(trench.penetration > base.penetration);
+    CHECK(trench.rangeFull > base.rangeFull * 1.15f);
+    CHECK(trench.sway < base.sway);
+    CHECK(trench.reloadTime > base.reloadTime);
+    CHECK(trench.pumpAction);
+
+    // Verify in-game 5-round capacity, bolt cycling after shot, skip bolt on 5th round, and reload back to 5/5.
+    Loadout loBase;
+    loBase.primary = KAR;
+    Game gBase(buildEmptyMap(), baseValues(), 9898u, loBase);
+    CHECK(gBase.state().weapon.ammo == 5);
+    CHECK(gBase.state().weapon.magazine == 5);
+    gBase.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(gBase.state().weapon.ammo == 4);
+    bool sawPump = false;
+    for (int i = 0; i < 65; ++i) {
+        gBase.step({0, 0.0f, 0.0f});
+        if (gBase.state().weapon.pumpRatio > 0.05f) sawPump = true;
+    }
+    CHECK(sawPump);
+
+    // Fire remaining 4 rounds, then let empty reload finish cleanly back to strictly 5/5.
+    for (int shot = 0; shot < 4; ++shot) {
+        gBase.step({BTN_FIRE, 0.0f, 0.0f});
+        runTicks(gBase, 0, 62);
+    }
+    CHECK(gBase.state().weapon.ammo == 0);
+    runTicks(gBase, 0, 185);
+    CHECK(gBase.state().weapon.ammo == 5);
+    CHECK_FALSE(gBase.state().weapon.reloading);
+
+    // Verify Trench Kit in-game 10-round capacity.
+    Loadout loTrench;
+    loTrench.primary = KAR;
+    loTrench.buildOf(KAR).in(Slot::ConversionKit) = "conv_kar98k_trench";
+    Game gTrench(buildEmptyMap(), baseValues(), 9899u, loTrench);
+    CHECK(gTrench.state().weapon.ammo == 10);
+    CHECK(gTrench.state().weapon.magazine == 10);
 }
 
 // ---------------------------------------------------------------------------

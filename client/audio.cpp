@@ -497,6 +497,10 @@ const SoundPlan PLANS[] = {
     /* K9DeployWhistle      */ {nullptr, 0, "", 2, 0.95f, 16.0f, SoundGroup::Sfx, false},
     /* K9BarkFriendly       */ {nullptr, 0, "", 4, 0.80f, 18.0f, SoundGroup::Sfx, true},
     /* K9Whine              */ {nullptr, 0, "", 3, 0.84f, 16.0f, SoundGroup::Sfx, true},
+    /* ShotBrowning725      */ {nullptr, 0, "", 5, 0.84f, 10.0f, SoundGroup::Sfx, false},
+    /* ShotBrowning725Supp  */ {nullptr, 0, "", 5, 0.74f, 8.0f, SoundGroup::Sfx, true},
+    /* ShotKar98k           */ {nullptr, 0, "", 4, 0.86f, 12.0f, SoundGroup::Sfx, false},
+    /* ShotKar98kSuppressed */ {nullptr, 0, "", 4, 0.76f, 9.0f, SoundGroup::Sfx, true},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -608,6 +612,8 @@ SoundId suppressedSource(SoundId sound) {
     case SoundId::ShotP90Suppressed: return SoundId::ShotP90;
     case SoundId::ShotVectorSuppressed: return SoundId::ShotVector;
     case SoundId::ShotScarHSuppressed: return SoundId::ShotScarH;
+    case SoundId::ShotBrowning725Suppressed: return SoundId::ShotBrowning725;
+    case SoundId::ShotKar98kSuppressed: return SoundId::ShotKar98k;
     default: return SoundId::COUNT;
     }
 }
@@ -963,6 +969,20 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
                 if (!shot.data.empty()) {
                     // Heavy 7.62x51mm NATO battle rifle: lower pitch, punchy 105 Hz chest thump & crisp 1500 Hz crack.
                     data.variants.push_back(shapeShotVariant(shot, 0.82, 0.62, 105.0f, 0.30f, 1500.0f, 0.18f, 1.28f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotBrowning725) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotShotgun)].variants) {
+                if (!shot.data.empty()) {
+                    // Browning 725 over-under 12ga: deeper chest boom (72 Hz) & crisp sporting crack (1400 Hz).
+                    data.variants.push_back(shapeShotVariant(shot, 0.86, 0.68, 72.0f, 0.36f, 1400.0f, 0.16f, 1.34f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotKar98k) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSniper)].variants) {
+                if (!shot.data.empty()) {
+                    // Kar98k 7.92x57mm Mauser: crisp supersonic crack (1850 Hz) & punchy 115 Hz wood-stock report.
+                    data.variants.push_back(shapeShotVariant(shot, 1.12, 0.56, 115.0f, 0.28f, 1850.0f, 0.22f, 1.24f));
                 }
             }
         } else if (static_cast<SoundId>(k) == SoundId::BomberScream || static_cast<SoundId>(k) == SoundId::BomberCall) {

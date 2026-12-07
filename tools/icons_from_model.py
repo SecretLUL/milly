@@ -49,6 +49,8 @@ REGULAR_WEAPONS = [
     "rpg",
     "flamethrower",
     "scar_h",
+    "browning_725",
+    "kar98k",
 ]
 SPECIAL_WEAPONS = ["minigun"]
 ALL_WEAPONS = REGULAR_WEAPONS + SPECIAL_WEAPONS

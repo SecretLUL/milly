@@ -133,6 +133,7 @@ struct WeaponValues {
     float burnDamagePerSec = 0, burnDuration = 0;
     bool fireZone = false;            // spawns lingering ground fire zone on projectile impact / gel stream
     bool akimbo = false;              // dual-wield active (two weapons, no ADS, 2x reserve)
+    bool doubleSalvo = false;         // fires both barrels simultaneously (Browning 725 Double-Trigger Salvo)
 
     int defaultFireMode() const {
         if (fireModeCount > 0) return static_cast<int>(fireModeList[0]);
@@ -1256,7 +1257,7 @@ struct Values {
     PlayerValues player;
     // Base weapons without attachments
     WeaponValues assaultRifle, smg, shotgun, pistol, sniper, lmg, grenadeLauncherWeapon, dmr, assaultRifleSilenced;
-    WeaponValues deagle, revolver, aa12, p90, vector, crossbow, rpg, flamethrower, scarH;
+    WeaponValues deagle, revolver, aa12, p90, vector, crossbow, rpg, flamethrower, scarH, browning725, kar98k;
     const WeaponValues& baseWeapon(WeaponClass weaponClass) const;
     WeaponValues& baseWeapon(WeaponClass weaponClass);
     SoldierValues soldier;

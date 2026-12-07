@@ -140,8 +140,9 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
     }
     const std::string& muzzle = t.model(Slot::Muzzle);
     if (!muzzle.empty()) {
+        const std::string muzzleModel = (muzzle == "silencer_heavy") ? "silencer_shotgun_heavy" : muzzle;
         b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, aa12::BARREL_Y, barrelEnd}, 1.08f));
-        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzle, barrelEnd)});
+        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzleModel, barrelEnd)});
         b.resetBasis();
     } else {
         // Bare AA-12: smooth cylindrical 12-gauge stainless muzzle (no M4 flash hider)
@@ -186,18 +187,21 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
         // Flush grip neck under receiver
         b.polymer({0.0f, -0.047f, -0.071f}, {0.036f, 0.022f, 0.046f}, plastic);
         // Curved 2-segment grip with soft finger contour, rounded backstrap & flared heel
-        const float widthExtra = grip == "grip_ergonomic" ? 0.005f : 0.0f;
-        b.polymer({0.0f, -0.074f, -0.077f}, {0.034f + widthExtra, 0.056f, 0.040f}, plastic, upperTilt);
-        b.polymer({0.0f, -0.068f, -0.056f}, {0.028f + widthExtra, 0.014f, 0.011f}, plastic, upperTilt); // finger contour
-        b.polymer({0.0f, -0.111f, -0.093f}, {0.035f + widthExtra, 0.052f, 0.043f}, plastic, lowerTilt);
-        b.part({0.0f, -0.091f, -0.103f}, {0.031f + widthExtra, 0.078f, 0.018f}, plastic, rotationX(0.37f),
+        const bool controlGrip = grip == "grip_control";
+        const float widthExtra = (grip == "grip_ergonomic" || controlGrip) ? 0.0055f : 0.0f;
+        const unsigned int gripBodyCol = controlGrip ? RUBBER : plastic;
+        b.polymer({0.0f, -0.074f, -0.077f}, {0.034f + widthExtra, 0.056f, 0.040f}, gripBodyCol, upperTilt);
+        b.polymer({0.0f, -0.068f, -0.056f}, {0.028f + widthExtra, 0.014f, 0.011f}, gripBodyCol, upperTilt); // finger contour
+        b.polymer({0.0f, -0.111f, -0.093f}, {0.035f + widthExtra, 0.052f, 0.043f}, gripBodyCol, lowerTilt);
+        b.part({0.0f, -0.091f, -0.103f}, {0.031f + widthExtra, 0.078f, 0.018f}, gripBodyCol, rotationX(0.37f),
                InstanceKind::WeaponPolymer, Shape::Cylinder); // rounded backstrap
         b.polymer({0.0f, -0.134f, -0.101f}, {0.037f + widthExtra, 0.013f, 0.050f},
-                  grip == "grip_ergonomic" ? RUBBER : plastic, rotationX(0.22f)); // rounded heel
+                  (grip == "grip_ergonomic" || controlGrip) ? DARK : plastic, rotationX(0.22f)); // rounded heel
 
         // Recessed dark grip panel inlays on both sides (follow grip curve, carry all skins!)
-        b.polymer({0.0f, -0.076f, -0.078f}, {0.0358f + widthExtra, 0.040f, 0.024f}, inlayColor, upperTilt);
-        b.polymer({0.0f, -0.109f, -0.093f}, {0.0364f + widthExtra, 0.037f, 0.025f}, inlayColor, lowerTilt);
+        const unsigned int sidePanelCol = controlGrip ? 0x282C33 : inlayColor;
+        b.polymer({0.0f, -0.076f, -0.078f}, {0.0358f + widthExtra, 0.040f, 0.024f}, sidePanelCol, upperTilt);
+        b.polymer({0.0f, -0.109f, -0.093f}, {0.0364f + widthExtra, 0.037f, 0.025f}, sidePanelCol, lowerTilt);
 
         if (grip == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
@@ -213,6 +217,18 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
                           i == 0 ? upperTilt : lowerTilt);
             }
             b.polymer({-0.0246f, -0.024f, -0.078f}, {0.004f, 0.015f, 0.036f}, 0xC83A28);
+        } else if (controlGrip) {
+            // Pronounced front finger grooves + dark rubber thumb pad on left clamshell above grip
+            for (int i = 0; i < 3; ++i) {
+                const float f = static_cast<float>(i);
+                b.polymer({0.0f, -0.068f - 0.021f * f, -0.056f - 0.0085f * f}, {0.034f, 0.0085f, 0.009f}, DARK,
+                          i == 0 ? upperTilt : lowerTilt);
+            }
+            b.polymer({-0.0246f, -0.024f, -0.078f}, {0.0050f, 0.019f, 0.042f}, RUBBER);
+            for (int i = 0; i < 3; ++i) {
+                b.polymer({-0.0273f, -0.024f, -0.089f + 0.011f * static_cast<float>(i)}, {0.0016f, 0.013f, 0.0038f},
+                          0x323740, Mat4{}, Shape::Box);
+            }
         }
     }
 
@@ -323,10 +339,12 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
             // Slightly forward-canting anthracite AA-12 steel box magazine
             const bool extended = mag == "mag_extended";
             const bool compact = mag == "mag_compact";
+            const bool fastMag = mag == "mag_fast";
             const float h = extended ? 0.214f : (compact ? 0.108f : 0.156f);
             const float tiltAngle = -0.050f;
             const Mat4 magTilt = rotationX(tiltAngle);
             const Vec3 down{0.0f, -std::cos(tiltAngle), -std::sin(tiltAngle)};
+            const Vec3 fwd{0.0f, -std::sin(tiltAngle), std::cos(tiltAngle)};
             const Vec3 top{0.0f, -0.026f, 0.068f};
             const Vec3 center = top + down * (0.5f * h);
             const Vec3 bottom = top + down * h;
@@ -339,11 +357,25 @@ void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mode
                     b.steel(top + down * (h * f), {0.0372f, 0.008f, 0.068f}, DARK, magTilt, Shape::Box);
                 }
             }
-            // Flush steel floorplate
-            b.steel(bottom, {0.0385f, 0.010f, 0.077f}, DARK, magTilt);
-            if (t.has(Slot::Ammo)) {
-                b.polymer(bottom + down * 0.008f, {0.032f, 0.007f, 0.062f},
-                          t.colorOf(Slot::Ammo, 0xC8A23C), magTilt);
+            if (fastMag) {
+                // Flared rubberized fast-reload bumper + sculpted U-shaped Ranger pull loop
+                constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+                const Vec3 bp = bottom + down * 0.002f;
+                b.polymer(bp, {0.044f, 0.015f, 0.084f}, RUBBER, magTilt);
+                b.polymer(bp + down * 0.014f + fwd * 0.018f, {0.024f, 0.018f, 0.007f}, LOOP_ACCENT, magTilt);
+                b.polymer(bp + down * 0.014f - fwd * 0.018f, {0.024f, 0.018f, 0.007f}, LOOP_ACCENT, magTilt);
+                b.polymer(bp + down * 0.023f, {0.026f, 0.007f, 0.044f}, LOOP_ACCENT, magTilt);
+                if (t.has(Slot::Ammo)) {
+                    b.polymer(bottom - down * 0.018f, {0.039f, 0.009f, 0.076f},
+                              t.colorOf(Slot::Ammo, 0xC8A23C), magTilt);
+                }
+            } else {
+                // Flush steel floorplate
+                b.steel(bottom, {0.0385f, 0.010f, 0.077f}, DARK, magTilt);
+                if (t.has(Slot::Ammo)) {
+                    b.polymer(bottom + down * 0.008f, {0.032f, 0.007f, 0.062f},
+                              t.colorOf(Slot::Ammo, 0xC8A23C), magTilt);
+                }
             }
         }
         if (magMoving) b.resetBasis();

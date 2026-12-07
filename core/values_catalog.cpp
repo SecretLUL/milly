@@ -146,6 +146,10 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
         static_cast<int>(s.optNumber("flamethrower", 1, 1000, 16.0f) + 0.5f);
     p.weaponUnlockLevel[static_cast<int>(WeaponClass::ScarH)] =
         static_cast<int>(s.optNumber("scar_h", 1, 1000, 12.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Browning725)] =
+        static_cast<int>(s.optNumber("browning_725", 1, 1000, 16.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Kar98k)] =
+        static_cast<int>(s.optNumber("kar98k", 1, 1000, 9.0f) + 0.5f);
     p.smokeUnlockLevel = s.integer("smoke_grenade", 1, 1000);
     p.lethalUnlockLevel = {1,
                            static_cast<int>(s.optNumber("molotov", 1, 1000, 4.0f) + 0.5f),
@@ -585,6 +589,8 @@ const char* weaponId(WeaponClass weaponClass) {
     case WeaponClass::Rpg: return "rpg";
     case WeaponClass::Flamethrower: return "flamethrower";
     case WeaponClass::ScarH: return "scar_h";
+    case WeaponClass::Browning725: return "browning_725";
+    case WeaponClass::Kar98k: return "kar98k";
     }
     return "assault_rifle";
 }
@@ -609,6 +615,8 @@ WeaponCategory weaponCategory(WeaponClass weaponClass) {
     case WeaponClass::Rpg: return WeaponCategory::SpecialWeapons;
     case WeaponClass::Flamethrower: return WeaponCategory::SpecialWeapons;
     case WeaponClass::ScarH: return WeaponCategory::AssaultRifles;
+    case WeaponClass::Browning725: return WeaponCategory::Shotguns;
+    case WeaponClass::Kar98k: return WeaponCategory::SniperRifles;
     }
     return WeaponCategory::AssaultRifles;
 }
@@ -682,6 +690,8 @@ const WeaponValues& Values::baseWeapon(WeaponClass weaponClass) const {
     case WeaponClass::Rpg: return rpg;
     case WeaponClass::Flamethrower: return flamethrower;
     case WeaponClass::ScarH: return scarH;
+    case WeaponClass::Browning725: return browning725;
+    case WeaponClass::Kar98k: return kar98k;
     }
     return assaultRifle;
 }

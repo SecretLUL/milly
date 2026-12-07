@@ -295,6 +295,10 @@ enum class SoundId {
     K9DeployWhistle,      // Friendly K9 Unit deployment handler whistle + pack bark
     K9BarkFriendly,       // Friendly K9 tactical bark
     K9Whine,              // K9 defeated yelp
+    ShotBrowning725,      // Browning 725: deep, resonant twin-barrel 12ga hunting shotgun boom
+    ShotBrowning725Suppressed, // derived from ShotBrowning725
+    ShotKar98k,           // Kar98k: crisp, high-velocity 7.92x57mm Mauser bolt-action rifle crack
+    ShotKar98kSuppressed, // derived from ShotKar98k
     COUNT,
 };
 

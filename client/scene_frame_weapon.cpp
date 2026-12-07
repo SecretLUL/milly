@@ -83,9 +83,11 @@ bool isPrimaryReloadWeapon(WeaponClass wc) {
     case WeaponClass::P90:
     case WeaponClass::Vector:
     case WeaponClass::Shotgun:
+    case WeaponClass::Browning725:
     case WeaponClass::Aa12:
     case WeaponClass::Dmr:
     case WeaponClass::Sniper:
+    case WeaponClass::Kar98k:
     case WeaponClass::Lmg:
         return true;
     default:
@@ -116,6 +118,7 @@ struct ReloadPose {
     float boltLift = 0.0f;       // L115A3 bolt-handle rotation lift (0..1)
     float handAux = 0.0f;        // Auxiliary hand/part channel (bolt catch, HK lock, P90 slap, Vector unfold, LMG cover, shotgun loop)
     float handAuxAlt = 0.0f;     // Secondary auxiliary depth/phase (bolt-catch press, HK slap windup, LMG belt hand, shotgun exit)
+    float breakOpen = 0.0f;      // Browning 725 break-action hinge open ratio (0..1)
     // Multi-axis first-person weapon transform delta (camera space: x right, y up, z forward).
     Vec3 weaponPos{};
     float weaponPitch = 0.0f;    // positive = muzzle down, negative = muzzle up
@@ -682,6 +685,32 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
         break;
     }
 
+    // --- 8b. Browning 725: top-lever unlock, wide 46-deg break-action hinge open, bore-aligned shell insert, crisp snap shut ---
+    case WeaponClass::Browning725: {
+        // Bring the open stainless breech cleanly up & inward toward center-screen so the player watches
+        // the wide-open twin chambers, split ejectors, and red 12ga shells sliding straight into the bores!
+        const float openEnv = trapezoid(t, 0.08f, 0.22f, 0.76f, 0.90f);
+        const float leverTwist = bell(t, 0.04f, 0.12f, 0.24f);
+        const float breakSnap = dampedBump(t, 0.20f, 0.16f);
+        const float closeSnap = dampedBump(t, 0.88f, 0.18f);
+        const float shellBump1 = dampedBump(t, empty ? 0.44f : 0.56f, 0.16f);
+        const float shellBump2 = empty ? dampedBump(t, 0.66f, 0.16f) : 0.0f;
+
+        n.breakOpen = openEnv;
+        n.handAux = leverTwist;             // drives Browning top tang lever rotation
+        n.handAuxAlt = empty ? 1.0f : 0.0f; // 1 = two-shell empty reload, 0 = single-shell tactical reload
+        n.shell = (t >= 0.20f && t <= 0.78f) ? std::clamp((t - 0.20f) / 0.58f, 0.0f, 1.0f) : -1.0f;
+
+        n.weaponPos = Vec3{-0.032f, 0.020f, 0.095f} * stance +
+                      Vec3{0.0f, -0.012f, -0.008f} * breakSnap +
+                      Vec3{0.004f, 0.009f, 0.008f} * (shellBump1 + shellBump2) +
+                      Vec3{0.008f, 0.024f, 0.012f} * closeSnap;
+        n.weaponYaw = -0.22f * stance + 0.04f * closeSnap;
+        n.weaponPitch = 0.02f * stance + 0.075f * breakSnap - 0.032f * (shellBump1 + shellBump2) - 0.095f * closeSnap;
+        n.weaponRoll = -0.24f * stance - 0.07f * breakSnap + 0.11f * closeSnap;
+        break;
+    }
+
     // --- 9. SKS (DMR): tactical tilt + curved duckbill rock-out/rock-in mag, exposed bolt carrier pull-back on empty ---
     case WeaponClass::Dmr: {
         const float tbIns0 = 0.53f, tbIns1 = 0.79f;
@@ -786,6 +815,32 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
         n.weaponYaw = yaw;
         n.weaponPitch = pitch;
         n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 10b. Kar98k: Mauser 98 bolt open -> top stripper-clip press into internal 5-round mag -> bolt slam & lock ---
+    case WeaponClass::Kar98k: {
+        // Right hand lifts & pulls bolt back (0.04..0.28), holds open while left hand feeds stripper clip (0.30..0.72),
+        // then right hand slams bolt forward & locks turned-down handle (0.74..0.95).
+        n.boltLift = trapezoid(t, 0.07f, 0.16f, 0.80f, 0.90f);
+        n.chargingHandle = trapezoid(t, 0.15f, 0.27f, 0.72f, 0.82f);
+        n.handCharge = std::max(trapezoid(t, 0.02f, 0.10f, 0.24f, 0.34f),
+                                trapezoid(t, 0.68f, 0.76f, 0.88f, 0.96f));
+        n.handAux = trapezoid(t, 0.26f, 0.36f, 0.66f, 0.76f);
+        n.shell = (t >= 0.30f && t <= 0.70f) ? std::clamp((t - 0.30f) / 0.40f, 0.0f, 1.0f) : -1.0f;
+
+        const float openPull = bell(t, 0.15f, 0.25f, 0.35f);
+        const float clipSeat = dampedBump(t, 0.40f, 0.14f);
+        const float thumbPress = dampedBump(t, 0.58f, 0.18f);
+        const float lockSnap = dampedBump(t, 0.84f, 0.20f);
+
+        n.weaponPos = Vec3{-0.036f, 0.026f, 0.012f} * stance +
+                      Vec3{0.0f, -0.004f, -0.016f} * openPull +
+                      Vec3{0.003f, -0.008f, 0.003f} * (clipSeat + thumbPress) +
+                      Vec3{0.005f, -0.006f, 0.012f} * lockSnap;
+        n.weaponYaw = 0.14f * stance - 0.04f * openPull;
+        n.weaponPitch = -0.10f * stance + 0.035f * openPull + 0.028f * thumbPress + 0.032f * lockSnap;
+        n.weaponRoll = -0.24f * stance + 0.05f * openPull + 0.085f * lockSnap;
         break;
     }
 
@@ -1550,7 +1605,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
 
     const WeaponClass weaponClass = weaponValues ? weaponValues->weaponClass : WeaponClass::AssaultRifle;
     const bool pistol = isPistol(weaponClass);
-    const bool sniper = weaponClass == WeaponClass::Sniper;
+    const bool sniper = weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k;
     const bool rpg = weaponClass == WeaponClass::Rpg;
     const bool shells = weaponValues && weaponValues->singleReload;
     const bool openBolt = weaponValues && weaponValues->openBolt;
@@ -1780,8 +1835,10 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     pose.boltLift = reload.boltLift;
     pose.handAux = reload.handAux;
     pose.handAuxAlt = reload.handAuxAlt;
+    pose.breakOpen = reload.breakOpen;
     const bool boltAction = sniper && weaponValues && weaponValues->pumpAction;
-    if (weaponClass != WeaponClass::Shotgun && weaponClass != WeaponClass::GrenadeLauncher &&
+    if (weaponClass != WeaponClass::Shotgun && weaponClass != WeaponClass::Browning725 &&
+        weaponClass != WeaponClass::GrenadeLauncher &&
         weaponClass != WeaponClass::Revolver && weaponClass != WeaponClass::Crossbow &&
         weaponClass != WeaponClass::Rpg && weaponClass != WeaponClass::Flamethrower && !boltAction && !w.underbarrelActive) {
         pose.bolt = std::sqrt(std::clamp(w.muzzleFlash, 0.0f, 1.0f));
@@ -2416,7 +2473,8 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
         hand = akimboHandTransform(s, weaponClass, leftHand, reload, handKick);
     } else {
         const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
-        hand = weaponHandTransform(s, pistol, reload, model.sightHeight, weaponClass == WeaponClass::Sniper, rpg);
+        hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
+                                   weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k, rpg);
     }
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
     if (akimbo && leftHand && kind == WeaponPointKind::Ejection) {

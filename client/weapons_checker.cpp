@@ -687,6 +687,23 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.bipodRatio = 1.0f;
         checkPose("bipod=1", h, {bipod});
     }
+    if (weaponClass == WeaponClass::Browning725) {
+        WeaponPose h = rest;
+        h.breakOpen = 1.0f;
+        checkPose("breakOpen=1", h, {});
+        if (!optics.empty()) checkPose("breakOpen=1+" + optics[0]->id, h, {optics[0]});
+        if (!underbarrels.empty()) checkPose("breakOpen=1+" + underbarrels[0]->id, h, {underbarrels[0]});
+        if (!muzzles.empty()) checkPose("breakOpen=1+" + muzzles[0]->id, h, {muzzles[0]});
+    }
+    if (weaponClass == WeaponClass::Kar98k) {
+        WeaponPose h = rest;
+        h.boltLift = 1.0f;
+        h.chargingHandle = 1.0f;
+        checkPose("boltOpen=1", h, {});
+        if (!optics.empty()) checkPose("boltOpen=1+" + optics[0]->id, h, {optics[0]});
+        h.shell = 0.5f;
+        checkPose("stripperClip=0.5", h, {});
+    }
     if (wideCharm) {
         WeaponPose hOut = rest;
         hOut.charmSwing = -0.55f; // outward swing away from receiver

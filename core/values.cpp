@@ -516,7 +516,7 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
     checkSections(file, f,
                   {"assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr",
                    "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
-                   "flamethrower", "scar_h",
+                   "flamethrower", "scar_h", "browning_725", "kar98k",
                    "weight", "fire_modes", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
                    "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim",
                    "emp_grenade", "cryo_grenade", "throwing_knife"},
@@ -779,6 +779,7 @@ void readPart(Section& s, AttachmentValues& w) {
     w.noSingleReload = s.optBool("no_single_reload");
     w.semiAuto = s.optBool("semi_auto");
     w.akimbo = s.optBool("akimbo");
+    w.doubleSalvo = s.optBool("double_salvo");
     const std::string pEffect = s.optText("projectile_effect");
     if (!pEffect.empty()) {
         w.hasProjectileEffect = true;
@@ -916,6 +917,7 @@ void readPart(Section& s, AttachmentValues& w) {
     if (w.pattern != CamoPattern::None && w.slot != Slot::Cosmetic) s.error("A pattern belongs in slot \"cosmetic\" (camo).");
     if (!category.empty() && w.slot != Slot::Cosmetic) s.error("A category belongs in slot \"cosmetic\" (camo).");
     if (w.akimbo && w.slot != Slot::ConversionKit) s.error("Akimbo belongs in slot \"conversion\".");
+    if (w.doubleSalvo && w.slot != Slot::ConversionKit) s.error("Double salvo belongs in slot \"conversion\".");
 }
 
 void readAttachments(const toml::table& file, std::vector<AttachmentValues>& list, std::vector<std::string>& errors) {

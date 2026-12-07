@@ -132,7 +132,7 @@ TEST_CASE("Overdrive sandbox & state: mutator conflicts, tier cap, and clean res
 }
 
 TEST_CASE("Overdrive networking: Protocol v18 OverdriveWorld and SoldierState::mini roundtrip") {
-    CHECK(NET_PROTOCOL_VERSION == 24);
+    CHECK(NET_PROTOCOL_VERSION == 25);
 
     // 1. Minimal OverdriveWorld packet roundtrip
     PacketOverdriveWorld minPkt;

@@ -190,6 +190,20 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.polymer({0.0f, -0.046f, -0.042f}, {0.0245f, 0.078f, 0.014f}, b.tone(frame, 0.85f), gripTilt);
         b.polymer({0.0f, 0.003f, -0.048f}, {0.0225f, 0.008f, 0.016f}, b.tone(frame, 0.85f));
         b.polymer({0.0f, -0.052f, 0.004f}, {0.0250f, 0.054f, 0.006f}, b.tone(frame, 0.78f), gripTilt);
+    } else if (grip == "grip_control") {
+        // Full-coverage rubberized control grip overmold with pronounced finger grooves & 1st-person thumb pad
+        b.polymer({0.0f, -0.051f, -0.021f}, {0.0295f, 0.080f, 0.0475f}, RUBBER, gripTilt);
+        b.polymer({0.0f, -0.052f, -0.022f}, {0.0315f, 0.058f, 0.030f}, 0x282C33, gripTilt);
+        for (int i = 0; i < 3; ++i) {
+            const float f = static_cast<float>(i);
+            b.polymer({0.0f, -0.035f - 0.018f * f, 0.0040f - 0.0064f * f}, {0.026f, 0.0070f, 0.0075f}, DARK, gripTilt);
+        }
+        // Dark rubber thumb pad on left frame above grip (visible in first-person!)
+        b.polymer({-0.0128f, -0.001f, -0.016f}, {0.0038f, 0.0100f, 0.028f}, RUBBER);
+        for (int i = 0; i < 3; ++i) {
+            b.polymer({-0.0149f, -0.001f, -0.024f + 0.008f * static_cast<float>(i)}, {0.0012f, 0.0070f, 0.0028f},
+                      0x323740, Mat4{}, Shape::Box);
+        }
     }
 
     // --- 4) Squared Glock trigger guard & Safe-Action trigger with safety blade ---
@@ -230,6 +244,17 @@ void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     } else if (magazine == "mag_compact") {
         b.polymer(Vec3{0.0f, -0.0940f, -0.0358f} + magOffset, {0.0255f, 0.0060f, 0.0430f}, RUBBER, gripTilt);
         b.steel(Vec3{0.0f, -0.0985f, -0.0372f} + magOffset, {0.0195f, 0.0036f, 0.0320f}, 0xC83A28, gripTilt);
+    } else if (magazine == "mag_fast") {
+        // Standard 17-round magazine with flared fast-reload bumper & sculpted accent Ranger pull loop
+        constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+        const Vec3 down{0.0f, -std::cos(GRIP_ANGLE), -std::sin(GRIP_ANGLE)};
+        const Vec3 fwd{0.0f, -std::sin(GRIP_ANGLE), std::cos(GRIP_ANGLE)};
+        b.polymer(Vec3{0.0f, -0.0928f, -0.0355f} + magOffset, {0.0222f, 0.0055f, 0.0385f}, 0x141619, gripTilt);
+        const Vec3 bp = Vec3{0.0f, -0.1000f, -0.0375f} + magOffset;
+        b.polymer(bp, {0.0310f, 0.0115f, 0.0510f}, RUBBER, gripTilt);
+        b.polymer(bp + down * 0.010f + fwd * 0.011f, {0.0170f, 0.0130f, 0.0050f}, LOOP_ACCENT, gripTilt);
+        b.polymer(bp + down * 0.010f - fwd * 0.011f, {0.0170f, 0.0130f, 0.0050f}, LOOP_ACCENT, gripTilt);
+        b.polymer(bp + down * 0.017f, {0.0190f, 0.0052f, 0.0280f}, LOOP_ACCENT, gripTilt);
     } else if (!magazine.empty()) {
         // 33-round Glock stick magazine along GRIP_ANGLE + +2 baseplate
         b.polymer(Vec3{0.0f, -0.118f, -0.0445f} + magOffset, {0.0228f, 0.056f, 0.0395f}, DARK, gripTilt);

@@ -119,6 +119,7 @@ std::vector<EffectItem> effectsOf(const AttachmentValues& a) {
     }
     if (a.noPump) perk(T("workbench.no_pump_fires_as_fast", "No pump: fires as fast as you click"));
     if (a.semiAuto) perk(T("workbench.semi_auto_precision", "Semi-auto precision fire"));
+    if (a.doubleSalvo) perk(T("workbench.double_salvo", "Fires both barrels at once (2x pellets · 1 blast per reload)"));
     if (a.noSingleReload) perk(T("workbench.reloads_the_entire_drum_at", "Reloads the entire drum at once"));
     if (a.pellets == 1) perk(T("workbench.one_slug_instead_of_shot", "One slug instead of shot: long, accurate reach"));
     if (a.helmetPenetration) perk(T("workbench.penetrates_armored_helmets", "Penetrates armored helmets"));

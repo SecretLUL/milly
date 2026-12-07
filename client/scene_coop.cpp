@@ -121,6 +121,8 @@ void setArmIK(Mat4& upperArm, Mat4& forearm, Vec3 shoulder, Vec3 handTarget, Vec
 bool isMagFedWeapon(WeaponClass wc) {
     switch (wc) {
     case WeaponClass::Shotgun:
+    case WeaponClass::Browning725:
+    case WeaponClass::Kar98k:
     case WeaponClass::Revolver:
     case WeaponClass::GrenadeLauncher:
     case WeaponClass::Crossbow:
@@ -144,6 +146,17 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
 
     if (wc == WeaponClass::Shotgun) {
         pose.shell = r;
+        return;
+    }
+    if (wc == WeaponClass::Browning725) {
+        pose.breakOpen = trapezoid(r, 0.10f, 0.24f, 0.72f, 0.86f);
+        pose.shell = (r >= 0.32f && r <= 0.72f) ? std::clamp((r - 0.32f) / 0.40f, 0.0f, 1.0f) : -1.0f;
+        return;
+    }
+    if (wc == WeaponClass::Kar98k) {
+        pose.boltLift = trapezoid(r, 0.08f, 0.18f, 0.80f, 0.90f);
+        pose.chargingHandle = trapezoid(r, 0.16f, 0.28f, 0.70f, 0.82f);
+        pose.shell = (r >= 0.32f && r <= 0.68f) ? std::clamp((r - 0.32f) / 0.36f, 0.0f, 1.0f) : -1.0f;
         return;
     }
     if (wc == WeaponClass::Revolver || wc == WeaponClass::GrenadeLauncher) {

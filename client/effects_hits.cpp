@@ -540,8 +540,8 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
 
     Casing h;
     h.start = time;
-    h.type = (k == WeaponClass::Shotgun || k == WeaponClass::Aa12) ? 2
-             : k == WeaponClass::Sniper                            ? 3
+    h.type = (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) ? 2
+             : (k == WeaponClass::Sniper || k == WeaponClass::Kar98k) ? 3
              : (k == WeaponClass::AssaultRifle || k == WeaponClass::Lmg || k == WeaponClass::Dmr ||
                 k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH)
                  ? 0
@@ -553,9 +553,9 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
         right = randRange(2.0f, 2.8f), up = randRange(0.8f, 1.3f), forward = randRange(-0.3f, 0.0f);
     } else if (k == WeaponClass::Smg || k == WeaponClass::P90 || k == WeaponClass::Vector) {
         right = randRange(2.4f, 3.2f), up = randRange(0.4f, 0.8f), forward = randRange(-0.15f, 0.2f);
-    } else if (k == WeaponClass::Shotgun || k == WeaponClass::Aa12) {
+    } else if (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) {
         right = randRange(1.6f, 2.2f), up = randRange(0.5f, 0.9f), forward = randRange(-0.2f, 0.1f);
-    } else if (k == WeaponClass::Sniper) {
+    } else if (k == WeaponClass::Sniper || k == WeaponClass::Kar98k) {
         right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // sniper bolt-action
     }
     const float sideSign = leftHand ? -1.0f : 1.0f;

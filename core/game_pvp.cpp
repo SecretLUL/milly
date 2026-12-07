@@ -18,7 +18,7 @@ using namespace game_helpers;
 
 namespace {
 
-constexpr std::array<WeaponClass, 12> PVP_MIRROR_PRIMARIES = {
+constexpr std::array<WeaponClass, 14> PVP_MIRROR_PRIMARIES = {
     WeaponClass::AssaultRifle,
     WeaponClass::Smg,
     WeaponClass::Shotgun,
@@ -31,6 +31,8 @@ constexpr std::array<WeaponClass, 12> PVP_MIRROR_PRIMARIES = {
     WeaponClass::Vector,
     WeaponClass::Crossbow,
     WeaponClass::ScarH,
+    WeaponClass::Browning725,
+    WeaponClass::Kar98k,
 };
 
 constexpr std::array<WeaponClass, 3> PVP_MIRROR_SECONDARIES = {
@@ -569,7 +571,8 @@ float Game::computePvpBulletDamage(const BulletValues& k, int part, float dist, 
         return base * wallFactor * pv.globalFactor * akimboFactor;
     }
 
-    const bool isShotgun = (wc == WeaponClass::Shotgun || wc == WeaponClass::Aa12 || !k.ammoApplies);
+    const bool isShotgun =
+        (wc == WeaponClass::Shotgun || wc == WeaponClass::Aa12 || wc == WeaponClass::Browning725 || !k.ammoApplies);
     const float pelletFactor = isShotgun ? pv.shotgunPelletFactor : 1.0f;
     const float headMult = std::min(k.headFactor, pv.headFactorCap);
     const float zone = head ? headMult : (body ? k.bodyFactor : pv.limbFactor);

@@ -181,13 +181,25 @@ void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponMod
     if (useStick9mm) {
         // Slim 32-round 9mm straight stick magazine docked into magwell adapter
         const float stickH = (mag == "mag_compact") ? 0.110f : (mag == "mag_extended" ? 0.205f : 0.168f);
-        const Mat4 stickRot = rotationX(-0.04f);
+        const float stickA = -0.04f;
+        const Mat4 stickRot = rotationX(stickA);
         const Vec3 stickCenter = Vec3{0.0f, -0.068f - 0.5f * stickH, 0.038f};
         b.steel(stickCenter, {0.021f, stickH, 0.033f}, DARK, stickRot);
         // Side stiffening ribs & rear spine
         b.steel(stickCenter + Vec3{0.0f, 0.004f, -0.017f}, {0.016f, stickH - 0.016f, 0.003f}, STEEL, stickRot,
                 Shape::Box);
-        b.steel(stickCenter + Vec3{0.0f, -0.5f * stickH - 0.003f, 0.0f}, {0.025f, 0.009f, 0.038f}, RUBBER, stickRot);
+        if (mag == "mag_fast") {
+            constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+            const Vec3 down{0.0f, -std::cos(stickA), -std::sin(stickA)};
+            const Vec3 fwd{0.0f, -std::sin(stickA), std::cos(stickA)};
+            const Vec3 bp = stickCenter + Vec3{0.0f, -0.5f * stickH - 0.004f, 0.0f};
+            b.polymer(bp, {0.031f, 0.013f, 0.044f}, RUBBER, stickRot);
+            b.polymer(bp + down * 0.012f + fwd * 0.010f, {0.018f, 0.016f, 0.0055f}, LOOP_ACCENT, stickRot);
+            b.polymer(bp + down * 0.012f - fwd * 0.010f, {0.018f, 0.016f, 0.0055f}, LOOP_ACCENT, stickRot);
+            b.polymer(bp + down * 0.020f, {0.020f, 0.006f, 0.026f}, LOOP_ACCENT, stickRot);
+        } else {
+            b.steel(stickCenter + Vec3{0.0f, -0.5f * stickH - 0.003f, 0.0f}, {0.025f, 0.009f, 0.038f}, RUBBER, stickRot);
+        }
         magBottom = -0.068f - stickH - 0.006f;
     } else {
         magBottom = drawMagazine(b, mag, Vec3{});

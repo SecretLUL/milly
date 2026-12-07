@@ -28,8 +28,11 @@ constexpr unsigned int FDE = 0x7E623F; // authentic L115A3 Coyote Tan / Flat Dar
 } // namespace sniper_parts
 
 void drawSniperStock(WeaponBuilder& b, const std::string& stock, unsigned int plastic) {
-    const bool light = stock == "stock_light", heavy = stock == "stock_heavy", assault = stock == "stock_assault";
-    const float d = assault ? 0.024f : (light ? 0.028f : (heavy ? 0.044f : 0.040f));
+    const bool light = stock == "stock_light";
+    const bool heavy = stock == "stock_heavy";
+    const bool precision = stock == "stock_precision";
+    const bool assault = stock == "stock_assault";
+    const float d = assault ? 0.024f : (light ? 0.028f : (precision ? 0.052f : (heavy ? 0.044f : 0.040f)));
 
     // Black folding stock hinge directly behind thumbhole upper bridge
     b.steel({0.0f, -0.010f, -0.150f}, {d + 0.004f, 0.044f, 0.030f}, DARK);
@@ -52,6 +55,25 @@ void drawSniperStock(WeaponBuilder& b, const std::string& stock, unsigned int pl
         b.polymer({0.0f, -0.098f, -0.310f}, {d, 0.022f, 0.245f}, plastic, rotationX(0.06f));
         b.cylinderY({0.0f, -0.054f, -0.340f}, 0.012f, 0.082f, DARK);
         b.polymer({0.0f, -0.054f, -0.422f}, {d + 0.002f, 0.128f, 0.026f}, plastic);
+    } else if (precision) {
+        // Wide benchrest/marksman precision stock with reinforced cheek chassis, bag-rider keel,
+        // dual knurled adjustment wheels, heavy rear monopod leg, and reinforced buttpad.
+        b.polymer({0.0f, -0.034f, -0.298f}, {d, 0.088f, 0.274f}, plastic);                          // wide benchrest core
+        b.polymer({0.0f, -0.034f, -0.298f}, {d + 0.004f, 0.034f, 0.196f}, b.tone(plastic, 0.84f));  // sculpted side flanks
+        b.polymer({0.0f, -0.088f, -0.285f}, {d - 0.004f, 0.032f, 0.132f}, plastic);                 // lower belly block
+        b.wedge({0.0f, -0.084f, -0.205f}, {d - 0.005f, 0.034f, 0.038f}, plastic, rotationX(PI), InstanceKind::WeaponPolymer);
+        b.polymer({0.0f, -0.086f, -0.412f}, {d - 0.003f, 0.064f, 0.046f}, plastic);                  // heavy rear pillar
+        // Flat benchrest bag-rider steel rail along underside
+        b.steel({0.0f, -0.106f, -0.285f}, {d - 0.010f, 0.010f, 0.145f}, DARK);
+        // Dual knurled precision adjustment wheels (cheek elevation & LOP/buttpad adjustment)
+        b.cylinderX({0.0f, 0.004f, -0.258f}, 0.026f, d + 0.010f, STEEL);
+        b.cylinderX({0.0f, 0.004f, -0.258f}, 0.012f, d + 0.014f, PIN, InstanceKind::WeaponBare);
+        b.cylinderX({0.0f, -0.026f, -0.388f}, 0.028f, d + 0.010f, STEEL);
+        b.cylinderX({0.0f, -0.026f, -0.388f}, 0.013f, d + 0.014f, PIN, InstanceKind::WeaponBare);
+        // Machined steel side reinforcement rail bars & assembly pins
+        b.steel({0.0f, -0.056f, -0.298f}, {d + 0.006f, 0.012f, 0.175f}, DARK, Mat4{}, Shape::Box);
+        b.cylinderX({0.0f, -0.018f, -0.205f}, 0.008f, d + 0.006f, PIN, InstanceKind::WeaponBare);
+        b.cylinderX({0.0f, -0.074f, -0.402f}, 0.008f, d + 0.006f, PIN, InstanceKind::WeaponBare);
     } else {
         // Massive AICS buttstock like real L115A3
         b.polymer({0.0f, -0.032f, -0.296f}, {d, 0.078f, 0.268f}, plastic);
@@ -65,25 +87,53 @@ void drawSniperStock(WeaponBuilder& b, const std::string& stock, unsigned int pl
         b.cylinderX({0.0f, -0.072f, -0.398f}, 0.007f, d + 0.003f, DARK);
     }
 
-    // Flat black cheek rest on two bare guide rods (always black on real L115A3!)
-    const float cheekY = heavy ? 0.026f : 0.015f;
-    b.polymer({0.0f, cheekY, -0.320f}, {d - 0.002f, heavy ? 0.020f : 0.014f, 0.155f}, RUBBER);
-    b.cylinderY({0.0f, 0.006f, -0.275f}, 0.007f, heavy ? 0.032f : 0.018f, PIN, InstanceKind::WeaponBare);
-    b.cylinderY({0.0f, 0.006f, -0.365f}, 0.007f, heavy ? 0.032f : 0.018f, PIN, InstanceKind::WeaponBare);
+    // Flat black cheek rest on two bare guide rods (elevated padded benchrest riser on stock_precision!)
+    const float cheekY = precision ? 0.036f : (heavy ? 0.026f : 0.015f);
+    const float cheekH = precision ? 0.024f : (heavy ? 0.020f : 0.014f);
+    const float cheekW = precision ? (d + 0.004f) : (d - 0.002f);
+    const float cheekL = precision ? 0.168f : 0.155f;
+    b.polymer({0.0f, cheekY, -0.320f}, {cheekW, cheekH, cheekL}, RUBBER);
+    if (precision) {
+        // Contoured padded cushion top cap & side riser lock clamps
+        b.polymer({0.0f, cheekY + 0.013f, -0.320f}, {cheekW - 0.008f, 0.006f, cheekL - 0.012f}, 0x262930);
+        b.steel({0.0f, 0.014f, -0.320f}, {d - 0.006f, 0.010f, 0.112f}, DARK); // upper riser guide bridge
+    }
+    const float rodD = precision ? 0.011f : 0.007f;
+    const float rodH = precision ? 0.048f : (heavy ? 0.032f : 0.018f);
+    const float rodY = precision ? 0.014f : 0.006f;
+    b.cylinderY({0.0f, rodY, -0.275f}, rodD, rodH, PIN, InstanceKind::WeaponBare);
+    b.cylinderY({0.0f, rodY, -0.365f}, rodD, rodH, PIN, InstanceKind::WeaponBare);
     if (heavy) b.cylinderX({0.010f, 0.026f, -0.255f}, 0.013f, 0.014f, STEEL);
 
-    // Spacers + thick contoured rubber buttpad
-    b.polymer({0.0f, -0.056f, -0.434f}, {d + 0.004f, 0.130f, 0.008f}, DARK);
-    b.polymer({0.0f, -0.056f, -0.451f}, {d + 0.006f, 0.138f, 0.026f}, RUBBER);
-    for (int i = 0; i < 4; ++i) {
-        b.polymer({0.0f, -0.098f + 0.028f * static_cast<float>(i), -0.465f}, {d - 0.002f, 0.007f, 0.005f}, BLACK,
-                  Mat4{}, Shape::Box);
-    }
-    if (heavy) {
-        // Extendable monopod in lower cutout ahead of buttpad
-        b.cylinderY({0.0f, -0.105f, -0.365f}, 0.014f, 0.068f, DARK);
-        b.cylinderY({0.0f, -0.142f, -0.365f}, 0.024f, 0.010f, STEEL);
-        b.cylinderY({0.0f, -0.152f, -0.365f}, 0.030f, 0.010f, RUBBER, InstanceKind::WeaponPolymer);
+    // Spacers + thick contoured rubber buttpad (reinforced multi-spacer assembly on stock_precision)
+    if (precision) {
+        b.steel({0.0f, -0.056f, -0.438f}, {d + 0.006f, 0.142f, 0.014f}, STEEL); // machined LOP spacer plate
+        b.cylinderZ({0.0f, -0.024f, -0.436f}, 0.012f, 0.024f, PIN, InstanceKind::WeaponBare);
+        b.cylinderZ({0.0f, -0.092f, -0.436f}, 0.012f, 0.024f, PIN, InstanceKind::WeaponBare);
+        b.polymer({0.0f, -0.056f, -0.459f}, {d + 0.010f, 0.150f, 0.030f}, RUBBER); // reinforced wide buttpad
+        for (int i = 0; i < 5; ++i) {
+            b.polymer({0.0f, -0.112f + 0.028f * static_cast<float>(i), -0.475f}, {d + 0.002f, 0.007f, 0.005f}, BLACK,
+                      Mat4{}, Shape::Box);
+        }
+        // Heavy benchrest rear monopod support leg with knurled elevation collar & wide footpad
+        b.steel({0.0f, -0.098f, -0.365f}, {0.036f, 0.036f, 0.056f}, DARK);                     // monopod mounting yoke
+        b.cylinderY({0.0f, -0.128f, -0.365f}, 0.022f, 0.054f, STEEL);                          // heavy outer housing
+        b.cylinderY({0.0f, -0.132f, -0.365f}, 0.030f, 0.014f, DARK);                           // knurled elevation dial
+        b.cylinderY({0.0f, -0.160f, -0.365f}, 0.014f, 0.034f, PIN, InstanceKind::WeaponBare);  // threaded screw leg
+        b.polymer({0.0f, -0.178f, -0.365f}, {0.044f, 0.014f, 0.052f}, RUBBER);                 // wide benchrest footpad
+    } else {
+        b.polymer({0.0f, -0.056f, -0.434f}, {d + 0.004f, 0.130f, 0.008f}, DARK);
+        b.polymer({0.0f, -0.056f, -0.451f}, {d + 0.006f, 0.138f, 0.026f}, RUBBER);
+        for (int i = 0; i < 4; ++i) {
+            b.polymer({0.0f, -0.098f + 0.028f * static_cast<float>(i), -0.465f}, {d - 0.002f, 0.007f, 0.005f}, BLACK,
+                      Mat4{}, Shape::Box);
+        }
+        if (heavy) {
+            // Extendable monopod in lower cutout ahead of buttpad
+            b.cylinderY({0.0f, -0.105f, -0.365f}, 0.014f, 0.068f, DARK);
+            b.cylinderY({0.0f, -0.142f, -0.365f}, 0.024f, 0.010f, STEEL);
+            b.cylinderY({0.0f, -0.152f, -0.365f}, 0.030f, 0.010f, RUBBER, InstanceKind::WeaponPolymer);
+        }
     }
 }
 
@@ -267,10 +317,11 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.resetBasis();
     }
 
-    // --- Magazine (5 rounds, extended 10, compact 3): bare steel box mag ---
+    // --- Magazine (5 rounds, extended 10, compact 3, fast mag): bare steel box mag ---
     const float drop = pose.magDrop;
     const bool extended = t.model(Slot::Magazine) == "mag_extended";
     const bool compact = t.model(Slot::Magazine) == "mag_compact";
+    const bool fastMag = t.model(Slot::Magazine) == "mag_fast";
     const float height = extended ? 0.116f : (compact ? 0.044f : 0.070f);
     const float top = sniper_parts::MAGAZINE.y + 0.030f, bottom = top - height;
     const Vec3 magPivot{0.0f, top, sniper_parts::MAGAZINE.z};
@@ -282,10 +333,25 @@ void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
         b.bare(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z}, {0.029f, height, 0.084f}, 0x767C84);
         b.steel(Vec3{0.0f, 0.5f * (top + bottom), sniper_parts::MAGAZINE.z}, {0.031f, height - 0.018f, 0.014f}, STEEL,
                 Mat4{}, Shape::Box);
-        b.steel(Vec3{0.0f, bottom - 0.004f, sniper_parts::MAGAZINE.z}, {0.033f, 0.009f, 0.088f}, DARK);
-        if (t.has(Slot::Ammo)) {
-            b.polymer(Vec3{0.0f, bottom - 0.010f, sniper_parts::MAGAZINE.z}, {0.026f, 0.006f, 0.060f},
-                      t.colorOf(Slot::Ammo, 0xC8A23C));
+        if (fastMag) {
+            // Flared rubberized fast-reload bumper + sculpted accent Ranger pull loop
+            constexpr unsigned int LOOP_ACCENT = 0xD4682A;
+            b.polymer(Vec3{0.0f, bottom - 0.006f, sniper_parts::MAGAZINE.z}, {0.040f, 0.014f, 0.096f}, RUBBER);
+            b.polymer(Vec3{0.0f, bottom - 0.019f, sniper_parts::MAGAZINE.z + 0.022f}, {0.022f, 0.018f, 0.007f},
+                      LOOP_ACCENT);
+            b.polymer(Vec3{0.0f, bottom - 0.019f, sniper_parts::MAGAZINE.z - 0.022f}, {0.022f, 0.018f, 0.007f},
+                      LOOP_ACCENT);
+            b.polymer(Vec3{0.0f, bottom - 0.028f, sniper_parts::MAGAZINE.z}, {0.024f, 0.007f, 0.052f}, LOOP_ACCENT);
+            if (t.has(Slot::Ammo)) {
+                b.polymer(Vec3{0.0f, bottom + 0.014f, sniper_parts::MAGAZINE.z}, {0.033f, 0.009f, 0.088f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C));
+            }
+        } else {
+            b.steel(Vec3{0.0f, bottom - 0.004f, sniper_parts::MAGAZINE.z}, {0.033f, 0.009f, 0.088f}, DARK);
+            if (t.has(Slot::Ammo)) {
+                b.polymer(Vec3{0.0f, bottom - 0.010f, sniper_parts::MAGAZINE.z}, {0.026f, 0.006f, 0.060f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C));
+            }
         }
         if (magMoving) b.resetBasis();
     }

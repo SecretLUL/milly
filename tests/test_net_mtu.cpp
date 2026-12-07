@@ -795,7 +795,7 @@ TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p O
 }
 
 TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo overhead & worst-case < 1350 B") {
-    CHECK(NET_PROTOCOL_VERSION == 24);
+    CHECK(NET_PROTOCOL_VERSION == 25);
 
     // 1. Non-Akimbo baseline: verify exact 0-byte overhead and clean default Akimbo fields.
     PacketSnapshot nonAkimbo = makeBaseCoopSnapshot();

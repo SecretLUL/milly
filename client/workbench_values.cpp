@@ -109,6 +109,7 @@ const ChangeName CHANGE_NAMES[] = {
     {"muendungsfeuer", "workbench_delta.muzzle_flash", "Muzzle flash"},
     {"gegen_panzerung", "workbench_delta.damage_vs_armor", "Damage vs. armor"},
     {"gegen_ungepanzerte", "workbench_delta.damage_vs_unarmored", "Damage vs. unarmored"},
+    {"headshot_mult", "workbench_delta.headshot_mult", "Headshot multiplier"},
     {"durchschlag", "workbench_delta.penetration", "Penetration"},
     {"explosionsradius", "workbench_delta.blast_radius", "Blast radius"},
     {"zoom", "workbench_delta.zoom", "Zoom"},

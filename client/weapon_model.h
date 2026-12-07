@@ -60,6 +60,7 @@ struct WeaponPose {
     float boltLift = 0.0f;           // independent bolt-handle rotation lift 0..1 (L115A3 sniper)
     float handAux = 0.0f;            // weapon-specific auxiliary hand/mechanism blend 0..1 (bolt catch, top cover, HK lock, P90 slap, Vector unfold, shotgun loop)
     float handAuxAlt = 0.0f;         // secondary auxiliary phase/depth (bolt-catch press, HK slap windup, LMG belt hand, shotgun return)
+    float breakOpen = 0.0f;          // break-action hinge open ratio 0..1 (Browning 725 over-under barrels + forend pitch open)
 
     bool operator==(const WeaponPose&) const = default;
 };
