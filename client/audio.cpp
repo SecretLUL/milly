@@ -308,7 +308,7 @@ const SoundPlan PLANS[] = {
     /* ShotVectorSuppressed */ {nullptr, 0, "", 6, 0.60f, 6.0f, SoundGroup::Sfx, false},
     /* ShotCrossbow         */ {nullptr, 0, "", 3, 0.58f, 4.0f, SoundGroup::Sfx, false},
     /* HeadshotKill         */ {"headshot_kill", 2, ".wav", 3, 1.00f, 4.0f, SoundGroup::Hits, false},
-    /* Streak               */ {"streak", 0, ".wav", 2, 0.72f, 4.0f, SoundGroup::Hits, false},
+    /* Streak               */ {"streak", 0, ".wav", 4, 0.72f, 4.0f, SoundGroup::Hits, false},
     /* Medal                */ {"medal", 0, ".wav", 4, 0.66f, 4.0f, SoundGroup::Hits, false},
     /* Heartbeat            */ {"heartbeat", 0, ".wav", 2, 0.82f, 4.0f, SoundGroup::Menu, false},
     /* HitmarkerArmor       */ {"hitmarker_armor", 2, ".wav", 4, 0.74f, 4.0f, SoundGroup::Hits, false},
@@ -501,6 +501,9 @@ const SoundPlan PLANS[] = {
     /* ShotBrowning725Supp  */ {nullptr, 0, "", 5, 0.74f, 8.0f, SoundGroup::Sfx, true},
     /* ShotKar98k           */ {nullptr, 0, "", 4, 0.86f, 12.0f, SoundGroup::Sfx, false},
     /* ShotKar98kSuppressed */ {nullptr, 0, "", 4, 0.76f, 9.0f, SoundGroup::Sfx, true},
+    /* StreakTierMid        */ {nullptr, 0, "", 3, 0.76f, 4.0f, SoundGroup::Hits, false},
+    /* StreakTierHigh       */ {nullptr, 0, "", 3, 0.82f, 4.0f, SoundGroup::Hits, false},
+    /* StreakTierMythic     */ {nullptr, 0, "", 3, 0.88f, 4.0f, SoundGroup::Hits, false},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -510,6 +513,9 @@ bool isHighPriority(SoundId s) {
     case SoundId::Kill:
     case SoundId::HeadshotKill:
     case SoundId::Streak:
+    case SoundId::StreakTierMid:
+    case SoundId::StreakTierHigh:
+    case SoundId::StreakTierMythic:
     case SoundId::LevelUp:
     case SoundId::Detected:
     case SoundId::EnemyRadioGrenade:
@@ -1279,8 +1285,33 @@ void Audio::setGroupVolumes(float sfx, float hits, float music, float menu) {
 }
 
 float streakPitch(int kills) {
-    const int tier = kills < 2 ? 0 : (kills > 6 ? 4 : kills - 2);
-    return std::pow(2.0f, 2.0f * static_cast<float>(tier) / 12.0f);
+    // Musical escalation across all 15 tiers: consonant intervals early (0, +2, +4, +5, +7 st),
+    // then controlled half/micro-step lift through Godlike and Mythic capped cleanly at +10 st (~1.78x)
+    // so rapid high-tier chains stay bright and exciting without shrill squeaking.
+    float semitones = 0.0f;
+    if (kills <= 2) semitones = 0.0f;        // Double Kill (1.000x)
+    else if (kills == 3) semitones = 2.0f;   // Triple Kill (1.122x, M2)
+    else if (kills == 4) semitones = 4.0f;   // Quad Kill (1.260x, M3)
+    else if (kills == 5) semitones = 5.0f;   // Rampage (1.335x, P4)
+    else if (kills == 6) semitones = 7.0f;   // Unstoppable (1.498x, P5 + Mid stinger)
+    else if (kills == 7) semitones = 7.5f;   // Dominating (1.542x)
+    else if (kills == 8) semitones = 8.0f;   // Mega Kill (1.587x)
+    else if (kills == 9) semitones = 8.5f;   // Ultra Kill (1.634x)
+    else if (kills == 10) semitones = 9.0f;  // Monster Kill (1.682x, M6 + High stinger)
+    else if (kills == 11) semitones = 9.25f; // Ludicrous (1.706x)
+    else if (kills == 12) semitones = 9.50f; // Godlike (1.731x)
+    else if (kills <= 14) semitones = 9.65f; // Beyond Godlike (1.746x)
+    else if (kills <= 19) semitones = 9.80f; // Extinction (1.761x + Mythic stinger)
+    else if (kills <= 24) semitones = 9.90f; // Apocalypse (1.772x)
+    else semitones = 10.0f;                  // Ascended 25+ (1.782x cap)
+    return std::pow(2.0f, semitones / 12.0f);
+}
+
+SoundId streakLayerSound(int kills) {
+    if (kills >= 15) return SoundId::StreakTierMythic;
+    if (kills >= 10) return SoundId::StreakTierHigh;
+    if (kills >= 6) return SoundId::StreakTierMid;
+    return SoundId::COUNT;
 }
 
 void Audio::setMuffle(float amount) {
@@ -1500,7 +1531,8 @@ void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, floa
     if (data.voices.empty()) return;
 
     if (isHighPriority(sound)) {
-        const bool strongDuck = sound == SoundId::Kill || sound == SoundId::HeadshotKill || sound == SoundId::ArmorBreak;
+        const bool strongDuck = sound == SoundId::Kill || sound == SoundId::HeadshotKill || sound == SoundId::ArmorBreak ||
+                                sound == SoundId::StreakTierHigh || sound == SoundId::StreakTierMythic;
         const float wantDur = strongDuck ? 0.26f : 0.20f;
         const float wantLevel = strongDuck ? 0.68f : 0.78f;
         if (impl_->duckDelay <= 0.0f && impl_->duckRem < wantDur) {
@@ -1614,9 +1646,14 @@ int Audio::writeGeneratedSounds(const std::string& dir) {
     count += writeWav("kill", generateSound(SoundId::LegacyKill), 1.0);
     count += writeWav("kopfschuss_treffer", generateSound(SoundId::LegacyHeadshot), 1.0);
     count += writeWav("kopfschuss_kill", generateSound(SoundId::LegacyHeadshotKill), 1.0);
-    for (int kills = 2; kills <= 6; ++kills) {
+    for (int kills = 2; kills <= 12; ++kills) {
         count += writeWav("streak_" + std::to_string(kills), generateSound(SoundId::LegacyStreak), streakPitch(kills));
     }
+    count += writeWav("streak_15", generateSound(SoundId::LegacyStreak), streakPitch(15));
+    count += writeWav("streak_25", generateSound(SoundId::LegacyStreak), streakPitch(25));
+    count += writeWav("streak_tier_mid", generateSound(SoundId::StreakTierMid), 1.0);
+    count += writeWav("streak_tier_high", generateSound(SoundId::StreakTierHigh), 1.0);
+    count += writeWav("streak_tier_mythic", generateSound(SoundId::StreakTierMythic), 1.0);
     count += writeWav("medal", generateSound(SoundId::LegacyMedal), 1.0);
     count += writeWav("herzschlag", generateSound(SoundId::LegacyHeartbeat), 1.0);
     return count;

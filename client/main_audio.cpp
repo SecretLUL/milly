@@ -44,6 +44,49 @@ bool isBossNearby(const std::vector<SoldierState>& soldiers, Vec3 pos, float max
     return false;
 }
 
+constexpr float STREAK_LEAD_DELAY_SEC = 0.12f;
+constexpr float STREAK_ROLLUP_STEP_SEC = 0.048f;
+constexpr float STREAK_RECORD_CHIME_TAIL_SEC = 0.110f;
+constexpr float STREAK_RECORD_CHIME_PITCH = 1.33f;
+
+struct PendingStreakChime {
+    float remainingSec = 0.0f;
+    int kills = 0;
+    float volume = 1.0f;
+    bool playLayer = false;
+    bool isRecordChime = false;
+};
+
+struct StreakRollupState {
+    const Audio* owner = nullptr;
+    std::vector<PendingStreakChime> pending;
+
+    void reset(const Audio* audioOwner = nullptr) {
+        owner = audioOwner;
+        pending.clear();
+    }
+};
+
+StreakRollupState g_streakRollup;
+
+void playStreakSoundNow(Audio& audio, int kills, float volume, float delay, bool withLayer) {
+    audio.play(SoundId::Streak, nullptr, volume, streakPitch(kills), delay);
+    if (withLayer) {
+        const SoundId layer = streakLayerSound(kills);
+        if (layer != SoundId::COUNT) {
+            audio.play(layer, nullptr, 1.0f, 1.0f, delay);
+        }
+    }
+}
+
+void stopStreakSounds(Audio& audio) {
+    g_streakRollup.reset(&audio);
+    audio.stop(SoundId::Streak);
+    audio.stop(SoundId::StreakTierMid);
+    audio.stop(SoundId::StreakTierHigh);
+    audio.stop(SoundId::StreakTierMythic);
+}
+
 } // namespace
 
 // Own weapon shot sound, with or without suppressor.
@@ -159,10 +202,12 @@ void ambientZones(Scene scene, Vec3 eye, float* wind, float* industrial, float* 
 void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter& jitter, AudioTickState& ts,
                 int coopOwnSlot, bool allPlatesBroken) {
     ++ts.tick;
+    if (g_streakRollup.owner != &audio) g_streakRollup.reset(&audio);
     const std::uint64_t worldTick = world.state().tick;
     if (worldTick < ts.lastWorldTick) {
         ts.bossTrackers.clear();
         ts.lastBossCallTick = -600;
+        stopStreakSounds(audio);
     }
     ts.lastWorldTick = worldTick;
 
@@ -256,6 +301,10 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
     };
 
     int medalsInTick = 0; // Stagger multiple medals in the same tick sequentially rather than overlapping
+    std::vector<int> streakKillsInTick;
+    float streakMinDelay = 0.0f;
+    bool hasStreakInTick = false;
+    bool restartedInTick = false;
     for (const Event& e : events) {
         const bool otherPlayer = coopOwnSlot >= 0 && e.player >= 0 && e.player != coopOwnSlot;
         switch (e.kind) {
@@ -325,8 +374,10 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         }
         case EventKind::Kill: {
             const float killDelay = hitAudioDelay(e);
-            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f, jitter.pitch(0.02f),
-                       killDelay);
+            const int activeStreak = (!otherPlayer && hasGameRules(world.scene())) ? world.state().game.hud.streak : 0;
+            const float streakPitchBoost = 1.0f + static_cast<float>(std::min(std::max(activeStreak, 0), 8)) * 0.01f;
+            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f,
+                       jitter.pitch(0.02f) * streakPitchBoost, killDelay);
             // If another living enemy is nearby, play a radio callout shortly after ("Man down!", etc.).
             if (hasGameRules(world.scene()) && ts.tick - ts.lastCombatRadioTick >= 330) {
                 float nearest = 26.0f;
@@ -376,6 +427,8 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::Restart:
             ts.bossTrackers.clear();
             ts.lastBossCallTick = -600;
+            stopStreakSounds(audio);
+            restartedInTick = true;
             break;
         case EventKind::ShotSuppressed: {
             constexpr float OWN_SHOT_GAIN = 0.68f;
@@ -638,7 +691,15 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::ExitHole: break;
         case EventKind::HoldBreath: audio.play(SoundId::BreatheIn, nullptr, 0.85f); break;
         case EventKind::ReleaseBreath: audio.play(SoundId::BreatheOut, nullptr, e.value == 1 ? 1.0f : 0.65f, e.value == 1 ? 0.92f : 1.05f); break;
-        case EventKind::Streak: audio.play(SoundId::Streak, nullptr, 1.0f, streakPitch(e.value), e.delay + 0.12f); break;
+        case EventKind::Streak:
+            if (!hasStreakInTick) {
+                streakMinDelay = e.delay;
+                hasStreakInTick = true;
+            } else {
+                streakMinDelay = std::min(streakMinDelay, e.delay);
+            }
+            streakKillsInTick.push_back(e.value);
+            break;
         case EventKind::Medal:
             audio.play(SoundId::Medal, nullptr, 1.0f, 1.0f, e.delay + 0.28f + 0.16f * static_cast<float>(medalsInTick++));
             break;
@@ -816,6 +877,65 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         }
         }
     }
+    if (!restartedInTick && !streakKillsInTick.empty()) {
+        std::sort(streakKillsInTick.begin(), streakKillsInTick.end());
+        streakKillsInTick.erase(std::unique(streakKillsInTick.begin(), streakKillsInTick.end()),
+                                streakKillsInTick.end());
+        const float baseLead = std::max(0.0f, streakMinDelay) + STREAK_LEAD_DELAY_SEC;
+        if (streakKillsInTick.size() == 1) {
+            const int kills = streakKillsInTick[0];
+            bool hasPendingStreak = false;
+            float lastRem = 0.0f;
+            for (PendingStreakChime& p : g_streakRollup.pending) {
+                if (p.isRecordChime) continue;
+                hasPendingStreak = true;
+                if (p.kills < kills) p.playLayer = false;
+                lastRem = std::max(lastRem, p.remainingSec);
+            }
+            if (!hasPendingStreak) {
+                // Single streak kill in tick: immediate pitched chime + matching tier stinger.
+                playStreakSoundNow(audio, kills, 1.0f, baseLead, true);
+            } else {
+                // Extend an active rollup cleanly without double-firing lower tier stingers.
+                g_streakRollup.pending.push_back(
+                    PendingStreakChime{std::max(baseLead, lastRem + STREAK_ROLLUP_STEP_SEC), kills, 1.0f, true, false});
+            }
+        } else {
+            // Multiple streak kills in the same tick (e.g. RPG/Napalm/Nuke): schedule up to 3 rapid
+            // ascending rollup chimes spaced ~48 ms apart ending at the peak with its matching tier stinger.
+            int first = streakKillsInTick.front();
+            const int peak = streakKillsInTick.back();
+            // Replace any unfired rollup chimes while preserving any pending record crystal chime.
+            std::vector<PendingStreakChime> preservedRecords;
+            for (const PendingStreakChime& p : g_streakRollup.pending) {
+                if (p.isRecordChime) {
+                    preservedRecords.push_back(p);
+                } else {
+                    first = std::min(first, p.kills);
+                }
+            }
+            g_streakRollup.pending = std::move(preservedRecords);
+            if (streakKillsInTick.size() == 2 && first == streakKillsInTick.front()) {
+                g_streakRollup.pending.push_back(PendingStreakChime{baseLead, first, 0.86f, false, false});
+                g_streakRollup.pending.push_back(
+                    PendingStreakChime{baseLead + STREAK_ROLLUP_STEP_SEC, peak, 1.0f, true, false});
+            } else {
+                int mid = streakKillsInTick[streakKillsInTick.size() / 2];
+                if (mid <= first) mid = first + (peak - first) / 2;
+                if (mid <= first || mid >= peak) {
+                    g_streakRollup.pending.push_back(PendingStreakChime{baseLead, first, 0.86f, false, false});
+                    g_streakRollup.pending.push_back(
+                        PendingStreakChime{baseLead + STREAK_ROLLUP_STEP_SEC, peak, 1.0f, true, false});
+                } else {
+                    g_streakRollup.pending.push_back(PendingStreakChime{baseLead, first, 0.82f, false, false});
+                    g_streakRollup.pending.push_back(
+                        PendingStreakChime{baseLead + STREAK_ROLLUP_STEP_SEC, mid, 0.91f, false, false});
+                    g_streakRollup.pending.push_back(
+                        PendingStreakChime{baseLead + 2.0f * STREAK_ROLLUP_STEP_SEC, peak, 1.0f, true, false});
+                }
+            }
+        }
+    }
     if (allPlatesBroken) {
         audio.play(SoundId::ArmorBreak, nullptr, 1.0f, jitter.pitch(0.025f));
     }
@@ -905,6 +1025,42 @@ void updateAudioFrame(AppState& a, double frameTime) {
         ambientZones(*a.scene, a.frame.camera.eye, &aWind, &aInd, &aHall);
         const float ambFactor = musicActive ? 0.22f : 1.0f;
         audio.setAmbient(aWind * ambFactor, aInd * ambFactor, aHall * ambFactor);
+    }
+    // Drain or reset scheduled same-tick multi-kill rollup chimes and record crystal accents per frame.
+    if ((g_streakRollup.owner != nullptr && g_streakRollup.owner != &audio) || a.done || !a.audioOn || !a.isGame ||
+        a.ui.inMainMenu || a.ui.soundTestOpen || a.sceneSwitch != 0) {
+        g_streakRollup.reset(&audio);
+        a.banner.streakRecordChimePending = false;
+    } else {
+        g_streakRollup.owner = &audio;
+        if (a.banner.streakRecordChimePending) {
+            a.banner.streakRecordChimePending = false;
+            float peakRem = STREAK_LEAD_DELAY_SEC;
+            for (const PendingStreakChime& p : g_streakRollup.pending) {
+                if (!p.isRecordChime) peakRem = std::max(peakRem, p.remainingSec);
+            }
+            g_streakRollup.pending.push_back(
+                PendingStreakChime{peakRem + STREAK_RECORD_CHIME_TAIL_SEC, 0, 0.85f, false, true});
+        }
+        if (!g_streakRollup.pending.empty() && !a.isPaused()) {
+            const float dt = std::clamp(static_cast<float>(frameTime), 0.0f, 0.1f);
+            std::size_t writeIdx = 0;
+            for (std::size_t i = 0; i < g_streakRollup.pending.size(); ++i) {
+                PendingStreakChime chime = g_streakRollup.pending[i];
+                if (chime.remainingSec <= dt) {
+                    const float delay = std::max(0.0f, chime.remainingSec);
+                    if (chime.isRecordChime) {
+                        audio.play(SoundId::Medal, nullptr, chime.volume, STREAK_RECORD_CHIME_PITCH, delay);
+                    } else {
+                        playStreakSoundNow(audio, chime.kills, chime.volume, delay, chime.playLayer);
+                    }
+                } else {
+                    chime.remainingSec -= dt;
+                    g_streakRollup.pending[writeIdx++] = chime;
+                }
+            }
+            g_streakRollup.pending.resize(writeIdx);
+        }
     }
     audio.update(static_cast<float>(frameTime));
 }

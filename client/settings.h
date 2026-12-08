@@ -3,6 +3,7 @@
 // the Settings menu (four tabs).
 #pragma once
 
+#include "client/aim_math.h"
 #include "client/keys.h"
 
 #include <map>
@@ -56,6 +57,7 @@ struct Settings {
     // --- Tab 1: Controls ---
     float mouseSensitivity = 1.0f; // 1.0 = default; higher = faster
     float adsSensitivity = 1.0f;   // additional multiplier while aiming
+    float adsMonitorCoeff = DEFAULT_ADS_MONITOR_COEFF; // vertical monitor distance coeff (0 = center, 1.33 = CS2/BF, 1.78 = Valorant)
     std::map<int, float> zoomSensitivity; // key = zoom in tenths (e.g. 10 = 1x, 25 = 2.5x); 1.0 = default
     bool invertMouse = false;
     bool toggleAds = false;        // false = hold, true = toggle

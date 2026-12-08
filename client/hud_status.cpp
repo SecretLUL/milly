@@ -43,20 +43,505 @@ Color enemyAccentColor(EnemyType type) {
     return Color{255, 125, 105, 255};
 }
 
+constexpr float STREAK_PI = 3.14159265359f;
+constexpr float STREAK_TAU = 6.28318530718f;
+
+struct StreakVisualStyle {
+    Color primary{245, 248, 255, 255};
+    Color secondary{165, 218, 255, 255};
+    bool prismatic = false;   // Iridescent color flow (13+ kills / tier 12+)
+    bool crownEmblem = false; // Crown icon on multiplier chip (12+ kills / tier 11+)
+    int intensity = 0;        // 0..4 wing & framing escalation
+    int rings = 0;            // 0..3 expanding SDF shockwave rings
+    int particles = 0;        // 0..44 analytical sparks & diamond shards
+    bool lightning = false;   // Crackling mini-lightning arcs around wings (12+ kills)
+};
+
+Color mixColor(Color a, Color b, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    auto ch = [t](unsigned char c0, unsigned char c1) {
+        return static_cast<unsigned char>(std::clamp(lerp(static_cast<float>(c0), static_cast<float>(c1), t), 0.0f, 255.0f));
+    };
+    return Color{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), ch(a.a, b.a)};
+}
+
+float streakHash01(std::uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return static_cast<float>(x & 0x00FFFFFFu) / 16777216.0f;
+}
+
+Color cyclePalette(const Color* cols, int count, float phase) {
+    const float wrapped = phase - std::floor(phase);
+    const float scaled = wrapped * static_cast<float>(count);
+    const int i0 = static_cast<int>(scaled) % count;
+    const int i1 = (i0 + 1) % count;
+    return mixColor(cols[i0], cols[i1], smoothstep(scaled - std::floor(scaled)));
+}
+
+Color streakPrismaticColor(int tier, float phase, bool secondary) {
+    const float p = secondary ? (phase + 0.34f) : phase;
+    if (tier == 12) {
+        // Beyond Godlike: iridescent Cyan / Violet / Radiant Gold
+        constexpr Color PAL[3] = {
+            Color{88, 238, 255, 255},
+            Color{212, 128, 255, 255},
+            Color{255, 218, 96, 255},
+        };
+        return cyclePalette(PAL, 3, p);
+    }
+    if (tier == 13) {
+        // Extinction: Supernova Crimson / Molten Gold / Hot Plasma Coral
+        constexpr Color PAL[3] = {
+            Color{255, 58, 76, 255},
+            Color{255, 214, 82, 255},
+            Color{255, 118, 152, 255},
+        };
+        return cyclePalette(PAL, 3, p);
+    }
+    if (tier == 14) {
+        // Apocalypse: Void Violet / Neon Magenta / Solar Gold
+        constexpr Color PAL[3] = {
+            Color{174, 82, 255, 255},
+            Color{255, 84, 206, 255},
+            Color{255, 208, 78, 255},
+        };
+        return cyclePalette(PAL, 3, p);
+    }
+    // Ascended (25+): full Prismatic Hypernova spectrum
+    constexpr Color PAL[5] = {
+        Color{96, 246, 255, 255},
+        Color{216, 124, 255, 255},
+        Color{255, 224, 96, 255},
+        Color{92, 255, 186, 255},
+        Color{255, 120, 208, 255},
+    };
+    return cyclePalette(PAL, 5, p);
+}
+
 const char* streakTitle(int kills) {
-    if (kills == 2) return Tw("DOUBLE KILL");
-    if (kills == 3) return Tw("TRIPLE KILL");
-    if (kills == 4) return Tw("QUAD KILL");
-    if (kills == 5) return Tw("RAMPAGE");
-    return Tw("UNSTOPPABLE");
+    switch (streakTier(kills)) {
+    case 1: return Tw("DOUBLE KILL");
+    case 2: return Tw("TRIPLE KILL");
+    case 3: return Tw("QUAD KILL");
+    case 4: return Tw("RAMPAGE");
+    case 5: return Tw("UNSTOPPABLE");
+    case 6: return Tw("DOMINATING");
+    case 7: return Tw("MEGA KILL");
+    case 8: return Tw("ULTRA KILL");
+    case 9: return Tw("MONSTER KILL");
+    case 10: return Tw("LUDICROUS");
+    case 11: return Tw("GODLIKE");
+    case 12: return Tw("BEYOND GODLIKE");
+    case 13: return Tw("EXTINCTION");
+    case 14: return Tw("APOCALYPSE");
+    case 15: return Tw("ASCENDED");
+    default: return Tw("DOUBLE KILL");
+    }
 }
 
 Color streakColor(int kills, Color yellow) {
-    if (kills <= 2) return WHITE_COL;
-    if (kills == 3) return yellow;
-    if (kills == 4) return Color{255, 160, 60, 255};
-    if (kills == 5) return RED_COL;
-    return Color{205, 130, 255, 255};
+    switch (streakTier(kills)) {
+    case 1: return Color{238, 246, 255, 255};
+    case 2: return yellow;
+    case 3: return Color{255, 162, 54, 255};
+    case 4: return Color{255, 68, 60, 255};
+    case 5: return Color{206, 126, 255, 255};
+    case 6: return Color{74, 232, 255, 255};
+    case 7: return Color{255, 76, 198, 255};
+    case 8: return Color{255, 214, 62, 255};
+    case 9: return Color{255, 92, 38, 255};
+    case 10: return Color{58, 250, 168, 255};
+    case 11: return Color{255, 246, 198, 255};
+    case 12: return Color{128, 238, 255, 255};
+    case 13: return Color{255, 62, 82, 255};
+    case 14: return Color{182, 84, 255, 255};
+    case 15:
+    default: return Color{255, 248, 224, 255};
+    }
+}
+
+StreakVisualStyle streakVisualStyle(int kills, Color accent, Color yellow) {
+    const Color primary = streakColor(kills, yellow);
+    switch (streakTier(kills)) {
+    case 1: // 2 kills: Double Kill (Standard)
+        return {primary, accent, false, false, 0, 0, 0, false};
+    case 2: // 3 kills: Triple Kill (Standard)
+        return {primary, Color{255, 186, 56, 255}, false, false, 1, 1, 10, false};
+    case 3: // 4 kills: Quad Kill (Rising)
+        return {primary, Color{255, 220, 120, 255}, false, false, 1, 1, 14, false};
+    case 4: // 5 kills: Rampage (Rising)
+        return {primary, Color{255, 174, 92, 255}, false, false, 2, 1, 18, false};
+    case 5: // 6 kills: Unstoppable (Elite)
+        return {primary, Color{118, 226, 255, 255}, false, false, 2, 2, 20, false};
+    case 6: // 7 kills: Dominating (Elite)
+        return {primary, Color{180, 250, 255, 255}, false, false, 2, 2, 22, false};
+    case 7: // 8 kills: Mega Kill (Elite)
+        return {primary, Color{255, 196, 242, 255}, false, false, 2, 2, 26, false};
+    case 8: // 9 kills: Ultra Kill (Master)
+        return {primary, Color{255, 134, 42, 255}, false, false, 3, 2, 30, false};
+    case 9: // 10 kills: Monster Kill (Master)
+        return {primary, Color{255, 216, 86, 255}, false, false, 3, 3, 32, false};
+    case 10: // 11 kills: Ludicrous (Master)
+        return {primary, Color{72, 232, 255, 255}, false, false, 3, 3, 34, false};
+    case 11: // 12 kills: Godlike (Legendary)
+        return {primary, Color{255, 204, 66, 255}, false, true, 4, 3, 36, true};
+    case 12: // 13-14 kills: Beyond Godlike (Legendary)
+        return {primary, Color{216, 132, 255, 255}, true, true, 4, 3, 38, true};
+    case 13: // 15-19 kills: Extinction (Mythic)
+        return {primary, Color{255, 214, 84, 255}, true, true, 4, 3, 40, true};
+    case 14: // 20-24 kills: Apocalypse (Mythic)
+        return {primary, Color{255, 206, 78, 255}, true, true, 4, 3, 42, true};
+    case 15: // 25+ kills: Ascended (Mythic+)
+    default:
+        return {primary, Color{106, 244, 255, 255}, true, true, 4, 3, 44, true};
+    }
+}
+
+void drawStreakDiamond(const Hud& hud, Vector2 c, float rx, float ry, Color col) {
+    if (col.a == 0 || rx <= 0.2f || ry <= 0.2f) return;
+    const Vector2 top{c.x, c.y - ry};
+    const Vector2 right{c.x + rx, c.y};
+    const Vector2 bot{c.x, c.y + ry};
+    const Vector2 left{c.x - rx, c.y};
+    hud.drawTriangleAA(top, right, left, col);
+    hud.drawTriangleAA(bot, left, right, col);
+}
+
+void drawStreakDiamondOutline(const Hud& hud, Vector2 c, float rx, float ry, float thickness, Color col) {
+    if (col.a == 0 || rx <= 0.2f || ry <= 0.2f) return;
+    const Vector2 top{c.x, c.y - ry};
+    const Vector2 right{c.x + rx, c.y};
+    const Vector2 bot{c.x, c.y + ry};
+    const Vector2 left{c.x - rx, c.y};
+    hud.drawLineAA(top, right, thickness, col);
+    hud.drawLineAA(right, bot, thickness, col);
+    hud.drawLineAA(bot, left, thickness, col);
+    hud.drawLineAA(left, top, thickness, col);
+}
+
+// Analytical 5-point SDF star (avoids Unicode star glyphs outside Latin-1 font range).
+void drawStreakStar(const Hud& hud, Vector2 c, float outerR, float innerR, Color col) {
+    if (col.a == 0 || outerR <= 0.3f) return;
+    constexpr int POINTS = 5;
+    for (int i = 0; i < POINTS; ++i) {
+        const float a0 = -0.5f * STREAK_PI + (STREAK_TAU * static_cast<float>(i)) / static_cast<float>(POINTS);
+        const float aPrev = a0 - STREAK_PI / static_cast<float>(POINTS);
+        const float aNext = a0 + STREAK_PI / static_cast<float>(POINTS);
+        const Vector2 tip{c.x + std::cos(a0) * outerR, c.y + std::sin(a0) * outerR};
+        const Vector2 left{c.x + std::cos(aPrev) * innerR, c.y + std::sin(aPrev) * innerR};
+        const Vector2 right{c.x + std::cos(aNext) * innerR, c.y + std::sin(aNext) * innerR};
+        hud.drawTriangleAA(c, left, tip, col);
+        hud.drawTriangleAA(c, tip, right, col);
+    }
+}
+
+std::string formatCommaInt(int value) {
+    const std::string digits = std::to_string(std::max(value, 0));
+    std::string out;
+    out.reserve(digits.size() + digits.size() / 3);
+    for (std::size_t i = 0; i < digits.size(); ++i) {
+        if (i > 0 && (digits.size() - i) % 3 == 0) out += ',';
+        out += digits[i];
+    }
+    return out;
+}
+
+// Analytical kill-pips (2-9 kills) or 6-milestone rank bar (10+ kills) directly above the multiplier chip.
+void drawStreakPips(Hud& hud, float cx, float rowY, float rowH, float s, int kills, float age, Color colPrimary,
+                    Color colSecondary, float alpha) {
+    if (alpha <= 0.01f) return;
+    if (kills < 10) {
+        constexpr int SLOTS = 9;
+        const float step = 14.5f * s;
+        const float startX = cx - 0.5f * static_cast<float>(SLOTS - 1) * step;
+        const float midY = rowY + 0.5f * rowH;
+        const float outlineW = std::max(1.0f, 1.15f * s);
+        for (int i = 0; i < SLOTS; ++i) {
+            const Vector2 pos{startX + static_cast<float>(i) * step, midY};
+            const bool filled = (i < kills);
+            const bool newest = (i == kills - 1);
+            if (filled) {
+                const float flash = (newest && age < 0.24f) ? (1.0f - smoothstep(age / 0.24f)) : 0.0f;
+                const float pop = 1.0f + 0.45f * flash;
+                const float rx = 4.4f * s * pop;
+                const float ry = 5.3f * s * pop;
+                if (newest && flash > 0.02f) {
+                    hud.drawCircleAA(pos, rx * 2.15f, withAlpha(Color{255, 244, 178, 255}, 0.44f * flash * alpha));
+                }
+                drawStreakDiamond(hud, Vector2{pos.x, pos.y + 1.0f * s}, rx + 1.1f * s, ry + 1.1f * s,
+                                  withAlpha(Color{0, 0, 0, 175}, alpha));
+                const Color pipCol = mixColor(colPrimary, Color{255, 252, 224, 255}, 0.85f * flash);
+                drawStreakDiamond(hud, pos, rx, ry, withAlpha(pipCol, 0.98f * alpha));
+                drawStreakDiamond(hud, Vector2{pos.x, pos.y - 0.22f * ry}, rx * 0.46f, ry * 0.42f,
+                                  withAlpha(Color{255, 255, 255, 255}, (0.48f + 0.42f * flash) * alpha));
+            } else {
+                const float rx = 3.6f * s;
+                const float ry = 4.4f * s;
+                drawStreakDiamond(hud, pos, rx, ry, withAlpha(Color{10, 14, 20, 160}, alpha));
+                drawStreakDiamondOutline(hud, pos, rx, ry, outlineW, withAlpha(WHITE_COL, 0.34f * alpha));
+            }
+        }
+        return;
+    }
+
+    // 10+ kills: compact 6-milestone rank bar (6x, 10x, 12x, 15x, 20x, 25x+)
+    constexpr int COUNT = 6;
+    constexpr int THRESH[COUNT] = {6, 10, 12, 15, 20, 25};
+    constexpr const char* LABELS[COUNT] = {"6\xC3\x97", "10\xC3\x97", "12\xC3\x97", "15\xC3\x97", "20\xC3\x97", "25\xC3\x97+"};
+    const float step = 42.0f * s;
+    const float startX = cx - 0.5f * static_cast<float>(COUNT - 1) * step;
+    const float nodeY = rowY + 6.0f * s;
+    const float labelSize = std::max(12.0f, 12.8f * s);
+    const float labelY = rowY + 12.5f * s;
+
+    int highestReached = 0;
+    for (int i = 0; i < COUNT; ++i) {
+        if (kills >= THRESH[i]) highestReached = i;
+    }
+
+    // Subtle pixel-snapped dark backing strip behind the milestone rail so crisp drop-shadow labels stay legible on bright sky
+    {
+        const int cxI = static_cast<int>(std::lround(cx));
+        const int halfI = std::max(1, static_cast<int>(std::lround(0.5f * static_cast<float>(COUNT - 1) * step + 28.0f * s)));
+        const int yI = static_cast<int>(std::lround(rowY - 1.0f * s));
+        const int hI = std::max(1, static_cast<int>(std::lround(rowH + 2.0f * s)));
+        const Color clearDark{6, 9, 14, 0};
+        const Color midDark = withAlpha(Color{6, 9, 14, 112}, alpha);
+        DrawRectangleGradientH(cxI - halfI, yI, halfI, hI, clearDark, midDark);
+        DrawRectangleGradientH(cxI, yI, halfI, hI, midDark, clearDark);
+    }
+
+    // Connecting rail behind milestone nodes
+    const float railW = std::max(1.2f, 1.5f * s);
+    hud.drawLineAA(Vector2{startX, nodeY}, Vector2{startX + static_cast<float>(COUNT - 1) * step, nodeY}, railW,
+                   withAlpha(Color{255, 255, 255, 72}, alpha), railW + 1.8f * s, withAlpha(Color{0, 0, 0, 150}, alpha));
+    if (highestReached > 0) {
+        hud.drawLineAA(Vector2{startX, nodeY}, Vector2{startX + static_cast<float>(highestReached) * step, nodeY},
+                       railW * 1.15f, withAlpha(colSecondary, 0.92f * alpha));
+    }
+
+    const float outlineW = std::max(1.0f, 1.15f * s);
+    for (int i = 0; i < COUNT; ++i) {
+        const Vector2 pos{startX + static_cast<float>(i) * step, nodeY};
+        const bool reached = (kills >= THRESH[i]);
+        const bool isHighest = (i == highestReached);
+        const bool isStar = (i == COUNT - 1);
+        const float flash = (isHighest && age < 0.24f) ? (1.0f - smoothstep(age / 0.24f)) : 0.0f;
+        const float pop = 1.0f + 0.38f * flash;
+
+        if (reached) {
+            if (isHighest && flash > 0.02f) {
+                hud.drawCircleAA(pos, 10.0f * s * pop, withAlpha(Color{255, 244, 178, 255}, 0.44f * flash * alpha));
+            }
+            const Color nodeCol = mixColor(isStar ? Color{255, 224, 96, 255} : colPrimary,
+                                           Color{255, 252, 226, 255}, 0.80f * flash);
+            if (isStar) {
+                const float rOut = 6.2f * s * pop;
+                drawStreakStar(hud, Vector2{pos.x, pos.y + 0.8f * s}, rOut + 1.2f * s, (rOut + 1.2f * s) * 0.44f,
+                               withAlpha(Color{0, 0, 0, 185}, alpha));
+                drawStreakStar(hud, pos, rOut, rOut * 0.44f, withAlpha(nodeCol, 0.98f * alpha));
+            } else {
+                const float rx = 4.6f * s * pop;
+                const float ry = 5.4f * s * pop;
+                drawStreakDiamond(hud, Vector2{pos.x, pos.y + 0.8f * s}, rx + 1.1f * s, ry + 1.1f * s,
+                                  withAlpha(Color{0, 0, 0, 180}, alpha));
+                drawStreakDiamond(hud, pos, rx, ry, withAlpha(nodeCol, 0.98f * alpha));
+                drawStreakDiamond(hud, Vector2{pos.x, pos.y - 0.2f * ry}, rx * 0.44f, ry * 0.40f,
+                                  withAlpha(Color{255, 255, 255, 255}, (0.45f + 0.45f * flash) * alpha));
+            }
+        } else {
+            const float rx = 3.7f * s;
+            const float ry = 4.4f * s;
+            drawStreakDiamond(hud, pos, rx, ry, withAlpha(Color{10, 14, 20, 185}, alpha));
+            drawStreakDiamondOutline(hud, pos, rx, ry, outlineW, withAlpha(WHITE_COL, 0.45f * alpha));
+        }
+
+        const std::string lbl = LABELS[i];
+        const float lw = hud.textWidth(lbl, labelSize);
+        const Color lblCol = reached ? (isHighest ? Color{255, 248, 206, 255} : lighten(colSecondary, 0.55f))
+                                     : withAlpha(Color{222, 230, 242, 255}, 0.72f);
+        hud.text(lbl, std::round(pos.x - 0.5f * lw), std::round(labelY), labelSize, withAlpha(lblCol, alpha));
+    }
+}
+
+// Draws a crisp slanted gloss stripe analytically clipped to clipRect (no FBO/DPI scissor issues).
+void drawStreakGlossBand(const Hud& hud, Rectangle clip, float xc, float bandW, float slant, Color col) {
+    if (clip.width < 2.0f || clip.height < 2.0f || bandW <= 0.5f || col.a == 0) return;
+    const float halfW = 0.5f * bandW;
+    const float halfSlant = 0.5f * slant;
+    Vector2 polyA[8] = {
+        Vector2{xc - halfW + halfSlant, clip.y},
+        Vector2{xc - halfW - halfSlant, clip.y + clip.height},
+        Vector2{xc + halfW - halfSlant, clip.y + clip.height},
+        Vector2{xc + halfW + halfSlant, clip.y},
+    };
+    int countA = 4;
+    auto clipX = [](const Vector2* in, int inN, Vector2* out, float planeX, bool keepGreater) -> int {
+        int outN = 0;
+        if (inN < 3) return 0;
+        auto inside = [&](const Vector2& p) { return keepGreater ? (p.x >= planeX) : (p.x <= planeX); };
+        Vector2 prev = in[inN - 1];
+        bool prevIn = inside(prev);
+        for (int i = 0; i < inN; ++i) {
+            const Vector2 cur = in[i];
+            const bool curIn = inside(cur);
+            if (curIn != prevIn) {
+                const float dx = cur.x - prev.x;
+                const float t = (std::fabs(dx) > 1e-5f) ? ((planeX - prev.x) / dx) : 0.0f;
+                if (outN < 8) out[outN++] = Vector2{planeX, prev.y + t * (cur.y - prev.y)};
+            }
+            if (curIn && outN < 8) out[outN++] = cur;
+            prev = cur;
+            prevIn = curIn;
+        }
+        return outN;
+    };
+    Vector2 polyB[8];
+    const int countB = clipX(polyA, countA, polyB, clip.x, true);
+    const int countC = clipX(polyB, countB, polyA, clip.x + clip.width, false);
+    if (countC < 3) return;
+    for (int i = 1; i + 1 < countC; ++i) {
+        hud.drawTriangleAA(polyA[0], polyA[i], polyA[i + 1], col);
+    }
+}
+
+void drawStreakWings(const Hud& hud, float cx, float midY, float halfTitleW, float s, const StreakVisualStyle& style,
+                     Color colPrimary, Color colSecondary, float wingOpen, float alpha) {
+    if (wingOpen <= 0.01f || alpha <= 0.01f) return;
+    const float baseStart = halfTitleW + 14.0f * s;
+    const float lineW = std::max(1.8f, (2.1f + 0.25f * static_cast<float>(style.intensity)) * s);
+    const float shW = lineW + 2.4f * s;
+    const Color shCol = withAlpha(Color{0, 0, 0, 175}, alpha);
+
+    for (int side = -1; side <= 1; side += 2) {
+        const float dir = static_cast<float>(side);
+        if (style.intensity == 0) {
+            // Standard (Double Kill): sleek symmetric accent line + subtle tick
+            const float len = 34.0f * s * wingOpen;
+            const float x0 = cx + dir * baseStart;
+            const float x1 = x0 + dir * len;
+            hud.drawLineAA(Vector2{x0, midY}, Vector2{x1, midY}, lineW, withAlpha(colSecondary, 0.92f * alpha), shW, shCol);
+            hud.drawLineAA(Vector2{x1, midY - 4.0f * s * wingOpen}, Vector2{x1, midY + 4.0f * s * wingOpen},
+                           std::max(1.4f, 1.6f * s), withAlpha(colPrimary, 0.85f * alpha), shW * 0.8f, shCol);
+            continue;
+        }
+
+        // Core horizontal spine connecting chevron tips
+        const float spineLen = (32.0f + 13.0f * static_cast<float>(style.intensity)) * s * wingOpen;
+        const float sx0 = cx + dir * baseStart;
+        const float sx1 = sx0 + dir * spineLen;
+        if (style.intensity >= 4) {
+            hud.drawLineAA(Vector2{sx0, midY}, Vector2{sx1 + dir * 10.0f * s * wingOpen, midY}, lineW * 2.6f,
+                           withAlpha(colSecondary, 0.22f * alpha));
+        }
+        hud.drawLineAA(Vector2{sx0, midY}, Vector2{sx1, midY}, lineW * 0.92f, withAlpha(colSecondary, 0.92f * alpha),
+                       shW, shCol);
+
+        // Layered chevrons unfolding outward: 1 (intensity 1), 2 (intensity 2), 3 (intensity 3..4)
+        const int chevrons = (style.intensity == 1) ? 1 : (style.intensity == 2 ? 2 : 3);
+        for (int c = 0; c < chevrons; ++c) {
+            const float cf = static_cast<float>(c);
+            const float localOpen = std::clamp((wingOpen - cf * 0.14f) / std::max(0.25f, 1.0f - cf * 0.14f), 0.0f, 1.0f);
+            if (localOpen <= 0.01f) continue;
+            const float tipX = sx0 + dir * ((14.0f + cf * 15.0f) * s * localOpen);
+            const float backX = tipX - dir * ((10.0f + cf * 1.6f) * s * localOpen);
+            const float armY = (11.5f + cf * 3.8f + (style.intensity >= 4 ? 2.5f : 0.0f)) * s * localOpen;
+            const Color cCol = (c == 0) ? colPrimary : ((c == 1) ? colSecondary : lighten(colPrimary, 0.35f));
+            const float cAlpha = (0.96f - 0.10f * cf) * alpha;
+            if (style.intensity >= 4) {
+                hud.drawLineAA(Vector2{backX, midY - armY}, Vector2{tipX, midY}, lineW * 2.2f,
+                               withAlpha(cCol, 0.24f * cAlpha));
+                hud.drawLineAA(Vector2{backX, midY + armY}, Vector2{tipX, midY}, lineW * 2.2f,
+                               withAlpha(cCol, 0.24f * cAlpha));
+            }
+            hud.drawLineAA(Vector2{backX, midY - armY}, Vector2{tipX, midY}, lineW, withAlpha(cCol, cAlpha), shW, shCol);
+            hud.drawLineAA(Vector2{backX, midY + armY}, Vector2{tipX, midY}, lineW, withAlpha(cCol, cAlpha), shW, shCol);
+        }
+
+        // Slanted tactical accent blades (intensity >= 2)
+        if (style.intensity >= 2) {
+            const float bladeX0 = sx0 + dir * 6.0f * s;
+            const float bladeX1 = sx0 + dir * ((24.0f + 7.0f * static_cast<float>(style.intensity)) * s * wingOpen);
+            const float bladeY0 = (16.5f + 1.5f * static_cast<float>(style.intensity)) * s;
+            const float bladeY1 = (11.5f + 1.0f * static_cast<float>(style.intensity)) * s;
+            const Color bCol = withAlpha(colPrimary, 0.72f * alpha);
+            hud.drawLineAA(Vector2{bladeX0, midY - bladeY0}, Vector2{bladeX1, midY - bladeY1},
+                           std::max(1.3f, 1.5f * s), bCol, shW * 0.75f, shCol);
+            hud.drawLineAA(Vector2{bladeX0, midY + bladeY0}, Vector2{bladeX1, midY + bladeY1},
+                           std::max(1.3f, 1.5f * s), bCol, shW * 0.75f, shCol);
+        }
+
+        // Diamond crest nodes (intensity >= 3) & radiant outer pinions (intensity == 4)
+        if (style.intensity >= 3) {
+            const float dX = sx1 + dir * 6.0f * s * wingOpen;
+            drawStreakDiamond(hud, Vector2{dX, midY}, 6.2f * s * wingOpen, 5.2f * s * wingOpen,
+                              withAlpha(Color{0, 0, 0, 185}, alpha));
+            drawStreakDiamond(hud, Vector2{dX, midY}, 4.8f * s * wingOpen, 3.8f * s * wingOpen,
+                              withAlpha(lighten(colSecondary, 0.30f), 0.96f * alpha));
+            if (style.intensity >= 4) {
+                const float pinStart = dX + dir * 6.5f * s * wingOpen;
+                const float pinEnd = pinStart + dir * 22.0f * s * wingOpen;
+                hud.drawLineAA(Vector2{pinStart, midY - 2.0f * s}, Vector2{pinEnd, midY - 9.0f * s * wingOpen},
+                               std::max(1.4f, 1.7f * s), withAlpha(lighten(colPrimary, 0.25f), 0.88f * alpha),
+                               shW * 0.75f, shCol);
+                hud.drawLineAA(Vector2{pinStart, midY + 2.0f * s}, Vector2{pinEnd, midY + 9.0f * s * wingOpen},
+                               std::max(1.4f, 1.7f * s), withAlpha(lighten(colPrimary, 0.25f), 0.88f * alpha),
+                               shW * 0.75f, shCol);
+            }
+        }
+    }
+}
+
+void drawStreakLightning(const Hud& hud, float cx, float midY, float halfTitleW, float s, int kills, int tier,
+                         float age, Color glowCol, bool prismatic, float alpha) {
+    constexpr float LIGHTNING_DUR = 0.45f;
+    if (age >= LIGHTNING_DUR || alpha <= 0.01f) return;
+
+    const float life = 1.0f - smoothstep((age - 0.16f) / (LIGHTNING_DUR - 0.16f));
+    const int step = static_cast<int>(std::floor(age * 28.0f));
+    // 2 arcs at Godlike (12 kills), 4 arcs at Beyond Godlike+ (13+ kills), strictly symmetric around wings.
+    const int arcsPerSide = (tier >= 12) ? 2 : 1;
+
+    for (int side = -1; side <= 1; side += 2) {
+        const float dir = static_cast<float>(side);
+        for (int a = 0; a < arcsPerSide; ++a) {
+            const std::uint32_t seed = static_cast<std::uint32_t>(kills * 97 + step * 31 + (side + 2) * 17 + a * 131);
+            // Brief deterministic crackle flicker per step
+            const float flicker = 0.65f + 0.35f * streakHash01(seed ^ 0x9e3779b9u);
+            const float arcAlpha = life * flicker * alpha;
+            if (arcAlpha <= 0.03f) continue;
+
+            const float startX = cx + dir * (halfTitleW + (8.0f + 12.0f * static_cast<float>(a)) * s);
+            const float len = (44.0f + 26.0f * streakHash01(seed + 3u) + 8.0f * static_cast<float>(tier - 11)) * s;
+            const float yBias = (arcsPerSide == 1)
+                                    ? ((streakHash01(seed + 5u) - 0.5f) * 14.0f * s)
+                                    : ((a == 0 ? -12.0f : 12.0f) * s + (streakHash01(seed + 5u) - 0.5f) * 6.0f * s);
+            const Color arcGlow = prismatic
+                                      ? streakPrismaticColor(tier, static_cast<float>(step) * 0.17f + 0.25f * static_cast<float>(a),
+                                                             side > 0)
+                                      : glowCol;
+
+            constexpr int SEGS = 4;
+            Vector2 pts[SEGS + 1];
+            pts[0] = Vector2{startX, midY + yBias * 0.55f};
+            for (int k = 1; k <= SEGS; ++k) {
+                const float f = static_cast<float>(k) / static_cast<float>(SEGS);
+                const float jitterAmp = (k == SEGS ? 5.0f : 11.5f) * s;
+                const float jy = (streakHash01(seed + static_cast<std::uint32_t>(k * 19 + 7)) * 2.0f - 1.0f) * jitterAmp;
+                const float jx = (streakHash01(seed + static_cast<std::uint32_t>(k * 23 + 11)) * 2.0f - 1.0f) * 4.0f * s;
+                pts[k] = Vector2{startX + dir * (len * f) + jx, midY + yBias + jy};
+            }
+            for (int k = 0; k < SEGS; ++k) {
+                hud.drawLineAA(pts[k], pts[k + 1], std::max(2.6f, 3.6f * s), withAlpha(arcGlow, 0.42f * arcAlpha));
+                hud.drawLineAA(pts[k], pts[k + 1], std::max(1.1f, 1.4f * s),
+                               withAlpha(Color{255, 254, 245, 255}, 0.96f * arcAlpha));
+            }
+        }
+    }
 }
 
 // Badge fill color for a medal (icon comes from assets/icons: medal_<id>.svg).
@@ -449,31 +934,493 @@ void drawMedals(const HudFrame& f) {
     }
 }
 
-// --- Streaks: large popup top-center for the latest streak ---
+// --- Streaks: tactical dopamine banner top-center (100% deterministic, strictly compact) ---
 void drawStreaks(const HudFrame& f) {
+    const float window = (f.extras.values && f.extras.values->streaks.window > 0.1f)
+                             ? f.extras.values->streaks.window
+                             : 2.5f;
     const AwardPopup* streak = nullptr;
     for (const AwardPopup& aw : f.s.hud.awards) {
-        if (aw.streak && aw.age < 2.6f) streak = &aw;
+        if (aw.streak && aw.age >= 0.0f && aw.age < window) streak = &aw;
     }
     if (!streak || f.s.player.dead) return;
 
-    const float alpha = smoothstep(streak->age / 0.05f) * (1.0f - smoothstep((streak->age - 2.0f) / 0.6f));
-    const float pop = 1.0f + 0.45f * (1.0f - smoothstep(streak->age / 0.15f));
-    std::string title = streakTitle(streak->kills);
-    if (streak->kills >= 6) title += "  " + std::to_string(streak->kills);
-    const float g = f.largeFont * pop;
-    // Stack cleanly below top status bars / boss health bar / checkpoint so nothing overlaps.
-    const float y = std::max(f.hud.topOccupiedUntil() + 10.0f * f.m, 0.25f * static_cast<float>(f.height));
-    if (y + f.largeFont > f.cy - 68.0f * f.m) return;
-    f.hud.textOutline(title, f.cx - 0.5f * f.hud.textWidth(title, g), y - 0.5f * (g - f.largeFont), g,
-                      withAlpha(streakColor(streak->kills, f.yellow), alpha));
-    float bottom = y + f.largeFont + 4.0f * f.m;
-    if (streak->xp > 0) {
-        const std::string line = "+" + std::to_string(streak->xp) + " XP";
-        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), bottom, f.mediumFont,
-                          withAlpha(f.yellow, alpha));
-        bottom += f.mediumFont + 6.0f * f.m;
+    const int kills = streak->kills;
+    const int tier = streakTier(kills);
+    if (tier <= 0) return;
+
+    const float age = streak->age;
+    const float fadeOutDur = std::min(0.45f, 0.25f * window);
+    const float alpha = smoothstep(age / 0.045f) * (1.0f - smoothstep((age - (window - fadeOutDur)) / fadeOutDur));
+    if (alpha <= 0.005f) return;
+
+    const StreakVisualStyle style = streakVisualStyle(kills, f.accent, f.yellow);
+    const float prismPhase = static_cast<float>(f.gameTime) * 0.95f + age * 0.35f;
+    const Color dynPrimary = style.prismatic ? streakPrismaticColor(tier, prismPhase, false) : style.primary;
+    const Color dynSecondary = style.prismatic ? streakPrismaticColor(tier, prismPhase, true) : style.secondary;
+
+    const std::string title = streakTitle(kills);
+    const bool showBar = (f.s.hud.streak >= 2);
+    const bool showXp = (streak->xp > 0);
+    const bool showChainXp = showXp && kills >= 3 && f.extras.streakChainXp > streak->xp;
+    const float recordDur = window + 0.5f;
+    const bool showRecord =
+        (f.extras.streakNewRecordKills >= 3 && f.extras.streakNewRecordSince >= 0.0f &&
+         f.extras.streakNewRecordSince < recordDur);
+    const bool showClutch =
+        (showBar && f.extras.streakClutchSince >= 0.0f && f.extras.streakClutchSince < 1.35f);
+
+    // Base layout metrics (compressed slightly if needed to keep crosshair & boss bars 100% clear).
+    const float rawRecordH = showRecord ? 19.0f * f.m : 0.0f;
+    const float rawRecordGap = showRecord ? 4.0f * f.m : 0.0f;
+    const float rawPipH = (kills >= 10 ? 26.0f : 13.5f) * f.m;
+    const float rawPipGap = 4.0f * f.m;
+    const float rawChipH = 23.0f * f.m;
+    const float rawChipGap = 3.5f * f.m;
+    const float rawTitleBase = f.largeFont * (0.93f + 0.011f * static_cast<float>(std::min(tier, 15)));
+    const float rawBarGap = 6.0f * f.m;
+    const float rawBarH = (tier >= 11 ? 6.5f : 5.5f) * f.m;
+    const float rawXpGap = 5.0f * f.m;
+    const float rawXpFont = 0.76f * f.mediumFont;
+    const float rawTotalH = rawRecordH + rawRecordGap + rawPipH + rawPipGap + rawChipH + rawChipGap + rawTitleBase +
+                            (showBar ? (rawBarGap + rawBarH) : 0.0f) + (showXp ? (rawXpGap + rawXpFont) : 0.0f);
+
+    const float topFloor = f.hud.topOccupiedUntil() + 10.0f * f.m;
+    const float maxBottom = f.cy - 68.0f * f.m;
+    float yTop = std::max(topFloor, 0.205f * static_cast<float>(f.height));
+    if (yTop + rawTotalH > maxBottom) {
+        yTop = std::max(topFloor, maxBottom - rawTotalH);
     }
+    const float availH = maxBottom - yTop;
+    if (availH < 0.68f * rawTotalH) return;
+    const float compact = std::clamp(availH / rawTotalH, 0.68f, 1.0f);
+    const float s = f.m * compact;
+
+    const float recordH = rawRecordH * compact;
+    const float recordGap = rawRecordGap * compact;
+    const float pipH = rawPipH * compact;
+    const float pipGap = rawPipGap * compact;
+    const float chipH = rawChipH * compact;
+    const float chipGap = rawChipGap * compact;
+    float titleBase = rawTitleBase * compact;
+    const float maxTitleW = 0.76f * static_cast<float>(f.width);
+    const float measuredBaseW = f.hud.textWidth(title, titleBase);
+    if (measuredBaseW > maxTitleW && measuredBaseW > 1.0f) {
+        titleBase *= (maxTitleW / measuredBaseW);
+    }
+    const float baseTitleW = f.hud.textWidth(title, titleBase);
+    const float barGap = rawBarGap * compact;
+    const float barH = rawBarH * compact;
+    const float xpGap = rawXpGap * compact;
+    const float xpFont = rawXpFont * compact;
+
+    const float recordY = yTop;
+    const float pipY = recordY + recordH + recordGap;
+    const float chipY = pipY + pipH + pipGap;
+    const float titleTopY = chipY + chipH + chipGap;
+    const float titleCenterY = titleTopY + 0.5f * titleBase;
+    const float barY = titleTopY + titleBase + barGap;
+    const float xpY = showBar ? (barY + barH + xpGap) : (titleTopY + titleBase + xpGap);
+    const float bottom = showXp ? (xpY + xpFont) : (showBar ? (barY + barH) : (titleTopY + titleBase));
+
+    const std::string xpSingleText = showXp ? ("+" + formatCommaInt(streak->xp) + " XP") : std::string{};
+    const std::string xpChainText =
+        showChainXp ? ("  \xC2\xB7  CHAIN +" + formatCommaInt(f.extras.streakChainXp) + " XP") : std::string{};
+    const float xpTotalBaseW = showXp ? (f.hud.textWidth(xpSingleText, xpFont) +
+                                         (showChainXp ? f.hud.textWidth(xpChainText, 0.86f * xpFont) : 0.0f))
+                                      : 0.0f;
+
+    // Elastic spring impact slam (0.00 -> 0.24 s): punchy entry, brief squash (0.96x), crisp rebound (1.03x), settle.
+    float slamScale = 1.0f;
+    if (age < 0.24f) {
+        const float peak = 0.44f + 0.013f * static_cast<float>(tier); // ~1.45x .. 1.64x at t=0, ~1.09x at t=0.08s
+        if (age < 0.115f) {
+            slamScale = lerp(1.0f + peak, 0.96f, smoothstep(age / 0.115f));
+        } else if (age < 0.185f) {
+            slamScale = lerp(0.96f, 1.032f, smoothstep((age - 0.115f) / 0.070f));
+        } else {
+            slamScale = lerp(1.032f, 1.00f, smoothstep((age - 0.185f) / 0.055f));
+        }
+    }
+
+    // Banner micro-tremor (4+ kills, first 0.14 s, 1.5-4.0 px damped) — title only, never crosshair or camera.
+    float shakeX = 0.0f, shakeY = 0.0f;
+    if (kills >= 4 && age < 0.14f) {
+        const float amp = std::clamp(1.5f + 0.22f * static_cast<float>(tier - 2), 1.5f, 4.0f) * s;
+        const float env = 1.0f - age / 0.14f;
+        const float damp = env * env;
+        const float seed = static_cast<float>(kills) * 1.73f;
+        shakeX = std::sin(age * 165.0f + seed) * amp * damp;
+        shakeY = std::cos(age * 210.0f + seed * 1.37f) * (amp * 0.55f) * damp;
+    }
+
+    const float titleSize = titleBase * slamScale;
+    const float titleW = f.hud.textWidth(title, titleSize);
+    const float titleX = f.cx - 0.5f * titleW + shakeX;
+    const float titleY = titleTopY - 0.5f * (titleSize - titleBase) + shakeY;
+
+    // 1. Feather-soft dark readability scrim behind banner (pixel-snapped so left & right halves meet seamlessly)
+    {
+        const float scrimHalfW = std::min(0.46f * static_cast<float>(f.width),
+                                          std::max(0.5f * baseTitleW + 92.0f * s, 0.5f * xpTotalBaseW + 46.0f * s));
+        const float scrimY = titleTopY - 8.0f * s;
+        const float scrimH = (bottom - scrimY) + 8.0f * s;
+        const int cxI = static_cast<int>(std::lround(f.cx));
+        const int halfI = std::max(1, static_cast<int>(std::lround(scrimHalfW)));
+        const int yI = static_cast<int>(std::lround(scrimY));
+        const int hI = std::max(1, static_cast<int>(std::lround(scrimH)));
+        const Color clearDark{6, 9, 14, 0};
+        const Color midDark = withAlpha(Color{6, 9, 14, 118}, alpha);
+        DrawRectangleGradientH(cxI - halfI, yI, halfI, hI, clearDark, midDark);
+        DrawRectangleGradientH(cxI, yI, halfI, hI, midDark, clearDark);
+    }
+
+    // 2. Compact SDF shockwave rings (3-5: 1, 6-9: 2, 10+: 3) + starburst rays (10+), bounded around banner
+    const float maxVertClear = std::max(32.0f * s, std::min(titleCenterY - (topFloor - 6.0f * s), maxBottom - titleCenterY));
+    const float maxRingR = std::min(74.0f * s, maxVertClear);
+    if (style.rings > 0 && age < 0.44f) {
+        for (int r = 0; r < style.rings; ++r) {
+            const float delay = static_cast<float>(r) * 0.038f;
+            const float dur = 0.30f + static_cast<float>(r) * 0.045f;
+            const float rt = (age - delay) / dur;
+            if (rt <= 0.0f || rt >= 1.0f) continue;
+            const float ease = 1.0f - (1.0f - rt) * (1.0f - rt) * (1.0f - rt);
+            const float rOut = lerp(16.0f * s, maxRingR * (0.82f + 0.09f * static_cast<float>(r)), ease);
+            const float thick = std::max(1.4f, (4.8f - 0.9f * static_cast<float>(r)) * s * (1.0f - 0.65f * rt));
+            const float rAlpha = (1.0f - smoothstep(rt)) * (0.78f - 0.12f * static_cast<float>(r)) * alpha;
+            const Color rCol = (r % 2 == 0) ? dynPrimary : dynSecondary;
+            f.hud.drawRingAA(Vector2{f.cx, titleCenterY}, std::max(0.0f, rOut - thick), rOut, 0.0f, 360.0f,
+                             withAlpha(rCol, rAlpha), 1.4f * s);
+        }
+    }
+
+    // Radial starburst rays (10+ kills, first 0.28 s) flattened vertically so they frame the banner cleanly
+    if (kills >= 10 && age < 0.28f) {
+        const float bt = age / 0.28f;
+        const float bEase = 1.0f - (1.0f - bt) * (1.0f - bt);
+        const float bAlpha = (1.0f - smoothstep(bt)) * 0.72f * alpha;
+        const int rays = (tier >= 13) ? 16 : 12;
+        const float rxBase = 0.42f * baseTitleW;
+        const float ryBase = 14.0f * s;
+        for (int i = 0; i < rays; ++i) {
+            const float ang = STREAK_TAU * (static_cast<float>(i) + 0.5f) / static_cast<float>(rays);
+            const float ca = std::cos(ang), sa = std::sin(ang);
+            const float rayLen = (24.0f + 16.0f * static_cast<float>(i % 2)) * s * (0.45f + 0.75f * bEase);
+            const Vector2 p0{f.cx + ca * (rxBase * (0.70f + 0.35f * bEase)),
+                             titleCenterY + sa * (ryBase * (0.65f + 0.35f * bEase))};
+            const Vector2 p1{p0.x + ca * rayLen * 1.35f, p0.y + sa * std::min(rayLen * 0.52f, maxVertClear * 0.55f)};
+            const Color rayCol = (i % 2 == 0) ? dynPrimary : lighten(dynSecondary, 0.30f);
+            f.hud.drawLineAA(p0, p1, std::max(1.2f, 1.8f * s * (1.0f - 0.5f * bt)), withAlpha(rayCol, bAlpha));
+        }
+    }
+
+    // 3. Horizontal energy slash (0.00 -> 0.22 s): razor-sharp light flash behind the title center
+    if (age < 0.22f) {
+        const float st = age / 0.22f;
+        const float sEase = 1.0f - (1.0f - st) * (1.0f - st) * (1.0f - st);
+        const float sFade = std::pow(1.0f - st, 1.45f) * alpha;
+        const float slashHalfW = (0.5f * baseTitleW + (42.0f + 22.0f * static_cast<float>(style.intensity)) * s) *
+                                 (0.35f + 0.80f * sEase);
+        const float slashHalfH = (4.5f + 2.2f * static_cast<float>(style.intensity)) * s * (1.0f - 0.65f * st);
+        const Color outerSlash = withAlpha(dynSecondary, (0.62f + 0.08f * static_cast<float>(style.intensity)) * sFade);
+        const Color coreSlash = withAlpha(Color{255, 255, 255, 255}, 0.90f * sFade);
+        drawStreakDiamond(f.hud, Vector2{f.cx, titleCenterY}, slashHalfW, slashHalfH, outerSlash);
+        drawStreakDiamond(f.hud, Vector2{f.cx, titleCenterY}, slashHalfW * 0.72f, slashHalfH * 0.42f, coreSlash);
+    }
+
+    // 4. Analytical sparks & diamond shards (0..44 deterministic particles bursting outward along banner)
+    if (style.particles > 0 && age < 0.66f) {
+        const float maxHoriz = 0.5f * baseTitleW + 96.0f * s;
+        const float maxVert = std::min(56.0f * s, maxVertClear * 0.88f);
+        for (int i = 0; i < style.particles; ++i) {
+            const std::uint32_t seed = static_cast<std::uint32_t>(kills * 193 + i * 73 + 17);
+            const float lifeDur = 0.38f + 0.26f * streakHash01(seed + 1u);
+            const float pt = age / lifeDur;
+            if (pt >= 1.0f) continue;
+
+            const float ang = static_cast<float>(i) * 2.3999632f + static_cast<float>(kills) * 0.67f;
+            const float speedFactor = 0.55f + 0.60f * streakHash01(seed + 2u);
+            const float drag = 1.0f - std::exp(-5.4f * pt);
+            const float px = f.cx + std::cos(ang) * (maxHoriz * speedFactor * drag);
+            const float py = titleCenterY + std::sin(ang) * (maxVert * speedFactor * drag) + 10.0f * s * pt * pt;
+            const float pAlpha = (1.0f - smoothstep((pt - 0.35f) / 0.65f)) * alpha;
+            if (pAlpha <= 0.02f) continue;
+
+            const Color pCol = (i % 5 == 0)
+                                   ? Color{255, 252, 236, 255}
+                                   : ((i % 2 == 0) ? dynPrimary : dynSecondary);
+            const float sz = (2.4f + 2.6f * streakHash01(seed + 4u)) * s * (1.0f - 0.45f * pt);
+
+            if (kills >= 5 && (i % 2 == 0)) {
+                // Elongated diamond shard oriented along travel vector
+                const Vector2 dir{std::cos(ang), std::sin(ang) * 0.45f};
+                const float dl = std::max(std::hypot(dir.x, dir.y), 0.001f);
+                const Vector2 fwd{dir.x / dl, dir.y / dl};
+                const Vector2 perp{-fwd.y, fwd.x};
+                const float len = sz * 2.35f;
+                const float wid = sz * 0.72f;
+                const Vector2 nose{px + fwd.x * len, py + fwd.y * len};
+                const Vector2 tail{px - fwd.x * len * 0.7f, py - fwd.y * len * 0.7f};
+                const Vector2 left{px + perp.x * wid, py + perp.y * wid};
+                const Vector2 right{px - perp.x * wid, py - perp.y * wid};
+                f.hud.drawTriangleAA(nose, left, right, withAlpha(pCol, 0.94f * pAlpha));
+                f.hud.drawTriangleAA(tail, right, left, withAlpha(pCol, 0.72f * pAlpha));
+            } else {
+                f.hud.drawCircleAA(Vector2{px, py}, sz * 0.85f, withAlpha(pCol, 0.92f * pAlpha));
+            }
+        }
+    }
+
+    // 5. Animated symmetric chevron wings unfolding over 0.00 -> 0.20 s
+    {
+        const float wt = std::clamp(age / 0.20f, 0.0f, 1.0f);
+        const float wingOpen = 1.0f - (1.0f - wt) * (1.0f - wt) * (1.0f - wt);
+        drawStreakWings(f.hud, f.cx, titleCenterY, 0.5f * baseTitleW, s, style, dynPrimary, dynSecondary, wingOpen,
+                        alpha);
+    }
+
+    // 6. Crackling mini-lightning arcs around the wings (12+ kills, first 0.45 s)
+    if (style.lightning) {
+        drawStreakLightning(f.hud, f.cx, titleCenterY, 0.5f * baseTitleW, s, kills, tier, age, dynSecondary,
+                            style.prismatic, alpha);
+    }
+
+    // 7. Chromatic / neon split-snap (5+ kills, first 0.16 s): colored ghosts snapping inward
+    if (kills >= 5 && age < 0.16f) {
+        const float splitT = 1.0f - smoothstep(age / 0.16f);
+        const float splitOff = (9.0f + 1.3f * static_cast<float>(tier)) * s * splitT;
+        const float splitAlpha = (0.56f + 0.015f * static_cast<float>(tier)) * splitT * alpha;
+        const Color leftGhost = style.prismatic
+                                    ? Color{64, 242, 255, 255}
+                                    : mixColor(Color{62, 228, 255, 255}, dynSecondary, 0.35f);
+        const Color rightGhost = style.prismatic
+                                     ? Color{255, 84, 206, 255}
+                                     : mixColor(Color{255, 72, 118, 255}, dynPrimary, 0.45f);
+        f.hud.textNoShadow(title, titleX - splitOff, titleY, titleSize, withAlpha(leftGhost, splitAlpha));
+        f.hud.textNoShadow(title, titleX + splitOff, titleY, titleSize, withAlpha(rightGhost, splitAlpha));
+    }
+
+    // 8. Main title with crisp outline + high-tier gloss sweep (12+ kills)
+    {
+        // Brief bright impact flash on entry so the slam feels electric
+        const float hitFlash = (age < 0.11f) ? (1.0f - smoothstep(age / 0.11f)) * 0.45f : 0.0f;
+        const Color mainTextCol = lighten(dynPrimary, hitFlash);
+        f.hud.textOutline(title, titleX, titleY, titleSize, withAlpha(mainTextCol, alpha));
+
+        if (tier >= 11) {
+            // Sweeping bright gloss highlight across the title banner (GODLIKE divine gold & 13+ prismatic sheen)
+            const float cycle = std::fmod(age + 0.08f, 1.35f);
+            if (cycle < 0.44f) {
+                const float gt = cycle / 0.44f;
+                const Rectangle titleRect{titleX - 6.0f * s, titleY + 0.08f * titleSize, titleW + 12.0f * s,
+                                          titleSize * 0.84f};
+                const float gx = lerp(titleRect.x - 24.0f * s, titleRect.x + titleRect.width + 24.0f * s, gt);
+                const float gEnv = std::sin(gt * STREAK_PI);
+                const Color glossOuter = style.prismatic
+                                             ? withAlpha(lighten(dynSecondary, 0.45f), 0.24f * gEnv * alpha)
+                                             : withAlpha(Color{255, 242, 180, 255}, 0.24f * gEnv * alpha);
+                const Color glossCore = withAlpha(Color{255, 255, 255, 255}, 0.34f * gEnv * alpha);
+                drawStreakGlossBand(f.hud, titleRect, gx, 38.0f * s, 20.0f * s, glossOuter);
+                drawStreakGlossBand(f.hud, titleRect, gx, 14.0f * s, 20.0f * s, glossCore);
+            }
+        }
+    }
+
+    // 9a. Golden NEW RECORD stamp with analytical 5-point stars (above pips when all-time best is broken)
+    if (showRecord) {
+        const float recAge = f.extras.streakNewRecordSince;
+        const float recFade = std::min(0.45f, 0.25f * recordDur);
+        const float recAlpha =
+            smoothstep(recAge / 0.06f) * (1.0f - smoothstep((recAge - (recordDur - recFade)) / recFade)) * alpha;
+        if (recAlpha > 0.01f) {
+            const float recPop = 1.0f + 0.28f * (1.0f - smoothstep(recAge / 0.18f));
+            const Color goldBright{255, 224, 88, 255};
+            const Color goldRim{255, 198, 48, 255};
+            const std::string recLabel = "NEW RECORD";
+            const float rg = std::max(10.5f, 0.62f * f.smallFont * compact * recPop);
+            const float starR = 4.8f * s * recPop;
+            const float padX = 9.0f * s;
+            const float starGap = 6.0f * s;
+            const float txtW = f.hud.textWidth(recLabel, rg);
+            const float boxW = padX * 2.0f + starR * 4.0f + starGap * 2.0f + txtW;
+            const float boxH = recordH * (0.94f + 0.12f * (recPop - 1.0f));
+            const float bx = f.cx - 0.5f * boxW;
+            const float by = recordY + 0.5f * (recordH - boxH);
+            const float midY = by + 0.5f * boxH;
+
+            f.hud.drawRoundedRectAA(Rectangle{bx - 3.0f * s, by - 2.0f * s, boxW + 6.0f * s, boxH + 4.0f * s}, 0.50f,
+                                    0.0f, withAlpha(goldRim, 0.24f * recAlpha), BLANK);
+            f.hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.48f, std::max(1.1f, 1.35f * s),
+                                    withAlpha(Color{26, 19, 6, 232}, recAlpha), withAlpha(goldBright, 0.96f * recAlpha));
+            drawStreakStar(f.hud, Vector2{bx + padX + starR, midY}, starR, starR * 0.44f,
+                           withAlpha(goldBright, recAlpha));
+            drawStreakStar(f.hud, Vector2{bx + boxW - padX - starR, midY}, starR, starR * 0.44f,
+                           withAlpha(goldBright, recAlpha));
+            f.hud.textOutline(recLabel, f.cx - 0.5f * txtW, midY - 0.5f * rg - 0.4f * s, rg,
+                              withAlpha(Color{255, 246, 204, 255}, recAlpha));
+
+            if (recAge < 0.42f) {
+                const float gt = recAge / 0.42f;
+                const float gx = lerp(bx - 12.0f * s, bx + boxW + 12.0f * s, gt);
+                drawStreakGlossBand(f.hud, Rectangle{bx + 1.0f, by + 1.0f, boxW - 2.0f, boxH - 2.0f}, gx, 22.0f * s,
+                                    10.0f * s, withAlpha(Color{255, 252, 226, 255}, 0.42f * std::sin(gt * STREAK_PI) * recAlpha));
+            }
+        }
+    }
+
+    // 9b. Analytical kill-pips (2-9 kills) or 6-milestone rank bar (10+ kills)
+    drawStreakPips(f.hud, f.cx, pipY, pipH, s, kills, age, dynPrimary, dynSecondary, alpha);
+
+    // 9c. Compact glowing multiplier chip (x2..x25+) with "streak" or "profile_head_crown" icon
+    {
+        const float chipPop = 1.0f + 0.24f * (1.0f - smoothstep(age / 0.15f));
+        const std::string chipText = "\xC3\x97" + std::to_string(kills);
+        const char* chipIcon = style.crownEmblem ? "profile_head_crown" : "streak";
+        const float cg = std::max(12.0f, 0.74f * f.smallFont * compact * chipPop);
+        const float icoH = std::round((style.crownEmblem ? 15.0f : 14.0f) * s * chipPop);
+        const float icoW = f.ico.width(chipIcon, icoH);
+        const float txtW = f.hud.textWidth(chipText, cg);
+        const float padX = 10.0f * s;
+        const float gap = 5.0f * s;
+        const float pillW = padX * 2.0f + icoW + gap + txtW;
+        const float pillH = chipH * (0.94f + 0.12f * (chipPop - 1.0f));
+        const float px = f.cx - 0.5f * pillW;
+        const float py = chipY + 0.5f * (chipH - pillH);
+
+        // Soft outer halo behind the multiplier chip
+        f.hud.drawRoundedRectAA(Rectangle{px - 3.0f * s, py - 2.5f * s, pillW + 6.0f * s, pillH + 5.0f * s}, 0.48f,
+                                0.0f, withAlpha(dynPrimary, (0.18f + 0.04f * static_cast<float>(style.intensity)) * alpha),
+                                BLANK);
+        const Color chipFill = withAlpha(Color{11, 15, 22, 228}, alpha);
+        const Color chipBorder = withAlpha(style.crownEmblem ? lighten(dynSecondary, 0.22f) : dynPrimary, 0.92f * alpha);
+        f.hud.drawRoundedRectAA(Rectangle{px, py, pillW, pillH}, 0.46f, std::max(1.2f, 1.5f * s), chipFill, chipBorder);
+
+        const float ix = px + padX;
+        const Color icoCol = style.crownEmblem ? Color{255, 218, 76, 255} : dynPrimary;
+        f.ico.drawWithShadow(chipIcon, ix, py + 0.5f * (pillH - icoH), icoH, withAlpha(icoCol, alpha));
+        f.hud.textOutline(chipText, ix + icoW + gap, py + 0.5f * (pillH - cg) - 0.5f * s, cg,
+                          withAlpha(style.crownEmblem ? Color{255, 248, 214, 255} : WHITE_COL, alpha));
+
+        if (style.crownEmblem) {
+            const float pipR = std::max(2.0f, 2.6f * s);
+            const Color pipCol = withAlpha(dynSecondary, 0.95f * alpha);
+            drawStreakDiamond(f.hud, Vector2{px - 6.0f * s, py + 0.5f * pillH}, pipR * 1.25f, pipR, pipCol);
+            drawStreakDiamond(f.hud, Vector2{px + pillW + 6.0f * s, py + 0.5f * pillH}, pipR * 1.25f, pipR, pipCol);
+        }
+    }
+
+    // 10. Glowing combo countdown bar directly beneath the title (+ CLUTCH SAVE flash & tag)
+    if (showBar) {
+        const float remaining = std::clamp(1.0f - age / window, 0.0f, 1.0f);
+        const float remSec = std::max(0.0f, window - age);
+        const float urgentWindow = std::min(0.65f, 0.30f * window);
+        const bool urgent = (remSec < urgentWindow && remSec > 0.0f);
+        const float urgPulse = urgent ? (0.5f + 0.5f * std::sin(static_cast<float>(f.gameTime) * 18.0f + age * 14.0f)) : 0.0f;
+        const float resetFlash = (age < 0.22f) ? (1.0f - smoothstep(age / 0.22f)) : 0.0f;
+        const float clutchAge = f.extras.streakClutchSince;
+        const float clutchFlash =
+            (showClutch && clutchAge < 0.45f) ? (1.0f - smoothstep(clutchAge / 0.45f)) : 0.0f;
+
+        const float barW = std::clamp(baseTitleW * 0.86f, 172.0f * s, 326.0f * s);
+        const float barX = f.cx - 0.5f * barW;
+
+        // Subtle outer glow (boosted on reset flash, final urgency pulse, and CLUTCH SAVE)
+        const float glowStrength = (0.14f + 0.24f * resetFlash + 0.20f * urgPulse + 0.34f * clutchFlash) * alpha;
+        const Color glowCol = clutchFlash > 0.02f
+                                  ? mixColor(dynPrimary, Color{255, 240, 160, 255}, clutchFlash)
+                                  : (urgent ? lighten(dynPrimary, 0.25f) : dynPrimary);
+        f.hud.drawRoundedRectAA(Rectangle{barX - 3.5f * s, barY - 3.0f * s, barW + 7.0f * s, barH + 6.0f * s}, 0.50f,
+                                0.0f, withAlpha(glowCol, glowStrength), BLANK);
+
+        // Dark tactical track + crisp subtle rim
+        const Color rimCol = clutchFlash > 0.02f ? Color{255, 238, 154, 255} : dynPrimary;
+        f.hud.drawRoundedRectAA(Rectangle{barX, barY, barW, barH}, 0.45f, std::max(1.0f, 1.1f * s),
+                                withAlpha(Color{10, 14, 20, 215}, alpha),
+                                withAlpha(rimCol, (0.45f + 0.35f * resetFlash + 0.25f * urgPulse + 0.35f * clutchFlash) * alpha));
+
+        const float innerPad = std::max(1.0f, 1.1f * s);
+        const float fillMaxW = std::max(0.0f, barW - 2.0f * innerPad);
+        const float fillW = fillMaxW * remaining;
+        const float fillH = std::max(2.0f, barH - 2.0f * innerPad);
+        if (fillW > 0.5f) {
+            Color fillCol = dynPrimary;
+            if (urgent) fillCol = mixColor(dynPrimary, Color{255, 240, 175, 255}, 0.30f + 0.35f * urgPulse);
+            fillCol = lighten(fillCol, std::clamp(0.55f * resetFlash + 0.65f * clutchFlash, 0.0f, 0.85f));
+            const Rectangle fillRect{barX + innerPad, barY + innerPad, fillW, fillH};
+            f.hud.drawRoundedRectAA(fillRect, 0.40f, 0.0f, withAlpha(fillCol, 0.96f * alpha), BLANK);
+            // Crisp specular top highlight along the filled strip
+            DrawRectangleRec(Rectangle{fillRect.x, fillRect.y, fillRect.width, std::max(1.0f, 0.34f * fillH)},
+                             withAlpha(Color{255, 255, 255, 255}, (0.42f + 0.40f * resetFlash + 0.35f * clutchFlash) * alpha));
+
+            // Glowing leading edge pip
+            const Vector2 tip{fillRect.x + fillRect.width, barY + 0.5f * barH};
+            const float tipR = (2.8f + 1.4f * resetFlash + 1.1f * urgPulse + 1.4f * clutchFlash) * s;
+            f.hud.drawCircleAA(tip, tipR * 1.75f, withAlpha(dynSecondary, (0.36f + 0.30f * urgPulse + 0.30f * clutchFlash) * alpha));
+            f.hud.drawCircleAA(tip, tipR, withAlpha(Color{255, 255, 255, 255}, 0.95f * alpha));
+        }
+
+        // Subtle tactical quarter tick marks along the track
+        for (int q = 1; q <= 3; ++q) {
+            const float tx = barX + barW * (0.25f * static_cast<float>(q));
+            DrawRectangleRec(Rectangle{tx, barY + innerPad, std::max(1.0f, 1.0f * s), fillH},
+                             withAlpha(Color{8, 11, 16, 125}, alpha));
+        }
+
+        // CLUTCH SAVE bright white-gold energy sweep across the entire combo bar (first 0.45 s) + compact tag beside bar
+        if (showClutch) {
+            if (clutchAge < 0.45f) {
+                const float ct = clutchAge / 0.45f;
+                const float gx = lerp(barX - 18.0f * s, barX + barW + 18.0f * s, ct);
+                const float env = std::sin(ct * STREAK_PI);
+                const Rectangle barClip{barX + innerPad, barY, std::max(2.0f, barW - 2.0f * innerPad), barH};
+                drawStreakGlossBand(f.hud, barClip, gx, 48.0f * s, 14.0f * s,
+                                    withAlpha(Color{255, 232, 122, 255}, 0.72f * env * alpha));
+                drawStreakGlossBand(f.hud, barClip, gx, 18.0f * s, 14.0f * s,
+                                    withAlpha(Color{255, 255, 255, 255}, 0.95f * env * alpha));
+            }
+            const float tagAlpha = smoothstep(clutchAge / 0.06f) * (1.0f - smoothstep((clutchAge - 0.95f) / 0.40f)) * alpha;
+            if (tagAlpha > 0.01f) {
+                const float tagPop = 1.0f + 0.18f * (1.0f - smoothstep(clutchAge / 0.14f));
+                const float slide = smoothstep(clutchAge / 0.14f);
+                const std::string tagTxt = "CLUTCH SAVE";
+                const float tg = std::max(10.0f, 0.58f * f.smallFont * compact * tagPop);
+                const float dR = 3.2f * s;
+                const float padX = 7.0f * s;
+                const float tagW = padX * 2.0f + dR * 2.0f + 5.0f * s + f.hud.textWidth(tagTxt, tg);
+                const float tagH = std::max(15.0f * s, tg + 5.5f * s);
+                const float tagX = std::min(barX + barW + lerp(2.0f * s, 10.0f * s, slide),
+                                            static_cast<float>(f.width) - 16.0f * s - tagW);
+                const float tagY = barY + 0.5f * (barH - tagH);
+                const Color goldEdge{255, 228, 118, 255};
+                f.hud.drawRoundedRectAA(Rectangle{tagX - 2.0f * s, tagY - 1.5f * s, tagW + 4.0f * s, tagH + 3.0f * s},
+                                        0.44f, 0.0f, withAlpha(goldEdge, 0.22f * tagAlpha), BLANK);
+                f.hud.drawRoundedRectAA(Rectangle{tagX, tagY, tagW, tagH}, 0.42f, std::max(1.0f, 1.2f * s),
+                                        withAlpha(Color{24, 19, 8, 228}, tagAlpha), withAlpha(goldEdge, 0.94f * tagAlpha));
+                drawStreakDiamond(f.hud, Vector2{tagX + padX + dR, tagY + 0.5f * tagH}, dR * 1.1f, dR * 1.15f,
+                                  withAlpha(Color{255, 242, 168, 255}, tagAlpha));
+                f.hud.textOutline(tagTxt, tagX + padX + dR * 2.0f + 5.0f * s, tagY + 0.5f * (tagH - tg) - 0.3f * s, tg,
+                                  withAlpha(Color{255, 248, 210, 255}, tagAlpha));
+            }
+        }
+    }
+
+    // 11. Clean +XP & cumulative CHAIN XP readout below the countdown bar with subtle entry pop
+    if (showXp) {
+        const float xpPop = 1.0f + 0.20f * (1.0f - smoothstep(age / 0.14f));
+        const float gSingle = xpFont * xpPop;
+        const float gChain = 0.86f * xpFont * (1.0f + 0.10f * (xpPop - 1.0f));
+        const float wSingle = f.hud.textWidth(xpSingleText, gSingle);
+        const float wChain = showChainXp ? f.hud.textWidth(xpChainText, gChain) : 0.0f;
+        const float x0 = f.cx - 0.5f * (wSingle + wChain);
+        const Color xpCol = (tier >= 11) ? Color{255, 232, 128, 255} : f.yellow;
+        f.hud.textOutline(xpSingleText, x0, xpY - 0.5f * (gSingle - xpFont), gSingle, withAlpha(xpCol, alpha));
+        if (showChainXp) {
+            const Color chainCol = lighten(dynSecondary, 0.50f);
+            f.hud.textOutline(xpChainText, x0 + wSingle, xpY + 0.5f * (xpFont - gChain) + 0.5f * s, gChain,
+                              withAlpha(chainCol, 0.95f * alpha));
+        }
+    }
+
     f.hud.occupyTopUntil(bottom + 4.0f * f.m);
 }
 
@@ -1916,6 +2863,15 @@ void drawSandboxHint(const HudFrame& f) {
 }
 
 } // namespace
+
+Color streakAccentColor(int kills, double gameTime, Color yellow) {
+    const int tier = streakTier(kills);
+    if (tier <= 0) return WHITE_COL;
+    if (tier >= 12) {
+        return streakPrismaticColor(tier, static_cast<float>(gameTime) * 0.95f, false);
+    }
+    return streakColor(kills, yellow);
+}
 
 void drawOverdriveDuelTopRight(const HudFrame& f) {
     if (f.isRange || f.s.overdrive.evacActive || f.extras.scoreboardOpen || !f.s.overdrive.duelActive) return;

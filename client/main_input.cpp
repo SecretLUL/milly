@@ -2,6 +2,7 @@
 // crouching, and sprinting; plus live mouse look per frame.
 #include "client/main_internal.h"
 
+#include "client/aim_math.h"
 #include "client/hud_extras.h"
 #include "client/keys.h"
 #include "client/raw_mouse.h"
@@ -201,28 +202,20 @@ void updateLook(AppState& a, double runtime) {
                                         ps.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
                 if (customZoom) {
                     const float customAdsFov = ps.mortarAiming ? 0.78f : 0.84f;
-                    const float ease = aimRatio * aimRatio * (3.0f - 2.0f * aimRatio);
-                    const float baseFov = degToRad(verticalFov(a.settings.fov, a.aspectRatio));
-                    const float zoomNow = std::pow(customAdsFov, ease);
-                    const float curFov = std::clamp(baseFov * zoomNow, 0.03f, 2.9f);
-                    const float fovScale = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * baseFov), 0.01f);
+                    const float ease = adsZoomEase(aimRatio);
+                    const float zoomNow = adsOpticalZoomRatio(customAdsFov, aimRatio);
+                    const float fovScale = monitorDistanceSensitivityScale(
+                        a.settings.fov, a.aspectRatio, zoomNow, a.settings.adsMonitorCoeff);
                     sens *= fovScale * lerp(1.0f, a.settings.adsSensitivity, ease);
-                } else if (a.world->weapon()) {
+                } else if (a.world->weapon() && !ps.knifeEquipped && !ps.ksAirstrike.napalmAiming) {
                     const WeaponValues& wv = *a.world->weapon();
-                    const float zoomFactor = a.settings.zoomFactor(wv.zoom);
-                    if (wv.optic == OpticKind::Scope || wv.optic == OpticKind::Thermal) {
-                        // Zoom-matched sensitivity (focal length ratio tan(curFov/2) / tan(hipFov/2)).
-                        const float ease = aimRatio * aimRatio * (3.0f - 2.0f * aimRatio);
-                        const float baseFov = degToRad(verticalFov(a.settings.fov, a.aspectRatio));
-                        const float zoomNow = std::pow(std::clamp(wv.adsFov, 0.05f, 1.0f), ease);
-                        const float curFov = std::clamp(baseFov * zoomNow, 0.03f, 2.9f);
-                        const float fovScale = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * baseFov), 0.01f);
-                        const float adsTotal = a.settings.adsSensitivity * zoomFactor;
-                        sens *= fovScale * lerp(1.0f, adsTotal, ease);
-                    } else {
-                        const float adsFactor = wv.adsSensitivity * a.settings.adsSensitivity * zoomFactor;
-                        sens *= lerp(1.0f, adsFactor, aimRatio);
-                    }
+                    // Unified Monitor Distance Vertical (Uniform Soldier Aiming) across all sights and scopes.
+                    const float ease = adsZoomEase(aimRatio);
+                    const float zoomNow = adsOpticalZoomRatio(wv.adsFov, aimRatio);
+                    const float fovScale = monitorDistanceSensitivityScale(
+                        a.settings.fov, a.aspectRatio, zoomNow, a.settings.adsMonitorCoeff);
+                    const float adsTotal = a.settings.adsSensitivity * a.settings.zoomFactor(wv.zoom);
+                    sens *= fovScale * lerp(1.0f, adsTotal, ease);
                 }
             }
             const float yDir = a.settings.invertMouse ? -1.0f : 1.0f;

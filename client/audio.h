@@ -299,11 +299,17 @@ enum class SoundId {
     ShotBrowning725Suppressed, // derived from ShotBrowning725
     ShotKar98k,           // Kar98k: crisp, high-velocity 7.92x57mm Mauser bolt-action rifle crack
     ShotKar98kSuppressed, // derived from ShotKar98k
+    // --- Escalating kill-streak dopamine stingers (procedurally synthesized) ---
+    StreakTierMid,        // 6-9 kills: sub-bass drop + fifth-chord shimmer + metallic attack
+    StreakTierHigh,       // 10-14 kills: 30ms pre-whoosh + bass impact + heroic major-triad fanfare + electric sparkle
+    StreakTierMythic,     // 15+ kills: 30ms pre-whoosh + full chord burst + crystal-bell cascade + deep chest sub-boom
     COUNT,
 };
 
-// Pitch of the streak sound: rises by one whole tone per tier (double kill = 1), capped from tier 6 onward.
+// Pitch of the streak chime: rises musically across all 15 streak tiers with a controlled cap (~1.78x).
 float streakPitch(int kills);
+// Optional layered stinger for higher streak tiers (SoundId::COUNT for < 6 kills).
+SoundId streakLayerSound(int kills);
 
 struct AudioStatus {
     bool running = false;

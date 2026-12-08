@@ -381,8 +381,16 @@ std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
     const bool rpg = w.weaponClass == WeaponClass::Rpg;
     const bool flame = w.weaponClass == WeaponClass::Flamethrower;
     const bool launcher = w.weaponClass == WeaponClass::GrenadeLauncher || w.isProjectile;
+    const bool browning725 = w.weaponClass == WeaponClass::Browning725;
     add("Damage", "", w.damage * static_cast<float>(std::max(w.pellets, 1)), 0.0f,
-        rpg ? 1500.0f : (w.doubleSalvo ? 460.0f : ((shotgun || launcher) ? 260.0f : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f)))), true, 0);
+        rpg ? 1500.0f
+            : (w.doubleSalvo
+                   ? 700.0f
+                   : (browning725
+                          ? 400.0f
+                          : ((shotgun || launcher) ? 260.0f
+                                                   : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f))))),
+        true, 0);
     add("Fire Rate", "/min", w.akimbo ? 2.0f * w.fireRate : w.fireRate,
         (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
         (shotgun || sniper || launcher) ? 450.0f

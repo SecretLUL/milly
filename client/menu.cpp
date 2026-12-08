@@ -187,6 +187,26 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
             ImGui::TextDisabled("—");
         }
     };
+    auto rowStreak = [&](const char* title, const char* id, int kills, bool hasOld) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(title);
+        ImGui::TableNextColumn();
+        if (ImGui::Button((std::string("New##n_") + id).c_str(), ImVec2(95.0f, 0.0f))) {
+            audio.play(SoundId::Streak, nullptr, 1.0f, streakPitch(kills));
+            const SoundId layer = streakLayerSound(kills);
+            if (layer != SoundId::COUNT) audio.play(layer, nullptr, 1.0f, 1.0f);
+        }
+        ImGui::TableNextColumn();
+        if (hasOld) {
+            if (ImGui::Button((std::string("Old##a_") + id).c_str(), ImVec2(95.0f, 0.0f))) {
+                audio.play(SoundId::LegacyStreak, nullptr, 1.0f, streakPitch(kills));
+            }
+        } else {
+            ImGui::TextDisabled("—");
+        }
+    };
 
     if (ImGui::BeginTabBar("SoundPreviewTabs")) {
         if (ImGui::BeginTabItem(T("sound_preview.hits_kills_dopamine", "Hits & Kills (Dopamine)"))) {
@@ -201,15 +221,45 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
                     rowNewOld("Headshot hit", "head", SoundId::Headshot, SoundId::LegacyHeadshot);
                     rowNewOld("Normal kill", "kill", SoundId::Kill, SoundId::LegacyKill);
                     rowNewOld("Headshot kill", "hskill", SoundId::HeadshotKill, SoundId::LegacyHeadshotKill);
-                    rowNewOld("Streak: Double Kill (2x)", "s2", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(2));
-                    rowNewOld("Streak: Triple Kill (3x)", "s3", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(3));
-                    rowNewOld("Streak: Quad Kill (4x)", "s4", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(4));
-                    rowNewOld("Streak: Rampage (5x)", "s5", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(5));
-                    rowNewOld("Streak: Unstoppable (6x+)", "s6", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(6));
+                    rowStreak("Streak: Double Kill (2x)", "s2", 2, true);
+                    rowStreak("Streak: Triple Kill (3x)", "s3", 3, true);
+                    rowStreak("Streak: Quad Kill (4x)", "s4", 4, true);
+                    rowStreak("Streak: Rampage (5x)", "s5", 5, true);
+                    rowStreak("Streak: Unstoppable (6x) [Mid Stinger]", "s6", 6, true);
+                    rowStreak("Streak: Dominating (7x) [Mid Stinger]", "s7", 7, false);
+                    rowStreak("Streak: Mega Kill (8x) [Mid Stinger]", "s8", 8, false);
+                    rowStreak("Streak: Ultra Kill (9x) [Mid Stinger]", "s9", 9, false);
+                    rowStreak("Streak: Monster Kill (10x) [High Stinger]", "s10", 10, false);
+                    rowStreak("Streak: Ludicrous (11x) [High Stinger]", "s11", 11, false);
+                    rowStreak("Streak: Godlike (12x) [High Stinger]", "s12", 12, false);
+                    rowStreak("Streak: Beyond Godlike (13x) [High Stinger]", "s13", 13, false);
+                    rowStreak("Streak: Extinction (15x) [Mythic Stinger]", "s15", 15, false);
+                    rowStreak("Streak: Apocalypse (20x) [Mythic Stinger]", "s20", 20, false);
+                    rowStreak("Streak: Ascended (25x+) [Mythic Stinger]", "s25", 25, false);
                     rowNewOld("Medal", "med", SoundId::Medal, SoundId::LegacyMedal);
                     rowNewOld("Level-up fanfare", "lvl", SoundId::LevelUp, SoundId::WaveEnd);
                     rowNewOld("Heartbeat (low health)", "heart", SoundId::Heartbeat, SoundId::LegacyHeartbeat);
                     ImGui::EndTable();
+                }
+                ImGui::Spacing();
+                ImGui::SeparatorText("Kill-Streak Layers & Multi-Kill Rollup");
+                if (ImGui::Button("Mid Stinger (6-9x)")) audio.play(SoundId::StreakTierMid);
+                ImGui::SameLine();
+                if (ImGui::Button("High Stinger (10-14x)")) audio.play(SoundId::StreakTierHigh);
+                ImGui::SameLine();
+                if (ImGui::Button("Mythic Stinger (15x+)")) audio.play(SoundId::StreakTierMythic);
+                ImGui::SameLine();
+                if (ImGui::Button("Rollup (2x -> 10x)")) {
+                    audio.play(SoundId::Streak, nullptr, 0.82f, streakPitch(2), 0.0f);
+                    audio.play(SoundId::Streak, nullptr, 0.91f, streakPitch(6), 0.048f);
+                    audio.play(SoundId::Streak, nullptr, 1.0f, streakPitch(10), 0.096f);
+                    audio.play(SoundId::StreakTierHigh, nullptr, 1.0f, 1.0f, 0.096f);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("New Record Chime")) {
+                    audio.play(SoundId::Streak, nullptr, 1.0f, streakPitch(12), 0.0f);
+                    audio.play(SoundId::StreakTierHigh, nullptr, 1.0f, 1.0f, 0.0f);
+                    audio.play(SoundId::Medal, nullptr, 0.85f, 1.33f, 0.110f);
                 }
             }
             ImGui::EndChild();

@@ -72,12 +72,22 @@ grenade_launcher_reserve = 3
 buckshot_reserve       = 12
 
 [streaks]
-window         = 3.0
-xp_double       = 25
-xp_triple     = 50
-xp_quad     = 75
-xp_rampage      = 100
-xp_unstoppable = 25
+window            = 2.5
+xp_double         = 25
+xp_triple         = 50
+xp_quad           = 75
+xp_rampage        = 100
+xp_unstoppable    = 125
+xp_dominating     = 150
+xp_mega_kill      = 175
+xp_ultra_kill     = 200
+xp_monster_kill   = 250
+xp_ludicrous      = 275
+xp_godlike        = 300
+xp_beyond_godlike = 325
+xp_extinction     = 375
+xp_apocalypse     = 450
+xp_ascended       = 500
 
 [medals]
 long_shot_min          = 50.0

@@ -322,7 +322,8 @@ enum class MedalTier : std::uint8_t { Bronze = 0, Silver = 1, Gold = 2 };
 const char* medalName(Medal m);
 const char* medalId(Medal m);
 MedalTier medalTier(Medal m);
-// Streak name: 2 = Double Kill, 3 = Triple Kill, 4 = Quad Kill, 5 = Rampage, 6+ = Unstoppable.
+// Multi-kill streak tier (0 for < 2 kills, 1..15 for Double Kill through Ascended) and English name.
+int streakTier(int kills);
 const char* streakName(int kills);
 const char* enemyTypeName(EnemyType type);
 const char* downedCauseName(DownedCause cause);
@@ -748,7 +749,7 @@ struct HudState {
     // --- Kill feed & awards ---
     std::vector<KillFeedEntry> killFeed;      // at most 5 lines, 5 s each
     std::vector<AwardPopup> awards;       // recent streaks and medals
-    int streak = 0;                        // consecutive kills (within 3 s of each other)
+    int streak = 0;                        // consecutive kills (within 2.5 s of each other)
     int bestStreak = 0;                    // longest streak this round
     std::array<int, MEDAL_COUNT> medals{}; // medals this round, per kind
     // --- Summary & statistics counters (not in core checksum) ---

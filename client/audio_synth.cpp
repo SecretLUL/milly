@@ -180,6 +180,286 @@ SoundBuffer generateSound(SoundId sound) {
                                        : 0.0;
             return 0.42 * (a + b);
         });
+    case SoundId::StreakTierMid: {
+        // 6-9 kills: punchy sub-bass drop (65 -> 38 Hz) + bright fifth-chord shimmer + crisp metallic attack.
+        SoundBuffer buf;
+        constexpr double DURATION = 0.62;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+
+        Bandpass bpMetal(3600.0, 1.8);
+        NoiseGen midRng{0x57E4C11Du};
+        double subPhase = 0.0;
+        float peak = 0.0f;
+
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double attack = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double release = (DURATION - t) < 0.045 ? (DURATION - t) / 0.045 : 1.0;
+
+            // 1. Punchy sub-bass drop (65 Hz -> 38 Hz, phase-integrated)
+            const double subHz = 38.0 + 27.0 * std::exp(-t * 11.0);
+            subPhase += subHz / RATE;
+            const double subEnv = std::exp(-t * 6.0);
+            const double sub = subEnv * (0.98 * std::sin(TWO_PI * subPhase) + 0.24 * std::sin(TWO_PI * 2.0 * subPhase));
+
+            // 2. Crisp metallic attack transient (0..90 ms)
+            const double snapNoise = std::exp(-t * 145.0) * 0.72 * bpMetal.process(midRng.next());
+            const double steelPing = std::exp(-t * 36.0) * (0.34 * sine(1760.0, t) + 0.24 * sine(2637.02, t) +
+                                                            0.16 * sine(3951.07, t) + 0.10 * sine(5274.04, t));
+
+            // 3. Bright fifth-chord shimmer (A4 + E5 + A5 + E6 with subtle chorus beating)
+            const double bloom = 1.0 - std::exp(-t * 48.0);
+            const double shimmerMod = 1.0 + 0.07 * sine(7.5, t);
+            const double chordEnv = bloom * std::exp(-t * 4.6) * shimmerMod;
+            const double fifthChord =
+                0.34 * (sine(440.0, t) + 0.55 * sine(441.6, t)) +
+                0.30 * (sine(659.25, t) + 0.55 * sine(657.4, t)) +
+                0.24 * (sine(880.0, t) + 0.45 * sine(882.4, t)) +
+                0.15 * sine(1318.51, t);
+
+            const double sum = 0.82 * sub + snapNoise + steelPing + 0.62 * chordEnv * fifthChord;
+            const float val = static_cast<float>(std::tanh(1.22 * sum) * attack * release);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            const float scale = 0.89f / peak;
+            for (float& w : buf.data) w *= scale;
+        }
+        return buf;
+    }
+    case SoundId::StreakTierHigh: {
+        // 10-14 kills: 30 ms pre-impact whoosh -> strong bass impact + ascending heroic major-triad fanfare
+        // (warm synth-brass + glassy overtones) + fine electric sparkle.
+        SoundBuffer buf;
+        constexpr double IMPACT_T = 0.030;
+        constexpr double DURATION = 0.89;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+
+        Bandpass bpWhooshLo(1200.0, 1.4);
+        Bandpass bpWhooshHi(4600.0, 1.6);
+        Bandpass bpSpark(5200.0, 2.2);
+        NoiseGen highRng{0x57E4C22Eu};
+        double whooshPhase = 0.0;
+        double subPhase = 0.0;
+        double chestPhase = 0.0;
+        double brassLp = 0.0;
+        float peak = 0.0f;
+
+        auto warmBrass = [&](double hz, double u) {
+            const double f2 = hz * 1.0035;
+            return 0.58 * (sine(hz, u) + 0.72 * sine(f2, u)) +
+                   0.30 * (sine(hz * 2.0, u) + 0.60 * sine(f2 * 2.0, u)) +
+                   0.16 * sine(hz * 3.0, u) +
+                   0.07 * sine(hz * 4.0, u);
+        };
+
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double attack = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double release = (DURATION - t) < 0.060 ? (DURATION - t) / 0.060 : 1.0;
+            const double r = highRng.next();
+
+            // 0. Crisp 30 ms pre-impact whoosh (tight upward filtered noise + subtle rising sweep)
+            double whoosh = 0.0;
+            if (t < IMPACT_T + 0.018) {
+                const double w = std::clamp(t / IMPACT_T, 0.0, 1.0);
+                const double env =
+                    t < IMPACT_T ? std::pow(w, 1.85) : std::exp(-(t - IMPACT_T) * 220.0);
+                const double nLo = bpWhooshLo.process(r);
+                const double nHi = bpWhooshHi.process(r);
+                const double sweepNoise = (1.0 - w) * nLo + w * nHi;
+                const double whooshHz = 280.0 + 960.0 * w * w;
+                whooshPhase += whooshHz / RATE;
+                whoosh = env * (0.48 * sweepNoise + 0.22 * std::sin(TWO_PI * whooshPhase));
+            }
+
+            double impactSum = 0.0;
+            if (t >= IMPACT_T) {
+                const double ti = t - IMPACT_T;
+                const double impAtk = ti < 0.0012 ? ti / 0.0012 : 1.0;
+
+                // 1. Strong bass impact (78 -> 36 Hz sub + 156 -> 92 Hz chest knock)
+                const double subHz = 36.0 + 42.0 * std::exp(-ti * 13.0);
+                subPhase += subHz / RATE;
+                const double chestHz = 92.0 + 64.0 * std::exp(-ti * 28.0);
+                chestPhase += chestHz / RATE;
+                const double bass =
+                    0.96 * std::exp(-ti * 5.2) *
+                        (std::sin(TWO_PI * subPhase) + 0.28 * std::sin(TWO_PI * 2.0 * subPhase)) +
+                    0.42 * std::exp(-ti * 20.0) * std::sin(TWO_PI * chestPhase);
+
+                // 2. Ascending heroic A-major triad fanfare (warm synth-brass + glassy overtones)
+                double rawBrass = 0.0;
+                double glass = 0.0;
+                // Step 1 (0.000 s): A3 + E4 + A4 foundation
+                {
+                    const double env = (1.0 - std::exp(-ti * 55.0)) * std::exp(-ti * 3.6);
+                    rawBrass += env * (0.28 * warmBrass(220.0, ti) + 0.24 * warmBrass(329.63, ti) +
+                                       0.30 * warmBrass(440.0, ti));
+                }
+                // Step 2 (0.055 s): C#5 + E5 heroic major third lift
+                if (ti >= 0.055) {
+                    const double u = ti - 0.055;
+                    const double env = (1.0 - std::exp(-u * 60.0)) * std::exp(-u * 3.4);
+                    rawBrass += env * (0.34 * warmBrass(554.37, u) + 0.26 * warmBrass(659.25, u));
+                    glass += env * 0.22 * (sine(1108.73, u) + 0.48 * sine(1663.10, u));
+                }
+                // Step 3 (0.115 s): A5 + E6 triumphant apex
+                if (ti >= 0.115) {
+                    const double u = ti - 0.115;
+                    const double env = (1.0 - std::exp(-u * 52.0)) * std::exp(-u * 3.1);
+                    rawBrass += env * (0.38 * warmBrass(880.0, u) + 0.20 * warmBrass(1318.51, u));
+                    glass += env * 0.28 * (sine(1760.0, u) + 0.55 * sine(2637.02, u) + 0.22 * sine(3520.0, u));
+                }
+                // Smooth one-pole warmth filter on synth brass (~4.2 kHz cutoff)
+                brassLp += 0.42 * (rawBrass - brassLp);
+
+                // 3. Fine electric sparkle (bandpassed air fizz + staggered crystalline glints)
+                const double sparkNoise =
+                    bpSpark.process(r) *
+                    (0.36 * std::exp(-ti * 22.0) +
+                     (std::fabs(r) > 0.965 && ti > 0.05 && ti < 0.58 ? 0.55 * std::exp(-ti * 2.5) : 0.0));
+                auto glint = [&](double start, double hz, double gain) {
+                    const double u = ti - start;
+                    if (u < 0.0) return 0.0;
+                    return gain * (1.0 - std::exp(-u * 300.0)) * std::exp(-u * 26.0) *
+                           (sine(hz, u) + 0.45 * sine(hz * 1.5, u));
+                };
+                const double sparkle = sparkNoise +
+                                       glint(0.060, 2637.02, 0.16) +
+                                       glint(0.125, 3520.00, 0.20) +
+                                       glint(0.195, 4434.92, 0.18) +
+                                       glint(0.275, 5274.04, 0.14);
+
+                impactSum = impAtk * (0.78 * bass + 0.58 * brassLp + 0.42 * glass + 0.45 * sparkle);
+            }
+
+            const double sum = whoosh + impactSum;
+            const float val = static_cast<float>(std::tanh(1.26 * sum) * attack * release);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            const float scale = 0.91f / peak;
+            for (float& w : buf.data) w *= scale;
+        }
+        return buf;
+    }
+    case SoundId::StreakTierMythic: {
+        // 15+ kills: 30 ms pre-impact whoosh -> euphoric full chord burst (octave + fifth + major-9th swell)
+        // + sparkling crystal-bell cascade + deep chest sub-boom.
+        SoundBuffer buf;
+        constexpr double IMPACT_T = 0.030;
+        constexpr double DURATION = 1.21;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+
+        Bandpass bpWhooshLo(1050.0, 1.3);
+        Bandpass bpWhooshHi(5200.0, 1.6);
+        Bandpass bpAir(6200.0, 1.8);
+        Bandpass bpCrack(2600.0, 1.5);
+        NoiseGen mythRng{0x57E4C33Fu};
+        double whooshPhase = 0.0;
+        double subPhase = 0.0;
+        double chordLp = 0.0;
+        float peak = 0.0f;
+
+        auto richTone = [&](double hz, double sec) {
+            const double fDet = hz * 1.0038;
+            return 0.56 * (sine(hz, sec) + 0.78 * sine(fDet, sec)) +
+                   0.24 * sine(hz * 2.0, sec) +
+                   0.10 * sine(hz * 3.0, sec);
+        };
+
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double attack = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double release = (DURATION - t) < 0.095 ? (DURATION - t) / 0.095 : 1.0;
+            const double r = mythRng.next();
+
+            // 0. Crisp 30 ms pre-impact whoosh (tight upward filtered intake + mythic rising sweep)
+            double whoosh = 0.0;
+            if (t < IMPACT_T + 0.020) {
+                const double w = std::clamp(t / IMPACT_T, 0.0, 1.0);
+                const double env =
+                    t < IMPACT_T ? std::pow(w, 1.80) : std::exp(-(t - IMPACT_T) * 200.0);
+                const double nLo = bpWhooshLo.process(r);
+                const double nHi = bpWhooshHi.process(r);
+                const double sweepNoise = (1.0 - w) * nLo + w * nHi;
+                const double whooshHz = 220.0 + 1180.0 * w * w;
+                whooshPhase += whooshHz / RATE;
+                whoosh = env * (0.52 * sweepNoise +
+                                0.24 * std::sin(TWO_PI * whooshPhase) +
+                                0.10 * std::sin(TWO_PI * 1.5 * whooshPhase));
+            }
+
+            double impactSum = 0.0;
+            if (t >= IMPACT_T) {
+                const double ti = t - IMPACT_T;
+                const double impAtk = ti < 0.0012 ? ti / 0.0012 : 1.0;
+
+                // 1. Deep chest sub-boom (84 -> 32 Hz) + crisp impact crack
+                const double subHz = 32.0 + 52.0 * std::exp(-ti * 10.5);
+                subPhase += subHz / RATE;
+                const double subEnv = std::exp(-ti * 3.8);
+                const double subBoom =
+                    subEnv * (1.05 * std::sin(TWO_PI * subPhase) + 0.30 * std::sin(TWO_PI * 2.0 * subPhase)) +
+                    0.46 * std::exp(-ti * 135.0) * bpCrack.process(r);
+
+                // 2. Euphoric full chord burst (A major + octave + fifth + lush major-9th swell)
+                const double burstEnv = (1.0 - std::exp(-ti * 42.0)) * std::exp(-ti * 2.45);
+                const double ninthSwell = (1.0 - std::exp(-std::max(ti - 0.03, 0.0) * 14.0)) *
+                                          std::exp(-std::max(ti - 0.08, 0.0) * 2.2) * (1.0 + 0.09 * sine(6.2, ti));
+                const double rawChord =
+                    burstEnv * (0.28 * richTone(220.0, ti) +      // A3 foundation
+                                0.24 * richTone(329.63, ti) +     // E4 fifth
+                                0.32 * richTone(440.0, ti) +      // A4 octave
+                                0.26 * richTone(554.37, ti) +     // C#5 major third
+                                0.28 * richTone(659.25, ti) +     // E5 upper fifth
+                                0.24 * richTone(880.0, ti)) +     // A5 radiant octave
+                    ninthSwell * (0.34 * richTone(987.77, ti) +   // B5 major 9th swell
+                                  0.26 * richTone(1318.51, ti) +  // E6 shimmer fifth
+                                  0.16 * sine(1975.53, ti));      // B6 angelic 9th top
+                chordLp += 0.48 * (rawChord - chordLp);
+
+                // 3. Sparkling crystal-bell cascade (5 ascending bell chimes across A-major-9th)
+                auto crystalBell = [&](double start, double hz, double gain) {
+                    const double u = ti - start;
+                    if (u < 0.0) return 0.0;
+                    const double env = (1.0 - std::exp(-u * 420.0)) * std::exp(-u * 7.8);
+                    // Pure crystal bell harmonics (fundamental + octave + glassy 2.756x bell partial)
+                    return gain * env * (0.62 * sine(hz, u) + 0.34 * sine(hz * 2.0, u) +
+                                         0.18 * std::exp(-u * 12.0) * sine(hz * 2.756, u));
+                };
+                const double bells =
+                    crystalBell(0.045, 880.00, 0.34) +   // A5
+                    crystalBell(0.110, 1108.73, 0.36) +  // C#6
+                    crystalBell(0.175, 1318.51, 0.38) +  // E6
+                    crystalBell(0.240, 1975.53, 0.36) +  // B6 (sparkling 9th)
+                    crystalBell(0.310, 1760.00, 0.40) +  // A6 crown
+                    crystalBell(0.310, 2637.02, 0.24);   // E7 crown shimmer
+
+                // Fine airy shimmer tail
+                const double airShimmer =
+                    0.22 * std::exp(-ti * 3.8) * (1.0 - std::exp(-ti * 24.0)) * bpAir.process(r);
+
+                impactSum = impAtk * (0.78 * subBoom + 0.56 * chordLp + 0.52 * bells + airShimmer);
+            }
+
+            const double sum = whoosh + impactSum;
+            const float val = static_cast<float>(std::tanh(1.24 * sum) * attack * release);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            const float scale = 0.93f / peak;
+            for (float& w : buf.data) w *= scale;
+        }
+        return buf;
+    }
     case SoundId::Medal:
     case SoundId::LegacyMedal:
         return synthesize(0.5, [&](double t) {

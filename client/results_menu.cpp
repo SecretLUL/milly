@@ -5,9 +5,10 @@
 // "Almost done!" box showing the goal closest to completion.
 #include "client/menu.h"
 
-#include "client/profile_graphics.h"
-
+#include "client/hud_internal.h"
 #include "client/menu_helpers.h"
+#include "client/profile_graphics.h"
+#include "core/game_state.h"
 
 #include <imgui.h>
 
@@ -33,8 +34,81 @@ float smooth01(float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
+ImU32 streakTierImColor(int kills, const Style& s) {
+    const Color accent{
+        static_cast<unsigned char>(std::clamp(s.accent.x * 255.0f, 0.0f, 255.0f)),
+        static_cast<unsigned char>(std::clamp(s.accent.y * 255.0f, 0.0f, 255.0f)),
+        static_cast<unsigned char>(std::clamp(s.accent.z * 255.0f, 0.0f, 255.0f)),
+        255,
+    };
+    const Color c = hud_internal::streakAccentColor(kills, GetTime(), accent);
+    return IM_COL32(c.r, c.g, c.b, 255);
+}
+
+// Longest Streak stat tile: shares exact geometry with menuTile, adding tier-colored value and auto-fitted rank sub-label.
+void streakStatTile(int bestStreak, float width, float height) {
+    const Style& s = style();
+    const float m = s.scale;
+    const bool ranked = bestStreak >= 2;
+    const ImU32 tierCol = ranked ? streakTierImColor(bestStreak, s) : styleColor(s.text);
+    const char* icon = bestStreak >= 12 ? "profile_head_crown" : "streak";
+
+    ImFont* bold = boldFont();
+    ImFont* regular = regularFont();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    d->AddRectFilled(p, ImVec2(p.x + width, p.y + height), styleColor(s.surface, 0.85f));
+    d->AddRectFilled(p, ImVec2(p.x + width, p.y + std::max(2.0f, std::round(3.0f * m))),
+                     ranked ? tierCol : styleColor(s.line, 0.9f));
+
+    const float ih = std::round(0.25f * height);
+    menuIconCentered(d, icon, p.x + 0.5f * width, p.y + 0.21f * height, ih, tierCol);
+
+    const std::string valStr = std::to_string(bestStreak);
+    const float sz = std::min(s.fontSize * 1.6f, height * 0.36f);
+    const ImVec2 ts = bold->CalcTextSizeA(sz, 10000.0f, 0.0f, valStr.c_str());
+    d->AddText(bold, sz, ImVec2(std::round(p.x + 0.5f * (width - ts.x)), std::round(p.y + 0.36f * height)),
+               tierCol, valStr.c_str());
+
+    const float padX = 8.0f * m;
+    const float availW = std::max(24.0f, width - 2.0f * padX);
+    const float baseSub = std::min(s.fontSize * 0.8f, height * 0.19f);
+    d->PushClipRect(ImVec2(p.x + 4.0f * m, p.y), ImVec2(p.x + width - 4.0f * m, p.y + height), true);
+    if (ranked) {
+        const std::string prefix = std::string(T("results.longest_streak", "Longest Streak")) + " \xC2\xB7 ";
+        const std::string rank = Tw(streakName(bestStreak));
+        const std::string full = prefix + rank;
+        float subSz = baseSub;
+        const float fullW = regular->CalcTextSizeA(subSz, 10000.0f, 0.0f, full.c_str()).x;
+        if (fullW > availW && fullW > 1.0f) {
+            subSz = std::max(s.fontSize * 0.58f, subSz * (availW / fullW));
+        }
+        const float prefW = regular->CalcTextSizeA(subSz, 10000.0f, 0.0f, prefix.c_str()).x;
+        const float rankW = bold->CalcTextSizeA(subSz, 10000.0f, 0.0f, rank.c_str()).x;
+        const float totalW = prefW + rankW;
+        if (totalW > availW && totalW > 1.0f) {
+            subSz = std::max(s.fontSize * 0.56f, subSz * (availW / totalW));
+        }
+        const float pW = regular->CalcTextSizeA(subSz, 10000.0f, 0.0f, prefix.c_str()).x;
+        const float rW = bold->CalcTextSizeA(subSz, 10000.0f, 0.0f, rank.c_str()).x;
+        const float x0 = std::round(p.x + 0.5f * (width - (pW + rW)));
+        const float y0 = std::round(p.y + height - subSz - 0.07f * height);
+        d->AddText(regular, subSz, ImVec2(x0, y0), styleColor(s.muted), prefix.c_str());
+        d->AddText(bold, subSz, ImVec2(x0 + pW, y0), tierCol, rank.c_str());
+    } else {
+        const char* label = T("results.longest_streak", "Longest Streak");
+        const ImVec2 ts2 = regular->CalcTextSizeA(baseSub, 10000.0f, 0.0f, label);
+        d->AddText(regular, baseSub,
+                   ImVec2(std::round(p.x + 0.5f * (width - ts2.x)), std::round(p.y + height - ts2.y - 0.06f * height)),
+                   styleColor(s.muted), label);
+    }
+    d->PopClipRect();
+    ImGui::Dummy(ImVec2(width, height));
+}
+
 // "Highlight" card: icon on the left, title and value next to it.
-void highlightCard(const char* icon, const std::string& title, const std::string& value, float width, float height) {
+void highlightCard(const char* icon, const std::string& title, const std::string& value, float width, float height,
+                   ImU32 accentOverride = 0) {
     const Style& s = style();
     const float m = s.scale;
     ImDrawList* d = ImGui::GetWindowDrawList();
@@ -42,7 +116,8 @@ void highlightCard(const char* icon, const std::string& title, const std::string
     stylePanel(d, p, ImVec2(p.x + width, p.y + height), 0.95f, true);
     const float iconH = std::round(0.52f * height);
     const float iconCenterX = p.x + std::min(0.15f * width, 28.0f * m);
-    menuIconCentered(d, icon, iconCenterX, p.y + 0.5f * height, iconH, styleColor(s.accent));
+    menuIconCentered(d, icon, iconCenterX, p.y + 0.5f * height, iconH,
+                     accentOverride != 0 ? accentOverride : styleColor(s.accent));
     const float x = p.x + std::min(0.28f * width, 56.0f * m);
     const float availW = std::max(24.0f, p.x + width - x - 10.0f * m);
     auto fitSize = [&](ImFont* font, float desired, const std::string& t) {
@@ -54,7 +129,8 @@ void highlightCard(const char* icon, const std::string& title, const std::string
     const float valueSize = fitSize(boldFont(), s.fontSize * 1.2f, value);
     d->PushClipRect(ImVec2(x, p.y), ImVec2(p.x + width - 6.0f * m, p.y + height), true);
     d->AddText(regularFont(), titleSize, ImVec2(x, p.y + 0.16f * height), styleColor(s.muted), title.c_str());
-    d->AddText(boldFont(), valueSize, ImVec2(x, p.y + 0.44f * height + 0.5f * (s.fontSize * 1.2f - valueSize)), styleColor(s.text), value.c_str());
+    d->AddText(boldFont(), valueSize, ImVec2(x, p.y + 0.44f * height + 0.5f * (s.fontSize * 1.2f - valueSize)),
+               accentOverride != 0 ? accentOverride : styleColor(s.text), value.c_str());
     d->PopClipRect();
     ImGui::Dummy(ImVec2(width, height));
 }
@@ -62,6 +138,7 @@ void highlightCard(const char* icon, const std::string& title, const std::string
 struct Highlight {
     const char* icon;
     std::string title, value;
+    ImU32 accentCol = 0;
 };
 
 } // namespace
@@ -228,7 +305,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                             .c_str());
             }
             ImGui::SameLine();
-            menuTile("streak", std::to_string(d.bestStreak), T("results.longest_streak", "Longest Streak"), kb, kh, light);
+            streakStatTile(d.bestStreak, kb, kh);
             ImGui::SameLine();
             menuTile("explosion", formatThousands(d.damage), T("results.damage", "Damage"), kb, kh, light);
             ImGui::SameLine();
@@ -248,7 +325,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                             .c_str());
             }
             ImGui::SameLine();
-            menuTile("streak", std::to_string(d.bestStreak), T("results.longest_streak", "Longest Streak"), kb, kh, light);
+            streakStatTile(d.bestStreak, kb, kh);
             ImGui::SameLine();
             menuTile("explosion", formatThousands(d.damage), T("results.damage", "Damage"), kb, kh, light);
             ImGui::SameLine();
@@ -415,8 +492,10 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                              Tf("results.hits", "{0} % hits", {std::to_string(static_cast<int>(std::lround(accuracy)))})});
         }
         if (cards.size() < 3 && d.bestStreak >= 3) {
-            cards.push_back({"streak", T("results.streak", "Streak"),
-                             Tf("results.kills_in_a_row", "{0} kills in a row", {std::to_string(d.bestStreak)})});
+            const char* sIcon = d.bestStreak >= 12 ? "profile_head_crown" : "streak";
+            const std::string sVal =
+                std::to_string(d.bestStreak) + " kills \xC2\xB7 " + Tw(streakName(d.bestStreak));
+            cards.push_back({sIcon, T("results.streak", "Streak"), sVal, streakTierImColor(d.bestStreak, s)});
         }
         if (cards.size() < 3 && d.kills > 0 && d.time > 30.0f) {
             cards.push_back({"clock", T("results.pace", "Pace"),
@@ -432,7 +511,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                 const float hh = std::round(60.0f * m);
                 for (std::size_t i = 0; i < 4; ++i) {
                     if (i % 2 == 1) ImGui::SameLine();
-                    highlightCard(cards[i].icon, cards[i].title, cards[i].value, hb, hh);
+                    highlightCard(cards[i].icon, cards[i].title, cards[i].value, hb, hh, cards[i].accentCol);
                 }
             } else {
                 const int cols = std::max(2, static_cast<int>(showCount));
@@ -440,7 +519,7 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                 const float hh = std::round(68.0f * m);
                 for (std::size_t i = 0; i < showCount; ++i) {
                     if (i > 0) ImGui::SameLine();
-                    highlightCard(cards[i].icon, cards[i].title, cards[i].value, hb, hh);
+                    highlightCard(cards[i].icon, cards[i].title, cards[i].value, hb, hh, cards[i].accentCol);
                 }
             }
             ImGui::PopStyleVar();

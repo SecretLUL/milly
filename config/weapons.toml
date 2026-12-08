@@ -924,7 +924,7 @@ fire_modes        = ["auto", "burst", "semi"]
 name = "Browning 725"
 
 # --- Damage (12-gauge over-under break-action sporting shotgun) ---
-damage            = 28
+damage            = 40
 head_factor       = 1.55
 body_factor       = 1.0
 limb_factor       = 0.8
@@ -968,7 +968,7 @@ penetration_damage_factor = 0.5
 
 # ---
 draw_time         = 0.52
-reserve_magazines = 12
+reserve_magazines = 20
 
 automatic         = false
 fire_modes        = ["semi"]

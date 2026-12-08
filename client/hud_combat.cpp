@@ -577,7 +577,7 @@ void drawProgressRing(const HudFrame& f) {
     f.hud.drawRingAA(Vector2{f.cx, f.cy}, rInner, rOuter, -90.0f, -90.0f + 360.0f * ringRatio, ringColor);
 }
 
-// --- Hitmarker: compact, crisp (white hit, yellow head, blue armor, red kill) ---
+// --- Hitmarker: compact, crisp (white hit, yellow head, blue armor, red/streak-tinted kill) ---
 void drawHitmarker(const HudFrame& f) {
     const HudState& ds = f.s.hud;
     if (f.s.player.dead || (f.e && !f.e->hitmarkerEnabled) || ds.hitmarker <= 0.0f) return;
@@ -587,8 +587,10 @@ void drawHitmarker(const HudFrame& f) {
     const float inner = (ds.hitmarkerKill ? 5.0f + 2.0f * t : 4.5f + 1.5f * t) * f.m;
     const float len = (ds.hitmarkerKill ? 8.5f : (ds.hitmarkerHead ? 7.0f : 6.0f)) * f.m;
     const float thickness = (ds.hitmarkerKill ? 1.9f : 1.6f) * f.m;
-    // Blue on armor or helmet hits (bullet deals reduced damage there).
-    const Color base = ds.hitmarkerKill ? RED_COL : (ds.hitmarkerArmor ? ARMOR_COL : (ds.hitmarkerHead ? f.yellow : WHITE_COL));
+    // Blue on armor or helmet hits (bullet deals reduced damage there); at 6+ kill streak, tint kill hitmarker to tier color.
+    const Color base = ds.hitmarkerKill
+                           ? (ds.streak >= 6 ? streakAccentColor(ds.streak, f.gameTime, f.accent) : RED_COL)
+                           : (ds.hitmarkerArmor ? ARMOR_COL : (ds.hitmarkerHead ? f.yellow : WHITE_COL));
     const Color color = withAlpha(base, alpha);
     const Color dark = withAlpha(Color{0, 0, 0, 115}, alpha);
     const float shadowThickness = thickness + 1.2f * f.m;

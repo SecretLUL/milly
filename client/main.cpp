@@ -170,6 +170,7 @@ void AppState::switchToOnline(Progress&& onlineP, BuildStore&& onlineB, const st
     online.accountOpen = false;
     online.accountAtStartup = false;
     online.autoLoginActive = false;
+    banner.streakPreMatchBestInit = false;
     log.line("Online account active: %s (player level %d, %d XP)", accountName.c_str(),
              playerLevel(values->progress, progress.playerXp).level, progress.playerXp);
 }
@@ -183,6 +184,7 @@ void AppState::switchToOffline() {
     if (world && isGame && (!coop || !coop->isInGame())) world->setLoadout(playerLoadout);
     online.active = false;
     online.buildsDirty = false;
+    banner.streakPreMatchBestInit = false;
     log.line("Switched to local offline save data");
 }
 
@@ -292,6 +294,7 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
         !o.testMenu && !o.testWorkbench && !o.testWeaponBench && !o.testResults && !o.testSoundTest && !o.testEnemies &&
         !o.testEnemiesNew && !o.testBosses && !o.testK9 && o.testBossEffect.empty() && !o.testVex && o.testVexEffect.empty() &&
         !o.testLastEnemies && !o.testBlackout && !o.testScoreboard && !o.testShapes && !o.testCamera &&
+        o.testStreak < 2 &&
         !o.testCrash && !o.testFreeze && !o.benchmark && o.screenshotTick < 0 && o.endTick < 0 && o.duration <= 0.0 && !o.escQuits;
     if (o.waitPid != 0) {
         // Self-restart for/after update: wait until previous process releases all file handles & mutex.
@@ -364,6 +367,7 @@ int loadRunConfig(AppState& a, InstanceLockGuard& instanceLock, bool& noSettings
 
     testSwitches = o.testWorkbench || o.testWeaponBench || o.testMenu || o.testResults || o.testResultsCoop ||
                    o.testWaveRisk > 0 || !o.testOverdrive.empty() || o.testBlackout || o.testKillstreaksReady ||
+                   o.testStreak >= 2 ||
                    o.testWorkbenchCoords || o.testCamera ||
                    o.testEnemies || o.testEnemiesNew || o.testBosses || o.testK9 || !o.testBossEffect.empty() || o.testVex ||
                    !o.testVexEffect.empty() || o.testLastEnemies || o.testShapes || !o.testImage.empty() || o.testPosSet ||
@@ -1250,6 +1254,10 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
     hudExtras.dictatorChosenMutator = a.banner.lastDictatorChosenMutator;
     hudExtras.nukeDetonateSince = sinceEvent(a.banner.lastNukeDetonateTime);
     hudExtras.nukeDetonateKills = a.banner.lastNukeDetonateKills;
+    hudExtras.streakChainXp = a.banner.streakChainXp;
+    hudExtras.streakClutchSince = sinceEvent(a.banner.streakClutchSaveTime);
+    hudExtras.streakNewRecordSince = sinceEvent(a.banner.streakNewRecordTime);
+    hudExtras.streakNewRecordKills = a.banner.streakNewRecordKills;
     hudExtras.teamStreakSince = sinceEvent(a.banner.lastTeamStreakTime);
     hudExtras.teamStreakKind = a.banner.lastTeamStreakKind;
     hudExtras.teamStreakName = a.banner.lastTeamStreakName;
@@ -1479,6 +1487,44 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
         // Keep sandbox banner hidden in --test-hud-busy since co-op squad is active
         hudExtras.sandbox = false;
         hudExtras.hints = true;
+    }
+    if (a.o.testStreak >= 2 && a.isGame) {
+        GameState& gs = a.frameState.game;
+        // Replace any existing streak popup (e.g. from live kills or --test-hud-busy)
+        // while preserving medals so busy-HUD overlap tests remain accurate.
+        gs.hud.awards.erase(
+            std::remove_if(gs.hud.awards.begin(), gs.hud.awards.end(),
+                           [](const AwardPopup& aw) { return aw.streak; }),
+            gs.hud.awards.end());
+        AwardPopup aw;
+        aw.streak = true;
+        aw.kills = a.o.testStreak;
+        aw.xp = a.values ? a.values->streaks.xpFor(a.o.testStreak) : 0;
+        aw.age = a.o.testStreakAge;
+        gs.hud.awards.push_back(aw);
+        gs.hud.streak = a.o.testStreak;
+        gs.hud.bestStreak = std::max(gs.hud.bestStreak, a.o.testStreak);
+        int chainXp = 0;
+        if (a.values) {
+            for (int k = 2; k <= a.o.testStreak; ++k) {
+                chainXp += a.values->streaks.xpFor(k);
+            }
+        }
+        hudExtras.streakChainXp = chainXp;
+        if (a.o.testStreakRecord) {
+            hudExtras.streakNewRecordSince = a.o.testStreakAge;
+            hudExtras.streakNewRecordKills = a.o.testStreak;
+        }
+        if (a.o.testStreakClutch) {
+            hudExtras.streakClutchSince = a.o.testStreakAge;
+        }
+        if (a.o.testStreakHitmarker) {
+            // Normalized 0..1 kill hitmarker (decays over 0.40 s in core/game.cpp).
+            gs.hud.hitmarker = std::clamp(1.0f - a.o.testStreakAge / 0.40f, 0.75f, 1.0f);
+            gs.hud.hitmarkerKill = true;
+            gs.hud.hitmarkerHead = false;
+            gs.hud.hitmarkerArmor = false;
+        }
     }
 }
 

@@ -2,8 +2,11 @@
 
 #include "core/progress.h"
 
+#include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 namespace milly {
 
@@ -71,6 +74,11 @@ const char* helpText() {
            "  --test-workbench-random [S]   apply random build (seed S) when opening workbench\n"
            "  --test-weapon-bench           render 8 inspection views (incl. hands) + bench_meta.json (for tools/weapon_check.py)\n"
            "  --test-popup                  show sample popups (level up, challenge...) at start\n"
+           "  --test-streak N               inject synthetic multi-kill streak popup (N >= 2) for HUD screenshots\n"
+           "  --test-streak-age T           age in seconds for --test-streak popup (default: 0.08)\n"
+           "  --test-streak-record          with --test-streak: show golden NEW RECORD badge\n"
+           "  --test-streak-clutch          with --test-streak: show CLUTCH SAVE bar flash and badge\n"
+           "  --test-streak-hitmarker       with --test-streak: show tier-tinted kill hitmarker\n"
            "  --test-results                show match results screen immediately and save screenshot\n"
            "  --test-buttons N              held button bitmask (256 = aim, 32 = crouch, 128 = fire)\n"
            "  --test-buttons-after N        for --test-image coop_match, also held 0.8s after start\n"
@@ -364,6 +372,31 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             o.testToast = true;
         } else if (name == "--test-hud-busy") {
             o.testHudBusy = true;
+        } else if (name == "--test-streak") {
+            if (!needsValue(v)) return fail("--test-streak requires an integer >= 2.");
+            errno = 0;
+            char* endPtr = nullptr;
+            const long n = std::strtol(v, &endPtr, 10);
+            if (errno != 0 || !endPtr || endPtr == v || *endPtr != '\0' || n < 2 ||
+                n > std::numeric_limits<int>::max()) {
+                return fail("Invalid --test-streak value: " + std::string(v) + " (expected integer >= 2).");
+            }
+            o.testStreak = static_cast<int>(n);
+        } else if (name == "--test-streak-age") {
+            if (!needsValue(v)) return fail("--test-streak-age requires seconds >= 0.");
+            errno = 0;
+            char* endPtr = nullptr;
+            const float t = std::strtof(v, &endPtr);
+            if (errno != 0 || !endPtr || endPtr == v || *endPtr != '\0' || !std::isfinite(t) || t < 0.0f) {
+                return fail("Invalid --test-streak-age value: " + std::string(v) + " (expected seconds >= 0).");
+            }
+            o.testStreakAge = t;
+        } else if (name == "--test-streak-record") {
+            o.testStreakRecord = true;
+        } else if (name == "--test-streak-clutch") {
+            o.testStreakClutch = true;
+        } else if (name == "--test-streak-hitmarker") {
+            o.testStreakHitmarker = true;
         } else if (name == "--save") {
             if (!needsValue(v)) return fail("--save requires a file.");
             o.progressFile = v;

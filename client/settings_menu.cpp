@@ -267,9 +267,51 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
     ergebnis.changed |= haltenOderUmschalten(T("settings.sprint", "Sprint"), e.toggleSprint, spalteB);
     ImGui::EndGroup();
 
-    // Mitte: Individuelle Maus-Empfindlichkeit je Zoom-Multiplier.
+    // Middle: Uniform aiming (Monitor Distance coefficient) + per-zoom sensitivity multipliers.
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
     abschnitt(T("settings.zoom_sensitivity", "ZOOM SENSITIVITY"));
+    ImGui::PushFont(s.regular, s.fontSize * 0.82f);
+    ImGui::TextColored(s.muted, "%s",
+                       T("settings.uniform_aiming_hint",
+                         "Uniform aiming scales mouse speed across all sights and scopes (0% = center, 133% = CS2 / BF, 178% = Valorant)."));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+
+    const float reglerB = std::round(spalteB * 0.56f);
+    {
+        float coeffPct = std::round(e.adsMonitorCoeff * 100.0f);
+        ImGui::BeginGroup();
+        ImGui::PushItemWidth(reglerB);
+        if (ImGui::SliderFloat(T("settings.uniform_aiming", "Uniform aiming"), &coeffPct, 0.0f, 200.0f, "%.0f %%")) {
+            e.adsMonitorCoeff = std::clamp(coeffPct * 0.01f, MIN_ADS_MONITOR_COEFF, MAX_ADS_MONITOR_COEFF);
+            ergebnis.changed = true;
+        }
+        ImGui::PopItemWidth();
+        ImGui::EndGroup();
+
+        ImGui::SameLine(spalteB + spaltenAbstand);
+        ImGui::BeginGroup();
+        const float h = ImGui::GetFrameHeight();
+        const float gap = std::round(6.0f * m);
+        const float presetW = std::floor((spalteB - 2.0f * gap) / 3.0f);
+        auto presetBtn = [&](const char* label, float targetCoeff) {
+            const bool active = std::abs(e.adsMonitorCoeff - targetCoeff) < 0.015f;
+            if (styleButton(label, ImVec2(presetW, h), active)) {
+                if (std::abs(e.adsMonitorCoeff - targetCoeff) > 0.001f) {
+                    e.adsMonitorCoeff = targetCoeff;
+                    ergebnis.changed = true;
+                }
+            }
+        };
+        presetBtn(T("settings.preset_center", "0% Center"), 0.0f);
+        ImGui::SameLine(0.0f, gap);
+        presetBtn(T("settings.preset_cs2_bf", "133% CS2 / BF"), 1.33f);
+        ImGui::SameLine(0.0f, gap);
+        presetBtn(T("settings.preset_valorant", "178% Valorant"), 1.78f);
+        ImGui::EndGroup();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
     ImGui::PushFont(s.regular, s.fontSize * 0.82f);
     ImGui::TextColored(s.muted, "%s",
                        T("settings.separate_factor_per_zoom_level", "Separate factor per zoom level (applies on top of “While aiming”, 1.00 = default)."));
@@ -278,7 +320,6 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
 
     const std::vector<int> zoomStufen = sammleZoomStufen(daten.values, e);
     const std::size_t linksAnzahl = (zoomStufen.size() + 1) / 2;
-    const float reglerB = std::round(spalteB * 0.56f);
     auto zeichneZoomSlider = [&](int schluessel) {
         ImGui::PushID(schluessel);
         float wert = e.zoomFactorKey(schluessel);

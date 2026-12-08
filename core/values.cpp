@@ -19,6 +19,10 @@ using values_internal::FILES_IN_CHECKSUM;
 using values_internal::parseColor;
 using values_internal::checkSections;
 
+int optInteger(Section& s, const char* key, int min, int max, int defaultVal) {
+    return static_cast<int>(s.optNumber(key, min, max, static_cast<float>(defaultVal)) + 0.5f);
+}
+
 void readEquipment(const toml::table& file, Values& w, std::vector<std::string>& errors) {
     const std::string f = FILES[0];
     {
@@ -76,7 +80,17 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         w.streaks.xpTriple = s.integer("xp_triple", 0, 100000);
         w.streaks.xpQuad = s.integer("xp_quad", 0, 100000);
         w.streaks.xpRampage = s.integer("xp_rampage", 0, 100000);
-        w.streaks.xpUnstoppable = s.integer("xp_unstoppable", 0, 100000);
+        w.streaks.xpUnstoppable = optInteger(s, "xp_unstoppable", 0, 100000, 125);
+        w.streaks.xpDominating = optInteger(s, "xp_dominating", 0, 100000, 150);
+        w.streaks.xpMegaKill = optInteger(s, "xp_mega_kill", 0, 100000, 175);
+        w.streaks.xpUltraKill = optInteger(s, "xp_ultra_kill", 0, 100000, 200);
+        w.streaks.xpMonsterKill = optInteger(s, "xp_monster_kill", 0, 100000, 250);
+        w.streaks.xpLudicrous = optInteger(s, "xp_ludicrous", 0, 100000, 275);
+        w.streaks.xpGodlike = optInteger(s, "xp_godlike", 0, 100000, 300);
+        w.streaks.xpBeyondGodlike = optInteger(s, "xp_beyond_godlike", 0, 100000, 325);
+        w.streaks.xpExtinction = optInteger(s, "xp_extinction", 0, 100000, 375);
+        w.streaks.xpApocalypse = optInteger(s, "xp_apocalypse", 0, 100000, 450);
+        w.streaks.xpAscended = optInteger(s, "xp_ascended", 0, 100000, 500);
         s.checkUnknown();
     }
     {

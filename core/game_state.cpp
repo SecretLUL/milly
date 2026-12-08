@@ -196,13 +196,34 @@ const char* gateName(int gate) {
     return "";
 }
 
+int streakTier(int kills) {
+    if (kills < 2) return 0;
+    if (kills <= 12) return kills - 1;
+    if (kills <= 14) return 12;
+    if (kills <= 19) return 13;
+    if (kills <= 24) return 14;
+    return 15;
+}
+
 const char* streakName(int kills) {
-    if (kills <= 1) return "";
-    if (kills == 2) return "Double Kill";
-    if (kills == 3) return "Triple Kill";
-    if (kills == 4) return "Quad Kill";
-    if (kills == 5) return "Rampage";
-    return "Unstoppable";
+    switch (streakTier(kills)) {
+    case 1: return "Double Kill";
+    case 2: return "Triple Kill";
+    case 3: return "Quad Kill";
+    case 4: return "Rampage";
+    case 5: return "Unstoppable";
+    case 6: return "Dominating";
+    case 7: return "Mega Kill";
+    case 8: return "Ultra Kill";
+    case 9: return "Monster Kill";
+    case 10: return "Ludicrous";
+    case 11: return "Godlike";
+    case 12: return "Beyond Godlike";
+    case 13: return "Extinction";
+    case 14: return "Apocalypse";
+    case 15: return "Ascended";
+    default: return "";
+    }
 }
 
 std::vector<RoundAward> computeRoundAwards(const std::vector<RoundAwardPlayer>& players,

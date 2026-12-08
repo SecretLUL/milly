@@ -145,6 +145,11 @@ struct HudExtras {
     float napalmCursorX = 0.0f;           // render-space cursor X
     float napalmCursorY = 0.0f;           // render-space cursor Y
     float napalmTabletDir = 0.0f;         // carpet flight yaw (radians)
+    // Multi-kill streak chain tracking (v2)
+    int streakChainXp = 0;                // cumulative bonus XP across the active streak chain
+    float streakClutchSince = 100.0f;     // seconds since last-second (< 0.65 s left) clutch save
+    float streakNewRecordSince = 100.0f;  // seconds since personal all-time best streak was broken
+    int streakNewRecordKills = 0;         // streak count holding the new record in this chain
 };
 
 // Enemy faction name in one place; announcements and menus use it from here.

@@ -322,6 +322,17 @@ struct EventBannerTimers {
     int lastDictatorChosenMutator = 0;
     double lastNukeDetonateTime = -100.0;
     int lastNukeDetonateKills = 0;
+    // Multi-kill streak chain tracking (v2)
+    int streakChainXp = 0;
+    int streakLastKills = 0;
+    float streakLastAge = 0.0f;
+    double streakClutchSaveTime = -100.0;
+    int streakPreMatchBest = 0;
+    bool streakPreMatchBestInit = false;
+    double streakNewRecordTime = -100.0;
+    int streakNewRecordKills = 0;
+    bool streakRecordChimePending = false;
+    double streakLastTickTime = -1.0;
 };
 
 struct RoundStats {

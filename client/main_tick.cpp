@@ -525,6 +525,91 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             }
             a.audioTick.vexSubtitleLastTick = tickTime;
             const int ownHudSlot = f.coopInGame ? a.coop->ownSlot() : 0;
+            // Client-side tick-deterministic multi-kill streak chain tracking (Chain XP, Clutch Save, New Record).
+            {
+                auto resetStreakChain = [&](bool promoteRecord) {
+                    if (promoteRecord && a.banner.streakNewRecordKills > a.banner.streakPreMatchBest) {
+                        a.banner.streakPreMatchBest = a.banner.streakNewRecordKills;
+                    }
+                    a.banner.streakChainXp = 0;
+                    a.banner.streakLastKills = 0;
+                    a.banner.streakLastAge = 0.0f;
+                    a.banner.streakClutchSaveTime = -100.0;
+                    a.banner.streakNewRecordTime = -100.0;
+                    a.banner.streakNewRecordKills = 0;
+                    a.banner.streakRecordChimePending = false;
+                };
+                const bool tickReset = tickTime < a.banner.streakLastTickTime || a.world->state().tick <= 1;
+                const bool roundReset =
+                    (gsNow.waves.phase == WavePhase::Prep && a.prev.game.waves.phase != WavePhase::Prep);
+                bool hadRestart = false;
+                for (const Event& ev : a.world->events()) {
+                    if (ev.kind == EventKind::Restart && (!f.coopInGame || ev.player < 0 || ev.player == ownHudSlot)) {
+                        hadRestart = true;
+                        break;
+                    }
+                }
+                if (!a.banner.streakPreMatchBestInit || tickReset || roundReset) {
+                    resetStreakChain(false);
+                    a.banner.streakPreMatchBest = a.progress.stats.bestStreak;
+                    a.banner.streakPreMatchBestInit = true;
+                } else if (hadRestart) {
+                    resetStreakChain(true);
+                }
+                a.banner.streakLastTickTime = tickTime;
+
+                const int curKills = gsNow.hud.streak;
+                if (curKills <= 1) {
+                    resetStreakChain(true);
+                } else {
+                    const AwardPopup* latestStreak = nullptr;
+                    for (const AwardPopup& aw : gsNow.hud.awards) {
+                        if (aw.streak) latestStreak = &aw;
+                    }
+                    if (a.banner.streakLastKills > 0 &&
+                        (curKills < a.banner.streakLastKills ||
+                         (latestStreak && latestStreak->age + 0.10f < a.banner.streakLastAge &&
+                          curKills <= a.banner.streakLastKills))) {
+                        resetStreakChain(true);
+                    }
+                    const int prevKills = a.banner.streakLastKills;
+                    const float prevAge = a.banner.streakLastAge;
+                    if (curKills > prevKills) {
+                        const float window =
+                            (a.values && a.values->streaks.window > 0.0f) ? a.values->streaks.window : 2.5f;
+                        const float clutchMargin = std::min(0.65f, 0.35f * window);
+                        if (prevKills >= 2 && curKills >= 3 && prevAge >= window - clutchMargin && prevAge <= window) {
+                            a.banner.streakClutchSaveTime = tickTime;
+                        }
+                        const int startK = std::max(2, prevKills + 1);
+                        for (int k = startK; k <= curKills; ++k) {
+                            int stepXp = a.values ? a.values->streaks.xpFor(k) : 0;
+                            for (auto it = gsNow.hud.awards.rbegin(); it != gsNow.hud.awards.rend(); ++it) {
+                                if (it->streak && it->kills == k && it->age <= 0.10f) {
+                                    stepXp = it->xp;
+                                    break;
+                                }
+                            }
+                            a.banner.streakChainXp += stepXp;
+                        }
+                        if (curKills > a.banner.streakPreMatchBest && curKills >= 3) {
+                            if (a.banner.streakNewRecordKills == 0) {
+                                a.banner.streakNewRecordTime = tickTime;
+                                a.banner.streakRecordChimePending = true;
+                            }
+                            a.banner.streakNewRecordKills = curKills;
+                        }
+                    }
+                    a.banner.streakLastKills = curKills;
+                    if (latestStreak) {
+                        a.banner.streakLastAge = latestStreak->age;
+                    } else if (curKills > prevKills) {
+                        a.banner.streakLastAge = 0.0f;
+                    } else {
+                        a.banner.streakLastAge += static_cast<float>(TICK_DURATION);
+                    }
+                }
+            }
             for (const Event& ev : a.world->events()) {
                 VexVoiceHit vexVoice;
                 if (checkVexVoice(ev, *a.world, a.audioTick.vexVoiceCooldown, vexVoice)) {

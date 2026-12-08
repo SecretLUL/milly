@@ -97,11 +97,12 @@ struct HudFrame {
     float opticImage = 0.0f;
 };
 
-// --- Shared helpers (client/hud.cpp) ---
+// --- Shared helpers (client/hud.cpp & client/hud_status.cpp) ---
 const char* weaponIcon(int weaponClass);
 std::string keyShort(const HudFrame& f, KeyAction action);
 float keycapWidth(const HudFrame& f, const std::string& t, float sz);
 float drawKeycap(const HudFrame& f, const std::string& t, float x, float y, float sz, float alpha);
+Color streakAccentColor(int kills, double gameTime, Color yellow);
 
 // --- Split layers of Hud::drawGame (Z-order unchanged) ---
 void drawHudCombat(const HudFrame& f);        // client/hud_combat.cpp

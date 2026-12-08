@@ -92,6 +92,11 @@ struct Options {
     bool testKillstreaksReady = false; // wave mode (sandbox/test): all 3 killstreak slots ready at start
     bool testToast = false;            // show sample toasts (level up, etc.) right at start
     bool testHudBusy = false;          // populate busy in-game HUD widgets for overlap verification screenshots
+    int testStreak = 0;                // inject synthetic multi-kill streak popup (>= 2) for HUD verification
+    float testStreakAge = 0.08f;       // age in seconds for --test-streak popup (default: impact peak)
+    bool testStreakRecord = false;     // with --test-streak: show golden NEW RECORD badge
+    bool testStreakClutch = false;     // with --test-streak: show CLUTCH SAVE flash & badge
+    bool testStreakHitmarker = false;  // with --test-streak: show tier-tinted kill hitmarker
     // For test screenshots without recording: these keys are held every tick (bitmask as in core/input.h,
     // e.g. 256 = aim), and view direction is fixed (in degrees).
     std::uint32_t testKeys = 0;

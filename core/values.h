@@ -198,9 +198,38 @@ struct AmmoValues {
 
 // Multi-kill streaks: bonus XP counts toward player level only.
 struct StreakValues {
-    float window = 3.0f; // seconds after a kill for the next kill to chain
+    float window = 2.5f; // seconds after a kill for the next kill to chain
     int xpDouble = 0, xpTriple = 0, xpQuad = 0, xpRampage = 0;
-    int xpUnstoppable = 0; // per additional kill from 6th onward
+    int xpUnstoppable = 125;
+    int xpDominating = 150;
+    int xpMegaKill = 175;
+    int xpUltraKill = 200;
+    int xpMonsterKill = 250;
+    int xpLudicrous = 275;
+    int xpGodlike = 300;
+    int xpBeyondGodlike = 325;
+    int xpExtinction = 375;
+    int xpApocalypse = 450;
+    int xpAscended = 500;
+
+    int xpFor(int kills) const {
+        if (kills < 2) return 0;
+        if (kills == 2) return xpDouble;
+        if (kills == 3) return xpTriple;
+        if (kills == 4) return xpQuad;
+        if (kills == 5) return xpRampage;
+        if (kills == 6) return xpUnstoppable;
+        if (kills == 7) return xpDominating;
+        if (kills == 8) return xpMegaKill;
+        if (kills == 9) return xpUltraKill;
+        if (kills == 10) return xpMonsterKill;
+        if (kills == 11) return xpLudicrous;
+        if (kills == 12) return xpGodlike;
+        if (kills <= 14) return xpBeyondGodlike;
+        if (kills <= 19) return xpExtinction;
+        if (kills <= 24) return xpApocalypse;
+        return xpAscended;
+    }
 };
 
 // Medals for special kills: bonus XP (player level only) and thresholds.

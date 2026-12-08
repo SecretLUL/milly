@@ -149,6 +149,7 @@ void resetDefaultControls(Settings& s) {
     const Settings def;
     s.mouseSensitivity = def.mouseSensitivity;
     s.adsSensitivity = def.adsSensitivity;
+    s.adsMonitorCoeff = def.adsMonitorCoeff;
     s.zoomSensitivity.clear();
     s.invertMouse = def.invertMouse;
     s.toggleAds = def.toggleAds;
@@ -204,6 +205,7 @@ void resetDefaultDisplay(Settings& s) {
 void Settings::clamp() {
     mouseSensitivity = std::clamp(mouseSensitivity, 0.1f, 5.0f);
     adsSensitivity = std::clamp(adsSensitivity, 0.1f, 3.0f);
+    adsMonitorCoeff = std::clamp(adsMonitorCoeff, MIN_ADS_MONITOR_COEFF, MAX_ADS_MONITOR_COEFF);
     for (auto it = zoomSensitivity.begin(); it != zoomSensitivity.end();) {
         if (it->first < 10 || it->first > 400) {
             it = zoomSensitivity.erase(it);
@@ -331,6 +333,7 @@ Settings loadSettings(const std::string& file) {
         // --- Controls ---
         if (name == "mouse_sensitivity") s.mouseSensitivity = num;
         else if (name == "ads_sensitivity") s.adsSensitivity = num;
+        else if (name == "ads_monitor_coeff") s.adsMonitorCoeff = num;
         else if (name.rfind("zoom_sensitivity_", 0) == 0) {
             const int key = parseZoomKeyFromTomlName(name.substr(17));
             char* end = nullptr;
@@ -511,6 +514,8 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "# --- Controls ---\n";
     out << "mouse_sensitivity = " << s.mouseSensitivity << "   # 1.0 = default, higher = faster\n";
     out << "ads_sensitivity = " << s.adsSensitivity << "   # additional multiplier while aiming\n";
+    out << "ads_monitor_coeff = " << s.adsMonitorCoeff
+        << "   # Uniform aiming coefficient (0 = center, 1.33 = CS2/BF, 1.78 = Valorant)\n";
     for (const auto& [key, factor] : s.zoomSensitivity) {
         out << zoomKeyToTomlName(key) << " = " << factor
             << "   # Zoom sensitivity (" << zoomKeyToText(key) << ")\n";

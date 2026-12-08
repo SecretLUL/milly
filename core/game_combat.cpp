@@ -1003,13 +1003,29 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
     }
 }
 
+namespace {
+
+constexpr std::size_t MAX_AWARD_POPUPS = 24;
+
+// Keep hud.awards capped at <= MAX_AWARD_POPUPS: prefer evicting the oldest streak
+// popup(s) before evicting still-visible medals, without evicting the newly added entry.
+void trimAwards(std::vector<AwardPopup>& awards) {
+    while (awards.size() > MAX_AWARD_POPUPS) {
+        const auto searchEnd = awards.end() - 1;
+        const auto oldestStreak = std::find_if(awards.begin(), searchEnd,
+                                               [](const AwardPopup& aw) { return aw.streak; });
+        if (oldestStreak != searchEnd) {
+            awards.erase(oldestStreak);
+        } else {
+            awards.erase(awards.begin());
+        }
+    }
+}
+
+} // namespace
+
 void Game::awardStreak(int kills) {
-    const StreakValues& w = values_->streaks;
-    int xp = w.xpUnstoppable;
-    if (kills == 2) xp = w.xpDouble;
-    else if (kills == 3) xp = w.xpTriple;
-    else if (kills == 4) xp = w.xpQuad;
-    else if (kills == 5) xp = w.xpRampage;
+    int xp = values_->streaks.xpFor(kills);
     if (s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f && xp > 0) {
         xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + values_->hardcore.xpBonus)));
     }
@@ -1021,6 +1037,7 @@ void Game::awardStreak(int kills) {
     a.kills = kills;
     a.xp = xp;
     hud.awards.push_back(a);
+    trimAwards(hud.awards);
     ProgressEvent pe;
     pe.kind = ProgressEvent::Kind::Streak;
     pe.source = source_.kind;
@@ -1048,7 +1065,7 @@ void Game::awardMedal(Medal medal) {
     a.medal = medal;
     a.xp = xp;
     hud.awards.push_back(a);
-    if (hud.awards.size() > 24) hud.awards.erase(hud.awards.begin());
+    trimAwards(hud.awards);
     ProgressEvent pe;
     pe.kind = ProgressEvent::Kind::Medal;
     pe.source = source_.kind;

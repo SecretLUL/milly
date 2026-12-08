@@ -8,6 +8,7 @@
 #include "core/progress.h"
 #include "core/net.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <set>
@@ -96,13 +97,13 @@ int bonusXp(const Game& game) {
 
 } // namespace
 
-TEST_CASE("Streaks: Double, Triple, Quad Kill, Rampage and Unstoppable, with bonus XP") {
+TEST_CASE("Streaks: Double, Triple, Quad Kill, Rampage, Unstoppable and Dominating with bonus XP") {
     const auto values = fragile();
     std::vector<Vec3> positions;
     for (int i = 0; i < 7; ++i) positions.push_back({-3.0f + static_cast<float>(i), 0.0f, 10.0f});
     Game game(dummyMap(positions), values, 1);
     const StreakValues& s = values->streaks;
-    const int expectedXp[8] = {0, 0, s.xpDouble, s.xpTriple, s.xpQuad, s.xpRampage, s.xpUnstoppable, s.xpUnstoppable};
+    const int expectedXp[8] = {0, 0, s.xpDouble, s.xpTriple, s.xpQuad, s.xpRampage, s.xpUnstoppable, s.xpDominating};
     int sumBonus = 0;
     for (int i = 0; i < 7; ++i) {
         shootAt(game, positions[static_cast<std::size_t>(i)] + CHEST);
@@ -117,33 +118,285 @@ TEST_CASE("Streaks: Double, Triple, Quad Kill, Rampage and Unstoppable, with bon
             REQUIRE(streaks.size() == 1);
             CHECK(streaks[0] == kills);
             CHECK(bonusXp(game) == expectedXp[kills]);
+            CHECK(s.xpFor(kills) == expectedXp[kills]);
             sumBonus += expectedXp[kills];
         }
     }
     CHECK(std::string(streakName(2)) == "Double Kill");
     CHECK(std::string(streakName(5)) == "Rampage");
-    CHECK(std::string(streakName(7)) == "Unstoppable");
+    CHECK(std::string(streakName(6)) == "Unstoppable");
+    CHECK(std::string(streakName(7)) == "Dominating");
     CHECK(game.state().hud.bestStreak == 7);
     // Total XP: seven kills plus streak bonus XP (no medal involved).
     CHECK(game.state().hud.xpTotal == 7 * values->soldier.xpKill + sumBonus);
     onlyThese(game);
 }
 
-TEST_CASE("Streaks: more than 3 s between two kills ends the streak, just under does not") {
+TEST_CASE("Streaks: all 15 tier names, streakTier boundaries and configured XP curve") {
+    const StreakValues& s = loadTestValues()->streaks;
+    CHECK(s.window == doctest::Approx(2.5f));
+    CHECK(StreakValues{}.window == doctest::Approx(2.5f));
+    for (int k : {-5, 0, 1}) {
+        CAPTURE(k);
+        CHECK(streakTier(k) == 0);
+        CHECK(std::string(streakName(k)).empty());
+        CHECK(s.xpFor(k) == 0);
+    }
+
+    struct ExpectedTier {
+        int kills;
+        int tier;
+        const char* name;
+        int xp;
+    };
+    const ExpectedTier cases[] = {
+        {2, 1, "Double Kill", 25},
+        {3, 2, "Triple Kill", 50},
+        {4, 3, "Quad Kill", 75},
+        {5, 4, "Rampage", 100},
+        {6, 5, "Unstoppable", 125},
+        {7, 6, "Dominating", 150},
+        {8, 7, "Mega Kill", 175},
+        {9, 8, "Ultra Kill", 200},
+        {10, 9, "Monster Kill", 250},
+        {11, 10, "Ludicrous", 275},
+        {12, 11, "Godlike", 300},
+        {13, 12, "Beyond Godlike", 325},
+        {14, 12, "Beyond Godlike", 325},
+        {15, 13, "Extinction", 375},
+        {16, 13, "Extinction", 375},
+        {17, 13, "Extinction", 375},
+        {18, 13, "Extinction", 375},
+        {19, 13, "Extinction", 375},
+        {20, 14, "Apocalypse", 450},
+        {21, 14, "Apocalypse", 450},
+        {22, 14, "Apocalypse", 450},
+        {23, 14, "Apocalypse", 450},
+        {24, 14, "Apocalypse", 450},
+        {25, 15, "Ascended", 500},
+        {26, 15, "Ascended", 500},
+        {27, 15, "Ascended", 500},
+        {28, 15, "Ascended", 500},
+        {29, 15, "Ascended", 500},
+        {30, 15, "Ascended", 500},
+        {50, 15, "Ascended", 500},
+    };
+    for (const ExpectedTier& c : cases) {
+        CAPTURE(c.kills);
+        CHECK(streakTier(c.kills) == c.tier);
+        CHECK(std::string(streakName(c.kills)) == c.name);
+        CHECK(s.xpFor(c.kills) == c.xp);
+    }
+}
+
+TEST_CASE("Streaks: full XP escalation across 2..26 kills in simulation") {
+    const auto values = valuesWith([](Values& v) {
+        WeaponValues& ar = v.baseWeapon(WeaponClass::AssaultRifle);
+        ar.magazine = 64;
+        ar.fireRate = 2400.0f;
+        ar.adsTime = 0.05f;
+        ar.adsSpread = 0.0f;
+        ar.recoilUp = 0.0f;
+        ar.recoilSide = 0.0f;
+        ar.cameraKick = 0.0f;
+        ar.recoilPattern = {{0.0f, 0.0f}};
+    });
+    constexpr int TOTAL_KILLS = 26;
+    std::vector<Vec3> positions;
+    positions.reserve(TOTAL_KILLS);
+    for (int i = 0; i < TOTAL_KILLS; ++i) {
+        const float angle = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(TOTAL_KILLS);
+        positions.push_back({std::sin(angle) * 10.0f, 0.0f, std::cos(angle) * 10.0f});
+    }
+    Game game(dummyMap(positions), values, 1);
+    const AimAngles firstAim = aimAt(game, positions[0] + CHEST);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, firstAim.yaw, firstAim.pitch);
+
+    int sumBonus = 0;
+    for (int i = 0; i < TOTAL_KILLS; ++i) {
+        const AimAngles aim = aimAt(game, positions[static_cast<std::size_t>(i)] + CHEST);
+        game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        const int kills = i + 1;
+        CAPTURE(kills);
+        REQUIRE(game.state().hud.kills == kills);
+        CHECK(game.state().hud.streak == kills);
+        const std::vector<int> streaks = valuesOf(game, EventKind::Streak);
+        if (kills == 1) {
+            CHECK(streaks.empty());
+        } else {
+            REQUIRE(streaks.size() == 1);
+            CHECK(streaks[0] == kills);
+            const int expected = values->streaks.xpFor(kills);
+            CHECK(bonusXp(game) == expected);
+            sumBonus += expected;
+        }
+        runTicks(game, BTN_AIM, 2, aim.yaw, aim.pitch);
+    }
+    CHECK(game.state().hud.bestStreak == TOTAL_KILLS);
+    CHECK(game.state().hud.xpTotal == TOTAL_KILLS * values->soldier.xpKill + sumBonus);
+    onlyThese(game);
+}
+
+TEST_CASE("Streaks: backward-compatible TOML loading when optional keys are omitted") {
+    const std::string basePlayer = readConfigFile("player.toml");
+    const std::string weapons = readConfigFile("weapons.toml");
+    const std::string enemies = readConfigFile("enemies.toml");
+    const std::string attachments = readConfigFile("attachments.toml");
+    const std::string waves = readConfigFile("waves.toml");
+
+    const std::size_t sectionPos = basePlayer.find("[streaks]");
+    REQUIRE(sectionPos != std::string::npos);
+    const std::size_t nextSectionPos = basePlayer.find("\n[", sectionPos + 1);
+    REQUIRE(nextSectionPos != std::string::npos);
+
+    auto replaceStreaksSection = [&](const std::string& replacement) {
+        return basePlayer.substr(0, sectionPos) + replacement + basePlayer.substr(nextSectionPos);
+    };
+
+    // Legacy config with only window + xp_double..xp_unstoppable (old value 25).
+    {
+        const std::string legacyPlayer = replaceStreaksSection(
+            "[streaks]\n"
+            "window = 3.0\n"
+            "xp_double = 25\n"
+            "xp_triple = 50\n"
+            "xp_quad = 75\n"
+            "xp_rampage = 100\n"
+            "xp_unstoppable = 25\n");
+        std::string err;
+        const auto loaded = loadValuesFromText(legacyPlayer, weapons, enemies, attachments, &err, &waves);
+        CAPTURE(err);
+        REQUIRE(loaded.has_value());
+        CHECK(err.empty());
+        const StreakValues& s = loaded->streaks;
+        CHECK(s.window == doctest::Approx(3.0f));
+        CHECK(s.xpDouble == 25);
+        CHECK(s.xpTriple == 50);
+        CHECK(s.xpQuad == 75);
+        CHECK(s.xpRampage == 100);
+        CHECK(s.xpUnstoppable == 25);
+        CHECK(s.xpDominating == 150);
+        CHECK(s.xpMegaKill == 175);
+        CHECK(s.xpUltraKill == 200);
+        CHECK(s.xpMonsterKill == 250);
+        CHECK(s.xpLudicrous == 275);
+        CHECK(s.xpGodlike == 300);
+        CHECK(s.xpBeyondGodlike == 325);
+        CHECK(s.xpExtinction == 375);
+        CHECK(s.xpApocalypse == 450);
+        CHECK(s.xpAscended == 500);
+        CHECK(s.xpFor(6) == 25);
+        CHECK(s.xpFor(7) == 150);
+        CHECK(s.xpFor(25) == 500);
+    }
+
+    // Minimal config omitting xp_unstoppable as well uses default 125.
+    {
+        const std::string minimalPlayer = replaceStreaksSection(
+            "[streaks]\n"
+            "window = 3.0\n"
+            "xp_double = 25\n"
+            "xp_triple = 50\n"
+            "xp_quad = 75\n"
+            "xp_rampage = 100\n");
+        std::string err;
+        const auto loaded = loadValuesFromText(minimalPlayer, weapons, enemies, attachments, &err, &waves);
+        CAPTURE(err);
+        REQUIRE(loaded.has_value());
+        CHECK(loaded->streaks.xpUnstoppable == 125);
+        CHECK(loaded->streaks.xpAscended == 500);
+    }
+}
+
+TEST_CASE("Streaks: hud.awards stays capped at 24 during 30+ rapid kills without evicting active medals") {
+    const auto values = valuesWith([](Values& v) {
+        WeaponValues& ar = v.baseWeapon(WeaponClass::AssaultRifle);
+        ar.magazine = 64;
+        ar.fireRate = 2400.0f;
+        ar.adsTime = 0.05f;
+        ar.adsSpread = 0.0f;
+        ar.recoilUp = 0.0f;
+        ar.recoilSide = 0.0f;
+        ar.cameraKick = 0.0f;
+        ar.recoilPattern = {{0.0f, 0.0f}};
+        v.medals.longshotMinDist = 15.0f;
+    });
+
+    constexpr int MEDAL_KILLS = 3;
+    constexpr int RAPID_KILLS = 30;
+    constexpr int TOTAL_KILLS = MEDAL_KILLS + RAPID_KILLS;
+    std::vector<Vec3> positions;
+    positions.reserve(TOTAL_KILLS);
+    // First 3 dummies at 20 m (>= longshotMinDist = 15 m) award 3 Longshot medals.
+    for (int i = 0; i < MEDAL_KILLS; ++i) {
+        const float angle = 0.15f * static_cast<float>(i);
+        positions.push_back({std::sin(angle) * 20.0f, 0.0f, std::cos(angle) * 20.0f});
+    }
+    // Next 30 dummies at 10 m (< 15 m) generate 30 additional streak popups without extra medals.
+    for (int i = 0; i < RAPID_KILLS; ++i) {
+        const float angle = 0.50f + (5.5f * static_cast<float>(i)) / static_cast<float>(RAPID_KILLS);
+        positions.push_back({std::sin(angle) * 10.0f, 0.0f, std::cos(angle) * 10.0f});
+    }
+
+    Game game(dummyMap(positions), values, 1);
+    const AimAngles firstAim = aimAt(game, positions[0] + CHEST);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, firstAim.yaw, firstAim.pitch);
+
+    for (int i = 0; i < TOTAL_KILLS; ++i) {
+        const AimAngles aim = aimAt(game, positions[static_cast<std::size_t>(i)] + CHEST);
+        game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        CAPTURE(i);
+        REQUIRE(game.state().hud.kills == i + 1);
+        CHECK(game.state().hud.awards.size() <= 24);
+        runTicks(game, BTN_AIM, 2, aim.yaw, aim.pitch);
+    }
+
+    const HudState& hud = game.state().hud;
+    REQUIRE(hud.kills == TOTAL_KILLS);
+    CHECK(hud.streak == TOTAL_KILLS);
+    CHECK(hud.awards.size() == 24);
+
+    int medalPopups = 0;
+    int streakPopups = 0;
+    int minStreakKills = 999;
+    int maxStreakKills = 0;
+    for (const AwardPopup& aw : hud.awards) {
+        if (aw.streak) {
+            ++streakPopups;
+            minStreakKills = std::min(minStreakKills, aw.kills);
+            maxStreakKills = std::max(maxStreakKills, aw.kills);
+        } else {
+            ++medalPopups;
+            CHECK(aw.medal == Medal::Longshot);
+        }
+    }
+    CHECK(medalPopups == MEDAL_KILLS);
+    CHECK(streakPopups == 24 - MEDAL_KILLS);
+    CHECK(minStreakKills == 13);
+    CHECK(maxStreakKills == TOTAL_KILLS);
+    REQUIRE_FALSE(hud.awards.empty());
+    CHECK(hud.awards.back().streak);
+    CHECK(hud.awards.back().kills == TOTAL_KILLS);
+    CHECK(hud.awards.back().xp == values->streaks.xpFor(TOTAL_KILLS));
+    onlyThese(game, {{Medal::Longshot, MEDAL_KILLS}});
+}
+
+TEST_CASE("Streaks: more than 2.5 s between two kills ends the streak, just under does not") {
     const auto values = fragile();
+    CHECK(values->streaks.window == doctest::Approx(2.5f));
     const std::vector<Vec3> positions = {{-1.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 10.0f}, {1.0f, 0.0f, 10.0f}};
     Game game(dummyMap(positions), values, 1);
     shootAt(game, positions[0] + CHEST);
     REQUIRE(game.state().hud.kills == 1);
-    // Wait 3.2 s (plus aiming time): streak is over.
-    runTicks(game, 0, seconds(3.2f));
+    // Wait 2.65 s (> 2.5 s window): streak is over.
+    runTicks(game, 0, seconds(2.65f));
     CHECK(game.state().hud.streak == 0);
     shootAt(game, positions[1] + CHEST);
     REQUIRE(game.state().hud.kills == 2);
     CHECK(valuesOf(game, EventKind::Streak).empty());
     CHECK(game.state().hud.streak == 1);
-    // Wait 2 s plus aiming stays under 3 s: Double Kill.
-    runTicks(game, 0, seconds(2.0f));
+    // Wait 1.8 s plus aiming (~0.3 s) stays under 2.5 s: Double Kill.
+    runTicks(game, 0, seconds(1.8f));
     shootAt(game, positions[2] + CHEST);
     REQUIRE(game.state().hud.kills == 3);
     CHECK(valuesOf(game, EventKind::Streak) == std::vector<int>{2});
