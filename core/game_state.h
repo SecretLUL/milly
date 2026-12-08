@@ -727,7 +727,7 @@ struct AwardPopup {
 struct WeaponCounter {
     int shots = 0, hits = 0;
 };
-inline constexpr int WEAPON_COUNTER_COUNT = 20;      // WEAPON_COUNT in core/values.h
+inline constexpr int WEAPON_COUNTER_COUNT = 25;      // WEAPON_COUNT in core/values.h
 inline constexpr int STATE_WEAPON_SLOTS = 3;  // MAX_WEAPON_SLOTS in core/values.h
 
 // HUD state.

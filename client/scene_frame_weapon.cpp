@@ -89,6 +89,11 @@ bool isPrimaryReloadWeapon(WeaponClass wc) {
     case WeaponClass::Sniper:
     case WeaponClass::Kar98k:
     case WeaponClass::Lmg:
+    case WeaponClass::Mk14Ebr:
+    case WeaponClass::FnFal:
+    case WeaponClass::BarrettM82:
+    case WeaponClass::PkpPecheneg:
+    case WeaponClass::Mg4:
         return true;
     default:
         return false;
@@ -274,8 +279,9 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
         break;
     }
 
-    // --- 2. FN SCAR-H: heavy 7.62 mag rock/pull, clean insert, left-side charging handle rack on empty ---
-    case WeaponClass::ScarH: {
+    // --- 2. FN SCAR-H / FN FAL: heavy 7.62 mag rock/pull, clean insert, left-side charging handle rack on empty ---
+    case WeaponClass::ScarH:
+    case WeaponClass::FnFal: {
         const float tbIns0 = 0.55f, tbIns1 = 0.78f;
         const float magOut = tb >= tbDrop && tb < tbIns0;
         const float rockOut = ramp(tb, 0.13f, 0.27f);
@@ -711,8 +717,9 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
         break;
     }
 
-    // --- 9. SKS (DMR): tactical tilt + curved duckbill rock-out/rock-in mag, exposed bolt carrier pull-back on empty ---
-    case WeaponClass::Dmr: {
+    // --- 9. SKS / Mk 14 EBR (DMR): tactical tilt + rock-out/rock-in mag, exposed bolt/op-rod pull-back on empty ---
+    case WeaponClass::Dmr:
+    case WeaponClass::Mk14Ebr: {
         const float tbIns0 = 0.53f, tbIns1 = 0.79f;
         const float magOut = tb >= tbDrop && tb < tbIns0;
         const float rockOut = ramp(tb, 0.13f, 0.28f);
@@ -844,8 +851,54 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
         break;
     }
 
-    // --- 11. M249 (LMG): lift top cover -> swap belt box -> seat brass belt -> slam cover -> charging handle on empty ---
-    case WeaponClass::Lmg: {
+    // --- 10c. Barrett M82A1 (.50 BMG): heavy steel box mag swap + authoritative right-side charging handle rack on empty ---
+    case WeaponClass::BarrettM82: {
+        const float tbIns0 = 0.56f, tbIns1 = 0.80f;
+        const float magOut = tb >= tbDrop && tb < tbIns0;
+        n.magOut = magOut;
+        n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.16f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
+        n.magTilt = magOut ? -0.10f : (tb < tbDrop ? -0.12f * ramp(tb, 0.14f, 0.30f)
+                                                   : -0.10f * (1.0f - ramp(tb, tbIns0, tbIns1)));
+
+        if (tb < 0.16f) n.handDrop = ramp(tb, 0.0f, 0.16f);
+        else if (tb < tbDrop) n.handDrop = 1.0f + 0.16f * ramp(tb, 0.16f, tbDrop);
+        else if (tb < tbIns0)
+            n.handDrop = 1.16f + 0.34f * bell(tb, tbDrop, 0.5f * (tbDrop + tbIns0), tbIns0) -
+                         0.08f * ramp(tb, 0.5f * (tbDrop + tbIns0), tbIns0);
+        else if (tb < tbIns1) n.handDrop = lerp(1.08f, 1.0f, ramp(tb, tbIns0, tbIns1));
+        else n.handDrop = 1.0f - ramp(tb, 0.83f, 0.99f);
+
+        const float seatBump = dampedBump(tb, tbIns1, 0.20f);
+        Vec3 pos = Vec3{-0.044f, 0.032f, 0.018f} * stance +
+                   Vec3{0.003f, 0.018f, 0.004f} * seatBump;
+        float yaw = 0.22f * stance;
+        float pitch = -0.16f * stance - 0.056f * seatBump;
+        float roll = 0.22f * stance + 0.055f * seatBump;
+
+        if (empty) {
+            n.handCharge = trapezoid(c, 0.04f, 0.22f, 0.64f, 0.92f);
+            const float pull = ramp(c, 0.20f, 0.50f);
+            const float release = ramp(c, 0.52f, 0.62f);
+            n.chargingHandle = pull * (1.0f - release);
+            n.slide = n.chargingHandle;
+            const float rackCant = trapezoid(c, 0.0f, 0.24f, 0.66f, 0.98f);
+            const float slamBump = dampedBump(c, 0.58f, 0.32f);
+            pos = pos + Vec3{-0.010f, 0.010f, 0.006f} * rackCant +
+                  Vec3{0.004f, 0.008f, 0.014f} * slamBump;
+            pitch += 0.05f * rackCant - 0.045f * slamBump;
+            roll += 0.24f * rackCant - 0.07f * slamBump;
+        }
+        n.weaponPos = pos;
+        n.weaponYaw = yaw;
+        n.weaponPitch = pitch;
+        n.weaponRoll = roll;
+        break;
+    }
+
+    // --- 11. M249 / PKP Pecheneg / MG4 (LMGs): lift top cover -> swap belt box -> seat brass belt -> slam cover -> charge ---
+    case WeaponClass::Lmg:
+    case WeaponClass::PkpPecheneg:
+    case WeaponClass::Mg4: {
         // Phase timing across tb (0..1, ~4.4s):
         //   0.00..0.22: left hand latches & lifts feed tray top cover open (0 -> 1)
         //   0.22..tbDrop: lift spent belt off tray & unlatch/pull heavy belt box down
@@ -1605,7 +1658,8 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
 
     const WeaponClass weaponClass = weaponValues ? weaponValues->weaponClass : WeaponClass::AssaultRifle;
     const bool pistol = isPistol(weaponClass);
-    const bool sniper = weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k;
+    const bool sniper = weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k ||
+                        weaponClass == WeaponClass::BarrettM82;
     const bool rpg = weaponClass == WeaponClass::Rpg;
     const bool shells = weaponValues && weaponValues->singleReload;
     const bool openBolt = weaponValues && weaponValues->openBolt;
@@ -2474,7 +2528,9 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
     } else {
         const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
         hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
-                                   weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k, rpg);
+                                   weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k ||
+                                       weaponClass == WeaponClass::BarrettM82,
+                                   rpg);
     }
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
     if (akimbo && leftHand && kind == WeaponPointKind::Ejection) {
@@ -2491,6 +2547,11 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
                   : weaponClass == WeaponClass::P90                ? Vec3{0.0f, -0.060f, 0.060f}
                   : weaponClass == WeaponClass::Vector             ? Vec3{0.0f, -0.315f, 0.115f}
                   : weaponClass == WeaponClass::ScarH              ? Vec3{0.0f, -0.310f, 0.070f}
+                  : weaponClass == WeaponClass::Mk14Ebr            ? Vec3{0.0f, -0.305f, 0.068f}
+                  : weaponClass == WeaponClass::FnFal              ? Vec3{0.0f, -0.310f, 0.072f}
+                  : weaponClass == WeaponClass::BarrettM82         ? Vec3{0.0f, -0.310f, 0.110f}
+                  : weaponClass == WeaponClass::PkpPecheneg        ? Vec3{0.0f, -0.325f, 0.055f}
+                  : weaponClass == WeaponClass::Mg4                ? Vec3{0.0f, -0.320f, 0.055f}
                                                               : Vec3{0.0f, -0.308f, 0.065f};
     }
     const Vec3 local = transformPoint(hand.transform(), inModel);

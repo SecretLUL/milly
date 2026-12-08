@@ -303,6 +303,16 @@ enum class SoundId {
     StreakTierMid,        // 6-9 kills: sub-bass drop + fifth-chord shimmer + metallic attack
     StreakTierHigh,       // 10-14 kills: 30ms pre-whoosh + bass impact + heroic major-triad fanfare + electric sparkle
     StreakTierMythic,     // 15+ kills: 30ms pre-whoosh + full chord burst + crystal-bell cascade + deep chest sub-boom
+    ShotMk14Ebr,          // Mk 14 EBR: crisp metallic 7.62x51mm NATO gas-piston DMR bark
+    ShotMk14EbrSuppressed, // derived from ShotMk14Ebr
+    ShotFnFal,            // FN FAL: resonant classic 7.62x51mm battle rifle thump
+    ShotFnFalSuppressed,  // derived from ShotFnFal
+    ShotBarrettM82,       // Barrett M82A1: thunderous .50 BMG anti-materiel cannon boom
+    ShotBarrettM82Suppressed, // derived from ShotBarrettM82
+    ShotPkpPecheneg,      // PKP Pecheneg: heavy 7.62x54mmR Russian belt-fed GPMG thud
+    ShotPkpPechenegSuppressed, // derived from ShotPkpPecheneg
+    ShotMg4,              // MG4: high-tempo crisp 5.56mm NATO belt-fed LMG bark
+    ShotMg4Suppressed,    // derived from ShotMg4
     COUNT,
 };
 

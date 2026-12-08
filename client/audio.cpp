@@ -504,6 +504,16 @@ const SoundPlan PLANS[] = {
     /* StreakTierMid        */ {nullptr, 0, "", 3, 0.76f, 4.0f, SoundGroup::Hits, false},
     /* StreakTierHigh       */ {nullptr, 0, "", 3, 0.82f, 4.0f, SoundGroup::Hits, false},
     /* StreakTierMythic     */ {nullptr, 0, "", 3, 0.88f, 4.0f, SoundGroup::Hits, false},
+    /* ShotMk14Ebr          */ {nullptr, 0, "", 5, 0.84f, 11.0f, SoundGroup::Sfx, false},
+    /* ShotMk14EbrSupp      */ {nullptr, 0, "", 5, 0.74f, 8.0f, SoundGroup::Sfx, true},
+    /* ShotFnFal            */ {nullptr, 0, "", 5, 0.84f, 11.0f, SoundGroup::Sfx, false},
+    /* ShotFnFalSupp        */ {nullptr, 0, "", 5, 0.74f, 8.0f, SoundGroup::Sfx, true},
+    /* ShotBarrettM82       */ {nullptr, 0, "", 4, 0.92f, 16.0f, SoundGroup::Sfx, false},
+    /* ShotBarrettM82Supp   */ {nullptr, 0, "", 4, 0.78f, 10.0f, SoundGroup::Sfx, true},
+    /* ShotPkpPecheneg      */ {nullptr, 0, "", 6, 0.84f, 12.0f, SoundGroup::Sfx, false},
+    /* ShotPkpPechenegSupp  */ {nullptr, 0, "", 6, 0.74f, 9.0f, SoundGroup::Sfx, true},
+    /* ShotMg4              */ {nullptr, 0, "", 6, 0.80f, 10.0f, SoundGroup::Sfx, false},
+    /* ShotMg4Supp          */ {nullptr, 0, "", 6, 0.72f, 8.0f, SoundGroup::Sfx, true},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -620,6 +630,11 @@ SoundId suppressedSource(SoundId sound) {
     case SoundId::ShotScarHSuppressed: return SoundId::ShotScarH;
     case SoundId::ShotBrowning725Suppressed: return SoundId::ShotBrowning725;
     case SoundId::ShotKar98kSuppressed: return SoundId::ShotKar98k;
+    case SoundId::ShotMk14EbrSuppressed: return SoundId::ShotMk14Ebr;
+    case SoundId::ShotFnFalSuppressed: return SoundId::ShotFnFal;
+    case SoundId::ShotBarrettM82Suppressed: return SoundId::ShotBarrettM82;
+    case SoundId::ShotPkpPechenegSuppressed: return SoundId::ShotPkpPecheneg;
+    case SoundId::ShotMg4Suppressed: return SoundId::ShotMg4;
     default: return SoundId::COUNT;
     }
 }
@@ -989,6 +1004,41 @@ bool Audio::start(const std::string& soundDir, std::string* error, const std::st
                 if (!shot.data.empty()) {
                     // Kar98k 7.92x57mm Mauser: crisp supersonic crack (1850 Hz) & punchy 115 Hz wood-stock report.
                     data.variants.push_back(shapeShotVariant(shot, 1.12, 0.56, 115.0f, 0.28f, 1850.0f, 0.22f, 1.24f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotMk14Ebr) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotDmr)].variants) {
+                if (!shot.data.empty()) {
+                    // Mk 14 EBR 7.62x51mm NATO: metallic SAGE chassis snap (1780 Hz) & tight 112 Hz punch.
+                    data.variants.push_back(shapeShotVariant(shot, 1.04, 0.58, 112.0f, 0.30f, 1780.0f, 0.22f, 1.26f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotFnFal) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotDmr)].variants) {
+                if (!shot.data.empty()) {
+                    // FN FAL 7.62x51mm NATO: deep resonant steel-receiver thump (94 Hz) & bark (1480 Hz).
+                    data.variants.push_back(shapeShotVariant(shot, 0.88, 0.64, 94.0f, 0.34f, 1480.0f, 0.18f, 1.28f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotBarrettM82) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSniper)].variants) {
+                if (!shot.data.empty()) {
+                    // Barrett M82A1 .50 BMG: massive 56 Hz anti-materiel cannon boom & dual-baffle brake blast (1280 Hz).
+                    data.variants.push_back(shapeShotVariant(shot, 0.72, 0.78, 56.0f, 0.44f, 1280.0f, 0.20f, 1.42f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotPkpPecheneg) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotLmg)].variants) {
+                if (!shot.data.empty()) {
+                    // PKP Pecheneg 7.62x54mmR: heavy slow-cadence GPMG thud (84 Hz) & mechanical clack (1420 Hz).
+                    data.variants.push_back(shapeShotVariant(shot, 0.84, 0.66, 84.0f, 0.36f, 1420.0f, 0.18f, 1.30f));
+                }
+            }
+        } else if (static_cast<SoundId>(k) == SoundId::ShotMg4) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotLmg)].variants) {
+                if (!shot.data.empty()) {
+                    // MG4 5.56mm NATO: fast crisp high-tempo belt-fed bark (126 Hz punch, 1950 Hz crack).
+                    data.variants.push_back(shapeShotVariant(shot, 1.14, 0.54, 126.0f, 0.24f, 1950.0f, 0.22f, 1.20f));
                 }
             }
         } else if (static_cast<SoundId>(k) == SoundId::BomberScream || static_cast<SoundId>(k) == SoundId::BomberCall) {

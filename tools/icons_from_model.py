@@ -51,6 +51,11 @@ REGULAR_WEAPONS = [
     "scar_h",
     "browning_725",
     "kar98k",
+    "mk14_ebr",
+    "fn_fal",
+    "barrett_m82",
+    "pkp_pecheneg",
+    "mg4",
 ]
 SPECIAL_WEAPONS = ["minigun"]
 ALL_WEAPONS = REGULAR_WEAPONS + SPECIAL_WEAPONS

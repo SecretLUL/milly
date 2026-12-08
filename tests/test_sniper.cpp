@@ -106,7 +106,7 @@ float swayMagnitude(Game& game, std::uint32_t buttons, int ticks) {
 TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml") {
     const Values& w = *baseVals();
     const WeaponValues& g = w.baseWeapon(SNIPER);
-    CHECK(WEAPON_COUNT == 20);
+    CHECK(WEAPON_COUNT == 25);
     CHECK(weaponId(SNIPER) == std::string("sniper_rifle"));
     CHECK(g.weaponClass == SNIPER);
     CHECK_FALSE(g.name.empty());
@@ -142,11 +142,18 @@ TEST_CASE("Sniper: bolt-action with integrated scope, name only in weapons.toml"
     const WeaponValues fourX = computeWeapon(w, buildWith(w, {"scope_4x"}), SNIPER);
     CHECK(fourX.zoom == doctest::Approx(4.0f));
     CHECK(fourX.adsTime < naked.adsTime);
-    // Other weapons still have iron sights, and no zoom even with red dot.
+    // Other weapons (except scoped anti-materiel Barrett M82A1) have iron sights, and no zoom even with red dot.
     for (int i = 0; i < WEAPON_COUNT; ++i) {
         const WeaponClass k = static_cast<WeaponClass>(i);
         if (k == SNIPER) continue;
         CAPTURE(weaponId(k));
+        if (k == WeaponClass::BarrettM82) {
+            CHECK(computeWeapon(w, Build{}, k).zoom == doctest::Approx(8.0f));
+            CHECK(computeWeapon(w, Build{}, k).optic == OpticKind::Scope);
+            CHECK(computeWeapon(w, buildWith(w, {"red_dot"}, k), k).zoom == 0.0f);
+            CHECK(computeWeapon(w, Build{}, k).sway > g.sway);
+            continue;
+        }
         CHECK(computeWeapon(w, Build{}, k).zoom == 0.0f);
         CHECK(computeWeapon(w, Build{}, k).optic == OpticKind::None);
         CHECK(computeWeapon(w, buildWith(w, {"red_dot"}, k), k).zoom == 0.0f);

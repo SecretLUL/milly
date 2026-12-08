@@ -24,6 +24,11 @@ add_library(milly_weapon_models STATIC
   scar_h.cpp
   browning_725.cpp
   kar98k.cpp
+  mk14_ebr.cpp
+  fn_fal.cpp
+  barrett_m82.cpp
+  pkp_pecheneg.cpp
+  mg4.cpp
   # Special weapon "minigun" (Juggernaut suit & Juggernaut enemy)
   minigun.cpp)
 target_link_libraries(milly_weapon_models PUBLIC milly_core)

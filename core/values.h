@@ -1287,6 +1287,7 @@ struct Values {
     // Base weapons without attachments
     WeaponValues assaultRifle, smg, shotgun, pistol, sniper, lmg, grenadeLauncherWeapon, dmr, assaultRifleSilenced;
     WeaponValues deagle, revolver, aa12, p90, vector, crossbow, rpg, flamethrower, scarH, browning725, kar98k;
+    WeaponValues mk14Ebr, fnFal, barrettM82, pkpPecheneg, mg4;
     const WeaponValues& baseWeapon(WeaponClass weaponClass) const;
     WeaponValues& baseWeapon(WeaponClass weaponClass);
     SoldierValues soldier;

@@ -1036,6 +1036,289 @@ sway                = 0.18
 penetration_enemies = 1
 penetration_factor  = 0.80
 
+[mk14_ebr]
+name = "Mk 14 EBR"
+
+# --- Damage (7.62x51mm NATO modern chassis DMR) ---
+damage            = 58
+head_factor       = 2.75
+body_factor       = 1.0
+limb_factor       = 0.8
+range_full        = 62.0
+range_min         = 120.0
+damage_min_factor = 0.74
+
+# --- Firing & Reloading ---
+fire_rate         = 520
+magazine          = 20
+reload_time       = 2.55
+reload_empty      = 0.58
+
+# --- Handling ---
+ads_time          = 0.27
+sprint_to_fire    = 0.24
+move_speed_factor = 0.94
+ads_fov           = 0.75
+ads_sensitivity   = 0.78
+
+# --- Spread (degrees) ---
+hip_spread        = 2.9
+ads_spread        = 0.015
+move_spread       = 2.1
+air_spread        = 3.9
+
+# --- Recoil ---
+recoil_up         = 2.25
+recoil_side       = 0.88
+recoil_ads_factor = 0.66
+recoil_recovery   = 6.2
+recoil_speed      = 32.0
+camera_kick       = 2.10
+recoil_pattern    = [
+  [ 0.0, 1.0], [ 0.18, 1.0], [-0.18, 0.95], [ 0.28, 0.90], [-0.25, 0.85],
+  [ 0.30, 0.80], [-0.32, 0.75], [ 0.22, 0.70], [-0.24, 0.65], [ 0.20, 0.65],
+]
+
+# ---
+weight_kg                 = 5.1
+loudness                  = 1.22
+penetration               = 0.14
+penetration_damage_factor = 0.68
+
+# ---
+draw_time         = 0.60
+reserve_magazines = 5
+fire_modes        = ["semi", "auto"]
+
+[fn_fal]
+name = "FN FAL"
+
+# --- Damage (7.62x51mm NATO classic battle rifle / DMR) ---
+damage            = 54
+head_factor       = 2.80
+body_factor       = 1.0
+limb_factor       = 0.8
+range_full        = 52.0
+range_min         = 105.0
+damage_min_factor = 0.70
+
+# --- Firing & Reloading ---
+fire_rate         = 650
+magazine          = 20
+reload_time       = 2.35
+reload_empty      = 0.54
+
+# --- Handling ---
+ads_time          = 0.24
+sprint_to_fire    = 0.21
+move_speed_factor = 0.96
+ads_fov           = 0.76
+ads_sensitivity   = 0.78
+
+# --- Spread (degrees) ---
+hip_spread        = 2.5
+ads_spread        = 0.03
+move_spread       = 1.9
+air_spread        = 3.6
+
+# --- Recoil ---
+recoil_up         = 2.15
+recoil_side       = 1.02
+recoil_ads_factor = 0.70
+recoil_recovery   = 5.9
+recoil_speed      = 31.0
+camera_kick       = 2.35
+recoil_pattern    = [
+  [ 0.0, 1.0], [ 0.20, 1.0], [-0.20, 0.95], [ 0.32, 0.90], [ 0.45, 0.85],
+  [ 0.22, 0.80], [-0.28, 0.75], [-0.55, 0.70], [-0.38, 0.65], [ 0.25, 0.60],
+  [ 0.52, 0.55], [-0.30, 0.55],
+]
+
+# ---
+weight_kg                 = 4.3
+loudness                  = 1.20
+penetration               = 0.13
+penetration_damage_factor = 0.68
+
+# ---
+draw_time         = 0.56
+reserve_magazines = 5
+fire_modes        = ["semi", "auto"]
+
+[barrett_m82]
+name = "Barrett M82A1"
+
+# --- Damage (.50 BMG semi-auto anti-materiel sniper rifle) ---
+damage                = 165
+head_factor           = 2.6
+body_factor           = 1.0
+limb_factor           = 0.75
+range_full            = 140.0
+range_min             = 210.0
+damage_min_factor     = 0.85
+armored_damage_factor = 1.35
+
+# --- Firing & Reloading ---
+fire_rate         = 110.0
+magazine          = 10
+reload_time       = 3.6
+reload_empty      = 0.75
+
+# --- Handling ---
+ads_time          = 0.44
+sprint_to_fire    = 0.36
+move_speed_factor = 0.84
+ads_fov           = 0.78
+ads_sensitivity   = 0.76
+
+# --- Spread (degrees) ---
+hip_spread        = 7.5
+ads_spread        = 0.0
+move_spread       = 4.2
+air_spread        = 6.5
+
+# --- Recoil ---
+recoil_up         = 9.2
+recoil_side       = 1.85
+recoil_ads_factor = 0.82
+recoil_recovery   = 4.2
+recoil_speed      = 38.0
+camera_kick       = 4.60
+recoil_pattern    = [[ 0.0, 1.0], [ 0.35, 1.0], [-0.35, 1.0], [ 0.20, 1.0]]
+
+# ---
+weight_kg                 = 13.5
+loudness                  = 2.10
+penetration               = 0.38
+penetration_damage_factor = 0.82
+
+# ---
+draw_time           = 0.80
+reserve_magazines   = 4
+automatic           = false
+fire_modes          = ["semi"]
+pump                = false
+base_optic          = "scope"
+base_zoom           = 8.0
+sway                = 0.42
+penetration_enemies = 2
+penetration_factor  = 0.90
+
+[pkp_pecheneg]
+name = "PKP Pecheneg"
+
+# --- Damage (7.62x54mmR heavy belt-fed GPMG / LMG) ---
+damage                = 39
+head_factor           = 3.0
+body_factor           = 1.0
+limb_factor           = 0.8
+range_full            = 44.0
+range_min             = 95.0
+damage_min_factor     = 0.70
+armored_damage_factor = 1.15
+
+# --- Firing & Reloading ---
+fire_rate         = 650
+magazine          = 100
+reload_time       = 4.8
+reload_empty      = 0.65
+
+# --- Handling ---
+ads_time          = 0.40
+sprint_to_fire    = 0.34
+move_speed_factor = 0.86
+ads_fov           = 0.78
+ads_sensitivity   = 0.78
+
+# --- Spread (degrees) ---
+hip_spread        = 3.8
+ads_spread        = 0.09
+move_spread       = 2.7
+air_spread        = 4.8
+
+# --- Recoil ---
+recoil_up         = 1.62
+recoil_side       = 1.05
+recoil_ads_factor = 0.66
+recoil_recovery   = 4.9
+recoil_speed      = 28.0
+camera_kick       = 2.25
+recoil_pattern    = [
+  [ 0.0, 1.0], [ 0.28, 1.0], [-0.28, 1.0], [ 0.38, 0.95], [ 0.60, 0.95],
+  [ 0.48, 0.90], [-0.30, 0.90], [-0.70, 0.85], [-0.90, 0.75], [-0.58, 0.70],
+  [ 0.38, 0.65], [ 0.90, 0.60], [ 0.95, 0.60], [ 0.45, 0.55], [-0.58, 0.55],
+  [-0.95, 0.55], [-0.60, 0.55], [ 0.60, 0.55],
+]
+
+# ---
+weight_kg                 = 8.7
+loudness                  = 1.40
+penetration               = 0.16
+penetration_damage_factor = 0.70
+
+# ---
+draw_time         = 0.78
+reserve_magazines = 2
+automatic         = true
+fire_modes        = ["auto"]
+
+[mg4]
+name = "MG4"
+
+# --- Damage (5.56x45mm NATO agile high-RoF belt-fed LMG) ---
+damage            = 27
+head_factor       = 3.3
+body_factor       = 1.0
+limb_factor       = 0.8
+range_full        = 32.0
+range_min         = 74.0
+damage_min_factor = 0.62
+
+# --- Firing & Reloading ---
+fire_rate         = 860
+magazine          = 100
+reload_time       = 3.9
+reload_empty      = 0.55
+
+# --- Handling ---
+ads_time          = 0.31
+sprint_to_fire    = 0.26
+move_speed_factor = 0.92
+ads_fov           = 0.78
+ads_sensitivity   = 0.80
+
+# --- Spread (degrees) ---
+hip_spread        = 3.0
+ads_spread        = 0.09
+move_spread       = 2.1
+air_spread        = 4.1
+
+# --- Recoil ---
+recoil_up         = 1.12
+recoil_side       = 0.86
+recoil_ads_factor = 0.68
+recoil_recovery   = 5.6
+recoil_speed      = 30.0
+camera_kick       = 1.75
+recoil_pattern    = [
+  [ 0.0, 1.0], [ 0.22, 1.0], [-0.22, 1.0], [ 0.32, 0.95], [ 0.50, 0.95],
+  [ 0.40, 0.90], [-0.22, 0.90], [-0.58, 0.85], [-0.75, 0.75], [-0.48, 0.70],
+  [ 0.32, 0.65], [ 0.75, 0.60], [ 0.82, 0.60], [ 0.40, 0.55], [-0.48, 0.55],
+  [-0.82, 0.55], [-0.52, 0.55], [ 0.52, 0.55],
+]
+
+# ---
+weight_kg                 = 6.4
+loudness                  = 1.20
+penetration               = 0.10
+penetration_damage_factor = 0.62
+
+# ---
+draw_time         = 0.66
+reserve_magazines = 2
+automatic         = true
+fire_modes        = ["auto"]
+
 [weight]
 ads_time_per_kg         = 0.06
 sprint_to_fire_per_kg = 0.06

@@ -150,6 +150,16 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
         static_cast<int>(s.optNumber("browning_725", 1, 1000, 16.0f) + 0.5f);
     p.weaponUnlockLevel[static_cast<int>(WeaponClass::Kar98k)] =
         static_cast<int>(s.optNumber("kar98k", 1, 1000, 9.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Mk14Ebr)] =
+        static_cast<int>(s.optNumber("mk14_ebr", 1, 1000, 22.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::FnFal)] =
+        static_cast<int>(s.optNumber("fn_fal", 1, 1000, 14.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::BarrettM82)] =
+        static_cast<int>(s.optNumber("barrett_m82", 1, 1000, 35.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::PkpPecheneg)] =
+        static_cast<int>(s.optNumber("pkp_pecheneg", 1, 1000, 30.0f) + 0.5f);
+    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Mg4)] =
+        static_cast<int>(s.optNumber("mg4", 1, 1000, 18.0f) + 0.5f);
     p.smokeUnlockLevel = s.integer("smoke_grenade", 1, 1000);
     p.lethalUnlockLevel = {1,
                            static_cast<int>(s.optNumber("molotov", 1, 1000, 4.0f) + 0.5f),
@@ -591,6 +601,11 @@ const char* weaponId(WeaponClass weaponClass) {
     case WeaponClass::ScarH: return "scar_h";
     case WeaponClass::Browning725: return "browning_725";
     case WeaponClass::Kar98k: return "kar98k";
+    case WeaponClass::Mk14Ebr: return "mk14_ebr";
+    case WeaponClass::FnFal: return "fn_fal";
+    case WeaponClass::BarrettM82: return "barrett_m82";
+    case WeaponClass::PkpPecheneg: return "pkp_pecheneg";
+    case WeaponClass::Mg4: return "mg4";
     }
     return "assault_rifle";
 }
@@ -617,6 +632,11 @@ WeaponCategory weaponCategory(WeaponClass weaponClass) {
     case WeaponClass::ScarH: return WeaponCategory::AssaultRifles;
     case WeaponClass::Browning725: return WeaponCategory::Shotguns;
     case WeaponClass::Kar98k: return WeaponCategory::SniperRifles;
+    case WeaponClass::Mk14Ebr: return WeaponCategory::Dmr;
+    case WeaponClass::FnFal: return WeaponCategory::Dmr;
+    case WeaponClass::BarrettM82: return WeaponCategory::SniperRifles;
+    case WeaponClass::PkpPecheneg: return WeaponCategory::Lmgs;
+    case WeaponClass::Mg4: return WeaponCategory::Lmgs;
     }
     return WeaponCategory::AssaultRifles;
 }
@@ -692,6 +712,11 @@ const WeaponValues& Values::baseWeapon(WeaponClass weaponClass) const {
     case WeaponClass::ScarH: return scarH;
     case WeaponClass::Browning725: return browning725;
     case WeaponClass::Kar98k: return kar98k;
+    case WeaponClass::Mk14Ebr: return mk14Ebr;
+    case WeaponClass::FnFal: return fnFal;
+    case WeaponClass::BarrettM82: return barrettM82;
+    case WeaponClass::PkpPecheneg: return pkpPecheneg;
+    case WeaponClass::Mg4: return mg4;
     }
     return assaultRifle;
 }

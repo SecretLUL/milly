@@ -63,7 +63,8 @@ namespace milly {
 //      - Teammates / 1v1 PvP opponent: slot byte bit 5 flags akimbo; when akimbo == true (no ADS), the low 4 bits
 //        of the ads/flash byte carry muzzleFlashLeft (0 extra bytes for both non-Akimbo and Akimbo).
 // v25 (07.12.2026): Browning 725 shotgun & Kar98k bolt-action rifle (WEAPON_COUNT = 20).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 25;
+// v26 (08.12.2026): Mk 14 EBR, FN FAL, Barrett M82A1, PKP Pecheneg & MG4 (WEAPON_COUNT = 25).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 26;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

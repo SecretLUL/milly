@@ -604,7 +604,8 @@ void Effects::processKickEvent(const World& world, const Event& e, double time, 
     case EventKind::Kill: {
         const bool isSniper =
             !remotePlayer && world.weapon() &&
-            (world.weapon()->weaponClass == WeaponClass::Sniper || world.weapon()->weaponClass == WeaponClass::Kar98k);
+            (world.weapon()->weaponClass == WeaponClass::Sniper || world.weapon()->weaponClass == WeaponClass::Kar98k ||
+             world.weapon()->weaponClass == WeaponClass::BarrettM82);
         if (e.value == 1) {
             CameraKick r;
             r.start = time;
@@ -707,9 +708,10 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
             }
         }
         if (shotgun) break;
-        // Sniper / Kar98k: spawn long, bright supersonic tracer (0.18 s) from the fresh core tracer of this tick.
+        // Sniper / Kar98k / Barrett M82A1: spawn long, bright supersonic tracer (0.18 s) from the fresh core tracer of this tick.
         if ((e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k)) &&
+             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k) ||
+             e.weapon == static_cast<std::uint8_t>(WeaponClass::BarrettM82)) &&
             hasGameRules(world.scene())) {
             for (const Tracer& l : world.state().game.tracers) {
                 if (!l.fromPlayer || l.age > static_cast<float>(TICK_DURATION) * 1.5f) continue;
@@ -726,7 +728,8 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
             (e.weapon == static_cast<std::uint8_t>(WeaponClass::Shotgun) ||
              e.weapon == static_cast<std::uint8_t>(WeaponClass::Browning725) ||
              e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k))
+             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k) ||
+             e.weapon == static_cast<std::uint8_t>(WeaponClass::BarrettM82))
                 ? 2.0f
                 : 1.0f;
         if (leftHand) {

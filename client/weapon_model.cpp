@@ -25,6 +25,11 @@ Vec3 slotAnchor(Slot slot, WeaponClass weaponClass) {
     case WeaponClass::ScarH: return slotAnchorScarH(slot);
     case WeaponClass::Browning725: return slotAnchorBrowning725(slot);
     case WeaponClass::Kar98k: return slotAnchorKar98k(slot);
+    case WeaponClass::Mk14Ebr: return slotAnchorMk14Ebr(slot);
+    case WeaponClass::FnFal: return slotAnchorFnFal(slot);
+    case WeaponClass::BarrettM82: return slotAnchorBarrettM82(slot);
+    case WeaponClass::PkpPecheneg: return slotAnchorPkpPecheneg(slot);
+    case WeaponClass::Mg4: return slotAnchorMg4(slot);
     }
     return slotAnchorAssaultRifle(slot);
 }
@@ -65,6 +70,11 @@ void buildWeaponModel(const std::vector<const AttachmentValues*>& parts, const W
     case WeaponClass::ScarH: buildScarH(equipped, pose, model); break;
     case WeaponClass::Browning725: buildBrowning725(equipped, pose, model); break;
     case WeaponClass::Kar98k: buildKar98k(equipped, pose, model); break;
+    case WeaponClass::Mk14Ebr: buildMk14Ebr(equipped, pose, model); break;
+    case WeaponClass::FnFal: buildFnFal(equipped, pose, model); break;
+    case WeaponClass::BarrettM82: buildBarrettM82(equipped, pose, model); break;
+    case WeaponClass::PkpPecheneg: buildPkpPecheneg(equipped, pose, model); break;
+    case WeaponClass::Mg4: buildMg4(equipped, pose, model); break;
     }
 }
 

@@ -231,9 +231,14 @@ enum class WeaponClass : std::uint8_t {
     Flamethrower,
     ScarH,
     Browning725,
-    Kar98k
+    Kar98k,
+    Mk14Ebr,
+    FnFal,
+    BarrettM82,
+    PkpPecheneg,
+    Mg4
 };
-inline constexpr int WEAPON_COUNT = 20;
+inline constexpr int WEAPON_COUNT = 25;
 inline constexpr int MAX_WEAPON_SLOTS = 3; // Primary + Secondary (+ Special weapon with Gunsmith perk)
 
 // Class identifier in config/save files, e.g. "smg".

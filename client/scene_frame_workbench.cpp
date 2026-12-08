@@ -186,6 +186,21 @@ void workbenchDimensions(WeaponClass wClass, Vec3* pivotOut, float* sizeOut) {
     } else if (wClass == WeaponClass::Kar98k) {
         pivot = {0.0f, -0.02f, 0.12f};
         size = 0.84f;
+    } else if (wClass == WeaponClass::Mk14Ebr) {
+        pivot = {0.0f, -0.02f, 0.12f};
+        size = 0.88f;
+    } else if (wClass == WeaponClass::FnFal) {
+        pivot = {0.0f, -0.02f, 0.14f};
+        size = 0.86f;
+    } else if (wClass == WeaponClass::BarrettM82) {
+        pivot = {0.0f, -0.02f, 0.26f};
+        size = 0.72f;
+    } else if (wClass == WeaponClass::PkpPecheneg) {
+        pivot = {0.0f, -0.03f, 0.16f};
+        size = 0.82f;
+    } else if (wClass == WeaponClass::Mg4) {
+        pivot = {0.0f, -0.03f, 0.14f};
+        size = 0.88f;
     }
     *pivotOut = pivot;
     *sizeOut = size;

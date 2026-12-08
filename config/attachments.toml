@@ -3,7 +3,7 @@
 [red_dot]
 name         = "Red Dot Sight"
 slot         = "optic"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Open sight with red dot."
 model       = "red_dot"
 optic        = "red_dot"
@@ -35,7 +35,7 @@ weight_kg   = -0.45
 [holo]
 name         = "Holo Sight"
 slot         = "optic"
-weapons       = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "pkp_pecheneg", "mg4"]
 description = "Circle with dot."
 model       = "holo"
 optic        = "holo"
@@ -44,7 +44,7 @@ weight_kg   = 0.20
 [scope_2_5x]
 name         = "2.5x Scope"
 slot         = "optic"
-weapons       = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Light zoom for mid-range."
 model       = "scope_short"
 optic        = "scope"
@@ -71,7 +71,7 @@ weight_kg   = -0.30
 [scope_4x]
 name         = "4x Scope"
 slot         = "optic"
-weapons       = ["assault_rifle", "smg", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "crossbow", "scar_h", "kar98k"]
+weapons       = ["assault_rifle", "smg", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "crossbow", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Strong zoom, slower aim."
 model       = "scope_medium"
 optic        = "scope"
@@ -98,7 +98,7 @@ weight_kg   = -0.20
 [scope_8x]
 name         = "8x Scope"
 slot         = "optic"
-weapons       = ["assault_rifle", "dmr", "scar_h", "kar98k"]
+weapons       = ["assault_rifle", "dmr", "scar_h", "kar98k", "mk14_ebr", "fn_fal"]
 description = "High zoom for long shots, much slower aim."
 model       = "scope_long"
 optic        = "scope"
@@ -110,7 +110,7 @@ weight_kg   = 0.60
 [thermal]
 name         = "Thermal Optic"
 slot         = "optic"
-weapons       = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Grayscale view, enemies glow bright. Sees through smoke from M3."
 model       = "thermal"
 optic        = "thermal"
@@ -128,7 +128,7 @@ weight_kg   = 0.25
 [quickscope_optic]
 name             = "Micro Reflex Sight"
 slot             = "optic"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "Ultralight open micro sight for faster aiming and strafing, slightly more aimed spread at range."
 model            = "optic_micro"
 optic            = "red_dot"
@@ -187,7 +187,7 @@ weight_kg        = 0.14
 [silencer]
 name           = "Suppressor"
 slot           = "muzzle"
-weapons         = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "deagle", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons         = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "deagle", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description   = "Quiet shots, no muzzle flash. Enemies only hear you up close (about 15 m)."
 model         = "silencer"
 silencer = true
@@ -232,7 +232,7 @@ weight_kg = 0.45
 [silencer_heavy]
 name         = "Heavy Suppressor"
 slot         = "muzzle"
-weapons      = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "deagle", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons      = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "deagle", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description  = "Heavy monolithic suppressor: quiet shots, no muzzle flash, extended range and less recoil, noticeably heavier and slower ADS."
 model        = "silencer_heavy"
 silencer     = true
@@ -305,7 +305,7 @@ weight_kg   = 0.90
 [heavy_brake]
 name         = "Dual-Port Heavy Brake"
 slot         = "muzzle"
-weapons      = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "dmr", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons      = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "dmr", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description  = "Dual-chamber heavy brake: strong vertical, horizontal and camera-kick control, louder with brighter flash and slower ADS."
 model        = "heavy_brake"
 recoil_up    = -0.18
@@ -334,7 +334,7 @@ weight_kg = 0.36
 [muzzle_brake]
 name            = "Muzzle Brake"
 slot            = "muzzle"
-weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "dmr", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "dmr", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Less upward recoil, but louder."
 model          = "muzzle_brake"
 recoil_up = -0.15
@@ -365,7 +365,7 @@ recoil_up = -0.18
 [compensator]
 name             = "Compensator"
 slot             = "muzzle"
-weapons           = ["assault_rifle", "smg", "pistol", "lmg", "dmr", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons           = ["assault_rifle", "smg", "pistol", "lmg", "dmr", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "pkp_pecheneg", "mg4"]
 description     = "Less sideways recoil, but louder."
 model           = "compensator"
 recoil_side = -0.25
@@ -375,7 +375,7 @@ weight_kg       = 0.10
 [flash_hider]
 name           = "Flash Hider"
 slot           = "muzzle"
-weapons         = ["assault_rifle", "smg", "sniper_rifle", "lmg", "dmr", "p90", "vector", "scar_h", "kar98k"]
+weapons         = ["assault_rifle", "smg", "sniper_rifle", "lmg", "dmr", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description   = "Almost no muzzle flash: clear view while firing."
 model         = "flash_hider"
 muzzle_flash = -0.90
@@ -427,7 +427,7 @@ weight_kg        = 0.30
 [barrel_short]
 name             = "Short Barrel"
 slot             = "barrel"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description     = "Faster aim and after sprinting, but less range."
 model           = "barrel_short"
 ads_time         = -0.12
@@ -505,7 +505,7 @@ weight_kg       = -0.35
 [barrel_long]
 name            = "Long Barrel"
 slot            = "barrel"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "More range and less spread, slower aim."
 model          = "barrel_long"
 range      = 0.25
@@ -588,7 +588,7 @@ weight_kg   = 0.42
 [barrel_heavy]
 name             = "Heavy Barrel"
 slot             = "barrel"
-weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "scar_h", "browning_725", "kar98k"]
+weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description     = "Less recoil in both directions, much heavier."
 model           = "barrel_heavy"
 recoil_up  = -0.12
@@ -637,7 +637,7 @@ weight_kg = 0.75
 [barrel_carbon]
 name             = "Carbon Lightweight Barrel"
 slot             = "barrel"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "Ultralight carbon barrel for maximum mobility and fast draw while keeping range, noticeably more recoil."
 model            = "barrel_carbon"
 ads_time         = -0.10
@@ -715,7 +715,7 @@ weight_kg        = -0.65
 [vertical_grip]
 name            = "Vertical Grip"
 slot            = "underbarrel"
-weapons          = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725"]
+weapons          = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "mk14_ebr", "fn_fal", "pkp_pecheneg", "mg4"]
 description    = "Less recoil upward."
 model          = "vertical_grip"
 recoil_up = -0.12
@@ -725,7 +725,7 @@ weight_kg      = 0.10
 [angled_grip]
 name         = "Angled Grip"
 slot         = "underbarrel"
-weapons       = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725"]
+weapons       = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "mk14_ebr", "fn_fal", "pkp_pecheneg", "mg4"]
 description = "Faster aim."
 model       = "angled_grip"
 ads_time     = -0.10
@@ -734,7 +734,7 @@ weight_kg   = 0.10
 [handstop]
 name             = "Skeleton Hand Stop"
 slot             = "underbarrel"
-weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "Ultralight hand stop for aggressive movement: faster running, strafing, sliding and sprint-to-fire, slightly more recoil."
 model            = "handstop"
 walk_speed       = 0.05
@@ -762,7 +762,7 @@ weight_kg        = -0.06
 [hipfire_grip]
 name        = "CQB Foregrip"
 slot        = "underbarrel"
-weapons     = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725"]
+weapons     = ["assault_rifle", "smg", "shotgun", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "mk14_ebr", "fn_fal", "pkp_pecheneg", "mg4"]
 description = "Forward-cant CQB vertical foregrip: dramatically tighter hip-fire spread and less upward recoil, slightly slower ADS."
 model       = "hipfire_grip"
 hip_spread  = -0.25
@@ -773,7 +773,7 @@ weight_kg   = 0.25
 [stubby_grip]
 name        = "Stubby Stabilizer Grip"
 slot        = "underbarrel"
-weapons     = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons     = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Chunky short stabilizer grip: strong horizontal recoil control, tighter aimed spread and calmer camera kick, slower ADS movement."
 model       = "stubby_grip"
 recoil_side = -0.20
@@ -795,7 +795,7 @@ sway        = -0.15
 [bipod]
 name                = "Bipod"
 slot                = "underbarrel"
-weapons              = ["assault_rifle", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "crossbow", "scar_h", "kar98k"]
+weapons              = ["assault_rifle", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "crossbow", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description        = "Deployed: almost no recoil. Aim crouched or at a ledge."
 model              = "bipod"
 bipod_recoil = -0.85
@@ -836,7 +836,7 @@ weight_kg      = 1.20
 [mag_extended]
 name         = "Extended Magazine"
 slot         = "magazine"
-weapons       = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h"]
+weapons       = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "45 instead of 30 rounds."
 model       = "mag_extended"
 magazine      = 0.50
@@ -909,7 +909,7 @@ weight_kg   = 1.20
 [mag_small_lmg]
 name             = "50-Round Soft Pouch"
 slot             = "magazine"
-weapons           = ["lmg"]
+weapons           = ["lmg", "pkp_pecheneg", "mg4"]
 description     = "Compact 50-round pouch: much lighter, faster reload and aim."
 model           = "belt_small"
 magazine          = -0.50
@@ -922,7 +922,7 @@ weight_kg       = -1.40
 [mag_belt_200]
 name         = "200-Round Large Box"
 slot         = "magazine"
-weapons       = ["lmg"]
+weapons       = ["lmg", "pkp_pecheneg", "mg4"]
 description = "200 rounds in one go for endless sustained fire, but very heavy and sluggish."
 model       = "belt_large"
 magazine      = 1.00
@@ -933,7 +933,7 @@ weight_kg   = 2.20
 [mag_drum]
 name         = "Drum Magazine"
 slot         = "magazine"
-weapons       = ["assault_rifle", "smg", "pistol", "aa12", "vector", "scar_h", "dmr"]
+weapons       = ["assault_rifle", "smg", "pistol", "aa12", "vector", "scar_h", "dmr", "mk14_ebr", "fn_fal"]
 description = "75 rounds, but reloads much slower."
 model       = "drum"
 magazine      = 1.50
@@ -976,7 +976,7 @@ weight_kg   = 0.40
 [dual_mag]
 name                = "Dual Magazine"
 slot                = "magazine"
-weapons              = ["assault_rifle", "smg", "dmr", "assault_rifle_silenced", "vector", "scar_h"]
+weapons              = ["assault_rifle", "smg", "dmr", "assault_rifle_silenced", "vector", "scar_h", "mk14_ebr", "fn_fal"]
 description        = "Two magazines side by side: every second reload is very fast."
 model              = "dual_mag"
 fast_reload = -0.55
@@ -1011,7 +1011,7 @@ weight_kg          = 0.14
 [mag_compact]
 name             = "Lightweight Short Magazine"
 slot             = "magazine"
-weapons           = ["assault_rifle", "smg", "pistol", "sniper_rifle", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h"]
+weapons           = ["assault_rifle", "smg", "pistol", "sniper_rifle", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h", "mk14_ebr", "fn_fal", "barrett_m82"]
 description     = "20 instead of 30 rounds in the light polymer short magazine: faster reload, aim, sprint and strafe."
 model           = "mag_compact"
 magazine          = -0.3334
@@ -1075,7 +1075,7 @@ weight_kg       = -0.24
 [mag_fast]
 name           = "Fast Magazine"
 slot           = "magazine"
-weapons        = ["assault_rifle", "smg", "pistol", "sniper_rifle", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h"]
+weapons        = ["assault_rifle", "smg", "pistol", "sniper_rifle", "dmr", "assault_rifle_silenced", "deagle", "aa12", "p90", "vector", "scar_h", "mk14_ebr", "fn_fal", "barrett_m82"]
 description    = "Flared speed magazine with pull loop: reloads 25% faster every time and draws quicker, slightly slower sprint-to-fire."
 model          = "mag_fast"
 reload_time    = -0.25
@@ -1115,7 +1115,7 @@ weight_kg       = -0.70
 [hollow_point]
 name                = "Hollow-Point Ammo"
 slot                = "ammo"
-weapons              = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons              = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description        = "More damage against unarmored, weak against armor, no penetration."
 model              = "ammo"
 color               = "#C8A23C"
@@ -1126,7 +1126,7 @@ penetration         = -1.00
 [armor_piercing]
 name                = "Armor-Piercing Ammo"
 slot                = "ammo"
-weapons              = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons              = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description        = "Full damage against armor, penetrates thin walls."
 model              = "ammo"
 color               = "#20262B"
@@ -1147,7 +1147,7 @@ helmet_penetration = true
 [incendiary]
 name                      = "Incendiary Ammo"
 slot                      = "ammo"
-weapons                    = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons                    = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description              = "Target burns for 3 seconds afterward."
 model                    = "ammo"
 color                     = "#C8452B"
@@ -1158,7 +1158,7 @@ damage                   = -0.10
 [subsonic]
 name         = "Subsonic Ammo"
 slot         = "ammo"
-weapons       = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons       = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Quieter and no tracer, but less range."
 model       = "ammo"
 color        = "#3D6FB0"
@@ -1169,7 +1169,7 @@ range   = -0.20
 [overpressure]
 name         = "+P Overpressure Ammo"
 slot         = "ammo"
-weapons      = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons      = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description  = "Hot-loaded +P rounds: more damage, extended range and 10 cm wall penetration, heavier recoil, louder and brighter flash."
 model        = "ammo"
 color        = "#D97A22"
@@ -1184,7 +1184,7 @@ muzzle_flash = 0.25
 [match_ammo]
 name           = "Match Precision Ammo"
 slot           = "ammo"
-weapons        = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k"]
+weapons        = ["assault_rifle", "smg", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "p90", "vector", "scar_h", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Match-grade rounds: +20% headshot multiplier, tighter aimed spread and more range, slower fire rate and less vs. armor."
 model          = "ammo"
 color          = "#5FA896"
@@ -1413,7 +1413,7 @@ weight_kg   = -0.10
 [stock_light]
 name            = "Light Stock"
 slot            = "stock"
-weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Faster aim and movement, slightly more recoil."
 model          = "stock_light"
 ads_time        = -0.08
@@ -1429,7 +1429,7 @@ weight_kg   = -0.45
 [stock_heavy]
 name             = "Heavy Stock"
 slot             = "stock"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k"]
+weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description     = "Less recoil, slower aim."
 model           = "stock_heavy"
 recoil_up  = -0.10
@@ -1456,7 +1456,7 @@ sway        = -0.22
 [no_stock]
 name             = "No Stock"
 slot             = "stock"
-weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k"]
+weapons           = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description     = "Fastest, but much more recoil."
 model           = "no_stock"
 ads_time         = -0.15
@@ -1484,7 +1484,7 @@ sway        = 0.50
 [stock_assault]
 name             = "Assault Skeleton Stock"
 slot             = "stock"
-weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "aa12", "p90", "vector", "crossbow", "rpg", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "Telescoping wire skeleton stock for mobile gunfights: strong aiming strafe and slide speed with quicker handling, more recoil."
 model            = "stock_assault"
 ads_speed        = 0.24
@@ -1550,7 +1550,7 @@ weight_kg   = 0.65
 [grip_tape]
 name             = "Grip Tape"
 slot             = "grip"
-weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons           = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description     = "Faster ready-to-fire after sprinting."
 model           = "grip_tape"
 sprint_to_fire = -0.15
@@ -1559,7 +1559,7 @@ weight_kg       = 0.02
 [grip_ergonomic]
 name         = "Ergonomic Grip"
 slot         = "grip"
-weapons      = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons      = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description  = "Faster aim."
 model        = "grip_ergonomic"
 ads_time     = -0.10
@@ -1568,7 +1568,7 @@ weight_kg    = 0.05
 [grip_quick_ads]
 name             = "Competition Grip Tape"
 slot             = "grip"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "High-traction competition tape: much faster weapon draw, quicker aiming and sprint-to-fire, noticeably more recoil."
 model            = "grip_quick_ads"
 draw_time        = -0.22
@@ -1594,7 +1594,7 @@ sway             = 0.12
 [grip_control]
 name           = "Rubberized Control Grip"
 slot           = "grip"
-weapons        = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons        = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Thick rubberized control grip: less vertical and horizontal recoil with calmer camera kick, slower ADS and sprint-to-fire."
 model          = "grip_control"
 recoil_up      = -0.12
@@ -1625,7 +1625,7 @@ sway        = -0.15
 [laser]
 name            = "Laser"
 slot            = "side_rail"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Less hip spread. Enemies see the beam from M3."
 model          = "laser"
 laser           = true
@@ -1644,7 +1644,7 @@ weight_kg = 0.07
 [flashlight]
 name         = "Flashlight"
 slot         = "side_rail"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Lights up ahead. Blinds enemies from M3."
 model       = "flashlight"
 flashlight  = true
@@ -1662,7 +1662,7 @@ weight_kg = 0.09
 [tactical_laser]
 name             = "Tactical Laser"
 slot             = "side_rail"
-weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons          = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description      = "Compact green aim laser: faster aiming, quicker sprint-to-fire and tighter aimed precision. Enemies can see the beam."
 model            = "tactical_laser"
 laser            = true
@@ -1696,7 +1696,7 @@ sway             = -0.22
 [counterweight]
 name        = "Barrel Counterweight"
 slot        = "side_rail"
-weapons     = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons     = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Milled tungsten rail counterweight (no laser beam): less recoil and calmer camera kick, heavier with slower ADS."
 model       = "counterweight"
 recoil_up   = -0.10
@@ -1726,7 +1726,7 @@ sway        = -0.18
 [match_trigger]
 name         = "Match Trigger"
 slot         = "trigger"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Slightly higher fire rate."
 model       = "match_trigger"
 fire_rate    = 0.06
@@ -1781,7 +1781,7 @@ fire_rate   = 0.15
 [precision_trigger]
 name        = "Precision Trigger"
 slot        = "trigger"
-weapons     = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons     = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Crisp two-stage precision trigger: less recoil and tighter aimed spread, slightly lower fire rate."
 model       = "precision_trigger"
 recoil_up   = -0.12
@@ -1808,7 +1808,7 @@ fire_rate   = -0.08
 [hair_trigger]
 name           = "Hair Trigger"
 slot           = "trigger"
-weapons        = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k"]
+weapons        = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description    = "Featherweight hair trigger: higher fire rate and faster sprint-to-fire, noticeably more recoil."
 model          = "hair_trigger"
 fire_rate      = 0.14
@@ -2484,11 +2484,613 @@ sprint_to_fire   = 0.22
 weight_kg        = 2.20
 
 
+
+# --- Per-weapon overrides for Mk 14 EBR, FN FAL, Barrett M82A1, PKP Pecheneg & MG4 ---
+
+[red_dot.barrett_m82]
+description = "Replaces the 8x Scope: open sight for faster target acquisition."
+ads_time    = -0.35
+weight_kg   = -0.50
+
+[scope_2_5x.barrett_m82]
+description = "Replaces the 8x Scope: low zoom, faster aim."
+ads_time    = -0.25
+weight_kg   = -0.35
+
+[scope_4x.barrett_m82]
+description = "Replaces the 8x Scope: medium zoom, faster aim."
+ads_time    = -0.15
+weight_kg   = -0.25
+
+[thermal.barrett_m82]
+description = "Replaces the 8x Scope: 4x zoom, grayscale view, enemies glow bright, even through smoke."
+zoom        = 4.0
+ads_time    = 0.05
+camera_kick = -0.25
+weight_kg   = 0.25
+
+[quickscope_optic.mk14_ebr]
+name           = "Scout 3x Scope"
+description    = "Compact 3x short scope: faster aiming and movement than classic scopes, slightly more aimed spread."
+model          = "scope_quickscope"
+optic          = "scope"
+zoom           = 3.0
+ads_time       = -0.06
+sprint_to_fire = -0.06
+ads_speed      = 0.06
+ads_spread     = 0.20
+camera_kick    = -0.25
+weight_kg      = 0.14
+
+[quickscope_optic.fn_fal]
+name           = "Scout 3x Scope"
+description    = "Compact 3x short scope: faster aiming and movement than classic scopes, slightly more aimed spread."
+model          = "scope_quickscope"
+optic          = "scope"
+zoom           = 3.0
+ads_time       = -0.06
+sprint_to_fire = -0.06
+ads_speed      = 0.06
+ads_spread     = 0.20
+camera_kick    = -0.25
+weight_kg      = 0.14
+
+[quickscope_optic.barrett_m82]
+name           = "Compact 5x Scope"
+description    = "Light 5x short scope for aggressive long-range play: faster aiming and target switches, more sway when held long."
+model          = "scope_quickscope"
+optic          = "scope"
+zoom           = 5.0
+ads_time       = -0.26
+sprint_to_fire = -0.14
+ads_speed      = 0.12
+ads_spread     = 0.0
+sway           = 0.22
+camera_kick    = -0.25
+weight_kg      = -0.50
+
+[silencer.mk14_ebr]
+weight_kg = 0.44
+
+[silencer.fn_fal]
+weight_kg = 0.44
+
+[silencer.barrett_m82]
+weight_kg = 0.85
+
+[silencer.pkp_pecheneg]
+weight_kg = 0.55
+
+[silencer.mg4]
+weight_kg = 0.48
+
+[silencer_heavy.mk14_ebr]
+weight_kg = 0.90
+
+[silencer_heavy.fn_fal]
+weight_kg = 0.90
+
+[silencer_heavy.barrett_m82]
+description = "Heavy .50 BMG monolithic suppressor: quiet, no muzzle flash, more range, less recoil and steadier scope sway, heavier and slower ADS."
+sway        = -0.12
+weight_kg   = 1.35
+
+[silencer_heavy.pkp_pecheneg]
+weight_kg = 1.10
+
+[silencer_heavy.mg4]
+weight_kg = 1.00
+
+[heavy_brake.mk14_ebr]
+weight_kg = 0.36
+
+[heavy_brake.fn_fal]
+weight_kg = 0.36
+
+[heavy_brake.barrett_m82]
+weight_kg = 0.55
+
+[heavy_brake.pkp_pecheneg]
+weight_kg = 0.45
+
+[heavy_brake.mg4]
+weight_kg = 0.40
+
+[muzzle_brake.mk14_ebr]
+recoil_up = -0.18
+
+[muzzle_brake.fn_fal]
+recoil_up = -0.18
+
+[muzzle_brake.barrett_m82]
+recoil_up = -0.22
+
+[muzzle_brake.pkp_pecheneg]
+recoil_up = -0.18
+
+[muzzle_brake.mg4]
+recoil_up = -0.18
+
+[barrel_short.barrett_m82]
+description = "Shortened 20-inch carbine barrel: noticeably lighter and faster aim, less range and more sway."
+sway        = 0.14
+weight_kg   = -1.20
+
+[barrel_short.pkp_pecheneg]
+name           = "Short Forced-Air Barrel"
+description    = "Shorter, lighter fluted barrel: noticeably handier and faster aim, slightly less range."
+ads_time       = -0.16
+sprint_to_fire = -0.15
+walk_speed     = 0.04
+weight_kg      = -0.95
+
+[barrel_short.mg4]
+name           = "Kurz Barrel (Short)"
+description    = "Compact 402mm squad barrel: noticeably handier and faster aim, slightly less range."
+ads_time       = -0.16
+sprint_to_fire = -0.15
+walk_speed     = 0.04
+weight_kg      = -0.80
+
+[barrel_long.mk14_ebr]
+description = "Long 22-inch match barrel: much more range and tighter aimed accuracy."
+range       = 0.25
+weight_kg   = 0.45
+
+[barrel_long.fn_fal]
+description = "Long 21-inch rifle barrel: much more range and tighter aimed accuracy."
+range       = 0.25
+weight_kg   = 0.42
+
+[barrel_long.barrett_m82]
+description = "Extended 29-inch fluted barrel: extreme reach, less hip spread and steadier scope sway."
+sway        = -0.12
+weight_kg   = 0.90
+
+[barrel_long.pkp_pecheneg]
+description = "Extended heavy barrel: much more range and better control, heavier."
+weight_kg   = 0.70
+
+[barrel_long.mg4]
+description = "Extended squad barrel: much more range and better control, heavier."
+weight_kg   = 0.60
+
+[barrel_heavy.barrett_m82]
+weight_kg = 1.25
+
+[barrel_heavy.pkp_pecheneg]
+recoil_up   = -0.16
+recoil_side = -0.16
+weight_kg   = 1.15
+
+[barrel_heavy.mg4]
+recoil_up   = -0.16
+recoil_side = -0.16
+weight_kg   = 0.95
+
+[barrel_carbon.barrett_m82]
+description    = "Ultralight carbon-wrapped fluted barrel: much lighter with faster movement, draw and aim, more recoil and sway."
+ads_time       = -0.14
+sprint_to_fire = -0.14
+walk_speed     = 0.05
+ads_speed      = 0.15
+draw_time      = -0.18
+range          = -0.08
+recoil_up      = 0.22
+recoil_side    = 0.12
+sway           = 0.16
+weight_kg      = -1.55
+
+[barrel_carbon.pkp_pecheneg]
+name           = "Carbon Fluted Barrel"
+description    = "Ultralight carbon-sleeved barrel: move and aim noticeably faster, more recoil."
+ads_time       = -0.16
+sprint_to_fire = -0.14
+walk_speed     = 0.06
+ads_speed      = 0.14
+weight_kg      = -1.35
+
+[barrel_carbon.mg4]
+name           = "Carbon Assault Barrel"
+description    = "Ultralight barrel with strong weight savings: move and aim noticeably faster, more recoil."
+ads_time       = -0.16
+sprint_to_fire = -0.14
+walk_speed     = 0.06
+ads_speed      = 0.14
+weight_kg      = -1.10
+
+[handstop.barrett_m82]
+description    = "Compact chassis hand stop for agile movement: faster strafing, sliding and sprint-to-fire, slightly more sway."
+walk_speed     = 0.05
+ads_speed      = 0.20
+slide_speed    = 0.12
+sprint_to_fire = -0.15
+recoil_up      = 0.10
+sway           = 0.14
+weight_kg      = -0.08
+
+[stubby_grip.barrett_m82]
+description = "Chunky short chassis grip: less horizontal recoil, calmer camera kick and steadier scope sway, slower ADS movement."
+ads_spread  = 0.0
+sway        = -0.15
+
+[bipod.barrett_m82]
+description = "Heavy steel M82A1 bipod: deployed recoil and sway drop dramatically when crouched or at a ledge."
+weight_kg   = 0.65
+
+[bipod.pkp_pecheneg]
+description  = "Deployed laser: aim crouched or at a ledge for 88 % less recoil."
+bipod_recoil = -0.88
+weight_kg    = 0.58
+
+[bipod.mg4]
+description  = "Deployed laser: aim crouched or at a ledge for 88 % less recoil."
+bipod_recoil = -0.88
+weight_kg    = 0.50
+
+[mag_extended.mk14_ebr]
+description = "30 instead of 20 rounds in the extended 7.62 steel box magazine."
+magazine    = 0.50
+reload_time = 0.10
+weight_kg   = 0.26
+
+[mag_extended.fn_fal]
+description = "30 instead of 20 rounds in the extended 7.62 curved box magazine."
+magazine    = 0.50
+reload_time = 0.10
+weight_kg   = 0.26
+
+[mag_extended.barrett_m82]
+description = "15 instead of 10 .50 BMG rounds in an extended steel box magazine, heavier and slower reload."
+magazine    = 0.50
+reload_time = 0.16
+weight_kg   = 0.65
+
+[mag_extended.pkp_pecheneg]
+name        = "150-Round Box"
+description = "150 instead of 100 rounds in the 7.62x54mmR belt box, noticeably heavier and longer reload."
+magazine    = 0.50
+reload_time = 0.18
+weight_kg   = 1.35
+
+[mag_extended.mg4]
+name        = "150-Round Box"
+description = "150 instead of 100 rounds in the 5.56mm belt box, noticeably heavier and longer reload."
+magazine    = 0.50
+reload_time = 0.18
+weight_kg   = 1.15
+
+[mag_drum.mk14_ebr]
+description = "50-round 7.62 drum for sustained fire, heavier and slower reload."
+magazine    = 1.50
+reload_time = 0.35
+weight_kg   = 0.95
+
+[mag_drum.fn_fal]
+description = "50-round 7.62 drum for sustained battle-rifle fire, heavier and slower reload."
+magazine    = 1.50
+reload_time = 0.35
+weight_kg   = 0.95
+
+[mag_compact.mk14_ebr]
+description = "12 instead of 20 rounds in the compact 7.62 magazine: faster aim, movement and reload."
+magazine    = -0.40
+weight_kg   = -0.25
+
+[mag_compact.fn_fal]
+description = "12 instead of 20 rounds in the compact 7.62 magazine: faster aim, movement and reload."
+magazine    = -0.40
+weight_kg   = -0.24
+
+[mag_compact.barrett_m82]
+description    = "5 instead of 10 rounds in the compact .50 BMG box: noticeably faster aim, movement and reload."
+magazine       = -0.50
+reload_time    = -0.22
+ads_time       = -0.10
+sprint_to_fire = -0.12
+walk_speed     = 0.04
+ads_speed      = 0.12
+weight_kg      = -0.70
+
+[armor_piercing.barrett_m82]
+description        = "Armor-piercing .50 BMG: punches through heavy cover and armored helmets with devastating anti-armor impact."
+penetration        = 0.20
+helmet_penetration = true
+
+[match_ammo.barrett_m82]
+description = "Match-grade .50 BMG rounds: +20% headshot multiplier, steadier scope sway and more range, slower cadence and less vs. armor."
+ads_spread  = 0.0
+sway        = -0.12
+
+[stock_light.pkp_pecheneg]
+name        = "Skeleton Folding Stock"
+description = "Lightweight metal frame stock: faster aim and movement, slightly more recoil."
+weight_kg   = -0.45
+
+[stock_light.mg4]
+name        = "Para Folding Stock"
+description = "Compact polymer folding stock: faster aim and movement, slightly more recoil."
+weight_kg   = -0.42
+
+[stock_heavy.barrett_m82]
+description = "Reinforced rear monopod stock: less recoil and sway, slower ADS."
+sway        = -0.25
+weight_kg   = 0.65
+
+[no_stock.barrett_m82]
+name        = "Skeleton Monopod Removed"
+description = "Stripped rear recoil pad for maximum handling speed, with brutal recoil and sway."
+sway        = 0.55
+weight_kg   = -0.65
+
+[stock_assault.barrett_m82]
+description    = "Ultralight chassis rear brace for mobile sniper play: strong strafe and slide speed, more recoil and sway."
+ads_time       = -0.10
+sprint_to_fire = -0.14
+ads_speed      = 0.22
+walk_speed     = 0.05
+slide_speed    = 0.12
+recoil_up      = 0.18
+recoil_side    = 0.14
+sway           = 0.24
+weight_kg      = -0.75
+
+[stock_assault.pkp_pecheneg]
+name        = "Assault Wire Stock"
+description = "Ultralight wire stock: makes the PKP Pecheneg much more mobile when strafing, running and sliding."
+walk_speed  = 0.06
+weight_kg   = -0.72
+
+[stock_assault.mg4]
+name        = "Assault Slide Stock"
+description = "Ultralight wire stock: makes the MG4 much more mobile when strafing, running and sliding."
+walk_speed  = 0.06
+weight_kg   = -0.62
+
+[grip_quick_ads.barrett_m82]
+description    = "High-traction competition tape: much faster draw, quicker aiming and sprint-to-fire, more recoil and sway."
+draw_time      = -0.22
+ads_time       = -0.12
+sprint_to_fire = -0.12
+recoil_up      = 0.15
+recoil_side    = 0.12
+sway           = 0.15
+
+[grip_control.barrett_m82]
+description = "Thick rubberized control grip: less recoil, calmer camera kick and steadier scope sway, slower ADS and sprint-to-fire."
+sway        = -0.15
+
+[tactical_laser.barrett_m82]
+description    = "Compact green aim laser: faster aiming, quicker sprint-to-fire and steadier scope. Enemies can see the beam."
+ads_time       = -0.15
+sprint_to_fire = -0.15
+ads_spread     = 0.0
+sway           = -0.25
+weight_kg      = 0.06
+
+[counterweight.barrett_m82]
+description = "Milled tungsten chassis counterweight (no laser beam): less recoil, camera kick and scope sway, heavier with slower ADS."
+sway        = -0.18
+weight_kg   = 0.45
+
+[match_trigger.mk14_ebr]
+description = "Fine two-stage match trigger: 12% faster fire rate."
+fire_rate   = 0.12
+
+[match_trigger.fn_fal]
+description = "Fine battle-rifle match trigger: 10% faster fire rate."
+fire_rate   = 0.10
+
+[match_trigger.barrett_m82]
+description = "Crisp anti-materiel match trigger: 15% faster semi-auto follow-up shots."
+fire_rate   = 0.15
+
+[match_trigger.pkp_pecheneg]
+description = "Tuned belt-feed sear: 10% higher fire rate."
+fire_rate   = 0.10
+
+[match_trigger.mg4]
+description = "Tuned belt-feed sear: 10% higher fire rate."
+fire_rate   = 0.10
+
+[precision_trigger.barrett_m82]
+description = "Crisp two-stage precision trigger: less recoil and steadier scope sway, slightly slower follow-up cadence."
+recoil_up   = -0.15
+recoil_side = -0.12
+ads_spread  = 0.0
+sway        = -0.20
+fire_rate   = -0.08
+
+[hair_trigger.mk14_ebr]
+fire_rate      = 0.20
+sprint_to_fire = -0.12
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.fn_fal]
+fire_rate      = 0.18
+sprint_to_fire = -0.12
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.barrett_m82]
+description    = "Featherweight hair trigger: faster semi-auto follow-up and sprint-to-fire, noticeably more recoil."
+fire_rate      = 0.24
+sprint_to_fire = -0.14
+recoil_up      = 0.22
+recoil_side    = 0.16
+
+[hair_trigger.pkp_pecheneg]
+fire_rate      = 0.18
+sprint_to_fire = -0.12
+recoil_up      = 0.20
+recoil_side    = 0.15
+
+[hair_trigger.mg4]
+fire_rate      = 0.18
+sprint_to_fire = -0.12
+recoil_up      = 0.20
+recoil_side    = 0.15
+
+# --- Conversion kits for Mk 14 EBR, FN FAL, Barrett M82A1, PKP Pecheneg & MG4 ---
+
+[conv_mk14_cqb]
+name           = "Mk 14 Mod 1 CQB Kit"
+slot           = "conversion"
+weapons        = ["mk14_ebr"]
+description    = "Compact 16-inch carbine chassis: noticeably lighter with faster ADS, mobility and fire rate, shorter range and heavier recoil."
+model          = "mk14_cqb"
+ads_time       = -0.22
+sprint_to_fire = -0.20
+walk_speed     = 0.05
+fire_rate      = 0.15
+range          = -0.22
+recoil_up      = 0.16
+recoil_side    = 0.14
+weight_kg      = -0.95
+
+[conv_mk14_emr]
+name               = "M39 EMR Match Semi-Auto Kit"
+slot               = "conversion"
+weapons            = ["mk14_ebr"]
+description        = "Locks to semi-auto with match-grade heavy barrel: higher damage, range, armor penetration and tame recoil, slower handling."
+model              = "mk14_emr"
+semi_auto          = true
+damage             = 0.18
+range              = 0.24
+penetration        = 0.10
+recoil_up          = -0.22
+recoil_side        = -0.18
+ads_spread         = -0.35
+ads_time           = 0.12
+weight_kg          = 0.65
+
+[conv_fal_para]
+name           = "FAL 50.63 Para Carbine Kit"
+slot           = "conversion"
+weapons        = ["fn_fal"]
+description    = "Paratrooper shortened barrel & folding alloy lower: rapid ADS, sprint-to-fire, reload and mobility, shorter reach and sharper recoil."
+model          = "fal_para"
+ads_time       = -0.22
+sprint_to_fire = -0.20
+reload_time    = -0.12
+walk_speed     = 0.05
+range          = -0.24
+recoil_up      = 0.18
+recoil_side    = 0.14
+weight_kg      = -0.80
+
+[conv_fal_slr]
+name           = "L1A1 SLR Marksman Kit"
+slot           = "conversion"
+weapons        = ["fn_fal"]
+description    = "Commonwealth semi-auto match conversion: locks to crisp semi-auto with boosted damage, range, penetration and steadier recoil."
+model          = "fal_slr"
+semi_auto      = true
+damage         = 0.22
+range          = 0.26
+penetration    = 0.10
+recoil_up      = -0.24
+recoil_side    = -0.20
+ads_spread     = -0.40
+fire_rate      = -0.22
+weight_kg      = 0.45
+
+[conv_m82_cq]
+name           = "M82A1 CQ 20\" Carbine Kit"
+slot           = "conversion"
+weapons        = ["barrett_m82"]
+description    = "Close-quarters 20-inch fluted barrel & lightened chassis: cuts 2.4 kg for faster ADS, mobility and draw, shorter reach and sharper recoil."
+model          = "m82_cq"
+ads_time       = -0.22
+sprint_to_fire = -0.20
+draw_time      = -0.20
+walk_speed     = 0.06
+ads_speed      = 0.14
+range          = -0.28
+recoil_up      = 0.18
+sway           = 0.18
+weight_kg      = -2.40
+
+[conv_m82_ap]
+name               = "Raufoss Mk 211 Anti-Materiel Kit"
+slot               = "conversion"
+weapons            = ["barrett_m82"]
+description        = "High-pressure .50 BMG anti-materiel conversion: devastating damage, extreme wall & helmet penetration and anti-armor impact, slower fire and heavier kick."
+model              = "m82_ap"
+damage             = 0.16
+damage_armored     = 0.35
+penetration        = 0.18
+helmet_penetration = true
+fire_rate          = -0.22
+recoil_up          = 0.20
+ads_time           = 0.14
+weight_kg          = 0.90
+
+[conv_pkp_bullpup]
+name           = "PKP-SP Bullpup Assault Kit"
+slot           = "conversion"
+weapons        = ["pkp_pecheneg"]
+description    = "Compact bullpup conversion with 50-round tactical pouch: dramatically lighter and faster ADS/hip-fire, shorter range and halved belt capacity."
+model          = "pkp_bullpup"
+magazine       = -0.50
+reload_time    = -0.25
+ads_time       = -0.24
+sprint_to_fire = -0.22
+walk_speed     = 0.06
+hip_spread     = -0.25
+range          = -0.18
+weight_kg      = -1.80
+
+[conv_pkp_heavy]
+name           = "Heavy Forced-Air Suppression Kit"
+slot           = "conversion"
+weapons        = ["pkp_pecheneg"]
+description    = "Shrouded heavy forced-air barrel & gas regulator: higher armor damage, penetration and lower sustained recoil, heavier and slower to aim."
+model          = "pkp_heavy"
+damage_armored = 0.25
+penetration    = 0.10
+recoil_up      = -0.22
+recoil_side    = -0.20
+ads_time       = 0.16
+walk_speed     = -0.04
+weight_kg      = 1.20
+
+[conv_mg4_ke]
+name           = "MG4 KE Kurz Commando Kit"
+slot           = "conversion"
+weapons        = ["mg4"]
+description    = "Shortened 402mm commando conversion: faster fire rate, rapid ADS, sprint-to-fire and mobility, shorter range and livelier recoil."
+model          = "mg4_ke"
+fire_rate      = 0.14
+ads_time       = -0.22
+sprint_to_fire = -0.20
+walk_speed     = 0.05
+range          = -0.22
+recoil_up      = 0.18
+recoil_side    = 0.15
+weight_kg      = -1.05
+
+[conv_mg4_mg5]
+name           = "7.62mm NATO MG5 Heavy Conversion"
+slot           = "conversion"
+weapons        = ["mg4"]
+description    = "Rechambers the MG4 to 7.62x51mm NATO with a 60-round belt: heavy damage, reach and wall penetration, slower fire rate and heavier handling."
+model          = "mg4_mg5"
+damage         = 0.36
+range          = 0.25
+penetration    = 0.14
+magazine       = -0.40
+fire_rate      = -0.22
+recoil_up      = 0.24
+recoil_side    = 0.14
+weight_kg      = 0.95
+
 [camo_olive]
 name         = "Olive Camo"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Cosmetic only."
 model       = "camo"
 color        = "#5E6B43"
@@ -2497,7 +3099,7 @@ color        = "#5E6B43"
 name         = "Sand Camo"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Cosmetic only."
 model       = "camo"
 color        = "#B79E6E"
@@ -2506,7 +3108,7 @@ color        = "#B79E6E"
 name         = "Urban Gray Camo"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Cosmetic only."
 model       = "camo"
 color        = "#8A8F94"
@@ -2515,7 +3117,7 @@ color        = "#8A8F94"
 name         = "Flecktarn"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Green, brown and black blotches. Cosmetic only."
 model       = "camo"
 pattern       = "woodland"
@@ -2525,7 +3127,7 @@ color        = "#62704A"
 name         = "Tiger Stripes"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Dark stripes on olive. Cosmetic only."
 model       = "camo"
 pattern       = "stripes"
@@ -2535,7 +3137,7 @@ color        = "#7A7446"
 name         = "Digital"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Small gray pixels. Cosmetic only."
 model       = "camo"
 pattern       = "pixel"
@@ -2545,7 +3147,7 @@ color        = "#8C9196"
 name         = "Gold"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Shiny gold. Cosmetic only."
 model       = "camo"
 pattern       = "gold"
@@ -2555,7 +3157,7 @@ color        = "#D4A936"
 name         = "Diamond"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Sparkling diamond facets. Cosmetic only."
 model       = "camo"
 pattern       = "diamond"
@@ -2567,7 +3169,7 @@ color        = "#CFE6F2"
 name         = "Arctic"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Snow-white winter camo with cool gray shards. Cosmetic only."
 model       = "camo"
 pattern       = "arctic"
@@ -2577,7 +3179,7 @@ color        = "#DCE6EE"
 name         = "Carbon"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Finely woven carbon fiber in deep anthracite. Cosmetic only."
 model       = "camo"
 pattern       = "carbon"
@@ -2587,7 +3189,7 @@ color        = "#23262B"
 name         = "Urban Shard"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Sharp blue-gray shards for close-quarters fighting. Cosmetic only."
 model       = "camo"
 pattern       = "splinter"
@@ -2597,7 +3199,7 @@ color        = "#5E6B78"
 name         = "Desert Honeycomb"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Sand-colored hexagon grid in a desert look. Cosmetic only."
 model       = "camo"
 pattern       = "hex"
@@ -2607,7 +3209,7 @@ color        = "#C4A46A"
 name         = "Blood Tiger"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep red tiger stripes on dark steel. Cosmetic only."
 model       = "camo"
 pattern       = "blood_tiger"
@@ -2617,7 +3219,7 @@ color        = "#8F1D1D"
 name         = "Industrial Warning"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Black-and-yellow warning stripes like on heavy machinery. Cosmetic only."
 model       = "camo"
 pattern       = "hazard"
@@ -2627,7 +3229,7 @@ color        = "#D8A320"
 name         = "Multicam Arid"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Multi-tone arid desert, tan, and earth-brown organic tactical patches. Cosmetic only."
 model       = "camo"
 pattern       = "multicam_arid"
@@ -2637,7 +3239,7 @@ color        = "#B89E72"
 name         = "Night Ops Digital"
 slot         = "cosmetic"
 category    = "tactical"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Stealth charcoal, slate, and midnight micro-digital tactical grid. Cosmetic only."
 model       = "camo"
 pattern       = "night_ops"
@@ -2649,7 +3251,7 @@ color        = "#2C384B"
 name         = "Topography"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Fine contour lines on matte slate gray. Cosmetic only."
 model       = "camo"
 pattern       = "topography"
@@ -2659,7 +3261,7 @@ color        = "#2C3036"
 name         = "Prototype"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Clean white-gray with technical markings. Cosmetic only."
 model       = "camo"
 pattern       = "prototype"
@@ -2669,7 +3271,7 @@ color        = "#E6E8EB"
 name         = "Viper"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Dark green snake scales with a toxic sheen. Cosmetic only."
 model       = "camo"
 pattern       = "viper"
@@ -2679,7 +3281,7 @@ color        = "#1F5C38"
 name         = "Marble"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Light polished marble with fine dark veining. Cosmetic only."
 model       = "camo"
 pattern       = "marble"
@@ -2689,7 +3291,7 @@ color        = "#E8E6E0"
 name         = "End Times"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Weathered rust, scuffs and patched metal. Cosmetic only."
 model       = "camo"
 pattern       = "wasteland"
@@ -2699,7 +3301,7 @@ color        = "#6E5646"
 name         = "Neon Splatter"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Bright paint splatter on jet-black base. Cosmetic only."
 model       = "camo"
 pattern       = "splatter"
@@ -2709,7 +3311,7 @@ color        = "#1E2028"
 name         = "Leopard"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Classic gold leopard pattern with dark rosettes. Cosmetic only."
 model       = "camo"
 pattern       = "leopard"
@@ -2719,7 +3321,7 @@ color        = "#C99A5B"
 name         = "Leopard Pink"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Pastel pink leopard pattern with bright pink rosettes. Cosmetic only."
 model       = "camo"
 pattern       = "leopard_pink"
@@ -2729,7 +3331,7 @@ color        = "#FFB6D1"
 name         = "Sakura Blossom"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep indigo lacquer with crisp white branches and soft pink cherry blossom petals. Cosmetic only."
 model       = "camo"
 pattern       = "sakura"
@@ -2739,7 +3341,7 @@ color        = "#F28CB1"
 name         = "Synthwave Grid"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Dark retrowave violet base with crisp neon magenta and cyan perspective grid accents. Cosmetic only."
 model       = "camo"
 pattern       = "synthwave"
@@ -2749,7 +3351,7 @@ color        = "#E828B8"
 name         = "Crimson Carbon"
 slot         = "cosmetic"
 category    = "design"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Woven diagonal carbon fiber laced with deep crimson-red racing accents. Cosmetic only."
 model       = "camo"
 pattern       = "crimson_carbon"
@@ -2761,7 +3363,7 @@ color        = "#A81822"
 name         = "Chrome"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Mirror-polished chrome with clear shine. Cosmetic only."
 model       = "camo"
 pattern       = "chrome"
@@ -2771,7 +3373,7 @@ color        = "#D6DCE2"
 name         = "Rose Gold"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Warm glowing rose gold and brushed copper. Cosmetic only."
 model       = "camo"
 pattern       = "copper"
@@ -2781,7 +3383,7 @@ color        = "#D48A6A"
 name         = "Damascus Steel"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Forged wave lines in bluish Damascus steel. Cosmetic only."
 model       = "camo"
 pattern       = "damascus"
@@ -2791,7 +3393,7 @@ color        = "#3C5C8E"
 name         = "Titanium Oil Slick"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Tempered titanium with an iridescent gradient. Cosmetic only."
 model       = "camo"
 pattern       = "titanium"
@@ -2801,7 +3403,7 @@ color        = "#5A78A8"
 name         = "Obsidian"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep black volcanic glass with sharp edge highlights. Cosmetic only."
 model       = "camo"
 pattern       = "obsidian"
@@ -2811,7 +3413,7 @@ color        = "#1C1824"
 name         = "Ruby"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Glowing red gem facets. Cosmetic only."
 model       = "camo"
 pattern       = "ruby"
@@ -2821,7 +3423,7 @@ color        = "#C92438"
 name         = "Emerald"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep green crystal facets with a cool sparkle. Cosmetic only."
 model       = "camo"
 pattern       = "emerald"
@@ -2831,7 +3433,7 @@ color        = "#1FA862"
 name         = "Sapphire"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep royal-blue faceted gemstone metallic finish. Cosmetic only."
 model       = "camo"
 pattern       = "sapphire"
@@ -2841,7 +3443,7 @@ color        = "#2058D8"
 name         = "Brushed Platinum"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Ultra-clean bright brushed platinum metallic sheen with fine horizontal grain. Cosmetic only."
 model       = "camo"
 pattern       = "platinum"
@@ -2851,7 +3453,7 @@ color        = "#E4E8EE"
 name         = "Anodized Cobalt"
 slot         = "cosmetic"
 category    = "metal"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Rich anodized cobalt-blue metallic sheen with electric cyan edge highlights. Cosmetic only."
 model       = "camo"
 pattern       = "cobalt"
@@ -2863,7 +3465,7 @@ color        = "#1C62E0"
 name         = "Magma"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Glowing lava cracks under dark volcanic crust. Cosmetic only."
 model       = "camo"
 pattern       = "magma"
@@ -2873,7 +3475,7 @@ color        = "#FF5818"
 name         = "Plasma Wave"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Pulsing blue energy waves across the housing. Cosmetic only."
 model       = "camo"
 pattern       = "plasma"
@@ -2883,7 +3485,7 @@ color        = "#36D4FF"
 name         = "Cyber Circuit"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Glowing circuit traces with running signal pulses. Cosmetic only."
 model       = "camo"
 pattern       = "circuit"
@@ -2893,7 +3495,7 @@ color        = "#18E8C8"
 name         = "High Voltage"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Crackling electrical discharges on dark metal. Cosmetic only."
 model       = "camo"
 pattern       = "lightning"
@@ -2903,7 +3505,7 @@ color        = "#4CA6FF"
 name         = "Data Stream"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Falling green code bands in motion. Cosmetic only."
 model       = "camo"
 pattern       = "datastream"
@@ -2913,7 +3515,7 @@ color        = "#24E060"
 name         = "Galaxy"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Deep star nebula with sparkling stars. Cosmetic only."
 model       = "camo"
 pattern       = "galaxy"
@@ -2923,7 +3525,7 @@ color        = "#7A42E8"
 name         = "Liquid Chrome"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Rippling liquid metal with shifting reflections. Cosmetic only."
 model       = "camo"
 pattern       = "mercury"
@@ -2933,7 +3535,7 @@ color        = "#CFD8E2"
 name         = "Biohazard"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Toxic green bubbling substance under a dark shell. Cosmetic only."
 model       = "camo"
 pattern       = "biohazard"
@@ -2943,7 +3545,7 @@ color        = "#6CE620"
 name         = "Hologram Glitch"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Flickering scanlines and digital distortion. Cosmetic only."
 model       = "camo"
 pattern       = "hologram"
@@ -2953,7 +3555,7 @@ color        = "#38E8FF"
 name         = "Dark Matter"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Cosmic energy in violet – reward for Gold and Galaxy on all weapons. Cosmetic only."
 model       = "camo"
 pattern       = "dark_matter"
@@ -2963,7 +3565,7 @@ color        = "#9A28FF"
 name         = "Aurora Borealis"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Smoothly flowing northern lights ribbons shifting between emerald, teal, and violet. Cosmetic only."
 model       = "camo"
 pattern       = "aurora"
@@ -2973,7 +3575,7 @@ color        = "#24E0A8"
 name         = "Void Rift"
 slot         = "cosmetic"
 category    = "animated"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Dark obsidian space laced with slowly pulsing cosmic violet and white energy rifts. Cosmetic only."
 model       = "camo"
 pattern       = "void_rift"
@@ -2985,7 +3587,7 @@ color        = "#8B38F0"
 name         = "Overheated"
 slot         = "cosmetic"
 category    = "reactive"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Reactive: glows hot when firing, then cools down. Cosmetic only."
 model       = "camo"
 pattern       = "overheated"
@@ -2995,7 +3597,7 @@ color        = "#FF6820"
 name         = "Streak Energy"
 slot         = "cosmetic"
 category    = "reactive"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Reactive: charges up more with your killstreak. Cosmetic only."
 model       = "camo"
 pattern       = "streak_energy"
@@ -3005,7 +3607,7 @@ color        = "#3AA8FF"
 name         = "Frostbite"
 slot         = "cosmetic"
 category    = "reactive"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Reactive: crystalline frost veins and glacial blue glow expand as your killstreak rises. Cosmetic only."
 model       = "camo"
 pattern       = "frostbite"
@@ -3015,7 +3617,7 @@ color        = "#4AD2FF"
 name         = "Bloodlust"
 slot         = "cosmetic"
 category    = "reactive"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Reactive: pulsing crimson-molten veins intensify brighter across dark gunmetal as your killstreak rises. Cosmetic only."
 model       = "camo"
 pattern       = "bloodlust"
@@ -3024,7 +3626,7 @@ color        = "#D81824"
 [charm_crosshair]
 name         = "Charm"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "A small gold charm on the housing. Cosmetic only."
 model       = "charm"
 color        = "#D4AF37"
@@ -3032,7 +3634,7 @@ color        = "#D4AF37"
 [charm_dogtag]
 name         = "Dog Tag"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Two silver tags on a chain. Cosmetic only."
 model       = "charm_dogtag"
 color        = "#C8CCD2"
@@ -3040,7 +3642,7 @@ color        = "#C8CCD2"
 [charm_cube]
 name         = "Lucky Dice"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "A small red die. Cosmetic only."
 model       = "charm_cube"
 color        = "#B8302A"
@@ -3048,7 +3650,7 @@ color        = "#B8302A"
 [charm_star]
 name         = "Star"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "A gold star, reward for Player Level 30. Cosmetic only."
 model       = "charm_star"
 color        = "#F2C84B"
@@ -3058,7 +3660,7 @@ color        = "#F2C84B"
 [trophy_juggernaut_helmet]
 name         = "Juggernaut Helmet"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: A mini Juggernaut full helmet with a red visor. Cosmetic only."
 model       = "trophy_juggernaut_helmet"
 color        = "#A02822"
@@ -3066,7 +3668,7 @@ color        = "#A02822"
 [trophy_red_barrel]
 name         = "Red Barrel"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: A small red explosive barrel with a warning ring. Cosmetic only."
 model       = "trophy_red_barrel"
 color        = "#D43026"
@@ -3074,7 +3676,7 @@ color        = "#D43026"
 [trophy_sniper_round]
 name         = "Sniper Round"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: A polished .338 Lapua sniper round. Cosmetic only."
 model       = "trophy_sniper_round"
 color        = "#D4AF37"
@@ -3082,7 +3684,7 @@ color        = "#D4AF37"
 [trophy_bomber_detonator]
 name         = "Bomber Fuse"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: Disarmed explosive fuse with a blinking LED. Cosmetic only."
 model       = "trophy_bomber_detonator"
 color        = "#E86820"
@@ -3090,7 +3692,7 @@ color        = "#E86820"
 [trophy_hardcore_skull]
 name         = "Hardcore Skull"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: Iron skull for veterans of Hardcore mode. Cosmetic only."
 model       = "trophy_hardcore_skull"
 color        = "#E2E4E8"
@@ -3098,7 +3700,7 @@ color        = "#E2E4E8"
 [trophy_overdrive_hazard]
 name         = "Hazard"
 slot         = "charm"
-weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k"]
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
 description = "Trophy: Black-and-yellow Overdrive hazard emblem for Wave 20 veterans. Cosmetic only."
 model       = "trophy_overdrive_hazard"
 color        = "#F2C220"

@@ -204,7 +204,7 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
         pose.bolt = pose.chargingHandle;
         return;
     }
-    if (wc == WeaponClass::Lmg) {
+    if (wc == WeaponClass::Lmg || wc == WeaponClass::PkpPecheneg || wc == WeaponClass::Mg4) {
         constexpr float tDrop = 0.38f, tIns0 = 0.52f, tIns1 = 0.68f;
         const bool magOut = r >= tDrop && r < tIns0;
         pose.magRemoved = magOut;

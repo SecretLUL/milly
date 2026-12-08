@@ -568,7 +568,7 @@ TEST_CASE("PvP progression: separate PvP stats, XP/camos granted, and save.toml 
 
 TEST_CASE("Protocol v17: PvP packets roundtrip and stay well under 1350 B MTU") {
     using namespace milly;
-    CHECK(NET_PROTOCOL_VERSION == 25);
+    CHECK(NET_PROTOCOL_VERSION == 26);
 
     // 1. PacketHello: wantPvp1v1 = false adds 0 bytes; wantPvp1v1 = true roundtrips (+2 bytes).
     PacketHello hCoop;
@@ -1225,7 +1225,7 @@ TEST_CASE("1v1 PvP Mirror Random ignores mid-match LoadoutUpdate and preserves p
 
     // 2. Every primary weapon in the 1v1 Mirror Random pool deals damage to the opponent in Combat.
     {
-        constexpr std::array<WeaponClass, 14> MIRROR_PRIMARIES = {
+        constexpr std::array<WeaponClass, 19> MIRROR_PRIMARIES = {
             WeaponClass::AssaultRifle,
             WeaponClass::Smg,
             WeaponClass::Shotgun,
@@ -1240,6 +1240,11 @@ TEST_CASE("1v1 PvP Mirror Random ignores mid-match LoadoutUpdate and preserves p
             WeaponClass::ScarH,
             WeaponClass::Browning725,
             WeaponClass::Kar98k,
+            WeaponClass::Mk14Ebr,
+            WeaponClass::FnFal,
+            WeaponClass::BarrettM82,
+            WeaponClass::PkpPecheneg,
+            WeaponClass::Mg4,
         };
         for (WeaponClass wc : MIRROR_PRIMARIES) {
             Game game(buildKillhouseMap(), values, 9001u + static_cast<std::uint32_t>(wc));

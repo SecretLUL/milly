@@ -951,7 +951,8 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
         awardMedal(Medal::OneShot);
     }
     if (bullet && !shotUnderbarrel_ &&
-        (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k) &&
+        (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k ||
+         weapon_.weaponClass == WeaponClass::BarrettM82) &&
         s.adsRatio >= 0.85f && p_.adsTime <= mw.quickscopeMaxTime) {
         awardMedal(Medal::Quickscope);
     }

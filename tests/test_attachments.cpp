@@ -2065,7 +2065,7 @@ TEST_CASE("Per-weapon fire modes: all 18 weapons match exact mode lists, start m
         WeaponClass::Pistol,   WeaponClass::Dmr,      WeaponClass::Deagle,
         WeaponClass::Revolver, WeaponClass::Shotgun,  WeaponClass::Sniper,
         WeaponClass::GrenadeLauncher, WeaponClass::Crossbow, WeaponClass::Rpg,
-        WeaponClass::Browning725, WeaponClass::Kar98k,
+        WeaponClass::Browning725, WeaponClass::Kar98k, WeaponClass::BarrettM82,
     };
     for (WeaponClass wc : fixedSemi) {
         CAPTURE(weaponId(wc));
@@ -2083,19 +2083,38 @@ TEST_CASE("Per-weapon fire modes: all 18 weapons match exact mode lists, start m
         CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
     }
 
-    // M2 Flamethrower: fixed Full-Auto (no V toggle).
-    {
-        const WeaponValues w = computeWeapon(values, Build{}, WeaponClass::Flamethrower);
+    // Fixed Full-Auto (no V toggle): Flamethrower, PKP Pecheneg, MG4.
+    for (WeaponClass wc : {WeaponClass::Flamethrower, WeaponClass::PkpPecheneg, WeaponClass::Mg4}) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues w = computeWeapon(values, Build{}, wc);
         CHECK(w.fireModeCount == 1);
         CHECK_FALSE(w.canSwitchFireMode());
         CHECK_FALSE(w.fireModes);
         CHECK(w.defaultFireMode() == FIRE_MODE_AUTO);
-        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::Flamethrower, Build{}));
-        REQUIRE(equipWeapon(game, WeaponClass::Flamethrower));
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, Build{}));
+        REQUIRE(equipWeapon(game, wc));
         CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
         game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
         CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
         CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
+    }
+
+    // Semi -> Auto select-fire DMRs: Mk 14 EBR & FN FAL (default Semi, V toggles Auto).
+    for (WeaponClass wc : {WeaponClass::Mk14Ebr, WeaponClass::FnFal}) {
+        CAPTURE(weaponId(wc));
+        const WeaponValues w = computeWeapon(values, Build{}, wc);
+        CHECK(w.fireModeCount == 2);
+        CHECK(w.canSwitchFireMode());
+        CHECK(w.fireModes);
+        CHECK(w.defaultFireMode() == FIRE_MODE_SEMI);
+        CHECK(w.nextFireMode(FIRE_MODE_SEMI) == FIRE_MODE_AUTO);
+        CHECK(w.nextFireMode(FIRE_MODE_AUTO) == FIRE_MODE_SEMI);
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(wc, Build{}));
+        REQUIRE(equipWeapon(game, wc));
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        CHECK(countEvents(game, EventKind::FireModeSwitch) == 1);
     }
 }
 
@@ -2239,7 +2258,8 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         WeaponClass::Vector,       WeaponClass::Lmg,    WeaponClass::Shotgun,
         WeaponClass::Aa12,         WeaponClass::Sniper, WeaponClass::Pistol,
         WeaponClass::Deagle,       WeaponClass::Revolver, WeaponClass::Browning725,
-        WeaponClass::Kar98k,
+        WeaponClass::Kar98k,       WeaponClass::Mk14Ebr, WeaponClass::FnFal,
+        WeaponClass::BarrettM82,   WeaponClass::PkpPecheneg, WeaponClass::Mg4,
     };
     const WeaponClass excluded[] = {
         WeaponClass::Rpg, WeaponClass::Flamethrower, WeaponClass::GrenadeLauncher, WeaponClass::Crossbow,
@@ -2262,7 +2282,7 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         CHECK(prec->recoilUp < 0.0f);
         CHECK(prec->recoilSide < 0.0f);
         CHECK(prec->fireRate < 0.0f);
-        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k) {
+        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k || wc == WeaponClass::BarrettM82) {
             CHECK(prec->sway < 0.0f);
         } else {
             CHECK(prec->adsSpread < 0.0f);
@@ -2280,7 +2300,7 @@ TEST_CASE("Triggers: precision_trigger and hair_trigger exist on all 14 firearms
         const WeaponValues wHair = computeWeapon(values, buildWith(values, {"hair_trigger"}, wc), wc);
         CHECK(wPrec.recoilUp < base.recoilUp);
         CHECK(wPrec.fireRate < base.fireRate);
-        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k) CHECK(wPrec.sway < base.sway);
+        if (wc == WeaponClass::Sniper || wc == WeaponClass::Kar98k || wc == WeaponClass::BarrettM82) CHECK(wPrec.sway < base.sway);
         else CHECK(wPrec.adsSpread < base.adsSpread);
         CHECK(wHair.fireRate > base.fireRate);
         CHECK(wHair.sprintToFire < base.sprintToFire);
@@ -2452,9 +2472,9 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         return n;
     };
 
-    // 1. Heavy Suppressor (silencer_heavy): 14 weapons (13 silencer weapons + Kar98k), shotgun Salvo-12 override,
-    //    sniper/Kar98k sway bonus, clear trade-off vs. standard Suppressor.
-    CHECK(countWeaponsWith("silencer_heavy") == 14);
+    // 1. Heavy Suppressor (silencer_heavy): 19 weapons, shotgun Salvo-12 override,
+    //    sniper/Kar98k/Barrett sway bonus, clear trade-off vs. standard Suppressor.
+    CHECK(countWeaponsWith("silencer_heavy") == 19);
     {
         const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
         const WeaponValues stdSil = computeWeapon(values, buildWith(values, {"silencer"}), WeaponClass::AssaultRifle);
@@ -2494,7 +2514,7 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
     }
 
     // 2. Dual-Port Heavy Brake (heavy_brake): beats brake/compensator combined recoil, louder & brighter.
-    CHECK(countWeaponsWith("heavy_brake") == 14);
+    CHECK(countWeaponsWith("heavy_brake") == 19);
     {
         const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
         const WeaponValues brake = computeWeapon(values, buildWith(values, {"muzzle_brake"}), WeaponClass::AssaultRifle);
@@ -2528,8 +2548,8 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         CHECK(part(values, "grip_control", WeaponClass::Kar98k).sway == doctest::Approx(-0.15f));
     }
 
-    // 4. CQB Foregrip (hipfire_grip): 13 weapons like vertical_grip, -25% hip spread, -10% recoil up, +8% ADS.
-    CHECK(countWeaponsWith("hipfire_grip") == 13);
+    // 4. CQB Foregrip (hipfire_grip): 17 weapons like vertical_grip, -25% hip spread, -10% recoil up, +8% ADS.
+    CHECK(countWeaponsWith("hipfire_grip") == 17);
     {
         const AttachmentValues& hg = part(values, "hipfire_grip", WeaponClass::AssaultRifle);
         CHECK(hg.hipSpread == doctest::Approx(-0.25f));
@@ -2540,8 +2560,8 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         CHECK(findAttachment(values, "hipfire_grip", WeaponClass::Kar98k) == nullptr);
     }
 
-    // 5. Stubby Stabilizer Grip (stubby_grip): 15 weapons (14 handstop + Kar98k), sniper/Kar98k sway override.
-    CHECK(countWeaponsWith("stubby_grip") == 15);
+    // 5. Stubby Stabilizer Grip (stubby_grip): 20 weapons, sniper/Kar98k/Barrett sway override.
+    CHECK(countWeaponsWith("stubby_grip") == 20);
     {
         const AttachmentValues& sg = part(values, "stubby_grip", WeaponClass::AssaultRifle);
         CHECK(sg.recoilSide == doctest::Approx(-0.20f));
@@ -2554,8 +2574,8 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         CHECK(part(values, "stubby_grip", WeaponClass::Kar98k).sway == doctest::Approx(-0.15f));
     }
 
-    // 6. Fast Magazine (mag_fast): 11 mag weapons, keeps mag capacity, accelerates EVERY reload by 25%.
-    CHECK(countWeaponsWith("mag_fast") == 11);
+    // 6. Fast Magazine (mag_fast): 14 mag weapons, keeps mag capacity, accelerates EVERY reload by 25%.
+    CHECK(countWeaponsWith("mag_fast") == 14);
     {
         const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
         const Build fastBuild = buildWith(values, {"mag_fast"}, WeaponClass::AssaultRifle);
@@ -2577,8 +2597,8 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         CHECK(std::abs(fastSecond - fastFirst) <= 1);
     }
 
-    // 7. +P Overpressure Ammo (overpressure): 13 bullet weapons, +20% range, +10% dmg, +10 cm pen, heavy recoil/noise.
-    CHECK(countWeaponsWith("overpressure") == 13);
+    // 7. +P Overpressure Ammo (overpressure): 18 bullet weapons, +20% range, +10% dmg, +10 cm pen, heavy recoil/noise.
+    CHECK(countWeaponsWith("overpressure") == 18);
     {
         const AttachmentValues& op = part(values, "overpressure", WeaponClass::AssaultRifle);
         CHECK(op.range == doctest::Approx(0.20f));
@@ -2591,8 +2611,8 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
         CHECK(op.weightKg == doctest::Approx(0.0f));
     }
 
-    // 8. Match Precision Ammo (match_ammo): 13 bullet weapons, +20% headshot mult measured in combat + extraStatChanges!
-    CHECK(countWeaponsWith("match_ammo") == 13);
+    // 8. Match Precision Ammo (match_ammo): 18 bullet weapons, +20% headshot mult measured in combat + extraStatChanges!
+    CHECK(countWeaponsWith("match_ammo") == 18);
     {
         const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
         const Build matchBuild = buildWith(values, {"match_ammo"}, WeaponClass::AssaultRifle);

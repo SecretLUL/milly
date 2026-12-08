@@ -632,7 +632,7 @@ TEST_CASE("Camos: Woodland, Tiger, Digital, then Gold, and Diamond for Gold on a
     CHECK(isPartUnlocked(v, prog, SMG, "camo_gold"));
     // Diamond: only when all weapons have Gold (all 20 weapons).
     CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_diamond"));
-    REQUIRE(WEAPON_COUNT == 20);
+    REQUIRE(WEAPON_COUNT == 25);
     const WeaponClass GL = WeaponClass::GrenadeLauncher;
     const std::string ofTotal = "/" + std::to_string(WEAPON_COUNT) + ")";
     CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(1" + ofTotal) != std::string::npos);
@@ -1602,4 +1602,14 @@ TEST_CASE("Progress: Kar98k unlock level and 10 new attachments unlock cleanly a
     CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "silencer_heavy") == 17);
     CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "conv_kar98k_obrez") == 19);
     CHECK(partUnlockWeaponLevel(v, WeaponClass::Kar98k, "conv_kar98k_trench") == 20);
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::FnFal)] == 14);
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::Mg4)] == 18);
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::Mk14Ebr)] == 22);
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::PkpPecheneg)] == 30);
+    CHECK(v.progress.weaponUnlockLevel[static_cast<std::size_t>(WeaponClass::BarrettM82)] == 35);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Mk14Ebr, "conv_mk14_emr") == 20);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::FnFal, "conv_fal_slr") == 20);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::BarrettM82, "conv_m82_ap") == 20);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::PkpPecheneg, "conv_pkp_heavy") == 20);
+    CHECK(partUnlockWeaponLevel(v, WeaponClass::Mg4, "conv_mg4_mg5") == 20);
 }

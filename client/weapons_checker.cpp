@@ -704,6 +704,12 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.shell = 0.5f;
         checkPose("stripperClip=0.5", h, {});
     }
+    if (weaponClass == WeaponClass::PkpPecheneg || weaponClass == WeaponClass::Mg4) {
+        WeaponPose h = rest;
+        h.topCover = 1.0f;
+        checkPose("topCover=1", h, {});
+        if (!optics.empty()) checkPose("topCover=1+" + optics[0]->id, h, {optics[0]});
+    }
     if (wideCharm) {
         WeaponPose hOut = rest;
         hOut.charmSwing = -0.55f; // outward swing away from receiver

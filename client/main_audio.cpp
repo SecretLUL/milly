@@ -111,6 +111,11 @@ SoundId shotSound(std::uint8_t weapon, bool suppressed) {
     case WeaponClass::ScarH: return suppressed ? SoundId::ShotScarHSuppressed : SoundId::ShotScarH;
     case WeaponClass::Browning725: return suppressed ? SoundId::ShotBrowning725Suppressed : SoundId::ShotBrowning725;
     case WeaponClass::Kar98k: return suppressed ? SoundId::ShotKar98kSuppressed : SoundId::ShotKar98k;
+    case WeaponClass::Mk14Ebr: return suppressed ? SoundId::ShotMk14EbrSuppressed : SoundId::ShotMk14Ebr;
+    case WeaponClass::FnFal: return suppressed ? SoundId::ShotFnFalSuppressed : SoundId::ShotFnFal;
+    case WeaponClass::BarrettM82: return suppressed ? SoundId::ShotBarrettM82Suppressed : SoundId::ShotBarrettM82;
+    case WeaponClass::PkpPecheneg: return suppressed ? SoundId::ShotPkpPechenegSuppressed : SoundId::ShotPkpPecheneg;
+    case WeaponClass::Mg4: return suppressed ? SoundId::ShotMg4Suppressed : SoundId::ShotMg4;
     case WeaponClass::AssaultRifle: break;
     }
     return suppressed ? SoundId::ShotSuppressed : SoundId::Shot;
@@ -679,7 +684,13 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         }
         case EventKind::Chamber: {
             const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
-            const float pitch = isPistol(wc) ? 1.18f : (wc == WeaponClass::Lmg ? 0.88f : 1.0f);
+            const float pitch = isPistol(wc)
+                                    ? 1.18f
+                                    : (wc == WeaponClass::BarrettM82
+                                           ? 0.78f
+                                           : ((wc == WeaponClass::Lmg || wc == WeaponClass::PkpPecheneg)
+                                                  ? 0.88f
+                                                  : (wc == WeaponClass::Mg4 ? 0.94f : 1.0f)));
             if (e.value == 0) audio.play(SoundId::RackBack, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
             else audio.play(SoundId::RackForward, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
             break;

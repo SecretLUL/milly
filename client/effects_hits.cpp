@@ -319,8 +319,8 @@ void Effects::spawnMagazine(const World& world, int weaponClass, const Settings&
     m.start = time;
     m.type = isPistol(k)                                                           ? 2
              : (k == WeaponClass::Smg || k == WeaponClass::P90 || k == WeaponClass::Vector) ? 1
-             : k == WeaponClass::Sniper                                            ? 3
-             : k == WeaponClass::Lmg                                               ? 4
+             : (k == WeaponClass::Sniper || k == WeaponClass::BarrettM82)          ? 3
+             : (k == WeaponClass::Lmg || k == WeaponClass::PkpPecheneg || k == WeaponClass::Mg4) ? 4
                                                                                    : 0;
     m.p0 = ep.pos;
     // Falls downward, slightly outward per hand, inheriting player velocity.
@@ -541,9 +541,11 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
     Casing h;
     h.start = time;
     h.type = (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) ? 2
-             : (k == WeaponClass::Sniper || k == WeaponClass::Kar98k) ? 3
+             : (k == WeaponClass::Sniper || k == WeaponClass::Kar98k || k == WeaponClass::BarrettM82) ? 3
              : (k == WeaponClass::AssaultRifle || k == WeaponClass::Lmg || k == WeaponClass::Dmr ||
-                k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH)
+                k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH ||
+                k == WeaponClass::Mk14Ebr || k == WeaponClass::FnFal || k == WeaponClass::PkpPecheneg ||
+                k == WeaponClass::Mg4)
                  ? 0
                  : 1;
     // Ejection direction: mostly outward (right for right hand, left for left hand), only slightly up
@@ -555,8 +557,8 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
         right = randRange(2.4f, 3.2f), up = randRange(0.4f, 0.8f), forward = randRange(-0.15f, 0.2f);
     } else if (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) {
         right = randRange(1.6f, 2.2f), up = randRange(0.5f, 0.9f), forward = randRange(-0.2f, 0.1f);
-    } else if (k == WeaponClass::Sniper || k == WeaponClass::Kar98k) {
-        right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // sniper bolt-action
+    } else if (k == WeaponClass::Sniper || k == WeaponClass::Kar98k || k == WeaponClass::BarrettM82) {
+        right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // heavy sniper casing
     }
     const float sideSign = leftHand ? -1.0f : 1.0f;
     const Vec3 v0 = ep.right * (right * sideSign) + ep.up * up + ep.forward * forward + world.state().game.player.vel;

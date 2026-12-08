@@ -730,7 +730,7 @@ TEST_CASE("Weapon slots: pistol and grenade launcher never go in slot 1, Gunsmit
 
 TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
     const Values& values = *baseValues();
-    REQUIRE(WEAPON_COUNT == 20);
+    REQUIRE(WEAPON_COUNT == 25);
 
     const WeaponClass DEAGLE = WeaponClass::Deagle;
     const WeaponClass REV = WeaponClass::Revolver;
@@ -1607,4 +1607,95 @@ TEST_CASE("Akimbo: deterministic simulation produces identical state and checksu
     CHECK(a.state().weapon.reserve == b.state().weapon.reserve);
     CHECK(a.state().weapon.shotNumber > 0);
     CHECK(a.state().weapon.shotNumberLeft > 0);
+}
+
+TEST_CASE("5 new weapons (Mk 14 EBR, FN FAL, Barrett M82A1, PKP Pecheneg, MG4): categories, stats & fire modes") {
+    const Values& values = *baseValues();
+
+    // 1. Mk 14 EBR (7.62x51mm DMR, semi/auto, 20-rd mag)
+    {
+        const WeaponClass wc = WeaponClass::Mk14Ebr;
+        CHECK(weaponId(wc) == std::string("mk14_ebr"));
+        CHECK(weaponFromId("mk14_ebr") == wc);
+        CHECK(weaponCategory(wc) == WeaponCategory::Dmr);
+        CHECK(isPrimaryWeapon(wc));
+        const WeaponValues& w = values.baseWeapon(wc);
+        CHECK(w.name == "Mk 14 EBR");
+        CHECK(w.magazine == 20);
+        CHECK(w.defaultFireMode() == FIRE_MODE_SEMI);
+        CHECK(w.hasFireMode(FIRE_MODE_AUTO));
+        CHECK(w.rangeFull > values.dmr.rangeFull);
+    }
+
+    // 2. FN FAL (7.62x51mm classic DMR/battle rifle, semi/auto, 20-rd mag)
+    {
+        const WeaponClass wc = WeaponClass::FnFal;
+        CHECK(weaponId(wc) == std::string("fn_fal"));
+        CHECK(weaponFromId("fn_fal") == wc);
+        CHECK(weaponCategory(wc) == WeaponCategory::Dmr);
+        CHECK(isPrimaryWeapon(wc));
+        const WeaponValues& w = values.baseWeapon(wc);
+        CHECK(w.name == "FN FAL");
+        CHECK(w.magazine == 20);
+        CHECK(w.defaultFireMode() == FIRE_MODE_SEMI);
+        CHECK(w.hasFireMode(FIRE_MODE_AUTO));
+        CHECK(w.fireRate > values.mk14Ebr.fireRate);
+        CHECK(w.weightKg < values.mk14Ebr.weightKg);
+    }
+
+    // 3. Barrett M82A1 (.50 BMG semi-auto anti-materiel sniper, 10-rd mag, built-in 8x scope)
+    {
+        const WeaponClass wc = WeaponClass::BarrettM82;
+        CHECK(weaponId(wc) == std::string("barrett_m82"));
+        CHECK(weaponFromId("barrett_m82") == wc);
+        CHECK(weaponCategory(wc) == WeaponCategory::SniperRifles);
+        CHECK(isPrimaryWeapon(wc));
+        const WeaponValues& w = values.baseWeapon(wc);
+        CHECK(w.name == "Barrett M82A1");
+        CHECK(w.magazine == 10);
+        CHECK_FALSE(w.automatic);
+        CHECK_FALSE(w.pumpAction);
+        CHECK(w.optic == OpticKind::Scope);
+        CHECK(w.zoom == doctest::Approx(8.0f));
+        CHECK(w.damage > values.sniper.damage);
+        CHECK(w.penetration > values.sniper.penetration);
+        CHECK(w.enemyPenetration == 2);
+        CHECK(w.weightKg > values.sniper.weightKg);
+        CHECK(w.recoilUp > values.sniper.recoilUp);
+    }
+
+    // 4. PKP Pecheneg (7.62x54mmR heavy belt-fed LMG, auto, 100-rd box, harder-hitting & slower RoF than M249)
+    {
+        const WeaponClass wc = WeaponClass::PkpPecheneg;
+        CHECK(weaponId(wc) == std::string("pkp_pecheneg"));
+        CHECK(weaponFromId("pkp_pecheneg") == wc);
+        CHECK(weaponCategory(wc) == WeaponCategory::Lmgs);
+        CHECK(isPrimaryWeapon(wc));
+        const WeaponValues& w = values.baseWeapon(wc);
+        CHECK(w.name == "PKP Pecheneg");
+        CHECK(w.magazine == 100);
+        CHECK(w.automatic);
+        CHECK(w.fireModeCount == 1);
+        CHECK(w.damage > values.lmg.damage);
+        CHECK(w.fireRate < values.lmg.fireRate);
+        CHECK(w.weightKg > values.lmg.weightKg);
+    }
+
+    // 5. MG4 (5.56mm NATO agile belt-fed LMG, auto, 100-rd pouch, faster RoF & lighter than M249)
+    {
+        const WeaponClass wc = WeaponClass::Mg4;
+        CHECK(weaponId(wc) == std::string("mg4"));
+        CHECK(weaponFromId("mg4") == wc);
+        CHECK(weaponCategory(wc) == WeaponCategory::Lmgs);
+        CHECK(isPrimaryWeapon(wc));
+        const WeaponValues& w = values.baseWeapon(wc);
+        CHECK(w.name == "MG4");
+        CHECK(w.magazine == 100);
+        CHECK(w.automatic);
+        CHECK(w.fireModeCount == 1);
+        CHECK(w.fireRate > values.lmg.fireRate);
+        CHECK(w.weightKg < values.lmg.weightKg);
+        CHECK(w.adsTime < values.lmg.adsTime);
+        CHECK(w.moveSpeedFactor > values.lmg.moveSpeedFactor);
+    }
 }

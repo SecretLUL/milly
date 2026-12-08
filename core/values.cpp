@@ -531,6 +531,7 @@ void readWeapons(const toml::table& file, Values& values, std::vector<std::strin
                   {"assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr",
                    "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
                    "flamethrower", "scar_h", "browning_725", "kar98k",
+                   "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4",
                    "weight", "fire_modes", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
                    "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim",
                    "emp_grenade", "cryo_grenade", "throwing_knife"},

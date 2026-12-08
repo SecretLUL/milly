@@ -432,4 +432,19 @@ Vec3 slotAnchorBrowning725(Slot slot);
 void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
 Vec3 slotAnchorKar98k(Slot slot);
 
+void buildMk14Ebr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorMk14Ebr(Slot slot);
+
+void buildFnFal(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorFnFal(Slot slot);
+
+void buildBarrettM82(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorBarrettM82(Slot slot);
+
+void buildPkpPecheneg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorPkpPecheneg(Slot slot);
+
+void buildMg4(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorMg4(Slot slot);
+
 } // namespace milly
