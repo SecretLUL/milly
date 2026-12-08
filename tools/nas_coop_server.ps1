@@ -203,7 +203,7 @@ if (-not $NurDeploy) {
         }
         $srcTar = Join-Path $aus 'milly_server_src.tar.gz'
         if (Test-Path $srcTar) { Remove-Item -Force $srcTar }
-        & tar -czf $srcTar -C $wurzel CMakeLists.txt core server tests config client assets/icons assets/lang
+        & tar -czf $srcTar -C $wurzel CMakeLists.txt core server tests config client assets/icons assets/lang assets/profile assets/milly.svg
         if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Packen der Server-Quellen.'; exit 1 }
         & scp @scpOptionen $srcTar "${ziel}:/tmp/milly_server_src.tar.gz"
         if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER beim Kopieren der Server-Quellen.'; exit 1 }
