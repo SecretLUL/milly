@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "weapon_id": "kar98k",
+  "name": "Karabiner 98k (Mauser K98k, WWII German bolt-action carbine)",
+  "features": "one-piece walnut stock with semi-pistol grip and steel butt plate, turned-down bolt handle on the right side, tangent rear sight, hooded front sight, two barrel bands, short cleaning rod under the muzzle, flush internal magazine",
+  "dimensions_cm": {
+    "length": 111.0,
+    "height": null,
+    "width": null
+  },
+  "dimension_source": "https://en.wikipedia.org/wiki/Karabiner_98k (overall length 1110 mm)",
+  "status": "ok",
+  "image_model": "gemini-nano-banana-3",
+  "generated_at": "2026-12-22T19:01:36+00:00",
+  "image_attempts": 3,
+  "views": {
+    "side": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "height": 19.724586288416077
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Karabiner 98k (Mauser K98k, WWII German bolt-action carbine).\nExact 90-degree side elevation of the weapon's LEFT side, as in a technical catalog. The muzzle points to the left edge of the image and the butt to the right edge. The barrel is perfectly horizontal.\nTrue proportions: overall length 111 cm.\nCharacteristic features: one-piece walnut stock with semi-pistol grip and steel butt plate, turned-down bolt handle on the right side, tangent rear sight, hooded front sight, two barrel bands, short cleaning rod under the muzzle, flush internal magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.",
+      "attempts": 0,
+      "file": "side.png"
+    },
+    "top": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "width": 9.081818181818182
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Karabiner 98k (Mauser K98k, WWII German bolt-action carbine).\nExact top-down plan view of the same weapon, camera directly above looking straight down. The muzzle points to the left edge of the image and the butt to the right edge. The barrel is perfectly horizontal. Only top surfaces are visible, so the silhouette is long and very narrow.\nTrue proportions: overall length 111 cm.\nCharacteristic features: one-piece walnut stock with semi-pistol grip and steel butt plate, turned-down bolt handle on the right side, tangent rear sight, hooded front sight, two barrel bands, short cleaning rod under the muzzle, flush internal magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.",
+      "attempts": 0,
+      "file": "top.png"
+    },
+    "front": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "width": 6.210781784626127
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Karabiner 98k (Mauser K98k, WWII German bolt-action carbine).\nExact front elevation of the same weapon, camera on the barrel axis looking straight into the muzzle. The weapon stands upright with sights at the top and grip and magazine at the bottom. The barrel is fully foreshortened, so only the narrow frontal cross-section is visible, centered in the image. The camera is level: the undersides of barrel, handguard and stock are not visible, and rear parts are hidden behind front parts.\nTrue proportions: overall length 111 cm.\nCharacteristic features: one-piece walnut stock with semi-pistol grip and steel butt plate, turned-down bolt handle on the right side, tangent rear sight, hooded front sight, two barrel bands, short cleaning rod under the muzzle, flush internal magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.\nA previous attempt was rejected. Correct these points: Wrong proportions: width appears as 5.0 cm but must be 9.1 cm; make it more wide relative to the rest. The camera angle is wrong. The camera is pitched too low, showing too much of the underside of the forend and stock instead of a true straight-on frontal view.",
+      "attempts": 2,
+      "file": "front.png"
+    },
+    "angle": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {},
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Karabiner 98k (Mauser K98k, WWII German bolt-action carbine).\nThree-quarter view of the same weapon from its front left, camera slightly above. The muzzle points toward the left edge and slightly toward the camera.\nTrue proportions: overall length 111 cm.\nCharacteristic features: one-piece walnut stock with semi-pistol grip and steel butt plate, turned-down bolt handle on the right side, tangent rear sight, hooded front sight, two barrel bands, short cleaning rod under the muzzle, flush internal magazine.\nLong lens with minimal perspective distortion.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.",
+      "attempts": 1,
+      "file": "angle.png"
+    }
+  }
+}

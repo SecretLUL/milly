@@ -46,6 +46,7 @@
 
 # Weapon build pipeline (geometry checker, 6-view studio sheet, 1-cm grid, SVG icon)
 .\build\release\bin\milly.exe --check-weapons all
+python tools\weapon_reference.py kar98k --name "Karabiner 98k" --length-cm 111 --source "URL"
 python tools\weapon_check.py assault_rifle
 python tools\weapon_check.py assault_rifle --build "optic=holo,cosmetic=camo_streak_energy" --reference image.png
 python tools\weapon_check.py --grid-template image.png --length-cm 82
@@ -71,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 
 ### Common Test Flags
 - **Scenes & bots:** `--scene waves|range|trial|pvp1v1` (`killhouse` alias for `pvp1v1`), `--create-recording FILE --seed N --ticks N`, `--replay FILE`, `--hidden --fast --mute`, `--screenshot-tick N --end-tick N`.
-- **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `pvp`, `pvp_online`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
+- **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `play_fortress|pvp|range`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `pvp`, `pvp_online`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
 - **Special test flags:** `--test-enemies`, `--test-enemies-new`, `--test-scoreboard`, `--test-armor X`, `--test-smoke x,y,z`, `--test-camera`, `--test-look`, `--test-profile-yaw DEG` (rotate profile character preview, 180 = rear view), `--test-pos`, `--test-no-effects`, `--test-no-hud`, `--test-flow workbench_test|sandbox|range` (always with temporary copies for `--save`, `--builds`, `--settings`), `--today YYYY-MM-DD`.
 - **Server test flags (local only, without `--data`):** `--test-killstreaks-ready`, `--test-enemies`.
 - **Log check:** Verify output logs contain `Icons: none missing` and `Texts: none missing`.

@@ -4,7 +4,8 @@ This guide is mandatory for **all contributors and AI agents** creating a new 3D
 It builds directly on the **weapon build pipeline** (`client/weapons/`, `client/weapons_checker.*`, `tools/weapon_check.py`, `tools/icons_from_model.py`).
 
 > **Core rules:**
-> - **No new 3D weapon model without reference images:** Always obtain reference images from the developer before starting a new weapon (ideally a clean 90° side profile plus 3/4, front, or top views for complex assemblies).
+> - **References come strictly from Google Nano Banana 3** (`gemini-nano-banana-3`) via `tools/weapon_reference.py`. Do not ask the developer for images, and do not use other image models or web photos as references.
+> - **No approval stops:** The whole workflow runs autonomously. The tools' exit codes replace manual sign-off; on a failure, fix the reported deviations and run again.
 > - **No external 3D file formats / no TOML live-reload for geometry:** Weapons remain compact, deterministic C++20 under `client/weapons/<name>.cpp` (one file per weapon).
 > - **All automated launches must be silent & sandboxed:** Always pass `--hidden --mute --sandbox`; never modify real player data files (`save.toml`, `builds.toml`, `settings.toml`).
 
@@ -12,24 +13,25 @@ It builds directly on the **weapon build pipeline** (`client/weapons/`, `client/
 
 ## The 4 Mandatory Steps
 
-### Step (a): Separate Reference Views, Calibrate 1 cm Grid & Record 3D Orientation Table
+### Step (a): Generate References & Record 3D Orientation Table
 Before writing the first line of C++:
 
-1. **Separate reference photos strictly by camera angle (prevent 2D side-profile bias):**
-   - **True 90° side profile only → `--grid-template` and `--reference` (IoU):** Never pass a 3/4 photo to `--grid-template` or `--reference`, and **never project an opening, loop, or handle seen in a 3/4 photo into the `Y-Z` side contour** (see commit `0bd95b9`, where the Minigun's transverse `X-Y` carry handle was mistakenly projected as a longitudinal `Y-Z` loop).
-   - **3/4, front, and top photos → multi-view verification:** Use these explicitly to verify cross-sections, widths, and handle/rail planes against `view_front.png`, `view_top.png`, and `view_angle.png`.
+1. **Look up the real overall length** (plus height and width if a reliable source lists them) and note the source. A generated image has no reliable scale, so the real dimensions are the only source of truth for size. Never invent a dimension; leave out unknown optional ones.
 
-2. **Overlay the 90° side profile onto the calibrated 1 cm coordinate grid:**
+2. **Generate the reference set** (needs `GEMINI_API_KEY`; paid, about $0.05 per 2K image plus tokens, 4 to 16 images):
    ```bash
-   python tools/weapon_check.py --grid-template path/to/side_profile.png --length-cm 82 --output output/template_weapon.png
-   # If the muzzle points left in the reference image, also pass: --ref-mirror
+   python tools/weapon_reference.py <weapon_id> --name "<exact model and variant>" --length-cm 111 \
+     [--height-cm 20] [--width-cm 6] --source "<URL>" --features "<characteristic parts, materials, colors>"
    ```
+   The tool generates side, top, front and 3/4 views, each based on the earlier ones. It measures every image, lets a vision model check it, and regenerates with concrete feedback. Exit code `0` = passed, `2` = failed after all attempts (refine `--name`/`--features` and rerun), `1` = setup or API error.
 
-3. **Inspect the generated PNG and record a measurement table** in Milly weapon coordinates:
-   - **`+Z`**: forward toward the muzzle (in meters; labeled in cm on the grid)
-   - **`+Y`**: upward (iron sights, top rail)
-   - **`+X`**: sideways right (weapon centerline is `x = 0`)
-   - Measure: stock/buttstock, receiver (lower/upper), grip angle & length, trigger guard, magazine, handguard, barrel, muzzle, sights, and attachment anchor points (`slotAnchor`).
+3. **Use the results in `refs/weapons/<weapon_id>/`:**
+   - `profile.csv`: top edge, bottom edge and width every 10 mm. The width comes from the top view and includes protruding parts such as bolt handles. Use it for blockout coordinates and `loft.h` ring tables.
+   - `grid.png`: side profile on the 1 cm grid, same origin as `profile.csv`
+   - `side.png`, `top.png`, `front.png`: compared automatically by `weapon_check.py`
+   - `angle.png`: visual reference for depth and handle planes. **Never project an opening, loop or handle seen only here into the `Y-Z` side contour** (see commit `0bd95b9`).
+
+   All images are already flipped into studio orientation (muzzle right), so `--ref-mirror` is not needed. Milly weapon coordinates: **`+Z`** forward to the muzzle, **`+Y`** up, **`+X`** weapon right side (centerline `x = 0`).
 
 4. **Mandatory "3D Orientation & Ergonomics" table** (fill out before writing C++ for every relevant assembly: grips, carry handles, magazines, sights, bipods, folding stocks):
 
@@ -54,15 +56,16 @@ Before writing the first line of C++:
      - `b.tubeInFrontOf(base, ...)`
 3. Build (`tools\build.bat release --no-linux --no-nas` on Windows or `./tools/build_linux.sh release` on Linux) and run the inspection bench:
    ```bash
-   python tools/weapon_check.py <weapon_id> --reference path/to/side_profile.png --output output/blockout_<weapon_id>
-   # Optional: --ref-mirror, --ref-threshold <VALUE>, --skip-ingame (fastest during blockout; studio hands view still renders)
+   python tools/weapon_check.py <weapon_id> --skip-ingame --output output/blockout_<weapon_id>
+   # Finds refs/weapons/<weapon_id>/ automatically. Exit code: 0 = passed, 1 = geometry error, 2 = reference gate failed.
    ```
 4. **Mandatory 3-Axis Blockout Gate (must pass before Step (c)):**
-   Inspect `pruefblatt_<weapon_id>.png`, `ref_overlay.png`, and `ref_diff.png` (**Green** = match, **Red** = 3D overhang, **Blue** = missing reference). Do **not** start Step (c) details until **all four** views agree with your reference photos and Step (a) orientation table:
+   The gate checks overall dimensions and the side, front and top IoU. On exit code `2`, read `report.json`: `failures` names the failed criteria and `deviations` lists the largest mismatches with their position in cm. Fix those and rerun until it passes. Never lower a threshold or pass `--no-gate` to get through.
+   A passing IoU does not prove correct details, so also inspect `pruefblatt_<weapon_id>.png`, `ref_overlay.png`, and `ref_diff.png` (**Green** = match, **Red** = 3D overhang, **Blue** = missing reference). Do **not** start Step (c) details until **all four** views agree with the reference set and Step (a) orientation table:
    - **`view_left.png`** — side silhouette, overall length/height on the 1 cm grid, high IoU overlap, and *no* fake holes from 3/4 projection.
    - **`view_front.png`** — cross-section, receiver/barrel widths, and transverse arches/handles/bipods (`X-Y` plane).
    - **`view_top.png`** — top-down silhouette, rail/carry-handle/magazine widths, and symmetry (`X-Z` plane).
-   - **`view_angle.png`** — 3/4 perspective compared directly against 3/4 reference photos.
+   - **`view_angle.png`** — 3/4 perspective compared directly against `angle.png`.
 
 ---
 
@@ -73,6 +76,7 @@ Once the 3-axis blockout gate passes, add details cleanly:
    - `part` / `steel` / `polymer` / `bare` (`Shape::Box`, `Shape::Bevel`)
    - `cylinderZ` / `cylinderY` / `cylinderX` (`Shape::Cylinder`)
    - `wedge` (`Shape::Wedge`)
+   - `loft` in `client/weapons/loft.h` – rounded stocks, grips and frames from ring tables in mm (see `pistol.cpp`); prefer it over stacked boxes for curved bodies. Keep width and rounding nearly constant between neighboring rings where the player looks at them; jumps pass all automatic checks but show up as rings in first person
    - `coneZ` / `coneY` / `coneX` (`Shape::Cone`) – e.g. warhead tips, cones, front sight posts
    - `frustumZ` / `frustumY` / `frustumX` (`Shape::Frustum`) – e.g. venturi nozzles, muzzle tapers, optic bells, gas blocks
    - `arc(start, control, end, width, thickness, segments, ...)` – quadratic Bézier curve with unified plane, automatic joint overlap, and anti-Z-fighting width offset for trigger guards, curved magazines, carry handles, and crossbow limbs
@@ -102,9 +106,9 @@ A new or reworked weapon is only complete when **all four** checks pass and have
 
 2. **7-view studio sheet (incl. Studio Hands) + in-game hand pose & ADS sight picture:**
    ```bash
-   python tools/weapon_check.py <weapon_id> --reference path/to/side_profile.png
+   python tools/weapon_check.py <weapon_id>
    # Plus at least one skin/attachment check for regular weapons (e.g. Streak Energy + optic):
-   python tools/weapon_check.py <weapon_id> --build "optic=holo,cosmetic=camo_streak_energy" --output output/weapon_check/<weapon_id>_skin
+   python tools/weapon_check.py <weapon_id> --no-reference --build "optic=holo,cosmetic=camo_streak_energy" --output output/weapon_check/<weapon_id>_skin
    ```
    Inspect `pruefblatt_<weapon_id>.png` (all 6 studio views, 1 cm grid, **7. Studio Hands (3/4)**, in-game hand pose, ADS view, and reference diff) yourself and verify:
    - No floating parts, air gaps, clipped edges, or wrong-plane assemblies
@@ -135,4 +139,4 @@ A new or reworked weapon is only complete when **all four** checks pass and have
    # Windows: .\build\release\bin\milly_tests.exe  |  Linux: ./build/linux-release/bin/milly_tests
    ./build/linux-release/bin/milly_tests
    ```
-   Include in your summary report: dimensions (W×H×L cm), part count, geometry check result, reference IoU %, tested skins/attachments, hand-pose verification method, and anything that was not run.
+   Include in your summary report: dimensions (W×H×L cm), part count, geometry check result, reference IoU % (side/front/top), tested skins/attachments, hand-pose verification method, and anything that was not run.

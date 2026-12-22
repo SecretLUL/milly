@@ -6,7 +6,8 @@ A single invocation generates for any Milly weapon (regular or special):
   - 1 calibrated studio hands view (3/4 elevated angle with pose.hands = true)
   - 1 cm coordinate grid (exact C++ weapon coordinates z/y in cm) on the left view
   - In-game first-person hand pose & ADS sight picture (regular weapons on the range)
-  - Optional: reference side-profile overlay + colored contour diff + IoU coverage (%)
+  - Reference gate: overlay + colored contour diff + IoU against a side image or a multi-view set
+  - Machine-readable report.json (verdict, dimension deviations, mismatch regions in cm)
   - Automated 3D geometry & skin check (floating islands, Z-fights, attachments, poses)
   - A consolidated contact sheet (pruefblatt_<weapon_id>.png)
 
@@ -19,7 +20,14 @@ Examples:
   python tools/weapon_check.py minigun
   python tools/weapon_check.py assault_rifle --build "optic=holo,cosmetic=camo_streak_energy"
   python tools/weapon_check.py crossbow --reference refs/crossbow_side.png
+  python tools/weapon_check.py kar98k --reference refs/weapons/kar98k
   python tools/weapon_check.py --grid-template refs/new_weapon_side.png --length-cm 78
+
+Reference gate:
+  --reference takes one side-profile image (side IoU only) or a reference-set directory with
+  reference.json + side.png / front.png / top.png (side, front, top IoU and overall dimensions).
+  Without --reference, refs/weapons/<weapon_id>/ is used when it has a reference.json.
+  Exit codes: 0 = pass, 1 = geometry failure (takes precedence), 2 = reference gate failure.
 
 Note: All automated milly runs strictly pass --hidden --mute --sandbox.
 """
@@ -43,6 +51,28 @@ SECONDARY_WEAPONS = {"pistol", "deagle", "revolver", "grenade_launcher", "crossb
 # Special / killstreak weapons (standalone 3D models without workbench loadout slots, e.g. Juggernaut Minigun).
 # Studio views (including the calibrated 3/4 Studio Hands view) run for all weapons; range in-game shots are skipped.
 SPECIAL_WEAPONS = {"minigun"}
+
+REF_SETS_ROOT = os.path.join(ROOT, "refs", "weapons")
+
+# Reference gate defaults (the IoU values can be overridden on the command line).
+MIN_IOU = {"side": 0.85, "front": 0.70, "top": 0.75}
+DIM_TOLERANCE_PCT = {"length": 3.0, "height": 8.0, "width": 12.0}
+MAX_DEVIATIONS = 8
+
+# Index of each named dimension in bench_meta groesse_cm / aabb (W = x, H = y, L = z).
+DIM_INDEX = {"width": 0, "height": 1, "length": 2}
+AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
+# Per view: (weapon axis along image columns, its sign to the right, weapon axis along rows, its sign upwards).
+# Muzzle (+z) is image right in view_left and view_top, +y is up in view_left and view_front.
+# view_top: rotationX(+90 deg) * rotationY(90 deg) turns +x (weapon right side) to image UP.
+# view_front: buildWeaponCheckFrame (client/scene_frame_workbench.cpp, case 5) applies no rotation and the camera
+# looks from +z with yaw = PI, so world +x (the same axis that carries the muzzle in view_left) is image RIGHT.
+VIEW_AXES = {
+    "side": ("z", 1, "y", 1),
+    "top": ("z", 1, "x", 1),
+    "front": ("x", 1, "y", 1),
+}
+VIEW_FILES = {"side": "view_left.png", "front": "view_front.png", "top": "view_top.png"}
 
 BTN_AIM = 1 << 8        # 256
 BTN_WEAPON_2 = 1 << 18  # 262144
@@ -322,77 +352,51 @@ def draw_cm_grid(image, px_per_cm, origin_x, origin_y, aabb_min_cm=None, aabb_ma
     return Image.alpha_composite(base, overlay).convert("RGB")
 
 
-def build_reference_comparison(left_im, mask_3d, ref_path, mirror, offset_cm, px_per_cm, ref_threshold=0.0):
-    """Align side-profile reference to the 3D mask, compute IoU, and generate overlay + contour diff."""
-    ref_rgba, ref_mask = segment_reference(ref_path, mirror=mirror, fixed_threshold=ref_threshold)
-    ys3, xs3 = np.where(mask_3d)
-    ysr, xsr = np.where(ref_mask)
-    if len(xs3) == 0 or len(xsr) == 0:
+def crop_reference(ref_rgba, ref_mask):
+    """Tightly crop a segmented reference to its silhouette."""
+    ys, xs = np.where(ref_mask)
+    if len(xs) == 0:
         raise SystemExit("ERROR: 3D mask or reference mask is empty.")
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+    return ref_rgba.crop((x0, y0, x1 + 1, y1 + 1)), ref_mask[y0:y1 + 1, x0:x1 + 1]
 
-    w3_min, w3_max = int(xs3.min()), int(xs3.max())
-    wr_min, wr_max = int(xsr.min()), int(xsr.max())
-    hr_min, hr_max = int(ysr.min()), int(ysr.max())
 
-    # Tightly crop reference and scale proportionally to the 3D weapon length (side-view width)
-    ref_crop = ref_rgba.crop((wr_min, hr_min, wr_max + 1, hr_max + 1))
-    ref_m_crop = ref_mask[hr_min:hr_max + 1, wr_min:wr_max + 1]
-    target_w = max(8, w3_max - w3_min + 1)
-    scale = target_w / max(1, ref_crop.width)
-    target_h = max(8, int(round(ref_crop.height * scale)))
-    ref_scaled = ref_crop.resize((target_w, target_h), Image.Resampling.LANCZOS)
-    ref_m_scaled = (
-        np.asarray(
-            Image.fromarray((ref_m_crop.astype(np.uint8) * 255)).resize(
-                (target_w, target_h), Image.Resampling.NEAREST
-            )
-        )
-        > 127
-    )
+def scale_reference(ref_rgba, ref_mask, target_w, target_h):
+    """Resize a cropped reference (image and mask) to the target pixel size."""
+    scaled = ref_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    mask = Image.fromarray(ref_mask.astype(np.uint8) * 255).resize((target_w, target_h), Image.Resampling.NEAREST)
+    return scaled, np.asarray(mask) > 127
 
-    w, h = left_im.size
-    cx3 = 0.5 * (w3_min + w3_max)
-    cy3 = float(ys3.mean())
-    ys_ms, _ = np.where(ref_m_scaled)
-    cyr = float(ys_ms.mean()) if len(ys_ms) > 0 else 0.5 * target_h
 
-    base_x = int(round(cx3 - 0.5 * target_w + offset_cm[0] * px_per_cm))
-    base_y = int(round(cy3 - cyr - offset_cm[1] * px_per_cm))
+def place_mask(ref_mask, shape, ox, oy):
+    """Paste ref_mask at (ox, oy) into an empty canvas of the given (h, w) shape, clipping at the edges."""
+    h, w = shape
+    th, tw = ref_mask.shape
+    canvas = np.zeros((h, w), dtype=bool)
+    sx0, sy0 = max(0, -ox), max(0, -oy)
+    dx0, dy0 = max(0, ox), max(0, oy)
+    cw = min(tw - sx0, w - dx0)
+    ch = min(th - sy0, h - dy0)
+    if cw > 0 and ch > 0:
+        canvas[dy0:dy0 + ch, dx0:dx0 + cw] = ref_mask[sy0:sy0 + ch, sx0:sx0 + cw]
+    return canvas
 
-    def place_mask(ox, oy):
-        canvas = np.zeros((h, w), dtype=bool)
-        sx0, sy0 = max(0, -ox), max(0, -oy)
-        dx0, dy0 = max(0, ox), max(0, oy)
-        cw = min(target_w - sx0, w - dx0)
-        ch = min(target_h - sy0, h - dy0)
-        if cw > 0 and ch > 0:
-            canvas[dy0:dy0 + ch, dx0:dx0 + cw] = ref_m_scaled[sy0:sy0 + ch, sx0:sx0 + cw]
-        return canvas
 
-    # Vertical fine search (+/- 18 px) for optimal IoU when no manual offset is specified
-    best_ox, best_oy = base_x, base_y
-    best_iou = -1.0
-    if offset_cm == (0.0, 0.0):
-        for dy in range(-18, 19, 3):
-            rm = place_mask(base_x, base_y + dy)
-            inter = np.logical_and(mask_3d, rm).sum()
-            union = np.logical_or(mask_3d, rm).sum()
-            iou = float(inter) / float(union) if union > 0 else 0.0
-            if iou > best_iou:
-                best_iou = iou
-                best_oy = base_y + dy
+def mask_iou(a, b):
+    union = np.logical_or(a, b).sum()
+    return float(np.logical_and(a, b).sum()) / float(union) if union > 0 else 0.0
 
-    ref_full_mask = place_mask(best_ox, best_oy)
-    inter = np.logical_and(mask_3d, ref_full_mask).sum()
-    union = np.logical_or(mask_3d, ref_full_mask).sum()
-    iou_pct = (100.0 * float(inter) / float(union)) if union > 0 else 0.0
+
+def render_comparison(view_im, mask_3d, ref_scaled, ref_full_mask, ox, oy, iou):
+    """Build the overlay and the colored contour diff for an already aligned reference."""
+    w, h = view_im.size
 
     # 1) Semi-transparent overlay (48% reference photo over 3D view + cyan reference contour)
-    overlay = left_im.convert("RGBA")
+    overlay = view_im.convert("RGBA")
     ref_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ref_arr = np.asarray(ref_scaled).copy()
     ref_arr[:, :, 3] = (ref_arr[:, :, 3].astype(np.float32) * 0.48).astype(np.uint8)
-    ref_layer.paste(Image.fromarray(ref_arr, mode="RGBA"), (best_ox, best_oy))
+    ref_layer.paste(Image.fromarray(ref_arr, mode="RGBA"), (ox, oy))
     overlay = Image.alpha_composite(overlay, ref_layer)
     ref_edge = np.logical_xor(ref_full_mask, ndimage.binary_erosion(ref_full_mask, iterations=2))
     ov_arr = np.asarray(overlay).copy()
@@ -400,7 +404,7 @@ def build_reference_comparison(left_im, mask_3d, ref_path, mirror, offset_cm, px
     overlay_im = Image.fromarray(ov_arr, mode="RGBA").convert("RGB")
 
     # 2) Colored contour diff: Green = match, Red = 3D protrudes, Blue = reference missing in 3D
-    diff_arr = (np.asarray(left_im.convert("RGB"), dtype=np.float32) * 0.35).astype(np.uint8)
+    diff_arr = (np.asarray(view_im.convert("RGB"), dtype=np.float32) * 0.35).astype(np.uint8)
     both = np.logical_and(mask_3d, ref_full_mask)
     only_3d = np.logical_and(mask_3d, ~ref_full_mask)
     only_ref = np.logical_and(~mask_3d, ref_full_mask)
@@ -411,12 +415,379 @@ def build_reference_comparison(left_im, mask_3d, ref_path, mirror, offset_cm, px
 
     d = ImageDraw.Draw(diff_im)
     f = load_font(max(13, int(h * 0.018)), bold=True)
-    legend = f"IoU: {iou_pct:.1f}%  |  Green: match  |  Red: 3D overhang  |  Blue: missing ref"
+    legend = f"IoU: {100.0 * iou:.1f}%  |  Green: match  |  Red: 3D overhang  |  Blue: missing ref"
     bbox = d.textbbox((0, 0), legend, font=f)
     d.rectangle([10, h - 40, max(620, bbox[2] - bbox[0] + 30), h - 8], fill=(16, 20, 26))
     d.text((18, h - 34), legend, fill=(240, 245, 250), font=f)
+    return overlay_im, diff_im
 
-    return overlay_im, diff_im, iou_pct
+
+def build_reference_comparison(left_im, mask_3d, ref_path, mirror, offset_cm, px_per_cm, ref_threshold=0.0):
+    """Single-image path: align a side profile to the 3D mask (length-matched), return overlay, diff, IoU (%)."""
+    return align_side_reference(left_im, mask_3d, ref_path, mirror, offset_cm, px_per_cm, ref_threshold)[:3]
+
+
+def align_side_reference(left_im, mask_3d, ref_path, mirror, offset_cm, px_per_cm, ref_threshold=0.0):
+    """Like build_reference_comparison, but also return the placed reference mask."""
+    ref_rgba, ref_mask = segment_reference(ref_path, mirror=mirror, fixed_threshold=ref_threshold)
+    ys3, xs3 = np.where(mask_3d)
+    if len(xs3) == 0:
+        raise SystemExit("ERROR: 3D mask or reference mask is empty.")
+    ref_crop, ref_m_crop = crop_reference(ref_rgba, ref_mask)
+
+    # Scale proportionally to the 3D weapon length (side-view width)
+    w3_min, w3_max = int(xs3.min()), int(xs3.max())
+    target_w = max(8, w3_max - w3_min + 1)
+    target_h = max(8, int(round(ref_crop.height * (target_w / max(1, ref_crop.width)))))
+    ref_scaled, ref_m_scaled = scale_reference(ref_crop, ref_m_crop, target_w, target_h)
+
+    cx3 = 0.5 * (w3_min + w3_max)
+    cy3 = float(ys3.mean())
+    ys_ms, _ = np.where(ref_m_scaled)
+    cyr = float(ys_ms.mean()) if len(ys_ms) > 0 else 0.5 * target_h
+
+    base_x = int(round(cx3 - 0.5 * target_w + offset_cm[0] * px_per_cm))
+    base_y = int(round(cy3 - cyr - offset_cm[1] * px_per_cm))
+
+    # Vertical fine search (+/- 18 px) for optimal IoU when no manual offset is specified
+    best_ox, best_oy = base_x, base_y
+    best_iou = -1.0
+    if offset_cm == (0.0, 0.0):
+        for dy in range(-18, 19, 3):
+            iou = mask_iou(mask_3d, place_mask(ref_m_scaled, mask_3d.shape, base_x, base_y + dy))
+            if iou > best_iou:
+                best_iou = iou
+                best_oy = base_y + dy
+
+    ref_full_mask = place_mask(ref_m_scaled, mask_3d.shape, best_ox, best_oy)
+    iou = mask_iou(mask_3d, ref_full_mask)
+    overlay_im, diff_im = render_comparison(left_im, mask_3d, ref_scaled, ref_full_mask, best_ox, best_oy, iou)
+    return overlay_im, diff_im, 100.0 * iou, ref_full_mask
+
+
+def mask_bbox(mask):
+    """Inclusive-exclusive pixel bounding box (x0, y0, x1, y1) of a non-empty mask."""
+    ys, xs = np.where(mask)
+    if len(xs) == 0:
+        raise SystemExit("ERROR: 3D mask or reference mask is empty.")
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def view_px_per_cm(mask_3d, view, aabb_min_cm, aabb_max_cm):
+    """Pixel scale of one studio view, from the 3D silhouette bbox and the model's bounding box."""
+    u_axis, _, v_axis, _ = VIEW_AXES[view]
+    x0, y0, x1, y1 = mask_bbox(mask_3d)
+    size_u = aabb_max_cm[AXIS_INDEX[u_axis]] - aabb_min_cm[AXIS_INDEX[u_axis]]
+    size_v = aabb_max_cm[AXIS_INDEX[v_axis]] - aabb_min_cm[AXIS_INDEX[v_axis]]
+    return ((x1 - x0) + (y1 - y0)) / max(1e-6, size_u + size_v)
+
+
+def best_translation(mask_3d, ref_mask, coarse=6, slack=48):
+    """Find the (ox, oy) position of ref_mask on mask_3d with the best IoU (coarse grid, then 1 px).
+
+    The reference may extend beyond the canvas: its full pixel count always enters the union.
+    """
+    h, w = mask_3d.shape
+    th, tw = ref_mask.shape
+    x0, y0, x1, y1 = mask_bbox(mask_3d)
+    total = int(mask_3d.sum()) + int(ref_mask.sum())
+
+    def score(ox, oy):
+        dx0, dy0 = max(0, ox), max(0, oy)
+        dx1, dy1 = min(w, ox + tw), min(h, oy + th)
+        if dx1 <= dx0 or dy1 <= dy0:
+            return 0.0
+        inter = np.count_nonzero(mask_3d[dy0:dy1, dx0:dx1] & ref_mask[dy0 - oy:dy1 - oy, dx0 - ox:dx1 - ox])
+        return inter / max(1, total - inter)
+
+    cx = int(round(0.5 * (x0 + x1) - 0.5 * tw))
+    cy = int(round(0.5 * (y0 + y1) - 0.5 * th))
+    rx = abs((x1 - x0) - tw) // 2 + slack
+    ry = abs((y1 - y0) - th) // 2 + slack
+    best = (score(cx, cy), cx, cy)
+    for oy in range(cy - ry, cy + ry + 1, coarse):
+        for ox in range(cx - rx, cx + rx + 1, coarse):
+            value = score(ox, oy)
+            if value > best[0]:
+                best = (value, ox, oy)
+    _, bx, by = best
+    for oy in range(by - coarse, by + coarse + 1):
+        for ox in range(bx - coarse, bx + coarse + 1):
+            value = score(ox, oy)
+            if value > best[0]:
+                best = (value, ox, oy)
+    return best[1], best[2]
+
+
+def find_deviations(mask_3d, ref_full_mask, view, px_per_cm, aabb_min_cm, aabb_max_cm, limit=MAX_DEVIATIONS):
+    """Largest connected mismatch regions of one view, located in Milly weapon coordinates (cm)."""
+    u_axis, u_sign, v_axis, v_sign = VIEW_AXES[view]
+    x0, y0, _, _ = mask_bbox(mask_3d)
+    u_edge = (aabb_min_cm if u_sign > 0 else aabb_max_cm)[AXIS_INDEX[u_axis]]
+    v_edge = (aabb_max_cm if v_sign > 0 else aabb_min_cm)[AXIS_INDEX[v_axis]]
+
+    def to_u(px):
+        return u_edge + u_sign * (px - x0) / px_per_cm
+
+    def to_v(py):
+        return v_edge - v_sign * (py - y0) / px_per_cm
+
+    def span(a, b):
+        return [round(float(min(a, b)), 1), round(float(max(a, b)), 1)]
+
+    found = []
+    for kind, region in (("overhang", mask_3d & ~ref_full_mask), ("missing", ref_full_mask & ~mask_3d)):
+        # A 3x3 opening drops the 1-2 px slivers along the contour.
+        region = ndimage.binary_opening(region, structure=np.ones((3, 3), bool))
+        labels, _ = ndimage.label(region, structure=np.ones((3, 3), bool))
+        for index, (rows, cols) in enumerate(ndimage.find_objects(labels), start=1):
+            ys, xs = np.nonzero(labels[rows, cols] == index)
+            u_range = span(to_u(cols.start), to_u(cols.stop))
+            v_range = span(to_v(rows.start), to_v(rows.stop))
+            where = (
+                f"{u_axis}={u_range[0]:+.1f}..{u_range[1]:+.1f}, {v_axis}={v_range[0]:+.1f}..{v_range[1]:+.1f} cm"
+            )
+            verb = "has excess material" if kind == "overhang" else "lacks material"
+            found.append(
+                {
+                    "type": kind,
+                    "area_cm2": round(len(xs) / (px_per_cm * px_per_cm), 2),
+                    "center_cm": {
+                        u_axis: round(float(to_u(cols.start + xs.mean() + 0.5)), 1),
+                        v_axis: round(float(to_v(rows.start + ys.mean() + 0.5)), 1),
+                    },
+                    "bbox_cm": {u_axis: u_range, v_axis: v_range},
+                    "hint": f"3D model {verb} at {where}",
+                }
+            )
+    found.sort(key=lambda d: d["area_cm2"], reverse=True)
+    return found[:limit]
+
+
+def compare_set_view(view_im, mask_3d, ref_path, view, dimensions_cm, aabb_min_cm, aabb_max_cm):
+    """Compare one view of a reference set: absolute-scale the reference, align it, measure IoU and deviations."""
+    ref_rgba, ref_mask = segment_reference(ref_path)
+    ref_crop, ref_m_crop = crop_reference(ref_rgba, ref_mask)
+    px_per_cm = view_px_per_cm(mask_3d, view, aabb_min_cm, aabb_max_cm)
+    if view == "front":
+        # Height-matched: spec height if known, else the 3D silhouette height.
+        _, y0, _, y1 = mask_bbox(mask_3d)
+        height_cm = dimensions_cm.get("height")
+        target_h = max(8, int(round(height_cm * px_per_cm))) if height_cm else y1 - y0
+        target_w = max(8, int(round(ref_crop.width * target_h / ref_crop.height)))
+    else:
+        # Absolute spec length, so a wrong model length shows up as mismatch.
+        target_w = max(8, int(round(dimensions_cm["length"] * px_per_cm)))
+        target_h = max(8, int(round(ref_crop.height * target_w / ref_crop.width)))
+    ref_scaled, ref_m_scaled = scale_reference(ref_crop, ref_m_crop, target_w, target_h)
+    ox, oy = best_translation(mask_3d, ref_m_scaled)
+
+    # Grow the canvas when the reference reaches past the studio frame, so nothing is silently clipped.
+    h, w = mask_3d.shape
+    pad = max(0, -ox, -oy, ox + target_w - w, oy + target_h - h)
+    if pad:
+        padded = Image.new("RGB", (w + 2 * pad, h + 2 * pad), view_im.convert("RGB").getpixel((0, 0)))
+        padded.paste(view_im.convert("RGB"), (pad, pad))
+        view_im, mask_3d = padded, np.pad(mask_3d, pad)
+        ox, oy = ox + pad, oy + pad
+
+    ref_full_mask = place_mask(ref_m_scaled, mask_3d.shape, ox, oy)
+    iou = mask_iou(mask_3d, ref_full_mask)
+    overlay_im, diff_im = render_comparison(view_im, mask_3d, ref_scaled, ref_full_mask, ox, oy, iou)
+    return {
+        "overlay": overlay_im,
+        "diff": diff_im,
+        "iou": iou,
+        "deviations": find_deviations(mask_3d, ref_full_mask, view, px_per_cm, aabb_min_cm, aabb_max_cm),
+    }
+
+
+def resolve_reference(reference, weapon_id, no_reference=False, sets_root=None):
+    """Return (kind, path) with kind "none", "image" or "set"."""
+    if reference:
+        if os.path.isdir(reference):
+            return "set", reference
+        if not os.path.exists(reference):
+            raise SystemExit(f"ERROR: Reference image not found: {reference}")
+        return "image", reference
+    if not no_reference:
+        candidate = os.path.join(sets_root or REF_SETS_ROOT, weapon_id)
+        if os.path.isfile(os.path.join(candidate, "reference.json")):
+            return "set", candidate
+    return "none", ""
+
+
+def load_reference_set(set_dir, weapon_id):
+    """Read reference.json; return (data, list of problems that make the set unusable)."""
+    path = os.path.join(set_dir, "reference.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as error:
+        return {}, [f"reference set unreadable: {path} ({error})"]
+    if data.get("status") != "ok":
+        return data, [f"reference set status is '{data.get('status')}', not 'ok': rebuild the set in {set_dir}"]
+    problems = []
+    if data.get("weapon_id") not in (None, weapon_id):
+        problems.append(f"reference set belongs to '{data.get('weapon_id')}', not '{weapon_id}'")
+    length = (data.get("dimensions_cm") or {}).get("length")
+    if not isinstance(length, (int, float)) or length <= 0:
+        problems.append("reference set has no positive dimensions_cm.length")
+    return data, problems
+
+
+def check_dimensions(size_cm, spec_cm):
+    """Compare overall model dimensions (groesse_cm) with the spec; return (report, failures)."""
+    report, failures = {}, []
+    for name, tolerance in DIM_TOLERANCE_PCT.items():
+        model = float(size_cm[DIM_INDEX[name]])
+        spec = spec_cm.get(name)
+        deviation = 100.0 * (model - spec) / spec if spec else None
+        report[name] = {
+            "model_cm": round(model, 2),
+            "spec_cm": spec,
+            "deviation_pct": None if deviation is None else round(deviation, 2),
+            "tolerance_pct": tolerance,
+        }
+        if deviation is not None and abs(deviation) > tolerance:
+            failures.append(
+                f"{name} {model:.1f} cm deviates {deviation:+.1f}% from spec {spec:.1f} cm "
+                f"(tolerance {tolerance:.0f}%)"
+            )
+    return report, failures
+
+
+def evaluate_reference(kind, path, out_dir, weapon_id, meta, min_iou, ref_mirror=False, ref_offset_cm=(0.0, 0.0),
+                       ref_threshold=0.0):
+    """Run the reference gate on the rendered studio views in out_dir and save the overlay / diff images."""
+    result = {
+        "failures": [],
+        "views": {},
+        "images": {},
+        "dimensions": {},
+        "info": {"kind": kind, "path": os.path.abspath(path) if path else None},
+    }
+    if kind == "none":
+        return result
+    failures = result["failures"]
+
+    def view_inputs(view):
+        view_path = os.path.join(out_dir, VIEW_FILES[view])
+        mask = compute_3d_mask(view_path, os.path.join(out_dir, "view_empty.png"))
+        return Image.open(view_path).convert("RGB"), mask
+
+    def record(view, overlay, diff, iou, deviations):
+        threshold = min_iou[view]
+        passed = iou >= threshold
+        result["views"][view] = {
+            "iou": round(iou, 4),
+            "threshold": threshold,
+            "passed": passed,
+            "deviations": deviations,
+        }
+        result["images"][view] = {"overlay": overlay, "diff": diff, "iou": 100.0 * iou}
+        if not passed:
+            failures.append(f"{view} IoU {iou:.3f} below {threshold:.2f}")
+        if view == "side":
+            overlay.save(os.path.join(out_dir, "ref_overlay.png"))
+            diff.save(os.path.join(out_dir, "ref_diff.png"))
+        else:
+            diff.save(os.path.join(out_dir, f"ref_diff_{view}.png"))
+
+    aabb_min, aabb_max = meta.get("aabb_min_cm"), meta.get("aabb_max_cm")
+    if kind == "image":
+        left_im, mask_3d = view_inputs("side")
+        overlay, diff, iou_pct, ref_full = align_side_reference(
+            left_im, mask_3d, path, ref_mirror, ref_offset_cm, meta["pixel_pro_cm"], ref_threshold
+        )
+        px_per_cm = view_px_per_cm(mask_3d, "side", aabb_min, aabb_max)
+        deviations = find_deviations(mask_3d, ref_full, "side", px_per_cm, aabb_min, aabb_max)
+        record("side", overlay, diff, iou_pct / 100.0, deviations)
+        return result
+
+    data, problems = load_reference_set(path, weapon_id)
+    result["info"].update(
+        {key: data.get(key) for key in ("status", "dimensions_cm", "dimension_source")}
+    )
+    if problems:
+        failures.extend(problems)
+        return result
+    spec = data["dimensions_cm"]
+    result["dimensions"], dimension_failures = check_dimensions(meta["groesse_cm"], spec)
+    failures.extend(dimension_failures)
+    for view in ("side", "front", "top"):
+        name = ((data.get("views") or {}).get(view) or {}).get("file") or f"{view}.png"
+        ref_path = os.path.join(path, name)
+        if not os.path.isfile(ref_path):
+            failures.append(f"reference set lacks the {view} view: {ref_path}")
+            continue
+        view_im, mask_3d = view_inputs(view)
+        try:
+            compared = compare_set_view(view_im, mask_3d, ref_path, view, spec, aabb_min, aabb_max)
+        except (SystemExit, OSError) as error:
+            failures.append(f"{view} comparison failed: {error}")
+            continue
+        record(view, compared["overlay"], compared["diff"], compared["iou"], compared["deviations"])
+    return result
+
+
+def geometry_is_clean(meta):
+    return bool(meta["geometrie_aktuell"]["sauber"]) and bool(meta["geometrie_komplett"]["sauber"])
+
+
+def decide_exit_code(geometry_clean, gate_failures, gate_enabled=True):
+    """0 = pass, 1 = geometry failure (takes precedence), 2 = reference gate failure."""
+    if not geometry_clean:
+        return 1
+    return 2 if gate_enabled and gate_failures else 0
+
+
+def build_report(weapon_id, build, meta, gate, gate_enabled=True):
+    clean = geometry_is_clean(meta)
+    failures = [] if clean else ["geometry check failed (see geometry summary)"]
+    failures += gate["failures"]
+    return {
+        "weapon_id": weapon_id,
+        "build": build,
+        "passed": decide_exit_code(clean, gate["failures"], gate_enabled) == 0,
+        "gate_enabled": gate_enabled,
+        "failures": failures,
+        "geometry": {
+            "clean": clean,
+            "parts": meta.get("teile_anzahl"),
+            "current": meta["geometrie_aktuell"],
+            "full": meta["geometrie_komplett"],
+        },
+        "dimensions": gate["dimensions"],
+        "reference": gate["info"],
+        "views": gate["views"],
+    }
+
+
+def write_report(out_dir, report):
+    path = os.path.join(out_dir, "report.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+        f.write("\n")
+    return path
+
+
+def print_gate_summary(report):
+    if report["reference"]["kind"] == "none":
+        print("  Reference gate: no reference")
+        return
+    failed = any(not v["passed"] for v in report["views"].values())
+    failed = failed or any(f != "geometry check failed (see geometry summary)" for f in report["failures"])
+    note = "" if report["gate_enabled"] else " (reported only, --no-gate)"
+    print(f"  Reference gate: {'FAIL' if failed else 'PASS'}{note}")
+    for view, entry in report["views"].items():
+        print(f"    {view:<5} IoU {entry['iou']:.3f} / {entry['threshold']:.2f}  {'ok' if entry['passed'] else 'FAIL'}")
+    for failure in report["failures"]:
+        print(f"    - {failure}")
+    for view, entry in report["views"].items():
+        if not entry["passed"]:
+            for dev in entry["deviations"][:3]:
+                print(f"    {view}: {dev['type']} {dev['area_cm2']:.1f} cm2: {dev['hint']}")
 
 
 def fit_tile(im, target_w, target_h, bg=(26, 30, 36)):
@@ -463,12 +834,20 @@ def build_contact_sheet(out_dir, weapon_id, meta, tiles, ref_data=None):
     )
     has_ingame = ("hand" in tiles) or ("ads" in tiles)
 
-    if ref_data is not None:
+    ref_data = ref_data or {}
+    side = ref_data.get("side")
+    extra_diffs = [
+        (f"Ref Diff {view.title()}", f"IoU {ref_data[view]['iou']:.1f}%", ref_data[view]["diff"])
+        for view in ("front", "top")
+        if view in ref_data
+    ]
+
+    if side is not None:
         rows = [
             [
                 ("1. Left + 1 cm Grid", "C++ (+z right, +y up)", tiles["left_grid"]),
-                ("Ref Overlay", f"IoU {ref_data['iou']:.1f}%", ref_data["overlay"]),
-                ("Ref Contour Diff", "Green=OK / Red=3D / Blue=Ref", ref_data["diff"]),
+                ("Ref Overlay", f"IoU {side['iou']:.1f}%", side["overlay"]),
+                ("Ref Contour Diff", "Green=OK / Red=3D / Blue=Ref", side["diff"]),
             ],
             [
                 ("2. Right", "Muzzle left", tiles["right"]),
@@ -519,6 +898,9 @@ def build_contact_sheet(out_dir, weapon_id, meta, tiles, ref_data=None):
                 ]
             )
 
+    if extra_diffs:
+        rows.insert(1 if side is not None else 0, extra_diffs + [None] * (cols - len(extra_diffs)))
+
     total_h = header_h + pad + len(rows) * (k_h + pad)
     sheet = Image.new("RGB", (total_w, total_h), (16, 19, 24))
     draw = ImageDraw.Draw(sheet)
@@ -542,8 +924,10 @@ def build_contact_sheet(out_dir, weapon_id, meta, tiles, ref_data=None):
         f"Full check: {geo_full['gepruefte_attachments']} att., {geo_full['gepruefte_haltungen']} poses, "
         f"{geo_full['z_fights_kritisch']} crit. Z-fights"
     )
-    if ref_data is not None:
-        info += f"  |  Ref IoU: {ref_data['iou']:.1f}%"
+    if list(ref_data) == ["side"]:
+        info += f"  |  Ref IoU: {side['iou']:.1f}%"
+    elif ref_data:
+        info += "  |  Ref IoU: " + ", ".join(f"{view} {entry['iou']:.1f}%" for view, entry in ref_data.items())
     draw.text((pad, 46), info, fill=(178, 196, 216), font=f_info)
 
     status_text = (
@@ -648,8 +1032,14 @@ def main():
     parser.add_argument(
         "--reference",
         default="",
-        help="Optional true 90-degree side-profile reference image for overlay + contour diff + IoU",
+        help="Side-profile reference image or reference-set directory (default: refs/weapons/<weapon_id> if present)",
     )
+    parser.add_argument("--no-reference", action="store_true", help="Do not pick up refs/weapons/<weapon_id>")
+    parser.add_argument("--no-gate", action="store_true", help="Report the reference gate without failing on it")
+    for view, default in MIN_IOU.items():
+        parser.add_argument(
+            f"--min-iou-{view}", type=float, default=default, help=f"Minimum {view} IoU (default: {default:.2f})"
+        )
     parser.add_argument(
         "--ref-mirror",
         "--ref-spiegeln",
@@ -715,6 +1105,25 @@ def main():
     out_dir = args.output if args.output else os.path.join(DEFAULT_OUT, weapon_id)
     os.makedirs(out_dir, exist_ok=True)
     full_build = normalize_build(weapon_id, args.build)
+    # Never leave a previous run's verdict or diffs behind.
+    for stale in ("report.json", "ref_overlay.png", "ref_diff.png", "ref_diff_front.png", "ref_diff_top.png"):
+        if os.path.exists(os.path.join(out_dir, stale)):
+            os.remove(os.path.join(out_dir, stale))
+    try:
+        exit_code = run_check(args, milly_bin, weapon_id, out_dir, full_build)
+    except SystemExit as error:
+        write_report(
+            out_dir,
+            {"weapon_id": weapon_id, "build": full_build, "passed": False, "failures": [str(error)]},
+        )
+        raise
+    if exit_code:
+        sys.exit(exit_code)
+
+
+def run_check(args, milly_bin, weapon_id, out_dir, full_build):
+    """Render, inspect and gate one weapon; return the process exit code."""
+    ref_kind, ref_path = resolve_reference(args.reference, weapon_id, args.no_reference)
 
     # 1) Studio inspection bench (all 8 calibrated renders + metadata + geometry check in one launch)
     print(f"[1/3] Rendering 7 studio views (incl. hands) + empty mask for '{weapon_id}' (build: {full_build}) ...")
@@ -839,30 +1248,22 @@ def main():
     left_grid.save(os.path.join(out_dir, "view_left_grid.png"))
     tiles["left_grid"] = left_grid
 
-    ref_data = None
-    if args.reference:
-        if not os.path.exists(args.reference):
-            raise SystemExit(f"ERROR: Reference image not found: {args.reference}")
-        offset_parts = args.ref_offset.split(",")
-        offset_cm = (float(offset_parts[0]), float(offset_parts[1])) if len(offset_parts) == 2 else (0.0, 0.0)
-        mask_3d = compute_3d_mask(
-            os.path.join(out_dir, "view_left.png"),
-            os.path.join(out_dir, "view_empty.png"),
-        )
-        ov_im, diff_im, iou = build_reference_comparison(
-            tiles["left"],
-            mask_3d,
-            args.reference,
-            args.ref_mirror,
-            offset_cm,
-            meta["pixel_pro_cm"],
-            ref_threshold=args.ref_threshold,
-        )
-        ov_im.save(os.path.join(out_dir, "ref_overlay.png"))
-        diff_im.save(os.path.join(out_dir, "ref_diff.png"))
-        ref_data = {"overlay": ov_im, "diff": diff_im, "iou": iou}
-
-    sheet_path = build_contact_sheet(out_dir, weapon_id, meta, tiles, ref_data=ref_data)
+    offset_parts = args.ref_offset.split(",")
+    offset_cm = (float(offset_parts[0]), float(offset_parts[1])) if len(offset_parts) == 2 else (0.0, 0.0)
+    gate = evaluate_reference(
+        ref_kind,
+        ref_path,
+        out_dir,
+        weapon_id,
+        meta,
+        {view: getattr(args, f"min_iou_{view}") for view in MIN_IOU},
+        ref_mirror=args.ref_mirror,
+        ref_offset_cm=offset_cm,
+        ref_threshold=args.ref_threshold,
+    )
+    sheet_path = build_contact_sheet(out_dir, weapon_id, meta, tiles, ref_data=gate["images"])
+    report = build_report(weapon_id, full_build, meta, gate, gate_enabled=not args.no_gate)
+    report_path = write_report(out_dir, report)
 
     dim = meta["groesse_cm"]
     geo_cur = meta["geometrie_aktuell"]
@@ -880,11 +1281,13 @@ def main():
         f"att_err={geo_full['attachment_fehler']}, pose_err={geo_full['haltungs_fehler']}, "
         f"crit. Z-fights={geo_full['z_fights_kritisch']})"
     )
-    if ref_data is not None:
-        print(f"  Reference IoU: {ref_data['iou']:.1f}%")
+    if "side" in gate["images"]:
+        print(f"  Reference IoU: {gate['images']['side']['iou']:.1f}%")
+    print_gate_summary(report)
+    print(f"  Report: {report_path}")
+    print(f"RESULT: {'PASS' if report['passed'] else 'FAIL'}")
 
-    if not (geo_cur["sauber"] and geo_full["sauber"]):
-        sys.exit(1)
+    return decide_exit_code(geometry_is_clean(meta), gate["failures"], not args.no_gate)
 
 
 if __name__ == "__main__":

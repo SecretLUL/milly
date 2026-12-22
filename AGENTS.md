@@ -30,5 +30,5 @@ Native **C++20** first-person PvE/PvP shooter without an engine (`raylib`, `Jolt
 - [`docs/PLAN.md`](docs/PLAN.md) – feature planning & status (Ammar owns `✅` decisions; keep `Decision Log` to 1–2 lines; update status in place; avoid unnecessary rewrites on feature branches)
 - [`docs/DEVELOPER_REFERENCE.md`](docs/DEVELOPER_REFERENCE.md) – build, setup, test & screenshot commands
 - [`docs/TECH_NOTES.md`](docs/TECH_NOTES.md) – build environment, dependency stack & pitfalls
-- [`docs/WEAPON_WORKFLOW.md`](docs/WEAPON_WORKFLOW.md) – mandatory 4-step 3D weapon workflow (ask for a reference image first before creating/reworking any weapon)
+- [`docs/WEAPON_WORKFLOW.md`](docs/WEAPON_WORKFLOW.md) – mandatory 4-step 3D weapon workflow (references strictly via `tools/weapon_reference.py` / Nano Banana 3; runs without approval stops)
 - [`docs/RELEASE_WORKFLOW.md`](docs/RELEASE_WORKFLOW.md) – NAS deploy, German batch-sync, GitHub releases, major release changelogs & web deploy

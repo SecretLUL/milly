@@ -1,4 +1,4 @@
-#include "client/weapons/builder.h"
+#include "client/weapons/loft.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@ namespace milly {
 
 // ---------------------------------------------------------------------------
 // 20. Kar98k (Karabiner 98k — 7.92x57mm Mauser Bolt-Action Rifle)
-//     Calibrated from true 90-deg right-side PNG reference (Step a -> c):
+//     Calibrated from the generated reference set refs/weapons/kar98k (profile.csv):
 //     Total length 111.0 cm (z = -0.466 .. +0.644 m), height 19.8 cm
 //     (y = -0.134 .. +0.064 m), bore axis BARREL_Y = +0.038 m, iron sight
 //     line y = +0.057 m.
@@ -30,7 +30,7 @@ constexpr float BARREL_LEN_STD = 0.596f; // z = +0.048 .. +0.644 m (600 mm Mause
 
 // Attachment mount points (Kar98k local space)
 constexpr Vec3 OPTIC{0.0f, 0.060f, -0.040f};
-constexpr Vec3 UNDERBARREL{0.0f, 0.008f, 0.230f};
+constexpr Vec3 UNDERBARREL{0.0f, -0.002f, 0.230f};
 constexpr Vec3 SIDE{-0.028f, 0.026f, 0.285f};
 constexpr Vec3 STOCK{0.0f, 0.004f, -0.175f};
 constexpr Vec3 GRIP{0.0f, -0.036f, -0.205f};
@@ -46,6 +46,60 @@ constexpr unsigned int BLUED = 0x1D2128;        // crisp dark blued Mauser 98 st
 constexpr unsigned int GUNMETAL = 0x2A303A;     // dark blued gunmetal bolt handle, knob & bands
 constexpr unsigned int BRASS = 0xC9A243;        // 7.92x57mm Mauser brass cartridge case
 constexpr unsigned int COPPER = 0xB86A34;       // pointed spitzer jacketed bullet tip
+
+// Stock contour in mm (z, top, bottom, width, rounding top/bottom), traced from the reference side view.
+constexpr LoftRing FOREND[] = {
+    {386.0f, 36.0f, 5.5f, 33.5f, 0.0f, 18.0f},     {330.0f, 35.5f, 2.0f, 35.0f, 0.0f, 20.0f},
+    {230.0f, 35.0f, -2.6f, 37.5f, 0.0f, 22.0f},    {130.0f, 34.5f, -7.2f, 39.5f, 0.0f, 22.0f},
+    {50.0f, 34.0f, -11.5f, 41.0f, 0.0f, 20.0f},    {-10.0f, 32.0f, -16.5f, 41.0f, 0.0f, 18.0f},
+    {-76.0f, 31.0f, -20.2f, 41.0f, 0.0f, 16.0f},   {-146.0f, 30.0f, -23.4f, 41.0f, 0.0f, 16.0f},
+    {-156.0f, 28.0f, -23.8f, 38.0f, 20.0f, 22.0f},
+};
+// Width and rounding stay nearly constant here: jumps show up as rings in first person.
+constexpr LoftRing WRIST[] = {
+    {-156.0f, 28.0f, -23.8f, 38.0f, 20.0f, 22.0f}, {-166.0f, 24.6f, -26.0f, 37.9f, 20.0f, 22.0f},
+    {-176.0f, 21.0f, -30.0f, 37.8f, 20.0f, 22.0f}, {-186.0f, 17.0f, -36.0f, 37.7f, 20.0f, 22.0f},
+    {-196.0f, 13.0f, -45.5f, 37.6f, 20.0f, 22.0f}, {-206.0f, 9.7f, -56.0f, 37.5f, 20.0f, 22.0f},
+    {-216.0f, 6.8f, -62.4f, 37.4f, 20.0f, 22.0f},  {-226.0f, 5.9f, -63.6f, 37.3f, 20.0f, 22.0f},
+    {-236.0f, 8.2f, -61.6f, 37.2f, 20.0f, 22.0f},  {-246.0f, 12.4f, -59.6f, 37.1f, 20.0f, 22.0f},
+    {-256.0f, 15.2f, -60.0f, 37.0f, 20.0f, 22.0f},
+};
+constexpr LoftRing BUTT[] = {
+    {-256.0f, 15.2f, -60.0f, 37.0f, 20.0f, 22.0f}, {-268.0f, 15.2f, -63.8f, 37.2f, 20.0f, 22.0f},
+    {-300.0f, 12.7f, -75.7f, 38.0f, 20.0f, 24.0f}, {-346.0f, 9.0f, -92.6f, 39.0f, 20.0f, 26.0f},
+    {-400.0f, 4.7f, -112.0f, 40.0f, 20.0f, 28.0f}, {-447.0f, 0.9f, -126.0f, 40.0f, 20.0f, 28.0f},
+};
+constexpr LoftRing HANDGUARD[] = {
+    {384.0f, 51.5f, 34.0f, 30.5f, 22.0f, 0.0f}, {226.0f, 55.0f, 33.0f, 33.5f, 24.0f, 0.0f},
+};
+
+// Section z0 .. z1 (z0 > z1) of a ring table, optionally standing `grow` mm proud on all sides.
+template <std::size_t N>
+void loftSection(WeaponBuilder& b, const LoftRing (&rings)[N], float z0, float z1, unsigned int color,
+                 InstanceKind kind = InstanceKind::WeaponPolymer, float grow = 0.0f) {
+    LoftRing cut[N + 2];
+    int n = 0;
+    cut[n++] = ringAt(rings, z0);
+    for (const LoftRing& q : rings) {
+        if (q.pos < z0 - 0.5f && q.pos > z1 + 0.5f) cut[n++] = q;
+    }
+    cut[n++] = ringAt(rings, z1);
+    for (int i = 0; i < n; ++i) {
+        cut[i].hi += grow;
+        cut[i].lo -= grow;
+        cut[i].width += 2.0f * grow;
+    }
+    loft(b, cut, n, true, color, kind);
+}
+
+// Rounded steel band wrapped around stock and barrel.
+void drawBand(WeaponBuilder& b, float z, float halfLength, float top, float bottom, float width, unsigned int color) {
+    const LoftRing rings[] = {
+        {z + halfLength, top, bottom, width, 20.0f, 18.0f},
+        {z - halfLength, top, bottom, width, 20.0f, 18.0f},
+    };
+    loftZ(b, rings, color, InstanceKind::WeaponSteel);
+}
 } // namespace kar98k_parts
 
 void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
@@ -92,124 +146,86 @@ void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     const bool fullLengthStock = !obrez && barrelEnd > 0.545f;
 
     // --- 1) Full Laminated Walnut Stock: Receiver Bed, Forend & Upper Handguard -
-    // Receiver/magazine bed (z = -0.156 .. +0.056, bottom slopes -0.015 -> -0.001, top +0.032)
-    b.polymer({0.0f, 0.016f, -0.050f}, {0.041f, 0.032f, 0.212f}, wood);
-    b.wedge({0.0f, -0.007f, -0.050f}, {0.0402f, 0.016f, 0.208f}, wood, rotationX(PI), InstanceKind::WeaponPolymer);
-    // Steel recoil crossbolt lug visible on both sides of receiver bed (z = +0.030, y = +0.013)
-    b.cylinderX({0.0f, 0.013f, 0.030f}, 0.0110f, 0.0424f, bandCol, InstanceKind::WeaponSteel);
-    b.cylinderX({0.0f, 0.013f, 0.030f}, 0.0052f, 0.0432f, DARK, InstanceKind::WeaponSteel);
-
-    // Main tapered forend from receiver front toward barrel band
     const float forendEnd = obrez ? 0.340f : 0.386f;
-    const float forendLen = forendEnd - 0.050f;
-    const float forendMid = 0.5f * (0.050f + forendEnd);
-    b.polymer({0.0f, 0.025f, forendMid}, {0.037f, 0.020f, forendLen}, wood);
-    b.wedge({0.0f, 0.007f, forendMid}, {0.0362f, 0.018f, forendLen - 0.004f}, wood, rotationX(PI),
-            InstanceKind::WeaponPolymer);
-    // Subtle longitudinal grasping grooves & laminated walnut grain highlights along both flanks
-    for (float sx : {-1.0f, 1.0f}) {
-        b.polymer({sx * 0.0186f, 0.0225f, 0.5f * (0.115f + forendEnd - 0.035f)},
-                  {0.0012f, 0.0055f, forendLen - 0.100f}, woodDark, Mat4{}, Shape::Box);
-        b.polymer({sx * 0.0184f, 0.0145f, 0.5f * (0.130f + forendEnd - 0.050f)},
-                  {0.0010f, 0.0040f, forendLen - 0.130f}, woodLight, Mat4{}, Shape::Box);
-    }
+    const float forendEndMm = forendEnd * 1000.0f;
+    kar98k_parts::loftSection(b, kar98k_parts::FOREND, forendEndMm, -156.0f, wood);
+    // Steel recoil crossbolt visible on both sides of the receiver bed
+    b.cylinderX({0.0f, 0.014f, 0.049f}, 0.0140f, 0.0424f, bandCol, InstanceKind::WeaponSteel);
+    b.cylinderX({0.0f, 0.014f, 0.049f}, 0.0060f, 0.0432f, DARK, InstanceKind::WeaponSteel);
 
     if (obrez) {
-        // Cut-down rounded dark sporterized carbine forend cap
-        b.polymer({0.0f, 0.024f, forendEnd + 0.005f}, {0.034f, 0.022f, 0.014f}, woodDark);
-    } else if (fullLengthStock) {
-        // Slim front forend between rear barrel band and front H-band/nosecap (z = +0.380 .. +0.522)
-        b.polymer({0.0f, 0.026f, 0.451f}, {0.031f, 0.022f, 0.144f}, wood);
+        // Cut-down dark forend cap
+        const LoftRing cap[] = {{352.0f, 33.0f, 6.0f, 30.0f, 0.0f, 18.0f}, {339.0f, 35.0f, 3.0f, 34.0f, 0.0f, 20.0f}};
+        loftZ(b, cap, woodDark);
     } else {
-        // Short barrel: clean capped forend ahead of rear barrel band
-        b.polymer({0.0f, 0.026f, 0.410f}, {0.031f, 0.022f, 0.054f}, wood);
-        b.steel({0.0f, 0.026f, 0.438f}, {0.032f, 0.023f, 0.008f}, bandCol);
+        // Slim front forend; ends inside the H-band, or in a steel cap with short barrels
+        const float tip = fullLengthStock ? 500.0f : 434.0f;
+        const LoftRing front[] = {{tip, 37.0f, 7.4f, 30.5f, 0.0f, 18.0f}, {385.0f, 36.5f, 6.4f, 31.5f, 0.0f, 18.0f}};
+        loftZ(b, front, wood);
+        if (!fullLengthStock) {
+            const LoftRing cap[] = {{441.0f, 38.0f, 6.4f, 32.5f, 0.0f, 18.0f}, {432.0f, 38.0f, 6.4f, 32.5f, 0.0f, 18.0f}};
+            loftZ(b, cap, bandCol, InstanceKind::WeaponSteel);
+        }
     }
 
-    // Upper walnut handguard (z = +0.226 .. forendEnd, rounded crown cleanly covering barrel top in view_top!)
-    const float hgStart = 0.226f;
-    const float hgEnd = forendEnd - 0.002f;
-    const float hgLen = hgEnd - hgStart;
-    const float hgMid = 0.5f * (hgStart + hgEnd);
-    b.strut({0.0f, 0.0425f, hgStart}, {0.0f, 0.0405f, hgEnd}, 0.0305f, 0.0155f, woodLight, InstanceKind::WeaponPolymer);
-    b.cylinderZ({0.0f, 0.0415f, hgMid}, 0.0215f, hgLen - 0.004f, woodLight, InstanceKind::WeaponPolymer);
+    // Upper walnut handguard with rounded crown
+    kar98k_parts::loftSection(b, kar98k_parts::HANDGUARD, forendEndMm - 2.0f, 226.0f, woodLight);
 
     // --- 2) Buttstock, Cupped Steel Buttplate & Curved Semi-Pistol Grip ----
     Vec3 rightHand{0.004f, -0.028f, -0.198f};
     if (stock.empty()) {
-        // Smooth curved walnut semi-pistol grip wrist (z = -0.260 .. -0.146)
-        b.strut({0.0f, -0.024f, -0.232f}, {0.0f, 0.011f, -0.146f}, 0.035f, 0.040f, wood, InstanceKind::WeaponPolymer);
-        b.strut({0.0f, -0.038f, -0.222f}, {0.0f, -0.006f, -0.156f}, 0.0342f, 0.024f, wood, InstanceKind::WeaponPolymer);
-        b.polymer({0.0f, -0.026f, -0.244f}, {0.036f, 0.062f, 0.042f}, wood, rotationX(0.18f));
-        b.cylinderX({0.0f, -0.047f, -0.222f}, 0.030f, 0.0348f, wood, InstanceKind::WeaponPolymer);
-        // Subtle darker walnut wrist grip panel
-        b.strut({0.0f, -0.018f, -0.218f}, {0.0f, 0.004f, -0.164f}, 0.0366f, 0.022f, woodDark,
-                InstanceKind::WeaponPolymer);
+        // Curved semi-pistol grip wrist
+        loftZ(b, kar98k_parts::WRIST, wood);
 
         if (obrez) {
             // Obrez Scout Carbine: compact cut-down scout stock & brass grip heel cap
-            b.bare({0.0f, -0.059f, -0.232f}, {0.026f, 0.005f, 0.024f}, BRONZE, rotationX(0.28f));
+            b.bare({0.0f, -0.0625f, -0.230f}, {0.020f, 0.005f, 0.022f}, BRONZE, rotationX(0.12f));
             if (pose.stockVisible) {
-                b.strut({0.0f, -0.034f, -0.354f}, {0.0f, -0.022f, -0.250f}, 0.0365f, 0.056f, wood,
-                        InstanceKind::WeaponPolymer);
-                b.wedge({0.0f, -0.074f, -0.302f}, {0.0355f, 0.048f, 0.104f}, wood, rotationX(PI),
-                        InstanceKind::WeaponPolymer);
+                kar98k_parts::loftSection(b, kar98k_parts::BUTT, -256.0f, -354.0f, wood);
                 // Compact rubber recoil pad
-                b.polymer({0.0f, -0.053f, -0.360f}, {0.038f, 0.092f, 0.014f}, RUBBER, rotationX(-0.06f));
+                b.polymer({0.0f, -0.0435f, -0.360f}, {0.0405f, 0.106f, 0.014f}, RUBBER);
                 // Compact steel takedown disk
-                b.cylinderX({0.0f, -0.042f, -0.305f}, 0.026f, 0.0388f, bandCol, InstanceKind::WeaponSteel);
-                b.cylinderX({0.0f, -0.042f, -0.305f}, 0.010f, 0.0396f, BLACK, InstanceKind::Normal);
+                b.cylinderX({0.0f, -0.034f, -0.305f}, 0.026f, 0.0396f, bandCol, InstanceKind::WeaponSteel);
+                b.cylinderX({0.0f, -0.034f, -0.305f}, 0.010f, 0.0404f, BLACK, InstanceKind::Normal);
             }
         } else if (pose.stockVisible) {
-            // Full trapezoidal laminated walnut buttstock (z = -0.455 .. -0.254, heel -0.011 / toe -0.133)
-            b.strut({0.0f, -0.041f, -0.454f}, {0.0f, -0.022f, -0.254f}, 0.038f, 0.060f, wood,
-                    InstanceKind::WeaponPolymer);
-            b.wedge({0.0f, -0.0925f, -0.354f}, {0.0370f, 0.081f, 0.200f}, wood, rotationX(PI),
-                    InstanceKind::WeaponPolymer);
-            // Subtle laminated wood grain striations on rear buttstock flanks (clear of takedown disk & sling slot)
-            for (float sx : {-1.0f, 1.0f}) {
-                b.strut({sx * 0.0194f, -0.028f, -0.440f}, {sx * 0.0194f, -0.021f, -0.364f}, 0.0008f, 0.008f, woodDark,
-                        InstanceKind::WeaponPolymer);
-                b.strut({sx * 0.0194f, -0.082f, -0.440f}, {sx * 0.0194f, -0.066f, -0.364f}, 0.0008f, 0.009f, woodLight,
-                        InstanceKind::WeaponPolymer);
-            }
-            // Cupped black steel buttplate (z = -0.466 .. -0.451, heel -0.013, toe -0.134)
-            b.steel({0.0f, -0.0735f, -0.457f}, {0.040f, 0.122f, 0.014f}, DARK, rotationX(-0.075f));
-            b.steel({0.0f, -0.012f, -0.450f}, {0.036f, 0.005f, 0.018f}, DARK, rotationX(-0.10f)); // top heel tang
-            b.cylinderZ({0.0f, -0.032f, -0.465f}, 0.0055f, 0.002f, PIN, InstanceKind::WeaponBare);
-            b.cylinderZ({0.0f, -0.114f, -0.459f}, 0.0055f, 0.002f, PIN, InstanceKind::WeaponBare);
-            // Classic Kar98k circular black steel bolt-takedown disk with center bore hole
-            b.cylinderX({0.0f, -0.047f, -0.342f}, 0.032f, 0.0404f, bandCol, InstanceKind::WeaponSteel);
-            b.cylinderX({0.0f, -0.047f, -0.342f}, 0.025f, 0.0410f, DARK, InstanceKind::WeaponSteel);
-            b.cylinderX({0.0f, -0.047f, -0.342f}, 0.0115f, 0.0418f, BLACK, InstanceKind::Normal);
-            // Vertical oval sling cutout, recessed rear pocket & steel retaining bar
-            b.part({0.0f, -0.033f, -0.292f}, {0.0394f, 0.030f, 0.010f}, BLACK, Mat4{}, InstanceKind::Normal);
-            b.cylinderY({0.0f, -0.033f, -0.292f}, 0.0038f, 0.028f, STEEL, InstanceKind::WeaponSteel);
-            b.polymer({0.0f, -0.033f, -0.278f}, {0.0388f, 0.024f, 0.014f}, woodDark, Mat4{}, Shape::Box);
+            // Full walnut buttstock with canted, cupped steel buttplate
+            loftZ(b, kar98k_parts::BUTT, wood);
+            const LoftRing plate[] = {
+                {-445.0f, 2.2f, -127.0f, 42.0f, 20.0f, 28.0f},
+                {-461.0f, 1.8f, -127.0f, 42.0f, 20.0f, 28.0f},
+                {-467.0f, -3.0f, -122.0f, 37.0f, 20.0f, 28.0f},
+            };
+            loftZ(b, plate, DARK, InstanceKind::WeaponSteel, -0.12f);
+            b.cylinderZ({0.0f, -0.032f, -0.4632f}, 0.0055f, 0.002f, PIN, InstanceKind::WeaponBare);
+            b.cylinderZ({0.0f, -0.100f, -0.4550f}, 0.0055f, 0.002f, PIN, InstanceKind::WeaponBare);
+            // Round steel bolt-takedown disk with center bore
+            b.cylinderX({0.0f, -0.040f, -0.339f}, 0.029f, 0.0404f, bandCol, InstanceKind::WeaponSteel);
+            b.cylinderX({0.0f, -0.040f, -0.339f}, 0.021f, 0.0412f, DARK, InstanceKind::WeaponSteel);
+            b.cylinderX({0.0f, -0.040f, -0.339f}, 0.0095f, 0.0420f, BLACK, InstanceKind::Normal);
+            // Vertical sling cutout, recessed pocket & retaining bar
+            b.part({0.0f, -0.027f, -0.290f}, {0.0394f, 0.027f, 0.009f}, BLACK, Mat4{}, InstanceKind::Normal);
+            b.cylinderY({0.0f, -0.027f, -0.290f}, 0.0038f, 0.025f, STEEL, InstanceKind::WeaponSteel);
+            b.polymer({0.0f, -0.027f, -0.277f}, {0.0386f, 0.022f, 0.014f}, woodDark, Mat4{}, Shape::Box);
         }
 
         // Grip attachment overlays directly on the walnut semi-pistol wrist (all 4 grips visibly distinct!)
         if (grip == "grip_tape" || grip == "grip_quick_ads") {
             const unsigned int tapeCol = (grip == "grip_quick_ads") ? 0xC83A28 : 0x8F7F5E;
-            for (int i = 0; i < 3; ++i) {
-                const float fi = static_cast<float>(i);
-                b.polymer({0.0f, -0.022f + 0.011f * fi, -0.218f + 0.020f * fi}, {0.0388f, 0.038f, 0.013f}, tapeCol,
-                          rotationX(-0.36f));
+            for (float z : {-168.0f, -186.0f, -204.0f}) {
+                kar98k_parts::loftSection(b, kar98k_parts::WRIST, z, z - 12.0f, tapeCol, InstanceKind::WeaponPolymer, 1.0f);
             }
             // Left wrist thumb wrap visible in 1st-person
             b.polymer({-0.0195f, 0.006f, -0.172f}, {0.004f, 0.016f, 0.034f}, tapeCol, rotationX(-0.28f));
         } else if (grip == "grip_ergonomic") {
             // Sculpted ergonomic palm swell + contoured rubber grip bolster
-            b.polymer({0.0f, -0.018f, -0.194f}, {0.0415f, 0.032f, 0.056f}, woodDark, rotationX(-0.34f));
-            b.polymer({0.0f, -0.048f, -0.222f}, {0.0385f, 0.012f, 0.032f}, RUBBER, rotationX(0.18f));
+            kar98k_parts::loftSection(b, kar98k_parts::WRIST, -170.0f, -212.0f, woodDark, InstanceKind::WeaponPolymer, 1.8f);
+            kar98k_parts::loftSection(b, kar98k_parts::WRIST, -214.0f, -236.0f, RUBBER, InstanceKind::WeaponPolymer, 1.0f);
         } else if (grip == "grip_control") {
             // Full-coverage dark rubberized control sleeve + finger ridges + 1st-person thumb pad
-            b.strut({0.0f, -0.020f, -0.224f}, {0.0f, 0.006f, -0.156f}, 0.0392f, 0.036f, RUBBER,
-                    InstanceKind::WeaponPolymer);
-            for (int i = 0; i < 3; ++i) {
-                const float fi = static_cast<float>(i);
-                b.polymer({0.0f, -0.032f + 0.009f * fi, -0.214f + 0.016f * fi}, {0.0406f, 0.006f, 0.010f}, DARK,
-                          rotationX(-0.34f));
+            kar98k_parts::loftSection(b, kar98k_parts::WRIST, -166.0f, -230.0f, RUBBER, InstanceKind::WeaponPolymer, 1.0f);
+            for (float z : {-184.0f, -200.0f, -216.0f}) {
+                kar98k_parts::loftSection(b, kar98k_parts::WRIST, z, z - 7.0f, DARK, InstanceKind::WeaponPolymer, 1.9f);
             }
             b.polymer({-0.0200f, 0.007f, -0.168f}, {0.0045f, 0.018f, 0.038f}, RUBBER, rotationX(-0.26f));
         }
@@ -230,25 +246,26 @@ void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
 
     // --- 3) Trigger Guard, Curved Trigger, Flush Floorplate / Trench 10rd Mag -
     // Flush angled steel internal magazine floorplate following exact stock belly slope (0 overhang!)
-    b.strut({0.0f, -0.0120f, -0.092f}, {0.0f, -0.0005f, 0.040f}, 0.022f, 0.0045f, DARK, InstanceKind::WeaponSteel);
-    b.cylinderY({0.0f, -0.0125f, -0.084f}, 0.0055f, 0.003f, PIN, InstanceKind::WeaponBare); // floorplate release button
+    b.strut({0.0f, -0.0196f, -0.092f}, {0.0f, -0.0125f, 0.026f}, 0.022f, 0.0045f, DARK, InstanceKind::WeaponSteel);
+    b.cylinderY({0.0f, -0.0215f, -0.084f}, 0.0055f, 0.003f, PIN, InstanceKind::WeaponBare); // floorplate release button
 
     if (trench) {
         // Authentic WWI/WWII extended 10-round steel Grabenmagazin protruding cleanly below floorplate!
-        b.steel({0.0f, -0.044f, -0.024f}, {0.025f, 0.072f, 0.096f}, DARK, rotationX(-0.08f));
+        b.steel({0.0f, -0.053f, -0.024f}, {0.025f, 0.072f, 0.096f}, DARK, rotationX(-0.08f));
         for (float rz : {-0.050f, -0.024f, 0.002f}) {
-            b.steel({0.0f, -0.044f, rz}, {0.0272f, 0.058f, 0.007f}, bandCol, rotationX(-0.08f), Shape::Box);
+            b.steel({0.0f, -0.053f, rz}, {0.0272f, 0.058f, 0.007f}, bandCol, rotationX(-0.08f), Shape::Box);
         }
         // Flared steel baseplate + bronze capacity band (0.5 mm proud of ribs -> 0 Z-fight)
-        b.steel({0.0f, -0.081f, -0.027f}, {0.0295f, 0.008f, 0.102f}, bandCol, rotationX(-0.08f));
-        b.bare({0.0f, -0.071f, -0.026f}, {0.0282f, 0.0045f, 0.088f}, BRONZE, rotationX(-0.08f), Shape::Box);
+        b.steel({0.0f, -0.090f, -0.027f}, {0.0295f, 0.008f, 0.102f}, bandCol, rotationX(-0.08f));
+        b.bare({0.0f, -0.080f, -0.026f}, {0.0282f, 0.0045f, 0.088f}, BRONZE, rotationX(-0.08f), Shape::Box);
     }
 
-    // Curved black steel trigger guard bow aligned to exact reference (z = -0.154 .. -0.092, bottom -0.050)
-    b.arc({0.0f, -0.013f, -0.092f}, {0.0f, -0.081f, -0.123f}, {0.0f, -0.014f, -0.154f}, 0.0125f, 0.0045f, 10, DARK);
-    // Curved trigger deeply docked into receiver/floorplate (top -0.011 -> 0 floating gap!)
+    // Curved black steel trigger guard bow (z = -0.147 .. -0.084, bottom -0.053)
+    b.arc({0.0f, -0.018f, -0.086f}, {0.0f, -0.0512f, -0.085f}, {0.0f, -0.0512f, -0.114f}, 0.0125f, 0.0042f, 7, DARK);
+    b.arc({0.0f, -0.0512f, -0.114f}, {0.0f, -0.0512f, -0.146f}, {0.0f, -0.021f, -0.146f}, 0.0125f, 0.0042f, 7, DARK);
+    // Curved trigger deeply docked into receiver/floorplate (no floating gap)
     const unsigned int trigCol = triggerAccentColor(t.model(Slot::Trigger));
-    b.steel({0.0f, -0.024f, -0.120f}, {0.0050f, 0.026f, 0.0052f}, trigCol ? trigCol : DARK, rotationX(-0.24f),
+    b.steel({0.0f, -0.032f, -0.118f}, {0.0050f, 0.027f, 0.0052f}, trigCol ? trigCol : DARK, rotationX(-0.24f),
             Shape::Box);
     if (trigCol) {
         // Left-side receiver trigger pin visible in 1st-person when an upgraded trigger is installed
@@ -298,15 +315,15 @@ void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     // Short radial neck protruding cleanly from collar to right stock flank
     b.cylinderX({0.014f, -0.002f, 0.0f}, 0.0075f, 0.022f, bandCol);
     // Turned-down shaft hugging right flank closely (sleek view_front silhouette!)
-    b.cylinderY({0.0255f, -0.018f, 0.0f}, 0.0072f, 0.034f, bandCol);
+    b.cylinderY({0.0265f, -0.024f, 0.0f}, 0.0072f, 0.046f, bandCol);
     // Rounded spherical bolt knob (dark gunmetal on standard/trench, oversized bronze speed-knob on Obrez)
     const unsigned int knobCol = obrez ? BRONZE : DARK;
     const InstanceKind knobKind = obrez ? InstanceKind::WeaponBare : InstanceKind::WeaponSteel;
     const float knobDia = obrez ? 0.0205f : 0.0175f;
-    b.cylinderX({0.027f, -0.0365f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
-    b.cylinderY({0.027f, -0.0365f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
-    b.cylinderZ({0.027f, -0.0365f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
-    const Vec3 knobPos = b.point({0.027f, -0.0365f, 0.0f});
+    b.cylinderX({0.030f, -0.0500f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
+    b.cylinderY({0.030f, -0.0500f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
+    b.cylinderZ({0.030f, -0.0500f, 0.0f}, knobDia, knobDia * 0.82f, knobCol, knobKind);
+    const Vec3 knobPos = b.point({0.030f, -0.0500f, 0.0f});
     b.resetBasis();
 
     // --- 4b) Top-Load 5-Round Brass Stripper Clip Animation (pose.shell >= 0) -
@@ -379,22 +396,23 @@ void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
 
     // Rear barrel band with retaining spring & left-side sling loop
     const float rearBandZ = obrez ? 0.332f : 0.386f;
-    b.steel({0.0f, 0.032f, rearBandZ}, {0.0355f, 0.037f, 0.019f}, bandCol);
+    const LoftRing atBand = ringAt(kar98k_parts::FOREND, rearBandZ * 1000.0f);
+    kar98k_parts::drawBand(b, rearBandZ * 1000.0f, 8.5f, 53.0f, atBand.lo - 1.2f, atBand.width + 2.4f, bandCol);
     b.steel({-0.020f, 0.026f, rearBandZ}, {0.005f, 0.014f, 0.012f}, DARK); // left sling loop bracket
     if (!obrez) {
         b.steel({0.0162f, 0.026f, 0.415f}, {0.0022f, 0.0045f, 0.042f}, DARK, Mat4{}, Shape::Box); // band spring
     }
 
-    // Front H-band / nosecap (z = +0.474 .. +0.522) + bayonet lug + slotted cleaning rod
+    // Front H-band / nosecap (z = +0.458 .. +0.508) + bayonet lug + slotted cleaning rod
     if (fullLengthStock) {
-        b.steel({0.0f, 0.0305f, 0.484f}, {0.0335f, 0.033f, 0.018f}, bandCol);
-        b.steel({0.0f, 0.0305f, 0.514f}, {0.0325f, 0.033f, 0.018f}, bandCol);
-        b.steel({0.0f, 0.0305f, 0.499f}, {0.0285f, 0.028f, 0.018f}, bandCol);
-        // Compact bayonet lug bar protruding forward below barrel (z = +0.520 .. +0.566)
-        b.steel({0.0f, 0.0295f, 0.543f}, {0.0105f, 0.0068f, 0.046f}, bandCol);
-        // Slim slotted steel cleaning rod protruding forward under barrel (z = +0.515 .. +0.624)
-        b.cylinderZ({0.0f, 0.0255f, 0.570f}, 0.0040f, 0.108f, bandCol);
-        b.steel({0.0f, 0.0255f, 0.618f}, {0.0044f, 0.0044f, 0.014f}, DARK);
+        kar98k_parts::drawBand(b, 466.0f, 8.0f, 47.8f, 5.6f, 33.5f, bandCol);
+        kar98k_parts::drawBand(b, 500.0f, 8.0f, 47.8f, 5.6f, 33.5f, bandCol);
+        kar98k_parts::drawBand(b, 483.0f, 10.0f, 47.0f, 6.4f, 32.0f, bandCol);
+        // Bayonet lug below the barrel
+        b.steel({0.0f, 0.0240f, 0.530f}, {0.0105f, 0.0085f, 0.050f}, bandCol);
+        // Slotted cleaning rod protruding from the nosecap
+        b.cylinderZ({0.0f, 0.0150f, 0.564f}, 0.0048f, 0.120f, bandCol);
+        b.steel({0.0f, 0.0150f, 0.616f}, {0.0056f, 0.0056f, 0.014f}, DARK);
     }
 
     // --- 7) Open Hooded Front Sight (z = barrelEnd - 0.024) ----------------
@@ -442,13 +460,13 @@ void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& mo
     }
 
     // --- 9) Underbarrel, Side Rail, Ammo Tag, Charm ------------------------
-    Vec3 leftHand{-0.004f, 0.002f, 0.215f};
+    Vec3 leftHand{-0.004f, -0.007f, 0.215f};
     if (!underbarrel.empty()) {
         // Low-profile steel rail docked solidly into walnut forend underside (extended forward for bipod clamp!)
         const bool isBipod = underbarrel == "bipod";
         const float railFront = isBipod ? 0.332f : 0.285f;
         const float railBack = 0.175f;
-        b.steel({0.0f, 0.0095f, 0.5f * (railBack + railFront)}, {0.022f, 0.013f, railFront - railBack}, DARK);
+        b.steel({0.0f, -0.0005f, 0.5f * (railBack + railFront)}, {0.022f, 0.013f, railFront - railBack}, DARK);
         b.setBasis(offsetBox(M4_UNDERBARREL, kar98k_parts::UNDERBARREL));
         leftHand = b.point(drawUnderbarrel(b, model, underbarrel, pose.bipodRatio, wood));
         b.resetBasis();
