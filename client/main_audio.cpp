@@ -143,7 +143,7 @@ bool isSoundOccluded(const std::vector<Block>& blocks, Vec3 listener, Vec3 pos) 
 
 // Room reverb amount by environment (hall strong, office/containers medium, open area dry).
 float roomReverbAmount(Scene scene, const std::vector<Block>& blocks, Vec3 eye) {
-    if (scene == Scene::Waves) {
+    if (isWaveScene(scene)) {
         // Large hall in the north: x -24..16, z -39..-15, height 9 m
         if (eye.x >= -24.2f && eye.x <= 16.2f && eye.z >= -39.2f && eye.z <= -14.8f && eye.y < 9.2f) return 0.50f;
         // Office building in the west: x -54..-30, z -24..-8, roof height 6.8 m
@@ -170,7 +170,7 @@ float roomReverbAmount(Scene scene, const std::vector<Block>& blocks, Vec3 eye) 
 
 // Ambient base by zone (wind, distant industrial hum, hall drone). Never silence.
 void ambientZones(Scene scene, Vec3 eye, float* wind, float* industrial, float* hall) {
-    if (scene == Scene::Waves) {
+    if (isWaveScene(scene)) {
         // Large hall in the north
         if (eye.x >= -24.2f && eye.x <= 16.2f && eye.z >= -39.2f && eye.z <= -14.8f && eye.y < 9.2f) {
             *wind = 0.05f;
@@ -378,11 +378,14 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             break;
         }
         case EventKind::Kill: {
-            const float killDelay = hitAudioDelay(e);
-            const int activeStreak = (!otherPlayer && hasGameRules(world.scene())) ? world.state().game.hud.streak : 0;
-            const float streakPitchBoost = 1.0f + static_cast<float>(std::min(std::max(activeStreak, 0), 8)) * 0.01f;
-            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f,
-                       jitter.pitch(0.02f) * streakPitchBoost, killDelay);
+            // Automated Fortress turret kills suppress the loud 2D personal kill-confirm sound.
+            if ((e.value & EVENT_KILL_SILENT) == 0) {
+                const float killDelay = hitAudioDelay(e);
+                const int activeStreak = (!otherPlayer && hasGameRules(world.scene())) ? world.state().game.hud.streak : 0;
+                const float streakPitchBoost = 1.0f + static_cast<float>(std::min(std::max(activeStreak, 0), 8)) * 0.01f;
+                audio.play((e.value & EVENT_KILL_HEADSHOT) != 0 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f,
+                           jitter.pitch(0.02f) * streakPitchBoost, killDelay);
+            }
             // If another living enemy is nearby, play a radio callout shortly after ("Man down!", etc.).
             if (hasGameRules(world.scene()) && ts.tick - ts.lastCombatRadioTick >= 330) {
                 float nearest = 26.0f;
@@ -966,7 +969,10 @@ void updateAudioFrame(AppState& a, double frameTime) {
     Audio& audio = *a.audio;
     audio.setMuted(a.live && a.settings.muteInBackground && !IsWindowFocused());
     float target = 0.0f;
-    if (a.isGame && a.world->game() && !a.isOverlayOpen()) {
+    // Keep live combat low-health muffle during in-game Fortress overlays (Shop, Pad Popup, Loadout Picker),
+    // but clear it in true menus and the paused Sandbox panel.
+    if (a.isGame && a.world->game() && !a.isMenuOverlayOpen() && !a.ui.sandboxMenuOpen &&
+        a.world->state().game.waves.phase != WavePhase::End) {
         PlayerState healthyDummy;
         healthyDummy.health = 100.0f;
         const GameState& gs = a.world->state().game;
@@ -1001,7 +1007,9 @@ void updateAudioFrame(AppState& a, double frameTime) {
         audio.setOverdriveMusic(false, false);
         audio.setBossMusic(false, false);
     } else {
-        const bool musicActive = a.isOverlayOpen() && !a.ui.sandboxMenuOpen; // keep combat atmosphere in sandbox panel
+        // Play menu music only for true menus; keep active in-game/Boss/Overdrive music and full ambient
+        // atmosphere running during Sandbox panel and live Fortress overlays (Shop, HQ, Pad Popup, Loadout Picker).
+        const bool musicActive = a.isMenuOverlayOpen();
         audio.setMusic(musicActive);
         bool odMusicActive = false;
         bool odIntense = false;
@@ -1039,7 +1047,7 @@ void updateAudioFrame(AppState& a, double frameTime) {
     }
     // Drain or reset scheduled same-tick multi-kill rollup chimes and record crystal accents per frame.
     if ((g_streakRollup.owner != nullptr && g_streakRollup.owner != &audio) || a.done || !a.audioOn || !a.isGame ||
-        a.ui.inMainMenu || a.ui.soundTestOpen || a.sceneSwitch != 0) {
+        a.ui.inMainMenu || a.ui.resultsOpen || a.ui.soundTestOpen || a.sceneSwitch != 0) {
         g_streakRollup.reset(&audio);
         a.banner.streakRecordChimePending = false;
     } else {

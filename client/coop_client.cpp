@@ -75,7 +75,7 @@ bool isLocallyPredictedEvent(EventKind kind) {
 } // namespace
 
 bool CoopClient::connect(const std::string& address, std::uint16_t port, const std::string& name, const Loadout& loadout,
-                          const std::string& ticket, bool wantPvp1v1) {
+                          const std::string& ticket, bool wantPvp1v1, bool wantFortress) {
     disconnect();
     address_ = address;
     port_ = port;
@@ -83,6 +83,7 @@ bool CoopClient::connect(const std::string& address, std::uint16_t port, const s
     loadoutText_ = toTextEquipped(loadout); // only equipped weapons: stays short enough for packets
     ticket_ = ticket;
     wantPvp1v1_ = wantPvp1v1;
+    wantFortress_ = wantPvp1v1 ? false : wantFortress;
     error_.clear();
     statusText_ = "Connecting to " + address + ":" + std::to_string(port) + " ...";
     std::string f;
@@ -104,6 +105,8 @@ void CoopClient::disconnect() {
     isSolo_ = false;
     isPvp1v1_ = false;
     wantPvp1v1_ = false;
+    fortress_ = false;
+    wantFortress_ = false;
     mirrorRandom_ = false;
     pvpLookSnapPending_ = false;
     lastAppliedPvpMirrorRound_ = -1;
@@ -132,6 +135,10 @@ void CoopClient::disconnect() {
     progressSyncQueue_.clear();
     teammateChangeQueue_.clear();
     lobby_ = PacketLobbyState{};
+    lastFieldKs_ = PacketFieldKsWorld{};
+    lastOverdrive_ = PacketOverdriveWorld{};
+    lastBaseWorld_ = PacketBaseWorld{};
+    lastEnemyBatch_ = PacketEnemyBatch{};
     statusText_.clear();
 }
 
@@ -165,6 +172,16 @@ void CoopClient::sendHardcore(bool hardcore) {
         a.ready = ready_;
         a.setHardcore = true;
         a.hardcore = hardcore;
+        net_.send(packLobbyAction(a), true);
+    }
+}
+
+void CoopClient::sendFortress(bool fortress) {
+    if (phase_ == Phase::Lobby && !isPvp1v1_) {
+        PacketLobbyAction a;
+        a.ready = ready_;
+        a.setFortress = true;
+        a.fortress = fortress;
         net_.send(packLobbyAction(a), true);
     }
 }
@@ -454,6 +471,11 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
         (prevRouletteSeed != s.player.overdrive.rouletteSeed) ||
         (prevRouletteSlot != s.player.overdrive.rouletteSlot);
 
+    // v27: apply Fortress player state BEFORE syncClientWeapon() so Overclock mag/reload changes take effect immediately.
+    const auto prevOverclock = s.player.fortress.overclock;
+    s.player.fortress = snap.player.fortress;
+    const bool overclockChanged = (prevOverclock != s.player.fortress.overclock);
+
     const int targetSlots = std::clamp(snap.weaponCount, 2, STATE_WEAPON_SLOTS);
     bool weaponMismatch = (s.activeWeapon != snap.activeWeapon) ||
                           (s.weapon.weaponClass != snap.weapon.weaponClass) ||
@@ -461,6 +483,7 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
                           (s.weaponCount != targetSlots) ||
                           rentalChanged ||
                           overdriveWeaponChanged ||
+                          overclockChanged ||
                           (s.weapon.magazine != snap.weapon.magazine) ||
                           (s.weapon.underbarrelKind != snap.weapon.underbarrelKind) ||
                           (s.weapon.fireMode != snap.weapon.fireMode);
@@ -612,6 +635,10 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
             pi.detail = static_cast<std::uint8_t>(pi.targetIndex);
         } else if (pi.kind == PingKind::LootDrop && pi.targetIndex >= 0) {
             pi.detail = static_cast<std::uint8_t>(pi.targetIndex & 0x0F);
+        } else if (pi.kind == PingKind::FortressGate && pi.targetIndex >= 0 && pi.targetIndex < FORTRESS_SECTOR_COUNT) {
+            pi.detail = static_cast<std::uint8_t>(pi.targetIndex);
+        } else if (pi.kind == PingKind::FortressPad && pi.targetIndex >= 0 && pi.targetIndex < FORTRESS_PAD_COUNT) {
+            pi.detail = static_cast<std::uint8_t>(s.fortress.pads[static_cast<std::size_t>(pi.targetIndex)].kind);
         }
     }
     s.mortarTargets = snap.mortarTargets;
@@ -625,6 +652,13 @@ void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
     } else {
         s.fieldKs = FieldKsWorld{};
         lastFieldKs_ = PacketFieldKsWorld{}; // also reset tick: after "Again", counting starts fresh
+    }
+    // v27: Operation Fortress world block (sectors, pads, break readiness) arrives in PacketBaseWorld.
+    if (snap.hasBaseWorld) {
+        s.fortress = lastBaseWorld_.world;
+    } else {
+        s.fortress = FortressWorldState{};
+        lastBaseWorld_ = PacketBaseWorld{};
     }
     // v18: mirror synced Overdrive teammate counters onto s.teammates (world/player were applied before syncClientWeapon).
     if (snap.hasOverdrive) {
@@ -701,6 +735,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
             h.hasAppearance = true;
             h.appearance = appearance_;
             h.wantPvp1v1 = wantPvp1v1_;
+            h.wantFortress = wantFortress_;
             net_.send(packHello(h), true);
         } else if (msg.kind == NetClient::Message::Kind::Disconnected) {
             const bool warVerbunden = phase_ == Phase::Lobby || phase_ == Phase::InGame;
@@ -731,6 +766,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 isSolo_ = w.isSolo;
                 isPvp1v1_ = w.isPvp1v1;
                 mirrorRandom_ = w.mirrorRandom;
+                fortress_ = w.fortress;
                 withAccount_ = w.withAccount;
                 isRoomPrivate_ = w.roomPrivate;
                 roomCode_ = w.roomCode;
@@ -758,6 +794,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 hardcore_ = lz.hardcore;
                 isPvp1v1_ = lz.isPvp1v1;
                 mirrorRandom_ = lz.mirrorRandom;
+                fortress_ = lz.fortress;
                 if (!lz.roomCode.empty()) roomCode_ = lz.roomCode;
                 if (ownSlot_ >= 0 && ownSlot_ < MAX_COOP_PLAYERS) {
                     ready_ = lz.players[static_cast<std::size_t>(ownSlot_)].ready;
@@ -774,6 +811,8 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                     snapBuffer_.clear();
                     inputHistory_.clear();
                     lastOverdrive_ = PacketOverdriveWorld{};
+                    lastBaseWorld_ = PacketBaseWorld{};
+                    lastEnemyBatch_ = PacketEnemyBatch{};
                     teammateChangeQueue_.clear();
                     sigReturnedToLobby_ = true;
                 }
@@ -787,6 +826,7 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 hardcore_ = rs.hardcore;
                 isPvp1v1_ = rs.isPvp1v1;
                 mirrorRandom_ = rs.mirrorRandom;
+                fortress_ = rs.fortress;
                 lastAppliedPvpMirrorRound_ = -1;
                 phase_ = Phase::InGame;
                 hasSnapshot_ = false;
@@ -795,6 +835,8 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                 lastServerTick_ = 0;
                 lastFieldKs_ = PacketFieldKsWorld{}; // v14: new round, new beat count
                 lastOverdrive_ = PacketOverdriveWorld{};
+                lastBaseWorld_ = PacketBaseWorld{};
+                lastEnemyBatch_ = PacketEnemyBatch{};
                 renderServerTick_ = 0;
                 renderServerTickFrac_ = 0;
                 hasServerClock_ = false;
@@ -823,6 +865,12 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                         // Ignore older snapshots (UDP can reorder).
                         if (lastServerTick_ == 0 ||
                             static_cast<std::int32_t>(sn.serverTick - lastServerTick_) > 0) {
+                            // v27: merge overflow enemies from matching PacketEnemyBatch before storing/interpolating.
+                            if (sn.hasEnemyBatch && lastEnemyBatch_.serverTick == sn.serverTick &&
+                                !lastEnemyBatch_.enemies.empty()) {
+                                sn.enemies.insert(sn.enemies.end(), lastEnemyBatch_.enemies.begin(),
+                                                  lastEnemyBatch_.enemies.end());
+                            }
                             lastServerTick_ = sn.serverTick;
                             lastSnap_ = sn;
                             newSnapshotArrived_ = true;
@@ -862,6 +910,35 @@ void CoopClient::updateNetwork(World* world, double timeSec) {
                         lastOverdrive_ = std::move(ow);
                     }
                 }
+            } else if (msg.packetKind == PacketKind::BaseWorld) {
+                // v27: Operation Fortress world state (sectors, pads, break readiness; newest wins).
+                if (phase_ == Phase::InGame) {
+                    PacketBaseWorld bw;
+                    if (unpackBaseWorld(msg.data.data(), msg.data.size(), bw) &&
+                        static_cast<std::int32_t>(bw.serverTick - lastBaseWorld_.serverTick) >= 0) {
+                        lastBaseWorld_ = std::move(bw);
+                    }
+                }
+            } else if (msg.packetKind == PacketKind::EnemyBatch) {
+                // v27: Overflow living enemies (> SNAPSHOT_INLINE_ENEMY_CAP) for the same server tick.
+                if (phase_ == Phase::InGame) {
+                    PacketEnemyBatch eb;
+                    if (unpackEnemyBatch(msg.data.data(), msg.data.size(), eb) &&
+                        static_cast<std::int32_t>(eb.serverTick - lastEnemyBatch_.serverTick) >= 0) {
+                        const bool lateForCurrentSnap =
+                            lastServerTick_ != 0 && eb.serverTick == lastSnap_.serverTick && lastSnap_.hasEnemyBatch &&
+                            lastSnap_.enemies.size() <= SNAPSHOT_INLINE_ENEMY_CAP && !eb.enemies.empty();
+                        if (lateForCurrentSnap) {
+                            lastSnap_.enemies.insert(lastSnap_.enemies.end(), eb.enemies.begin(), eb.enemies.end());
+                            if (!snapBuffer_.empty() && snapBuffer_.back().snap.serverTick == eb.serverTick) {
+                                snapBuffer_.back().snap.enemies.insert(snapBuffer_.back().snap.enemies.end(),
+                                                                       eb.enemies.begin(), eb.enemies.end());
+                            }
+                            newSnapshotArrived_ = true;
+                        }
+                        lastEnemyBatch_ = std::move(eb);
+                    }
+                }
             } else if (msg.packetKind == PacketKind::EventPacket) {
                 if (phase_ == Phase::InGame && world) {
                     PacketEvents ep;
@@ -888,10 +965,12 @@ void CoopClient::stepInGame(World& world, const Input& input) {
     // round-start facing for both outbound input and local prediction so last round's mouse angle
     // never overwrites spawn orientation.
     Input effectiveInput = input;
-    const bool evacFrozen =
-        game->state().waves.phase == WavePhase::End && game->state().overdrive.evacSucceeded;
-    if (evacFrozen) {
+    const bool roundFrozen =
+        !game->state().pvp.active && game->state().waves.phase == WavePhase::End;
+    if (roundFrozen) {
         effectiveInput.buttons = 0;
+        effectiveInput.hasFortressCmd = false;
+        effectiveInput.hasNapalmOrder = false;
     }
     if (pvpLookSnapPending_) {
         effectiveInput.yaw = pvpLookSnapYaw_;
@@ -913,51 +992,56 @@ void CoopClient::stepInGame(World& world, const Input& input) {
 
     inputHistory_.push_back({seq, targetTick, effectiveInput, targetTickFrac});
     while (inputHistory_.size() > 3) inputHistory_.pop_front();
-    if (evacFrozen) return;
 
-    // 2. Locally predict own movement & weapon (0 ms input delay).
-    const int ammoBefore = game->state().weapon.ammo;
-    const int ammoLeftBefore = game->state().weapon.ammoLeft;
-    const int ubAmmoBefore = game->state().weapon.underbarrelAmmo;
-    const bool reloadingBefore = game->state().weapon.reloading;
-    const int activeBefore = game->state().activeWeapon;
-    const int fireModeBefore = game->state().weapon.fireMode;
-    const bool underbarrelBefore = game->state().weapon.underbarrelActive;
-    const float swapBefore = game->state().player.swapRatio;
-    const bool knifeBefore = game->state().player.knifeEquipped;
-    const bool mortarBefore = game->state().player.mortarAiming;
-    const bool napalmBefore = game->state().player.ksAirstrike.napalmAiming;
-    const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
-    game->stepClientPrediction(effectiveInput);
-    const int ammoNow = game->state().weapon.ammo;
-    const int ammoLeftNow = game->state().weapon.ammoLeft;
-    const int ubAmmoNow = game->state().weapon.underbarrelAmmo;
-    const bool reloadingNow = game->state().weapon.reloading;
-    if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||
-        game->state().activeWeapon != activeBefore || game->state().weapon.fireMode != fireModeBefore ||
-        game->state().weapon.underbarrelActive != underbarrelBefore || game->state().player.swapRatio > 0.0f ||
-        swapBefore > 0.0f || game->state().player.knifeEquipped != knifeBefore ||
-        game->state().player.mortarAiming != mortarBefore ||
-        game->state().player.ksAirstrike.napalmAiming != napalmBefore ||
-        game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore ||
-        ammoLeftNow > ammoLeftBefore || ubAmmoNow > ubAmmoBefore) {
-        lastWeaponActionSeq_ = seq;
-    } else {
-        if (ammoNow < ammoBefore || ubAmmoNow < ubAmmoBefore) {
-            lastShotSeq_ = seq;
+    // 2. Locally predict own movement & weapon (0 ms input delay) — skipped once the wave round
+    //    has ended (base destroyed, evacuation victory, defeat, or manual end) so gameplay stays
+    //    frozen, while step 3 still flushes network events, progress, and publishes WavePhase::End +
+    //    baseDestroyed / evacSucceeded to World so the results screen opens cleanly.
+    std::vector<Event> combined;
+    if (!roundFrozen) {
+        const int ammoBefore = game->state().weapon.ammo;
+        const int ammoLeftBefore = game->state().weapon.ammoLeft;
+        const int ubAmmoBefore = game->state().weapon.underbarrelAmmo;
+        const bool reloadingBefore = game->state().weapon.reloading;
+        const int activeBefore = game->state().activeWeapon;
+        const int fireModeBefore = game->state().weapon.fireMode;
+        const bool underbarrelBefore = game->state().weapon.underbarrelActive;
+        const float swapBefore = game->state().player.swapRatio;
+        const bool knifeBefore = game->state().player.knifeEquipped;
+        const bool mortarBefore = game->state().player.mortarAiming;
+        const bool napalmBefore = game->state().player.ksAirstrike.napalmAiming;
+        const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
+        game->stepClientPrediction(effectiveInput);
+        const int ammoNow = game->state().weapon.ammo;
+        const int ammoLeftNow = game->state().weapon.ammoLeft;
+        const int ubAmmoNow = game->state().weapon.underbarrelAmmo;
+        const bool reloadingNow = game->state().weapon.reloading;
+        if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||
+            game->state().activeWeapon != activeBefore || game->state().weapon.fireMode != fireModeBefore ||
+            game->state().weapon.underbarrelActive != underbarrelBefore || game->state().player.swapRatio > 0.0f ||
+            swapBefore > 0.0f || game->state().player.knifeEquipped != knifeBefore ||
+            game->state().player.mortarAiming != mortarBefore ||
+            game->state().player.ksAirstrike.napalmAiming != napalmBefore ||
+            game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore ||
+            ammoLeftNow > ammoLeftBefore || ubAmmoNow > ubAmmoBefore) {
+            lastWeaponActionSeq_ = seq;
+        } else {
+            if (ammoNow < ammoBefore || ubAmmoNow < ubAmmoBefore) {
+                lastShotSeq_ = seq;
+            }
+            if (ammoLeftNow < ammoLeftBefore) {
+                lastShotLeftSeq_ = seq;
+            }
         }
-        if (ammoLeftNow < ammoLeftBefore) {
-            lastShotLeftSeq_ = seq;
+        wasReloading_ = reloadingNow;
+        prediction_[seq % prediction_.size()] = {seq, game->state().player.pos};
+
+        for (const Event& e : game->events()) {
+            if (isLocallyPredictedEvent(e.kind)) combined.push_back(e);
         }
     }
-    wasReloading_ = reloadingNow;
-    prediction_[seq % prediction_.size()] = {seq, game->state().player.pos};
 
     // 3. Combine local events (own footsteps, shot sound, reload) + network events.
-    std::vector<Event> combined;
-    for (const Event& e : game->events()) {
-        if (isLocallyPredictedEvent(e.kind)) combined.push_back(e);
-    }
     for (const Event& e : pendingNetEvents_) combined.push_back(e);
     pendingNetEvents_.clear();
 

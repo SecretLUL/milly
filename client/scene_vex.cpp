@@ -5,6 +5,9 @@
 #include "client/scene_extras.h"
 
 #include "core/figures.h"
+#include "core/fortress.h"
+#include "core/game.h"
+#include "core/map.h"
 #include "core/math.h"
 
 #include <algorithm>
@@ -17,6 +20,70 @@ namespace milly {
 namespace {
 
 constexpr LaserDotStyle VEX_LASER_STYLE{0.0034f, 0.024f, 0.24f, 0.005f, 0.30f, 0.010f, 0.52f};
+
+struct EmpBeamVisualState {
+    bool active = false;
+    bool firing = false;
+    float phaseRem = 0.0f;
+};
+
+// Per-frame cache populated by appendSceneVex() so appendVexLights() (which receives GameState
+// without World) renders matching cyan-violet EMP lighting in both Solo and Co-op.
+EmpBeamVisualState gLastEmpBeamVisual{};
+
+EmpBeamVisualState resolveVexEmpBeamVisual(const World& world, const GameState& s) {
+    EmpBeamVisualState out{};
+    if (!s.vex.active || !s.vex.warnLaserActive) return out;
+    if (s.vex.attack == VexAttack::EmpBeam) {
+        out.active = true;
+        out.firing = s.vex.empBeamFiring;
+        out.phaseRem = s.vex.empBeamPhaseRem;
+        return out;
+    }
+    // Co-op snapshot fallback (0 extra wire bytes): recognize when warnLaserTo locks onto an active turret pad.
+    if (s.vex.attack == VexAttack::None) {
+        if (const Game* g = world.game()) {
+            for (const PadDef& pd : g->map().pads) {
+                const int pid = static_cast<int>(pd.padId);
+                if (pid < 0 || pid >= FORTRESS_PAD_COUNT) continue;
+                const FortressPadState& pad = s.fortress.pads[static_cast<std::size_t>(pid)];
+                if (!pad.active() || structurePadType(pad.kind) == PadType::Choke) continue;
+                const Vec3 aim = pd.pos + Vec3{0.0f, 1.4f, 0.0f};
+                if (length(s.vex.warnLaserTo - aim) <= 0.45f) {
+                    out.active = true;
+                    out.firing = (pad.fxBits & PAD_FX_EMP) != 0u;
+                    out.phaseRem = out.firing ? 0.7f : 0.55f;
+                    return out;
+                }
+            }
+        }
+    }
+    return out;
+}
+
+void addJaggedArc(std::vector<Instance>& noShadow, Vec3 a, Vec3 b, int segments, float jitter, float thickness,
+                  unsigned int color, float seed) {
+    const Vec3 delta = b - a;
+    const float len = length(delta);
+    if (len < 0.05f || segments < 1) return;
+    const Vec3 dir = delta * (1.0f / len);
+    Vec3 right = cross(std::fabs(dir.y) > 0.90f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, dir);
+    right = length(right) > 1.0e-4f ? normalized(right) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 up = cross(dir, right);
+    Vec3 prev = a;
+    for (int i = 1; i <= segments; ++i) {
+        const float u = static_cast<float>(i) / static_cast<float>(segments);
+        Vec3 next = lerp(a, b, u);
+        if (i < segments) {
+            const float env = std::sin(u * PI);
+            const float jx = (hash01(seed + static_cast<float>(i) * 3.17f, 11.3f) - 0.5f) * 2.0f * jitter * env;
+            const float jy = (hash01(seed + static_cast<float>(i) * 5.41f, 29.7f) - 0.5f) * 2.0f * jitter * env;
+            next = next + right * jx + up * jy;
+        }
+        addBeam(noShadow, prev, next, thickness, color);
+        prev = next;
+    }
+}
 
 float groundHeightBelow(const World& world, Vec3 pos, float maxDepth = 32.0f) {
     const Vec3 start = pos + Vec3{0.0f, 0.45f, 0.0f};
@@ -498,6 +565,20 @@ void addVexExoExtras(std::vector<Instance>& world, std::vector<Instance>& noShad
             addBeam(noShadow, em.center + Vec3{0.0f, 0.12f * scale, 0.0f}, crown, 0.024f * scale, shieldBright);
         }
     }
+
+    // --- F) Operation Fortress EMP Beam reactor channeling: crackle arcs from shoulder pylons to emitter ---
+    if (vex.active && vex.attack == VexAttack::EmpBeam && vex.warnLaserActive) {
+        const float arcTick = std::floor(t * 22.0f);
+        const unsigned int empCol = vex.empBeamFiring ? 0x3CF8FF : 0x9E44FF;
+        for (int sideIdx = 0; sideIdx < 2; ++sideIdx) {
+            const bool left = (sideIdx == 0);
+            if ((mask & (left ? 0x02u : 0x04u)) == 0u) continue;
+            const VexModuleGeometry em = computeVexEnergyModule(soldier.figure, left);
+            addJaggedArc(noShadow, em.center + Vec3{0.0f, 0.14f * scale, 0.0f}, vex.warnLaserFrom, 5,
+                         0.16f * scale, (vex.empBeamFiring ? 0.036f : 0.024f) * scale, empCol,
+                         arcTick * 1.7f + static_cast<float>(sideIdx) * 19.3f);
+        }
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -515,7 +596,12 @@ void appendSceneVex(const World& world, const GameState& s, const CameraData& ca
         addBeam(noShadow, g.pos - dir * 0.30f, g.pos - dir * 1.4f, 0.020f, 0xFFE8A4);
     }
 
-    if (!s.vex.active) return;
+    if (!s.vex.active) {
+        gLastEmpBeamVisual = {};
+        return;
+    }
+    const EmpBeamVisualState empVisual = resolveVexEmpBeamVisual(world, s);
+    gLastEmpBeamVisual = empVisual;
     const SoldierState* vexSoldier = findVexSoldier(s);
     const float vScale =
         vexSoldier ? std::clamp(std::max(1.0f, vexSoldier->figure.bulk), 1.0f, VEX_SCALE_MAX)
@@ -571,7 +657,7 @@ void appendSceneVex(const World& world, const GameState& s, const CameraData& ca
                         14, 0xFF5618, t * 4.5f);
     }
 
-    // --- 3) Red warning laser beam (`s.vex.warnLaserActive`) ---
+    // --- 3) Red warning laser OR Operation Fortress Electric Cyan-Violet EMP Beam (`s.vex.warnLaserActive`) ---
     if (s.vex.warnLaserActive) {
         const Vec3 from = s.vex.warnLaserFrom;
         const Vec3 to = s.vex.warnLaserTo;
@@ -579,23 +665,155 @@ void appendSceneVex(const World& world, const GameState& s, const CameraData& ca
         const float len = length(delta);
         if (len > 0.15f) {
             const Vec3 dir = delta * (1.0f / len);
-            const float pulse = 0.72f + 0.28f * std::sin(t * 26.0f);
-            const float thickness = 0.048f + 0.018f * pulse;
-            const unsigned int redOuter = blendColor(0xFF1408, 0xFF4818, pulse);
-            // Outer bright red piercing warning laser + hot white-orange core
-            addBeam(noShadow, from, to, thickness, redOuter);
-            addBeam(noShadow, from, to, thickness * 0.40f, 0xFFE6B8);
-            // Glowing emitter star at origin
-            const float eOuter = 0.13f * vScale * pulse;
-            const float eCore = 0.065f * vScale * pulse;
-            noShadow.push_back(makeInstance(translation(from) * scaling({eOuter, eOuter, eOuter}),
-                                            0xFF2C10, InstanceKind::Emissive, Shape::Bevel));
-            noShadow.push_back(makeInstance(translation(from) * scaling({eCore, eCore, eCore}),
-                                            0xFFF2CC, InstanceKind::Emissive, Shape::Bevel));
-            // Clear target dot & pulsing target ring at impact point
-            const float camDist = length(to - camera.eye);
-            addLaserDot(noShadow, to, dir, camDist, 0xFF1A08, 0xFFF4D0, 1.75f, VEX_LASER_STYLE);
-            addEmissiveRing(noShadow, to, 0.34f + 0.12f * pulse, 0.032f, 12, redOuter, t * 5.0f);
+            if (empVisual.active) {
+                // Electric cyan-violet EMP Beam (unmistakably distinct from VEX's red thermal laser!)
+                Vec3 right = cross(std::fabs(dir.y) > 0.90f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, dir);
+                right = length(right) > 1.0e-4f ? normalized(right) : Vec3{1.0f, 0.0f, 0.0f};
+                const Vec3 up = cross(dir, right);
+                const float sparkTick = std::floor(t * 24.0f);
+                const float pulse = 0.78f + 0.22f * std::sin(t * 32.0f);
+                const unsigned int empCyan = 0x28F4FF;
+                const unsigned int empViolet = 0x8E38FF;
+                const unsigned int empWhite = 0xE8FFFF;
+                const float groundY = groundHeightBelow(world, to, 8.0f);
+                const Vec3 padGround{to.x, groundY + 0.10f, to.z};
+
+                if (!empVisual.firing) {
+                    // Phase 1 — Telegraph / Charge: crackling cyan-violet plasma orb + converging arcs + sightline
+                    const float chargeFrac = std::clamp(1.0f - empVisual.phaseRem / 1.10f, 0.0f, 1.0f);
+                    const float orbRad = (0.20f + 0.36f * chargeFrac) * vScale * (0.90f + 0.15f * pulse);
+                    const Mat4 orbRot = translation(from) * rotationY(t * 5.2f) * rotationX(t * 3.7f);
+                    noShadow.push_back(makeInstance(orbRot * scaling({orbRad, orbRad, orbRad}),
+                                                    blendColor(empViolet, empCyan, 0.45f), InstanceKind::Emissive,
+                                                    Shape::Bevel));
+                    noShadow.push_back(makeInstance(orbRot * scaling({orbRad * 0.56f, orbRad * 0.56f, orbRad * 0.56f}),
+                                                    empWhite, InstanceKind::Emissive, Shape::Bevel));
+                    addEmissiveRing(noShadow, from, orbRad * 0.92f, 0.036f * vScale, 12, empCyan, t * 6.5f);
+                    addEmissiveRing(noShadow, from, orbRad * 1.18f, 0.028f * vScale, 10, empViolet, -t * 5.0f);
+
+                    // 6 converging jagged lightning arcs feeding the charge orb
+                    for (int k = 0; k < 6; ++k) {
+                        const float ang = t * 2.4f + static_cast<float>(k) * (PI / 3.0f);
+                        const float spread = (0.85f + 0.65f * (1.0f - chargeFrac)) * vScale;
+                        const Vec3 src = from + right * (std::cos(ang) * spread) + up * (std::sin(ang) * spread) -
+                                         dir * (0.35f * vScale);
+                        addJaggedArc(noShadow, src, from, 4, 0.22f * vScale, 0.024f * vScale,
+                                     (k % 2 == 0) ? empCyan : empViolet, sparkTick * 3.1f + static_cast<float>(k) * 7.7f);
+                    }
+
+                    // Thin electric targeting sightline & lock-on reticle on the doomed turret pad
+                    addBeam(noShadow, from, to, 0.030f + 0.012f * chargeFrac, blendColor(empViolet, empCyan, pulse));
+                    addBeam(noShadow, from, to, 0.012f, empWhite);
+                    addLaserDot(noShadow, to, dir, length(to - camera.eye), empViolet, empWhite, 1.85f, VEX_LASER_STYLE);
+                    const float lockRad = lerp(2.6f, 0.85f, chargeFrac);
+                    addEmissiveRing(noShadow, padGround, lockRad, 0.065f, 16, empCyan, t * 4.5f);
+                    addEmissiveRing(noShadow, padGround + Vec3{0.0f, 0.04f, 0.0f}, lockRad * 0.58f, 0.045f, 12,
+                                    empViolet, -t * 6.0f);
+                } else {
+                    // Phase 2 — Active EMP Beam Fire: thick cyan-violet core + 3 animated lightning helices + 6 m shock-ring
+                    const float beamOuter = 0.25f + 0.055f * pulse;
+                    const float beamMid = 0.145f + 0.030f * pulse;
+                    const float beamCore = 0.068f + 0.015f * pulse;
+                    addBeam(noShadow, from, to, beamOuter, blendColor(empViolet, 0x561EFF, 0.40f), Shape::Bevel);
+                    addBeam(noShadow, from, to, beamMid, empCyan, Shape::Bevel);
+                    addBeam(noShadow, from, to, beamCore, empWhite, Shape::Bevel);
+
+                    // Emitter discharge burst
+                    const float eRad = 0.42f * vScale * (0.88f + 0.18f * pulse);
+                    noShadow.push_back(makeInstance(translation(from) * rotationY(t * 9.0f) *
+                                                        scaling({eRad, eRad, eRad}),
+                                                    empViolet, InstanceKind::Emissive, Shape::Bevel));
+                    noShadow.push_back(makeInstance(translation(from) * rotationY(-t * 11.0f) *
+                                                        scaling({eRad * 0.58f, eRad * 0.58f, eRad * 0.58f}),
+                                                    empWhite, InstanceKind::Emissive, Shape::Bevel));
+
+                    // 3 jagged animated lightning helices wrapping the full beam length
+                    const int segs = std::clamp(static_cast<int>(std::ceil(len / 1.4f)), 8, 22);
+                    for (int h = 0; h < 3; ++h) {
+                        const float hPhase = static_cast<float>(h) * (2.0f * PI / 3.0f);
+                        const unsigned int hCol = (h == 0) ? empCyan : ((h == 1) ? empViolet : empWhite);
+                        const float hThick = (h == 2) ? 0.036f : 0.052f;
+                        Vec3 prev = from;
+                        for (int i = 1; i <= segs; ++i) {
+                            const float u = static_cast<float>(i) / static_cast<float>(segs);
+                            Vec3 p = lerp(from, to, u);
+                            if (i < segs) {
+                                const float env = std::sin(u * PI);
+                                const float ang = u * (len * 0.95f) - t * 16.0f + hPhase;
+                                const float rad = (0.30f + 0.24f * hash01(sparkTick + static_cast<float>(i) * 2.3f,
+                                                                          static_cast<float>(h) * 13.7f)) *
+                                                  (0.45f + 0.55f * env);
+                                const float jx = (hash01(sparkTick * 1.9f + static_cast<float>(i),
+                                                         static_cast<float>(h) * 5.3f) -
+                                                  0.5f) *
+                                                 0.28f * env;
+                                const float jy = (hash01(sparkTick * 2.7f + static_cast<float>(i),
+                                                         static_cast<float>(h) * 8.9f) -
+                                                  0.5f) *
+                                                 0.28f * env;
+                                p = p + right * (std::cos(ang) * rad + jx) + up * (std::sin(ang) * rad + jy);
+                            }
+                            addBeam(noShadow, prev, p, hThick, hCol);
+                            prev = p;
+                        }
+                    }
+
+                    // Impact plasma core + 2 staggered expanding EMP shock-rings (up to 6.0 m splash radius!)
+                    const float iRad = 0.62f * (0.86f + 0.20f * pulse);
+                    noShadow.push_back(makeInstance(translation(to) * rotationY(t * 10.0f) *
+                                                        scaling({iRad, iRad, iRad}),
+                                                    empCyan, InstanceKind::Emissive, Shape::Bevel));
+                    noShadow.push_back(makeInstance(translation(to) * scaling({iRad * 0.52f, iRad * 0.52f, iRad * 0.52f}),
+                                                    empWhite, InstanceKind::Emissive, Shape::Bevel));
+                    for (int r = 0; r < 2; ++r) {
+                        const float ringPhase = std::fmod(t * 2.2f + static_cast<float>(r) * 0.5f, 1.0f);
+                        const float ringRad = 0.70f + ringPhase * 5.30f; // expands out to 6.0 m EMP splash zone
+                        const float ringAlpha = 1.0f - 0.55f * ringPhase;
+                        const unsigned int ringCol =
+                            scaleRgb((r == 0) ? empCyan : empViolet, ringAlpha);
+                        addEmissiveRing(noShadow, padGround + Vec3{0.0f, 0.06f * static_cast<float>(r), 0.0f}, ringRad,
+                                        0.13f * (1.0f - 0.35f * ringPhase), 24, ringCol,
+                                        t * (r == 0 ? 3.2f : -2.6f));
+                    }
+                    // 8 crackling electric arcs radiating across the targeted turret pad
+                    for (int k = 0; k < 8; ++k) {
+                        const float ang = static_cast<float>(k) * (0.25f * PI) + t * 2.2f;
+                        const float rLen = 1.6f + 1.4f * hash01(sparkTick, static_cast<float>(k) * 4.7f);
+                        const float yOff = -0.35f + 1.15f * hash01(sparkTick + 9.0f, static_cast<float>(k) * 6.1f);
+                        const Vec3 tip = to + Vec3{std::cos(ang) * rLen, yOff, std::sin(ang) * rLen};
+                        addJaggedArc(noShadow, to, tip, 4, 0.28f, 0.036f, (k % 2 == 0) ? empCyan : empViolet,
+                                     sparkTick * 4.3f + static_cast<float>(k) * 11.1f);
+                    }
+                    // Soft cyan-violet electric glow particles at emitter & turret impact
+                    if (!frame.effects.thermal) {
+                        float cyanRgb[3], violetRgb[3];
+                        linearFrom(empCyan, cyanRgb);
+                        linearFrom(empViolet, violetRgb);
+                        frame.soft.push_back(makeSoftParticle(translation(from) * scaling({1.8f, 1.8f, 1.8f}),
+                                                              cyanRgb, 1.6f * pulse, 1.0f, 0.70f, 0.75f, t * 4.0f));
+                        frame.soft.push_back(makeSoftParticle(translation(to) * scaling({2.6f, 2.2f, 2.6f}),
+                                                              violetRgb, 1.9f * pulse, 1.0f, 0.75f, 0.78f, t * 5.2f + 1.3f));
+                    }
+                }
+            } else {
+                const float pulse = 0.72f + 0.28f * std::sin(t * 26.0f);
+                const float thickness = 0.048f + 0.018f * pulse;
+                const unsigned int redOuter = blendColor(0xFF1408, 0xFF4818, pulse);
+                // Outer bright red piercing warning laser + hot white-orange core
+                addBeam(noShadow, from, to, thickness, redOuter);
+                addBeam(noShadow, from, to, thickness * 0.40f, 0xFFE6B8);
+                // Glowing emitter star at origin
+                const float eOuter = 0.13f * vScale * pulse;
+                const float eCore = 0.065f * vScale * pulse;
+                noShadow.push_back(makeInstance(translation(from) * scaling({eOuter, eOuter, eOuter}),
+                                                0xFF2C10, InstanceKind::Emissive, Shape::Bevel));
+                noShadow.push_back(makeInstance(translation(from) * scaling({eCore, eCore, eCore}),
+                                                0xFFF2CC, InstanceKind::Emissive, Shape::Bevel));
+                // Clear target dot & pulsing target ring at impact point
+                const float camDist = length(to - camera.eye);
+                addLaserDot(noShadow, to, dir, camDist, 0xFF1A08, 0xFFF4D0, 1.75f, VEX_LASER_STYLE);
+                addEmissiveRing(noShadow, to, 0.34f + 0.12f * pulse, 0.032f, 12, redOuter, t * 5.0f);
+            }
         }
     }
 
@@ -815,11 +1033,25 @@ void appendVexLights(const GameState& s, SceneFrame& frame, double frameTime) {
         addLight(s.vex.flarePos + Vec3{0.0f, 0.85f, 0.0f}, 4.8f * flicker, 0.38f * flicker, 0.20f * flicker, 14.0f);
     }
 
-    // 4. Piercing warning laser: red point light at midpoint
+    // 4. Piercing warning laser (red) OR anti-turret EMP Beam (intense cyan-violet lighting)
     if (s.vex.warnLaserActive) {
-        const float pulse = 0.75f + 0.25f * std::sin(t * 24.0f);
-        const Vec3 center = (s.vex.warnLaserFrom + s.vex.warnLaserTo) * 0.5f;
-        addLight(center, 3.6f * pulse, 0.32f * pulse, 0.14f * pulse, 10.0f);
+        const bool empActive = (s.vex.attack == VexAttack::EmpBeam) || gLastEmpBeamVisual.active;
+        const bool empFiring = (s.vex.attack == VexAttack::EmpBeam) ? s.vex.empBeamFiring : gLastEmpBeamVisual.firing;
+        if (empActive) {
+            const float pulse = 0.78f + 0.22f * std::sin(t * 30.0f);
+            if (!empFiring) {
+                addLight(s.vex.warnLaserFrom, 1.45f * pulse, 3.20f * pulse, 5.40f * pulse, 13.0f);
+            } else {
+                const Vec3 center = (s.vex.warnLaserFrom + s.vex.warnLaserTo) * 0.5f;
+                addLight(center, 1.85f * pulse, 4.40f * pulse, 6.40f * pulse, 16.0f);
+                addLight(s.vex.warnLaserTo + Vec3{0.0f, 0.35f, 0.0f}, 2.65f * pulse, 4.10f * pulse, 6.80f * pulse,
+                         15.0f);
+            }
+        } else {
+            const float pulse = 0.75f + 0.25f * std::sin(t * 24.0f);
+            const Vec3 center = (s.vex.warnLaserFrom + s.vex.warnLaserTo) * 0.5f;
+            addLight(center, 3.6f * pulse, 0.32f * pulse, 0.14f * pulse, 10.0f);
+        }
     }
 }
 

@@ -511,7 +511,7 @@ automatic      = false
 fire_modes     = ["semi"]
 
 [revolver]
-name = ".357 Revolver"
+name = "Colt Python"
 
 damage            = 74
 head_factor        = 2.7

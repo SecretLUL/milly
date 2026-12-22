@@ -24,7 +24,7 @@ public:
     ~CoopClient() { disconnect(); }
 
     bool connect(const std::string& address, std::uint16_t port, const std::string& name, const Loadout& loadout,
-                 const std::string& ticket = {}, bool wantPvp1v1 = false);
+                 const std::string& ticket = {}, bool wantPvp1v1 = false, bool wantFortress = false);
     void disconnect();
 
     void sendLoadout(const Loadout& loadout);
@@ -33,6 +33,7 @@ public:
     void setAppearance(const NetAppearance& appearance);
     void setReady(bool ready);
     void sendHardcore(bool hardcore);
+    void sendFortress(bool fortress);
     void sendMirrorRandom(bool mirrorRandom);
     void voteRematch();
     void startRound();
@@ -73,6 +74,7 @@ public:
     int pingMs() const { return net_.pingMs(); }
     bool isReady() const { return ready_; }
     bool isHardcore() const { return hardcore_; }
+    bool isFortress() const { return fortress_; }
     bool isPvp1v1() const { return isPvp1v1_; }
     bool isMirrorRandom() const { return mirrorRandom_; }
     std::uint8_t rematchVotesMask() const { return lobby_.rematchVotesMask; }
@@ -123,6 +125,8 @@ private:
     bool isSolo_ = false;
     bool isPvp1v1_ = false;
     bool wantPvp1v1_ = false;
+    bool fortress_ = false;
+    bool wantFortress_ = false;
     bool mirrorRandom_ = false;
     bool withAccount_ = false;
     bool isRoomPrivate_ = false;
@@ -162,6 +166,8 @@ private:
     PacketSnapshot lastSnap_;
     PacketFieldKsWorld lastFieldKs_;
     PacketOverdriveWorld lastOverdrive_;
+    PacketBaseWorld lastBaseWorld_;
+    PacketEnemyBatch lastEnemyBatch_;
     std::vector<Event> pendingNetEvents_;
     std::vector<ProgressEvent> pendingNetProgress_;
 };

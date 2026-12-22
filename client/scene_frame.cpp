@@ -9,6 +9,7 @@
 #include "client/industrial_world.h"
 #include "client/killhouse_world.h"
 #include "client/scene_extras.h"
+#include "client/scene_fortress.h"
 #include "client/scene_frame_internal.h"
 #include "client/weapon_model.h"
 #include "core/figures.h"
@@ -578,8 +579,9 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
 
     // --- Map ----------------------------------------------------------------
     std::vector<Instance> backdropNoShadow;
-    if (world.scene() == Scene::Waves) {
-        addIndustrialWorld(world.blocks(), frame.world, backdropNoShadow);
+    if (isWaveScene(world.scene())) {
+        const bool isFortress = world.scene() == Scene::Fortress;
+        addIndustrialWorld(world.blocks(), frame.world, backdropNoShadow, isFortress);
         addHallDust(frame.soft, frame.effects.thermal);
     } else if (world.scene() == Scene::Pvp1v1) {
         addKillhouseWorld(world.blocks(), frame.world, backdropNoShadow);
@@ -883,51 +885,41 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         } else if (soldier.corpse) {
             const float fade = corpseFade(soldier.corpseAge);
             if (fade >= 1.0f) continue;
+            // Render lying corpses without shadow-map overhead and omit the 100-box enemy weapon mesh
+            // so large battlefields stay smooth at 165+ FPS.
             for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
                 const BodyPartKind kind = PART_ORDER[t];
-                if (kind == BodyPartKind::Weapon) {
-                    if (!soldier.dummy) {
-                        drawEnemyWeapon(frame.world, world.values(), soldier.type, soldier.parts[static_cast<std::size_t>(t)], fade,
-                                        0.0f, 0.0f, soldier.tankIntact, false, sceneGameTime, nullptr);
-                    }
-                    continue;
-                }
+                if (kind == BodyPartKind::Weapon) continue;
                 if (noHelmet && kind == BodyPartKind::Helmet) continue;
                 if (soldier.type == EnemyType::K9) {
                     const unsigned int c9 = blendColor(color(kind), 0x101215, fade * 0.65f);
-                    frame.world.push_back(makeInstance(soldier.parts[static_cast<std::size_t>(t)], c9,
+                    vfxNoShadow.push_back(makeInstance(soldier.parts[static_cast<std::size_t>(t)], c9,
                                                        InstanceKind::Normal, Shape::Bevel));
                     continue;
                 }
-                addEnemyPart(frame.world, soldier.parts[static_cast<std::size_t>(t)], kind, soldier.type, soldier.dummy,
+                addEnemyPart(vfxNoShadow, soldier.parts[static_cast<std::size_t>(t)], kind, soldier.type, soldier.dummy,
                              soldier.armored, soldier.helmet, color(kind), 0.0f, false, fade, sceneGameTimeF);
             }
         }
     }
-    // Corpses whose enemy slot was already freed (M5a): lie for up to 30 s after death and then fade out smoothly.
+    // Corpses whose enemy slot was already freed (M5a): lie flat without shadow-map pass or weapon sub-meshes.
     for (const Corpse& b : s.corpses) {
         const float fade = corpseFade(b.age);
         if (fade >= 1.0f) continue;
         for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
             const BodyPartKind kind = PART_ORDER[t];
-            if (kind == BodyPartKind::Weapon) {
-                if (b.type != EnemyType::K9) {
-                    drawEnemyWeapon(frame.world, world.values(), b.type, b.parts[static_cast<std::size_t>(t)], fade,
-                                    sceneGameTimeF);
-                }
-                continue;
-            }
+            if (kind == BodyPartKind::Weapon) continue;
             if (kind == BodyPartKind::Helmet && ((isHeavyArmored(b.type) && !b.helmet) || b.type == EnemyType::K9)) {
                 continue;
             }
             const unsigned int col = enemyColor(b.type, kind);
             if (b.type == EnemyType::K9) {
                 const unsigned int c9 = blendColor(col, 0x101215, fade * 0.65f);
-                frame.world.push_back(makeInstance(b.parts[static_cast<std::size_t>(t)], c9,
+                vfxNoShadow.push_back(makeInstance(b.parts[static_cast<std::size_t>(t)], c9,
                                                    InstanceKind::Normal, Shape::Bevel));
                 continue;
             }
-            addEnemyPart(frame.world, b.parts[static_cast<std::size_t>(t)], kind, b.type, false, false, b.helmet, col, 0.0f, false,
+            addEnemyPart(vfxNoShadow, b.parts[static_cast<std::size_t>(t)], kind, b.type, false, false, b.helmet, col, 0.0f, false,
                          fade, sceneGameTimeF);
         }
     }
@@ -1346,6 +1338,8 @@ void buildGame(const World& world, const WorldState& state, const Settings& sett
         appendSceneCoop(world, s, c, sceneGameTime, frame, vfxNoShadow, hiddenTeammate);
         // Foundation 29.11.2026: new field equipment & killstreaks (dispatcher in scene_field_ks.cpp)
         appendSceneFieldKs(world, s, c, sceneGameTime, frame, vfxNoShadow);
+        // v4.0 Operation Fortress: rising steel sector gates, sparks, price beacons & 23 build pad mounts
+        drawFortressWorld(world, s, c, sceneGameTime, frame, vfxNoShadow);
     }
 
     // --- Horizon backdrop (M5b, Step 8): at end of world list, no shadow ---

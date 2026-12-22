@@ -4,12 +4,21 @@
 #include <doctest/doctest.h>
 
 #include "helpers.h"
+#include "client/coop_client.h"
+#include "core/coop_server.h"
 #include "core/net.h"
+#include "core/world.h"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <memory>
+#include <thread>
+
+namespace milly {
+void notifyUpdateRequired(bool) {}
+} // namespace milly
 
 using namespace milly;
 using namespace test_helpers;
@@ -98,7 +107,8 @@ TEST_CASE("Overdrive M2 Vote Cadence & Solo Instant Choice (W6 no vote, W7 vote,
     REQUIRE(g.state().waves.phase == WavePhase::Break);
     CHECK(g.state().overdrive.evacVoteActive);
     CHECK(g.state().overdrive.evacVoteRemaining == doctest::Approx(values->overdrive.voteDuration));
-    CHECK(g.state().waves.remaining == doctest::Approx(values->overdrive.voteDuration));
+    CHECK(g.state().waves.remaining ==
+          doctest::Approx(std::max(values->overdrive.voteDuration, values->fortress.tacticalBreakSec)));
     CHECK(findEvent(g, EventKind::OverdriveVoteStart));
 
     // Solo pressing [F6] (Choice 2) engages Overdrive immediately on that tick.
@@ -400,4 +410,99 @@ TEST_CASE("Overdrive M2 Evacuation: hold/pause/resume, downed exclusion, endless
         CHECK(coop.state().soldiers[static_cast<std::size_t>(coopRusher)].figure.pos.x == doctest::Approx(ceEnd.x));
         CHECK(coop.state().soldiers[static_cast<std::size_t>(coopRusher)].figure.pos.z == doctest::Approx(ceEnd.z));
     }
+}
+
+TEST_CASE("Overdrive M2: CoopClient publishes WavePhase::End, evacSucceeded, and EvacSuccess to World") {
+    auto values = std::make_shared<Values>(*fastOverdriveTestValues());
+    values->waves.spawnInterval = 120.0f;
+    CoopServer server(values, false);
+    constexpr std::uint16_t TEST_PORT = 27988;
+    std::string err;
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &err), err);
+
+    CoopClient client;
+    REQUIRE(client.connect("127.0.0.1", TEST_PORT, "SoloEvac", Loadout{}));
+
+    double simTime = 0.0;
+    auto pump = [&](World* world, int steps) {
+        for (int i = 0; i < steps; ++i) {
+            server.step();
+            simTime += TICK_DURATION;
+            client.updateNetwork(world, simTime);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+
+    for (int i = 0; i < 120 && client.phase() != CoopClient::Phase::Lobby; ++i) {
+        pump(nullptr, 1);
+    }
+    REQUIRE(client.phase() == CoopClient::Phase::Lobby);
+
+    client.startRound();
+    for (int i = 0; i < 120 && client.phase() != CoopClient::Phase::InGame; ++i) {
+        pump(nullptr, 1);
+    }
+    REQUIRE(client.phase() == CoopClient::Phase::InGame);
+    REQUIRE(server.game() != nullptr);
+
+    World world(Scene::Waves, client.roundSeed(), values, Loadout{});
+    world.game()->enableCoop(true);
+    for (int i = 0; i < 60 && !client.applyFirstSnapshotImmediately(world); ++i) {
+        pump(&world, 1);
+    }
+    REQUIRE(world.state().game.waves.phase != WavePhase::End);
+
+    // Start Evacuation on the server with player inside the zone and 0.04 s left.
+    Game* srvGame = const_cast<Game*>(server.game());
+    srvGame->sandboxStartEvac();
+    const Vec3 zone = srvGame->state().overdrive.evacZonePos;
+    srvGame->teleportCoopPlayer(0, zone, 0.0f);
+    srvGame->mutableState().overdrive.evacRemaining = 0.04f;
+
+    bool sawEvacSuccessEvent = false;
+    bool sawEvacProgress = false;
+    for (int i = 0; i < 120; ++i) {
+        server.step();
+        simTime += TICK_DURATION;
+        client.updateNetwork(&world, simTime);
+        client.stepInGame(world, Input{});
+        for (const Event& ev : world.events()) {
+            if (ev.kind == EventKind::EvacSuccess) sawEvacSuccessEvent = true;
+        }
+        for (const ProgressEvent& pe : world.game()->progressEvents()) {
+            if (pe.kind == ProgressEvent::Kind::Evacuation) sawEvacProgress = true;
+        }
+        if (world.state().game.waves.phase == WavePhase::End && world.state().game.overdrive.evacSucceeded &&
+            sawEvacSuccessEvent && sawEvacProgress) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    // Previously, CoopClient::stepInGame returned early on evacFrozen before calling world.finishCoopClientStep(),
+    // leaving world.state().game.waves.phase stuck at Combat (results screen never opened, EvacSuccess dropped).
+    CHECK(world.state().game.waves.phase == WavePhase::End);
+    CHECK(world.state().game.overdrive.evacSucceeded);
+    CHECK_FALSE(world.state().game.overdrive.evacActive);
+    CHECK(sawEvacSuccessEvent);
+    CHECK(sawEvacProgress);
+
+    // While frozen after Evacuation victory, movement/fire inputs must not move the player or re-emit old events.
+    const Vec3 frozenPos = world.state().game.player.pos;
+    const int frozenAmmo = world.state().game.weapon.ammo;
+    for (int i = 0; i < 30; ++i) {
+        server.step();
+        simTime += TICK_DURATION;
+        client.updateNetwork(&world, simTime);
+        client.stepInGame(world, Input{BTN_FORWARD | BTN_FIRE, 0.0f, 0.0f});
+        CHECK(world.events().empty());
+        CHECK(world.game()->progressEvents().empty());
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(world.state().game.player.pos.x == doctest::Approx(frozenPos.x));
+    CHECK(world.state().game.player.pos.z == doctest::Approx(frozenPos.z));
+    CHECK(world.state().game.weapon.ammo == frozenAmmo);
+
+    client.disconnect();
+    server.stop();
 }

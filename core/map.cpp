@@ -52,7 +52,8 @@ Map buildEmptyMap() {
 
 Map buildMap(const std::string& scene) {
     if (scene == "range") return buildShootingRange();
-    if (scene == "waves") return buildIndustrialMap();
+    if (scene == "waves") return buildIndustrialMap(false);
+    if (scene == "fortress") return buildIndustrialMap(true);
     if (scene == "pvp1v1" || scene == "killhouse") return buildKillhouseMap();
     return buildTestMap();
 }

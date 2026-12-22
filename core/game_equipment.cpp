@@ -66,7 +66,8 @@ void Game::setTacticalGrenade(int type) {
 void Game::handleEquipment(const Input& in) {
     PlayerState& p = s_.player;
     WeaponState& ws = s_.weapon;
-    p.throwRatio = std::max(p.throwRatio - DT / 0.35f, 0.0f);
+    const float throwAnimDur = std::max(0.35f * perk_.throwTimeFactor, 0.08f);
+    p.throwRatio = std::max(p.throwRatio - DT / throwAnimDur, 0.0f);
     p_.equipmentCooldown = std::max(p_.equipmentCooldown - DT, 0.0f);
     p_.doubleGTimer = std::max(p_.doubleGTimer - DT, 0.0f);
     const bool free = !p.dead && !p.downed && !p.bledOut && !p.mantling && p.revivingRatio <= 0.0f;
@@ -283,7 +284,7 @@ void Game::handleEquipment(const Input& in) {
 
                     if (!infGrenades) --p.fragGrenades;
                     p.throwRatio = 0.8f;
-                    p_.equipmentCooldown = 0.30f;
+                    p_.equipmentCooldown = std::max(0.30f * perk_.throwTimeFactor, 0.08f);
                     ws.reloading = false;
                     ws.reloadRatio = 0.0f;
                     emit(EventKind::ClaymorePlace, cm.pos);
@@ -337,7 +338,7 @@ void Game::throwGrenade(int type, float cooked) {
         g.owner = static_cast<std::int8_t>(activePlayer_);
         s_.grenades.push_back(g);
         s_.player.throwRatio = 1.0f;
-        p_.equipmentCooldown = 0.25f;
+        p_.equipmentCooldown = std::max(0.25f * perk_.throwTimeFactor, 0.08f);
         emit(EventKind::ThrowingKnifeThrow, eye());
         return;
     }
@@ -350,7 +351,7 @@ void Game::throwGrenade(int type, float cooked) {
     g.owner = static_cast<std::int8_t>(activePlayer_);
     s_.grenades.push_back(g);
     s_.player.throwRatio = 1.0f;
-    p_.equipmentCooldown = 0.35f;
+    p_.equipmentCooldown = std::max(0.35f * perk_.throwTimeFactor, 0.08f);
     emit(EventKind::GrenadeThrow, eye());
 }
 
@@ -1803,6 +1804,10 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
         return true;
     };
 
+    const bool playerExplosive =
+        !spareEnemies && (source_.kind == KillSource::Grenade || source_.kind == KillSource::Weapon);
+    const float targetDamage = playerExplosive ? (damage * perk_.explosiveDamageFactor) : damage;
+
     const int killsBefore = s_.hud.kills;
     bool enemyHit = false;
     explosionDirect_ = directHit && source_.kind == KillSource::Weapon;
@@ -1839,7 +1844,7 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
             s_.soldiers[i].shieldOpen = std::max(s_.soldiers[i].shieldOpen, 0.85f);
         }
         const float mult = (isArmored ? damageArmored : damageUnarmored) * typeFactor;
-        damageSoldier(i, damage * frac * mult, static_cast<int>(BodyPartKind::Chest), center,
+        damageSoldier(i, targetDamage * frac * mult, static_cast<int>(BodyPartKind::Chest), center,
                       normalized(center - pos) * (1.5f * BULLET_IMPULSE), HitKind::Explosion,
                       (isArmored && mult > 1.05f) || (s_.soldiers[i].type == EnemyType::Shieldbearer && typeFactor < 0.99f));
         if (burnDuration > 0.0f && burnDamage > 0.0f && s_.soldiers[i].alive) {
@@ -1856,7 +1861,7 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
             float a = 0.0f;
             if (hits(center, &a)) {
                 const std::size_t before = s_.sentries.size();
-                damageSentry(si, damage * a * damageArmored, center, normalized(center - pos));
+                damageSentry(si, targetDamage * a * damageArmored, center, normalized(center - pos));
                 if (s_.sentries.size() < before) continue;
             }
             ++si;
@@ -1912,10 +1917,10 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
                     float a = 0.0f;
                     if (hits(center, &a)) {
                         if (pvpActive_) {
-                            damagePvpOpponent(p, damage * a, pos, center, static_cast<int>(BodyPartKind::Chest),
+                            damagePvpOpponent(p, targetDamage * a, pos, center, static_cast<int>(BodyPartKind::Chest),
                                               HitKind::Explosion, false);
                         } else {
-                            damageTeammateFriendlyFire(p, damage * a, pos, center, false);
+                            damageTeammateFriendlyFire(p, targetDamage * a, pos, center, false);
                         }
                     }
                 }

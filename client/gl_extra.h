@@ -40,12 +40,13 @@ void blitToWindow(unsigned int srcFbo, int width, int height, int windowWidth, i
 // so multithreaded OpenGL drivers do not stall on prior GPU jobs across multiple uploads per frame.
 void uploadBufferOrphaned(unsigned int vboId, int capacityBytes, const void* data, int dataBytes);
 
-// Limits the number of queued frames via OpenGL fences (max 2 frames in flight).
+// Limits the number of queued frames via OpenGL fences (max 1 frame in flight for low-latency smooth pacing).
 struct GpuFrameFence {
-    void* fences[3] = {nullptr, nullptr, nullptr};
+    void* fences[2] = {nullptr, nullptr};
     int slot = 0;
 };
 void markAndLimitGpuFrame(GpuFrameFence& fence);
+void flushGpuCommands();
 void destroyGpuFrameFence(GpuFrameFence& fence);
 
 // Shadow map: depth-only target, no color, with white border (outside = unshadowed).

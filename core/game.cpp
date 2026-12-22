@@ -26,7 +26,8 @@ Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, Bu
     : Game(std::move(map), std::move(values), seed, loadoutWith(build)) {}
 
 Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, const Loadout& loadout)
-    : map_(std::move(map)), values_(std::move(values)), loadout_(loadout), rng_(seed), pvpSeed_(seed) {
+    : map_(std::move(map)), values_(std::move(values)), loadout_(loadout), rng_(seed), pvpSeed_(seed),
+      fortressSeed_(seed) {
     sanitize(loadout_, *values_);
     computeWeapons();
     physics_.buildMap(map_.blocks);
@@ -50,7 +51,10 @@ Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, co
     s_.soldiers.resize(static_cast<std::size_t>(count));
     for (std::size_t i = 0; i < soldiers_.size(); ++i) placeSoldier(i, true);
     // Wave mode (M3): navigation paths, cover, barrels, equipment, prep time.
-    if (map_.waves) prepareWaves();
+    if (map_.waves) {
+        prepareWaves();
+        if (map_.fortress) initFortressSectors();
+    }
 }
 
 // Can the player shoot and aim? Not while mantling, wielding a knife,
@@ -117,6 +121,7 @@ void Game::computeWeapons() {
         w.reloadEmpty *= perk_.reloadFactor;
         w.sprintToFire *= perk_.sprintToFireFactor;
     }
+    if (map_.fortress) applyOverclockToWeapons();
     weapon_ = weapons_[static_cast<std::size_t>(s_.activeWeapon)];
 }
 
@@ -401,7 +406,12 @@ void Game::step(const Input& input) {
     sounds_.clear();
     ++simTick_;
 
-    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+    if (map_.waves && s_.waves.phase == WavePhase::End) {
+        // On solo player death, still tick down restartRemaining so the 0.7 s death camera collapse
+        // completes and the Results screen opens cleanly; freeze all other gameplay simulation.
+        if (s_.player.dead && s_.player.restartRemaining > 0.0f) {
+            s_.player.restartRemaining = std::max(s_.player.restartRemaining - DT, 0.0f);
+        }
         return;
     }
 
@@ -414,7 +424,8 @@ void Game::step(const Input& input) {
 
     movePlayer(input);
     handleWaveRisk(input, 0);
-    handleOverdriveInput(input, 0);
+    if (!map_.fortress) handleOverdriveInput(input, 0);
+    if (map_.fortress) handleFortressInput(input, 0);
     updateInteractHint();
     if ((input.buttons & BTN_PLATE) == 0) p_.ePlateLock = false;
     Input inEquip = input;
@@ -437,10 +448,10 @@ void Game::step(const Input& input) {
     handleStim(input);
     handleKillstreaks(inEvents);
     handlePing(input);
-    updateOverdrivePlayerTick();
+    if (!map_.fortress) updateOverdrivePlayerTick();
     updatePlayerBuffs();
-    ksJuggernautPlayerTick();  // Skeleton 29.11.2026, group "juggernaut"
-    if (!ksJuggernautWeapon(input) && !handleOverdriveTempWeapon(input)) {
+    if (!map_.fortress) ksJuggernautPlayerTick();  // Skeleton 29.11.2026, group "juggernaut"
+    if ((map_.fortress || !ksJuggernautWeapon(input)) && (map_.fortress || !handleOverdriveTempWeapon(input))) {
         switchWeapon(input);
         handleWeapon(input);
         if (p_.rouletteSwapPending) {
@@ -466,15 +477,25 @@ void Game::step(const Input& input) {
         // Skeleton 29.11.2026: world ticks for new field equipment & killstreaks (before moveMortars so
         // their kills in the same tick still count for loot).
         fieldNewWorldTick();
-        ksAirstrikeWorldTick();
-        ksTurretWorldTick();
+        if (!map_.fortress) {
+            ksAirstrikeWorldTick();
+            ksTurretWorldTick();
+        }
         ksK9WorldTick();
-        moveMortar();
+        if (!map_.fortress) moveMortar();
         manageWaves();
-        if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
+        if (s_.waves.phase != WavePhase::End) {
             updateMiniObjective();
             moveEnemies();
-            moveSentries();
+            if (s_.waves.phase != WavePhase::End) moveSentries();
+        }
+        if (map_.fortress) {
+            if (s_.waves.phase != WavePhase::End) {
+                updateFortressWorldTick();
+            } else {
+                s_.fortress.breakReadyMask = 0;
+                fortressPrevPhase_ = WavePhase::End;
+            }
         }
     } else {
         moveSoldiers();
@@ -676,7 +697,8 @@ void Game::movePlayer(const Input& in) {
 
     // --- Slide: crouch out of a sprint ---
     const float slideFactor =
-        p.knifeEquipped ? values_->knife.equippedSlideFactor : weapon_.slideSpeedFactor;
+        (p.knifeEquipped ? values_->knife.equippedSlideFactor : weapon_.slideSpeedFactor) *
+        std::max(perk_.slideSpeedFactor, 0.5f);
     if (empShock && p.sliding) {
         p.sliding = false;
         p_.slideTime = 0.0f;
@@ -738,11 +760,14 @@ void Game::movePlayer(const Input& in) {
     if (!p.sliding) {
         float target = w.walkSpeed;
         if (crouched) target = w.crouchSpeed;
-        else if (wantsSprint) target = w.sprintSpeed;
+        else if (wantsSprint) target = w.sprintSpeed * std::max(perk_.sprintSpeedFactor, 0.5f);
         const bool customZoomMode = p.mortarAiming || p.ksJuggernaut.suitActive ||
                                     p.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
-        const float aimSpeed = customZoomMode ? 0.88f
-                                              : std::clamp(w.adsSpeedFactor * weapon_.adsMoveSpeedFactor, 0.25f, 1.05f);
+        const float aimSpeed =
+            customZoomMode
+                ? 0.88f
+                : std::clamp(w.adsSpeedFactor * weapon_.adsMoveSpeedFactor * std::max(perk_.adsMoveSpeedFactor, 0.5f),
+                             0.25f, 1.35f);
         float weaponSpeed = weapon_.moveSpeedFactor;
         if (p.knifeEquipped) {
             float knifeBuffSpeed = 1.0f;
@@ -924,6 +949,28 @@ void Game::damagePlayer(float damage, Vec3 fromPos) {
 
     const float armorBefore = p.armor + (p.ksJuggernaut.suitActive ? p.ksJuggernaut.armor : 0.0f);
     const float hpBefore = p.health;
+    // v4.0 Flak Jacket perk: reduce incoming explosive damage (grenades, Bombers, barrels, VEX rockets, etc.).
+    if (perk_.explosiveResistFactor < 0.999f) {
+        switch (playerDamage_.cause) {
+        case DownedCause::EnemyGrenade:
+        case DownedCause::EnemyBomber:
+        case DownedCause::EnemyPyroTank:
+        case DownedCause::VexRocket:
+        case DownedCause::VexShockwave:
+        case DownedCause::Barrel:
+        case DownedCause::SelfGrenade:
+        case DownedCause::SelfC4:
+        case DownedCause::SelfClaymore:
+        case DownedCause::SelfLauncher:
+        case DownedCause::SelfRocket:
+        case DownedCause::SelfMortar:
+        case DownedCause::ArtilleryPanic:
+            damage *= std::clamp(perk_.explosiveResistFactor, 0.1f, 1.0f);
+            break;
+        default:
+            break;
+        }
+    }
     // Skeleton 29.11.2026 (group "juggernaut"): suit & bonus armor absorb first.
     const float rawBeforeSuit = damage;
     damage = ksJuggernautDamage(damage);
@@ -1526,6 +1573,45 @@ std::uint64_t Game::checksum() const {
         ow.player = p.overdrive;
         const auto odBytes = packOverdriveWorld(ow);
         bytes(odBytes.data(), odBytes.size());
+    }
+    if (map_.waves && (!s_.fortress.empty() || hasFortressPlayer(p.fortress))) {
+        integer(p.fortress.cash);
+        for (std::uint8_t oc : p.fortress.overclock) integer(static_cast<int>(oc));
+        integer(static_cast<int>(p.fortress.k9PackLevel));
+        integer(p.fortress.loadoutDropPending ? 1 : 0);
+        integer(p.fortress.breakReady ? 1 : 0);
+        integer(s_.fortress.fortificationOnline ? 1 : 0);
+        integer(s_.fortress.overchargeActive ? 1 : 0);
+        integer(s_.fortress.overchargeNextWave ? 1 : 0);
+        integer(static_cast<int>(s_.fortress.sectorUnlockedMask));
+        integer(static_cast<int>(s_.fortress.sectorLostMask));
+        integer(static_cast<int>(s_.fortress.sectorUnlockTokens));
+        integer(static_cast<int>(s_.fortress.breakReadyMask));
+        num(s_.fortress.mainBaseHp);
+        integer(s_.fortress.mainBaseDamagedWave ? 1 : 0);
+        for (float bhp : s_.fortress.baseHp) num(bhp);
+        integer(static_cast<int>(s_.fortress.baseDamagedWaveMask));
+        integer(s_.fortress.baseDestroyed ? 1 : 0);
+        integer(static_cast<int>(s_.fortress.destroyedBaseSector));
+        integer(static_cast<int>(s_.fortress.activeRouteMask));
+        integer(static_cast<int>(s_.fortress.nextWaveRouteMask));
+        integer(static_cast<int>(s_.fortress.nextWaveEnemyCount));
+        integer(static_cast<int>(s_.fortress.nextWaveBomberCount));
+        integer(static_cast<int>(s_.fortress.nextWaveBossCount));
+        integer(s_.fortress.nextWaveVex ? 1 : 0);
+        integer(s_.fortress.victoryReached ? 1 : 0);
+        integer(s_.fortress.victoryChoiceActive ? 1 : 0);
+        integer(s_.fortress.endlessMode ? 1 : 0);
+        for (const FortressPadState& pad : s_.fortress.pads) {
+            if (!pad.active() && pad.rebuildCooldown <= 0.0f) continue;
+            integer(static_cast<int>(pad.padId));
+            integer(static_cast<int>(pad.kind));
+            integer(static_cast<int>(pad.tier));
+            integer(static_cast<int>(pad.branch));
+            integer(static_cast<int>(pad.priority));
+            num(pad.hp);
+            integer(static_cast<int>(pad.kills));
+        }
     }
     const std::uint64_t nav = nav_.checksum();
     bytes(&nav, sizeof nav);

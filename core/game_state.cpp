@@ -45,6 +45,12 @@ const char* medalName(Medal m) {
     case Medal::DuelChampion: return "Duel Champion";
     case Medal::ClownSurvivor: return "Clown Survivor";
     case Medal::DoubleChaos: return "Double Chaos";
+    case Medal::FortressArchitect: return "Fortress Architect";
+    case Medal::SectorBreacher: return "Sector Breacher";
+    case Medal::HeavyOrdnance: return "Heavy Ordnance";
+    case Medal::IronBastion: return "Iron Bastion";
+    case Medal::BrrrtOperator: return "BRRRT Operator";
+    case Medal::PackAlpha: return "Pack Alpha";
     }
     return "?";
 }
@@ -90,6 +96,12 @@ const char* medalId(Medal m) {
     case Medal::DuelChampion: return "duel_champion";
     case Medal::ClownSurvivor: return "clown_survivor";
     case Medal::DoubleChaos: return "double_chaos";
+    case Medal::FortressArchitect: return "fortress_architect";
+    case Medal::SectorBreacher: return "sector_breacher";
+    case Medal::HeavyOrdnance: return "heavy_ordnance";
+    case Medal::IronBastion: return "iron_bastion";
+    case Medal::BrrrtOperator: return "brrrt_operator";
+    case Medal::PackAlpha: return "pack_alpha";
     }
     return "?";
 }
@@ -162,6 +174,8 @@ MedalTier medalTier(Medal m) {
     case Medal::LastBreath:
     case Medal::OverdriveVeteran:
     case Medal::DoubleChaos:
+    case Medal::HeavyOrdnance:
+    case Medal::IronBastion:
         return MedalTier::Gold;
     case Medal::Longshot:
     case Medal::Wallbang:
@@ -180,6 +194,9 @@ MedalTier medalTier(Medal m) {
     case Medal::GuardianAngel:
     case Medal::Extracted:
     case Medal::Crowned:
+    case Medal::FortressArchitect:
+    case Medal::SectorBreacher:
+    case Medal::BrrrtOperator:
         return MedalTier::Silver;
     default:
         return MedalTier::Bronze;
@@ -303,6 +320,18 @@ std::vector<RoundAward> computeRoundAwards(const std::vector<RoundAwardPlayer>& 
         RoundAwardKind::ChaosMagnet,
         [](const RoundAwardPlayer& p) { return p.mysteryCrates; },
         [](const RoundAwardPlayer& p) { return p.kills; }, 1);
+    addBest(
+        RoundAwardKind::MasterEngineer,
+        [](const RoundAwardPlayer& p) { return p.fortressStructuresBuilt; },
+        [](const RoundAwardPlayer& p) { return p.fortressKills; }, 2);
+    addBest(
+        RoundAwardKind::FortressDefender,
+        [](const RoundAwardPlayer& p) { return p.fortressKills; },
+        [](const RoundAwardPlayer& p) { return p.fortressStructuresBuilt; }, 5);
+    addBest(
+        RoundAwardKind::HeavyGunner,
+        [](const RoundAwardPlayer& p) { return p.heavyCannonKills; },
+        [](const RoundAwardPlayer& p) { return p.fortressKills; }, 3);
     addBest(
         RoundAwardKind::Headhunter,
         [](const RoundAwardPlayer& p) { return p.headshots; },
@@ -502,12 +531,28 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
     }
     if (a.hud.numbers.size() == b.hud.numbers.size()) {
         for (std::size_t i = 0; i < s.hud.numbers.size(); ++i) {
-            s.hud.numbers[i].age = lerp(a.hud.numbers[i].age, b.hud.numbers[i].age, t);
+            if (b.hud.numbers[i].age >= a.hud.numbers[i].age) {
+                s.hud.numbers[i].age = lerp(a.hud.numbers[i].age, b.hud.numbers[i].age, t);
+            }
         }
     }
     if (a.grenades.size() == b.grenades.size()) {
         for (std::size_t i = 0; i < s.grenades.size(); ++i) {
             s.grenades[i].pos = lerp(a.grenades[i].pos, b.grenades[i].pos, t);
+        }
+    }
+    if (a.tracers.size() == b.tracers.size()) {
+        for (std::size_t i = 0; i < s.tracers.size(); ++i) {
+            if (b.tracers[i].age >= a.tracers[i].age) {
+                s.tracers[i].age = lerp(a.tracers[i].age, b.tracers[i].age, t);
+            }
+        }
+    }
+    if (a.loot.size() == b.loot.size()) {
+        for (std::size_t i = 0; i < s.loot.size(); ++i) {
+            if (b.loot[i].age >= a.loot[i].age) {
+                s.loot[i].age = lerp(a.loot[i].age, b.loot[i].age, t);
+            }
         }
     }
     if (a.explosions.size() == b.explosions.size()) {
@@ -677,6 +722,39 @@ GameState lerp(const GameState& a, const GameState& b, float t) {
     if (b.player.overdrive.aggroMagnetRemaining <= a.player.overdrive.aggroMagnetRemaining) {
         s.player.overdrive.aggroMagnetRemaining =
             lerp(a.player.overdrive.aggroMagnetRemaining, b.player.overdrive.aggroMagnetRemaining, t);
+    }
+    // Smooth wave clock & Fortress turrets/bases between 60 Hz ticks so high-refresh monitors (144-330 Hz)
+    // never show 60 Hz stair-stepping on enemy motion clocks or turret barrels.
+    if (b.waves.time >= a.waves.time) {
+        s.waves.time = lerp(a.waves.time, b.waves.time, t);
+    }
+    if (a.waves.phase == b.waves.phase && b.waves.remaining <= a.waves.remaining) {
+        s.waves.remaining = lerp(a.waves.remaining, b.waves.remaining, t);
+    }
+    if (b.waves.sinceWaveStart >= a.waves.sinceWaveStart) {
+        s.waves.sinceWaveStart = lerp(a.waves.sinceWaveStart, b.waves.sinceWaveStart, t);
+    }
+    if (a.fortress.mainBaseHpMax > 0.0f && b.fortress.mainBaseHpMax > 0.0f) {
+        s.fortress.mainBaseHp = lerp(a.fortress.mainBaseHp, b.fortress.mainBaseHp, t);
+    }
+    for (int i = 0; i < FORTRESS_SECTOR_COUNT; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        if (a.fortress.baseHpMax[idx] > 0.0f && b.fortress.baseHpMax[idx] > 0.0f) {
+            s.fortress.baseHp[idx] = lerp(a.fortress.baseHp[idx], b.fortress.baseHp[idx], t);
+        }
+    }
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        const FortressPadState& pa = a.fortress.pads[idx];
+        const FortressPadState& pb = b.fortress.pads[idx];
+        FortressPadState& ps = s.fortress.pads[idx];
+        if (pa.active() && pb.active() && pa.kind == pb.kind) {
+            ps.yaw = pa.yaw + angleDiff(pa.yaw, pb.yaw) * t;
+            ps.pitch = lerp(pa.pitch, pb.pitch, t);
+            ps.hp = lerp(pa.hp, pb.hp, t);
+        } else if (!pa.active() && !pb.active() && pb.rebuildCooldown <= pa.rebuildCooldown) {
+            ps.rebuildCooldown = lerp(pa.rebuildCooldown, pb.rebuildCooldown, t);
+        }
     }
     // Smooth interpolation for active Friendly K9 killstreak dogs (matched by stable id).
     for (FriendlyK9& db : s.fieldKs.k9.dogs) {

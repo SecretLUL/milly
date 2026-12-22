@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "medal_iron_bastion". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path d="M4 3h3v3h3V3h4v3h3V3h3v7c0 5.5-3.4 9.5-8 11-4.6-1.5-8-5.5-8-11V3zm3 7v2c0 3.3 2 5.9 5 7 3-1.1 5-3.7 5-7v-2H7z" fill="#20252c"/>
+<path d="M10.5 11.5h3v4.5h-3v-4.5z" fill="#20252c"/>
+</svg>

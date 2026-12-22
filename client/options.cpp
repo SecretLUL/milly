@@ -70,6 +70,7 @@ const char* helpText() {
            "  --test-workbench-details      open details column in modify view (key 1)\n"
            "  --test-workbench-ui-off       start workbench with UI hidden (key H)\n"
            "  --test-killstreak-select P    expand killstreak picker for slot P (1..3) in loadout\n"
+           "  --test-gear-select P          open loadout picker for slot P (equipment 1-3, perks 4-6, killstreaks 7-9)\n"
            "  --test-workbench-preview T    simulate hover preview for attachment T in selected slot\n"
            "  --test-workbench-random [S]   apply random build (seed S) when opening workbench\n"
            "  --test-weapon-bench           render 8 inspection views (incl. hands) + bench_meta.json (for tools/weapon_check.py)\n"
@@ -132,7 +133,7 @@ const char* helpText() {
            "  --main-menu                           start in main menu\n"
            "  --esc-quits                           Esc quits immediately (for legacy input tests)\n"
            "  --test-image NAME                     open menu and save window screenshot:\n"
-           "                                        main_menu, play, pause, quit_prompt, workbench, loadout,\n"
+           "                                        main_menu, play, play_fortress, play_pvp, play_range, pause, quit_prompt, workbench, loadout,\n"
            "                                        progress, progress_weapons, stats, pause_progress,\n"
            "                                        settings, results, coop, lobby, coop_match, coop_online,\n"
            "                                        flyby, loading, icons\n"
@@ -230,7 +231,7 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             if (!needsValue(v)) return fail("--test-image requires a name (main_menu, pause, quit_prompt).");
             o.testImage = v;
             static const char* const ERLAUBT[] = {
-                "main_menu", "play", "pause", "quit_prompt", "workbench", "loadout",
+                "main_menu", "play", "play_fortress", "play_pvp", "play_range", "pause", "quit_prompt", "workbench", "loadout",
                 "workbench_switcher", "workbench_modify", "workbench_skins", "progress",
                 "settings", "settings_controls", "settings_display", "settings_audio",
                 "settings_hud", "settings_conflict", "settings_defaults", "return_menu",
@@ -245,7 +246,7 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             for (const char* e : ERLAUBT) bekannt = bekannt || o.testImage == e;
             if (!bekannt) {
                 return fail("Unknown test image: " + o.testImage +
-                                 " (allowed: main_menu, play, pause, pause_progress, quit_prompt, workbench, loadout, "
+                                 " (allowed: main_menu, play, play_fortress, play_pvp, play_range, pause, pause_progress, quit_prompt, workbench, loadout, "
                                  "workbench_switcher, workbench_modify, workbench_skins, progress, progress_weapons, "
                                  "settings[_controls|_display|_audio|_hud|_conflict|_defaults], return_menu, "
                                  "results, results_coop, coop, coop_online, lobby, coop_match, flyby, loading, icons, stats, first_run, alt_tab, "
@@ -344,7 +345,12 @@ std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
             if (!needsValue(v)) return fail("--test-killstreak-select requires slot 1, 2, or 3.");
             const int p = std::atoi(v);
             if (p < 1 || p > 3) return fail("--test-killstreak-select: slot 1, 2, or 3.");
-            o.testKillstreakSelect = p - 1;
+            o.testGearSelect = 6 + p - 1; // GEAR_KILLSTREAK in client/menu.h
+        } else if (name == "--test-gear-select") {
+            if (!needsValue(v)) return fail("--test-gear-select requires slot 1 to 9 (equipment 1-3, perks 4-6, killstreaks 7-9).");
+            const int p = std::atoi(v);
+            if (p < 1 || p > 9) return fail("--test-gear-select: slot 1 to 9.");
+            o.testGearSelect = p - 1;
         } else if (name == "--test-workbench-preview") {
             if (!needsValue(v)) return fail("--test-workbench-preview requires an attachment ID (or - for empty).");
             o.testWorkbenchPreview = v;

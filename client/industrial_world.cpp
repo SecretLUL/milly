@@ -326,18 +326,18 @@ void buildPortalGate(std::vector<Instance>& list, bool alongX, float pos, float 
     box(list, pt(to + 0.15f, h + 0.18f, 0.0f), {0.18f, 0.24f, 0.18f}, WARN_YELLOW, InstanceKind::Emissive, Shape::Cylinder);
 }
 
-// Fence crown atop the 3 m perimeter concrete wall (posts, rails, angled barbed-wire arms).
-void buildFenceCrown(std::vector<Instance>& list) {
-    auto segment = [&](bool alongX, float pos, float a0, float a1, float innerSign) {
+// Fence crown atop the 3 m inner perimeter wall (and 3.2 m outer sector walls in Operation Fortress).
+void buildFenceCrown(std::vector<Instance>& list, bool fortress) {
+    auto segment = [&](bool alongX, float pos, float a0, float a1, float innerSign, float y0 = 3.0f) {
         const float len = a1 - a0;
         if (len < 0.5f) return;
-        const float y0 = 3.0f, y1 = 4.15f;
+        const float y1 = y0 + 1.15f;
         auto pt = [&](float a, float y, float perp) -> Vec3 {
             return alongX ? Vec3{a, y, pos + perp} : Vec3{pos + perp, y, a};
         };
         // Top and middle rails + barbed-wire outrigger
         pipeSegment(list, pt(a0, y1, 0.0f), pt(a1, y1, 0.0f), 0.04f, STEEL_LIGHT, InstanceKind::Rust);
-        pipeSegment(list, pt(a0, 3.55f, 0.0f), pt(a1, 3.55f, 0.0f), 0.025f, STEEL_LIGHT, InstanceKind::Rust);
+        pipeSegment(list, pt(a0, y0 + 0.55f, 0.0f), pt(a1, y0 + 0.55f, 0.0f), 0.025f, STEEL_LIGHT, InstanceKind::Rust);
         pipeSegment(list, pt(a0, y1 + 0.32f, innerSign * 0.32f), pt(a1, y1 + 0.32f, innerSign * 0.32f), 0.025f,
                     STEEL_LIGHT, InstanceKind::Normal);
         const int n = std::max(1, static_cast<int>(std::round(len / 4.0f)));
@@ -347,18 +347,166 @@ void buildFenceCrown(std::vector<Instance>& list) {
             pipeSegment(list, pt(a, y1, 0.0f), pt(a, y1 + 0.34f, innerSign * 0.34f), 0.04f, STEEL_DARK, InstanceKind::Rust);
         }
     };
-    // North (z = -45, gate 20..26), inner = +Z
-    segment(true, -45.0f, -60.0f, 19.8f, 1.0f);
+    if (!fortress) {
+        // Classic Wave Mode: closed 120 x 90 m perimeter with only the 4 original enemy airlock openings.
+        segment(true, -45.0f, -60.0f, 19.8f, 1.0f);
+        segment(true, -45.0f, 26.2f, 60.0f, 1.0f);
+        segment(true, 45.0f, -60.0f, -8.2f, -1.0f);
+        segment(true, 45.0f, -1.8f, 60.0f, -1.0f);
+        segment(false, -60.0f, -45.0f, 2.8f, 1.0f);
+        segment(false, -60.0f, 9.2f, 45.0f, 1.0f);
+        segment(false, 60.0f, -45.0f, 15.8f, -1.0f);
+        segment(false, 60.0f, 22.2f, 45.0f, -1.0f);
+        return;
+    }
+    // Inner North (z = -45, openings: SecA gate -12..-6, SecA back 6..8.2, N spawn 20..26), inner = +Z
+    segment(true, -45.0f, -60.0f, -12.2f, 1.0f);
+    segment(true, -45.0f, -5.8f, 5.8f, 1.0f);
+    segment(true, -45.0f, 8.4f, 19.8f, 1.0f);
     segment(true, -45.0f, 26.2f, 60.0f, 1.0f);
-    // South (z = +45, gate -8..-2), inner = -Z
+    // Inner South (z = +45, openings: S spawn -8..-2, SecD gate 12..18, SecD back 46..48.2), inner = -Z
     segment(true, 45.0f, -60.0f, -8.2f, -1.0f);
-    segment(true, 45.0f, -1.8f, 60.0f, -1.0f);
-    // West (x = -60, gate 3..9), inner = +X
-    segment(false, -60.0f, -45.0f, 2.8f, 1.0f);
+    segment(true, 45.0f, -1.8f, 11.8f, -1.0f);
+    segment(true, 45.0f, 18.2f, 45.8f, -1.0f);
+    segment(true, 45.0f, 48.4f, 60.0f, -1.0f);
+    // Inner West (x = -60, openings: SecB back -33..-30.8, SecB gate -23.5..-17.5, W spawn 3..9), inner = +X
+    segment(false, -60.0f, -45.0f, -33.2f, 1.0f);
+    segment(false, -60.0f, -30.6f, -23.7f, 1.0f);
+    segment(false, -60.0f, -17.3f, 2.8f, 1.0f);
     segment(false, -60.0f, 9.2f, 45.0f, 1.0f);
-    // East (x = +60, gate 16..22), inner = -X
-    segment(false, 60.0f, -45.0f, 15.8f, -1.0f);
+    // Inner East (x = +60, openings: SecC gate -24..-18, SecC back -4..-1.8, E spawn 16..22), inner = -X
+    segment(false, 60.0f, -45.0f, -24.2f, -1.0f);
+    segment(false, 60.0f, -17.8f, -4.2f, -1.0f);
+    segment(false, 60.0f, -1.6f, 15.8f, -1.0f);
     segment(false, 60.0f, 22.2f, 45.0f, -1.0f);
+
+    // Outer Sector A – North Bastion perimeter (y0 = 3.2 m)
+    segment(true, -70.0f, -30.0f, 16.0f, 1.0f, 3.2f);
+    segment(false, -30.0f, -70.0f, -45.2f, 1.0f, 3.2f);
+    segment(false, 16.0f, -70.0f, -45.2f, -1.0f, 3.2f);
+    // Outer Sector B – West Command Yard perimeter (y0 = 3.2 m)
+    segment(false, -88.0f, -36.0f, -2.0f, 1.0f, 3.2f);
+    segment(true, -36.0f, -88.0f, -60.2f, 1.0f, 3.2f);
+    segment(true, -2.0f, -88.0f, -60.2f, -1.0f, 3.2f);
+    // Outer Sector C – East Artillery Deck perimeter (y0 = 3.2 m, open at Breach C z = -2..4)
+    segment(true, -38.0f, 60.2f, 90.0f, 1.0f, 3.2f);
+    segment(true, 10.0f, 60.2f, 90.0f, -1.0f, 3.2f);
+    segment(false, 90.0f, -38.0f, -2.2f, -1.0f, 3.2f);
+    segment(false, 90.0f, 4.2f, 10.0f, -1.0f, 3.2f);
+    // Outer Sector D – South Fortress perimeter (y0 = 3.2 m, open at Breach D x = 26..32)
+    segment(false, 4.0f, 45.2f, 75.0f, 1.0f, 3.2f);
+    segment(false, 54.0f, 45.2f, 75.0f, -1.0f, 3.2f);
+    segment(true, 75.0f, 4.0f, 25.8f, -1.0f, 3.2f);
+    segment(true, 75.0f, 32.2f, 54.0f, -1.0f, 3.2f);
+}
+
+// Static steel gantry frame & painted approach markings for an unlockable Operation Fortress sector gate.
+// Leaves the 6 m x 3.2 m doorway clear for the dynamic rising steel gate in scene_fortress.cpp.
+void buildSectorGateFrame(std::vector<Instance>& list, bool alongX, float pos, float from, float to, float yardSign,
+                          unsigned int accentColor) {
+    const float mid = 0.5f * (from + to);
+    const float width = to - from;
+    const float h = 4.35f;
+    auto pt = [&](float a, float y, float perp) -> Vec3 {
+        return alongX ? Vec3{a, y, pos + perp} : Vec3{pos + perp, y, a};
+    };
+    auto sz = [&](float along, float height, float thick) -> Vec3 {
+        return alongX ? Vec3{along, height, thick} : Vec3{thick, height, along};
+    };
+
+    // Heavy steel side columns + overhead box gantry above the 3.2 m rising gate track
+    box(list, pt(from - 0.22f, 0.5f * h, 0.0f), sz(0.42f, h, 0.68f), STEEL_DARK, InstanceKind::Rust, Shape::Bevel);
+    box(list, pt(to + 0.22f, 0.5f * h, 0.0f), sz(0.42f, h, 0.68f), STEEL_DARK, InstanceKind::Rust, Shape::Bevel);
+    box(list, pt(mid, h - 0.30f, 0.0f), sz(width + 1.0f, 0.56f, 0.72f), STEEL_DARK, InstanceKind::Grate, Shape::Bevel);
+    // Color-coded sector accent header bar + yellow-black clearance stripe on both faces
+    box(list, pt(mid, h + 0.16f, 0.0f), sz(width + 0.4f, 0.30f, 0.44f), accentColor, InstanceKind::Normal, Shape::Bevel);
+    box(list, pt(mid, 3.68f, yardSign * 0.37f), sz(width, 0.16f, 0.04f), WARN_YELLOW, InstanceKind::Normal);
+    // Approach flood-strip under the gantry facing the central yard
+    box(list, pt(mid, 3.48f, yardSign * 0.34f), sz(2.4f, 0.08f, 0.14f), LAMP_WARM, InstanceKind::Emissive);
+
+    // Painted floor approach markings on the central-yard side (zero height interference)
+    const float stripY = 0.008f;
+    const int stripes = 6;
+    const float stripeLen = width / static_cast<float>(stripes);
+    for (int s = 0; s < stripes; ++s) {
+        const float a = from + (static_cast<float>(s) + 0.5f) * stripeLen;
+        const unsigned int c = (s % 2 == 0) ? WARN_YELLOW : WARN_BLACK;
+        box(list, pt(a, stripY, yardSign * 0.85f), sz(stripeLen - 0.04f, 0.012f, 0.48f), c, InstanceKind::Normal);
+    }
+    // Side lane guide bars + painted terminal box around gatePromptPos (1.8 m into the yard)
+    box(list, pt(from + 0.15f, stripY, yardSign * 1.95f), sz(0.18f, 0.012f, 1.80f), WARN_YELLOW, InstanceKind::Normal);
+    box(list, pt(to - 0.15f, stripY, yardSign * 1.95f), sz(0.18f, 0.012f, 1.80f), WARN_YELLOW, InstanceKind::Normal);
+    box(list, pt(mid, stripY, yardSign * 2.75f), sz(width - 0.2f, 0.012f, 0.16f), accentColor, InstanceKind::Normal);
+
+    // Protective bollards flanking the approach outside the 6 m clear width
+    const Vec3 bLeft = pt(from - 0.45f, 0.0f, yardSign * 0.95f);
+    const Vec3 bRight = pt(to + 0.45f, 0.0f, yardSign * 0.95f);
+    buildBollard(list, bLeft.x, 0.0f, bLeft.z);
+    buildBollard(list, bRight.x, 0.0f, bRight.z);
+}
+
+// Compact steel portal frame & yellow threshold bar for each 2.2 m sector back-passage.
+void buildBackPassageFrame(std::vector<Instance>& list, bool alongX, float pos, float from, float to, float yardSign) {
+    const float mid = 0.5f * (from + to);
+    const float width = to - from;
+    const float h = 3.55f;
+    auto pt = [&](float a, float y, float perp) -> Vec3 {
+        return alongX ? Vec3{a, y, pos + perp} : Vec3{pos + perp, y, a};
+    };
+    auto sz = [&](float along, float height, float thick) -> Vec3 {
+        return alongX ? Vec3{along, height, thick} : Vec3{thick, height, along};
+    };
+    box(list, pt(from - 0.12f, 0.5f * h, 0.0f), sz(0.24f, h, 0.56f), STEEL_DARK, InstanceKind::Rust);
+    box(list, pt(to + 0.12f, 0.5f * h, 0.0f), sz(0.24f, h, 0.56f), STEEL_DARK, InstanceKind::Rust);
+    box(list, pt(mid, h - 0.16f, 0.0f), sz(width + 0.52f, 0.34f, 0.58f), STEEL_DARK, InstanceKind::Grate);
+    box(list, pt(mid, h - 0.34f, yardSign * 0.30f), sz(width, 0.10f, 0.04f), WARN_YELLOW, InstanceKind::Normal);
+    box(list, pt(mid, 0.008f, yardSign * 0.65f), sz(width, 0.012f, 0.28f), WARN_YELLOW, InstanceKind::Normal);
+}
+
+// High-risk Basalt Siege Breach airlock portal framing & glowing red warning beacons (Sectors C & D).
+void buildBreachAirlockFrame(std::vector<Instance>& list, bool alongX, float wallPos, float from, float to,
+                             float innerSign, float airlockDepth) {
+    const float mid = 0.5f * (from + to);
+    const float width = to - from;
+    const float h = 4.45f;
+    auto pt = [&](float a, float y, float perp) -> Vec3 {
+        return alongX ? Vec3{a, y, wallPos + perp} : Vec3{wallPos + perp, y, a};
+    };
+    auto sz = [&](float along, float height, float thick) -> Vec3 {
+        return alongX ? Vec3{along, height, thick} : Vec3{thick, height, along};
+    };
+
+    // Armored steel blast portal around the 6 m breach opening
+    box(list, pt(from - 0.24f, 0.5f * h, 0.0f), sz(0.48f, h, 0.72f), STEEL_DARK, InstanceKind::Rust, Shape::Bevel);
+    box(list, pt(to + 0.24f, 0.5f * h, 0.0f), sz(0.48f, h, 0.72f), STEEL_DARK, InstanceKind::Rust, Shape::Bevel);
+    box(list, pt(mid, h - 0.34f, 0.0f), sz(width + 1.1f, 0.68f, 0.76f), STEEL_DARK, InstanceKind::Grate, Shape::Bevel);
+
+    // Red-black danger chevron bar across the breach lintel
+    const int segs = 6;
+    const float segW = width / static_cast<float>(segs);
+    for (int s = 0; s < segs; ++s) {
+        const float a = from + (static_cast<float>(s) + 0.5f) * segW;
+        const unsigned int c = (s % 2 == 0) ? WARN_RED : WARN_BLACK;
+        box(list, pt(a, 3.60f, innerSign * 0.40f), sz(segW - 0.03f, 0.22f, 0.05f), c, InstanceKind::Normal);
+        box(list, pt(a, 0.010f, innerSign * 0.85f), sz(segW - 0.04f, 0.012f, 0.48f), c, InstanceKind::Normal);
+    }
+
+    // Twin red warning beacons atop the portal pillars + central red strobe bar
+    box(list, pt(from - 0.24f, h + 0.14f, 0.0f), {0.30f, 0.14f, 0.30f}, WARN_BLACK, InstanceKind::Normal, Shape::Cylinder);
+    box(list, pt(from - 0.24f, h + 0.34f, 0.0f), {0.24f, 0.32f, 0.24f}, WARN_RED, InstanceKind::Emissive, Shape::Cylinder);
+    box(list, pt(to + 0.24f, h + 0.14f, 0.0f), {0.30f, 0.14f, 0.30f}, WARN_BLACK, InstanceKind::Normal, Shape::Cylinder);
+    box(list, pt(to + 0.24f, h + 0.34f, 0.0f), {0.24f, 0.32f, 0.24f}, WARN_RED, InstanceKind::Emissive, Shape::Cylinder);
+    box(list, pt(mid, h + 0.16f, innerSign * 0.18f), sz(2.2f, 0.22f, 0.22f), WARN_BLACK, InstanceKind::Normal, Shape::Bevel);
+    box(list, pt(mid, h + 0.16f, innerSign * 0.31f), sz(1.8f, 0.12f, 0.06f), WARN_RED, InstanceKind::Emissive);
+
+    // Interior dark-steel bulkhead ribs & dim red alarm strips inside the 8 m breach airlock
+    const float outerSign = -innerSign;
+    for (float d = 2.6f; d <= airlockDepth - 1.5f; d += 2.8f) {
+        box(list, pt(from + 0.24f, 1.6f, outerSign * d), sz(0.14f, 3.2f, 0.22f), STEEL_DARK, InstanceKind::Rust);
+        box(list, pt(to - 0.24f, 1.6f, outerSign * d), sz(0.14f, 3.2f, 0.22f), STEEL_DARK, InstanceKind::Rust);
+        box(list, pt(mid, 3.12f, outerSign * d), sz(width - 0.4f, 0.20f, 0.24f), STEEL_DARK, InstanceKind::Grate);
+    }
+    box(list, pt(mid, 2.70f, outerSign * (airlockDepth - 0.28f)), sz(2.4f, 0.16f, 0.08f), WARN_RED, InstanceKind::Emissive);
 }
 
 // Tall floodlight mast at yard corners (cylinder + crossbar + 3 floodlights).
@@ -375,9 +523,94 @@ void buildFloodlightMast(std::vector<Instance>& list, float x, float z, float ya
     }
 }
 
+// Architectural details for the 4 Operation Fortress outer sectors (floors, decks, ramps, beacons, lighting).
+void buildOuterSectorDetails(std::vector<Instance>& list) {
+    constexpr unsigned int SECTOR_CONCRETE = 0x52575E;
+    constexpr unsigned int DECK_TOP_CONCRETE = 0x676C72;
+    constexpr unsigned int ACCENT_NORTH = 0x3A6B9C;
+    constexpr unsigned int ACCENT_WEST = 0x4E7D4A;
+    constexpr unsigned int ACCENT_EAST = 0xD47A20;
+    constexpr unsigned int ACCENT_SOUTH = 0xB8322A;
+
+    // 1. Distinct concrete yard floor aprons in each outer sector (ultra-thin so pad mounts sit cleanly atop)
+    box(list, {-7.0f, 0.004f, -57.5f}, {45.2f, 0.008f, 24.4f}, SECTOR_CONCRETE, InstanceKind::Concrete);  // Sec A
+    box(list, {-74.0f, 0.004f, -19.0f}, {27.4f, 0.008f, 33.4f}, SECTOR_CONCRETE, InstanceKind::Concrete); // Sec B
+    box(list, {75.0f, 0.004f, -14.0f}, {29.4f, 0.008f, 47.4f}, SECTOR_CONCRETE, InstanceKind::Concrete);  // Sec C
+    box(list, {29.0f, 0.004f, 60.0f}, {49.4f, 0.008f, 29.4f}, SECTOR_CONCRETE, InstanceKind::Concrete);   // Sec D
+
+    // 2. Main sector gate gantries & painted central-yard approaches + back-passage steel frames
+    buildSectorGateFrame(list, true, -45.0f, -12.0f, -6.0f, 1.0f, ACCENT_NORTH);   // Gate 0 (North Bastion)
+    buildBackPassageFrame(list, true, -45.0f, 6.0f, 8.2f, 1.0f);
+    buildSectorGateFrame(list, false, -60.0f, -23.5f, -17.5f, 1.0f, ACCENT_WEST);  // Gate 1 (West Command)
+    buildBackPassageFrame(list, false, -60.0f, -33.0f, -30.8f, 1.0f);
+    buildSectorGateFrame(list, false, 60.0f, -24.0f, -18.0f, -1.0f, ACCENT_EAST);  // Gate 2 (East Artillery)
+    buildBackPassageFrame(list, false, 60.0f, -4.0f, -1.8f, -1.0f);
+    buildSectorGateFrame(list, true, 45.0f, 12.0f, 18.0f, -1.0f, ACCENT_SOUTH);    // Gate 3 (South Fortress)
+    buildBackPassageFrame(list, true, 45.0f, 46.0f, 48.2f, -1.0f);
+
+    // 3. Basalt Siege Breach airlock portals & red warning beacons (High-Risk Sectors C & D)
+    buildBreachAirlockFrame(list, false, 90.0f, -2.0f, 4.0f, -1.0f, 8.0f); // Breach C (East)
+    buildBreachAirlockFrame(list, true, 75.0f, 26.0f, 32.0f, -1.0f, 8.0f); // Breach D (South)
+
+    // 4. Elevated deck architectural trim (steel pilasters, concrete top pads, yellow edge strips)
+    // Sector A – North Bastion Deck (X -18..6, Z -68..-62, Y = 2.4 m)
+    box(list, {-6.0f, 2.405f, -65.0f}, {23.6f, 0.010f, 5.6f}, DECK_TOP_CONCRETE, InstanceKind::Concrete);
+    box(list, {-6.0f, 2.38f, -61.98f}, {9.0f, 0.08f, 0.08f}, WARN_YELLOW, InstanceKind::Normal);
+    for (float x : {-17.2f, -11.5f, -6.0f, -0.5f, 5.2f}) {
+        box(list, {x, 1.20f, -61.94f}, {0.34f, 2.40f, 0.14f}, STEEL_DARK, InstanceKind::Rust);
+    }
+
+    // Sector B – West Tunnel interior lights & Command Bunker Deck (X -86..-74, Z -24..-12, Y = 1.2 m)
+    for (float tx : {-64.2f, -61.6f}) {
+        box(list, {tx, 3.74f, -20.5f}, {0.32f, 0.10f, 2.8f}, STEEL_DARK, InstanceKind::Grate);
+        box(list, {tx, 3.68f, -20.5f}, {0.16f, 0.05f, 2.2f}, LAMP_WARM, InstanceKind::Emissive);
+    }
+    box(list, {-65.54f, 4.00f, -20.5f}, {0.14f, 0.44f, 7.84f}, STEEL_DARK, InstanceKind::Rust);
+    box(list, {-80.0f, 1.205f, -18.0f}, {11.6f, 0.010f, 11.6f}, DECK_TOP_CONCRETE, InstanceKind::Concrete);
+    box(list, {-73.98f, 1.18f, -18.0f}, {0.08f, 0.08f, 5.0f}, WARN_YELLOW, InstanceKind::Normal);
+    for (float z : {-23.0f, -18.0f, -13.0f}) {
+        box(list, {-73.94f, 0.60f, z}, {0.14f, 1.20f, 0.34f}, STEEL_DARK, InstanceKind::Rust);
+    }
+
+    // Sector C – East Artillery Deck (X 72..86, Z -28..-10, Y = 2.4 m)
+    box(list, {79.0f, 2.405f, -19.0f}, {13.6f, 0.010f, 17.6f}, DECK_TOP_CONCRETE, InstanceKind::Concrete);
+    box(list, {71.98f, 2.38f, -21.0f}, {0.08f, 0.08f, 13.6f}, WARN_YELLOW, InstanceKind::Normal);
+    for (float z : {-27.0f, -22.5f, -18.0f, -14.6f}) {
+        box(list, {71.94f, 1.20f, z}, {0.14f, 2.40f, 0.34f}, STEEL_DARK, InstanceKind::Rust);
+    }
+    for (float x : {73.5f, 79.0f, 84.5f}) {
+        box(list, {x, 1.20f, -9.94f}, {0.34f, 2.40f, 0.14f}, STEEL_DARK, InstanceKind::Rust);
+    }
+
+    // Sector D – South Fortress Twin Heavy Deck (X 16..42, Z 58..68, Y = 2.4 m)
+    box(list, {29.0f, 2.405f, 63.0f}, {25.6f, 0.010f, 9.6f}, DECK_TOP_CONCRETE, InstanceKind::Concrete);
+    box(list, {22.5f, 2.38f, 57.98f}, {8.0f, 0.08f, 0.08f}, WARN_YELLOW, InstanceKind::Normal);
+    box(list, {35.5f, 2.38f, 57.98f}, {8.0f, 0.08f, 0.08f}, WARN_YELLOW, InstanceKind::Normal);
+    box(list, {29.0f, 2.38f, 68.02f}, {8.0f, 0.08f, 0.08f}, WARN_RED, InstanceKind::Normal);
+    for (float x : {17.2f, 23.0f, 29.0f, 35.0f, 40.8f}) {
+        box(list, {x, 1.20f, 57.94f}, {0.34f, 2.40f, 0.14f}, STEEL_DARK, InstanceKind::Rust);
+        box(list, {x, 1.20f, 68.06f}, {0.34f, 2.40f, 0.14f}, STEEL_DARK, InstanceKind::Rust);
+    }
+
+    // 5. Sector corner floodlight masts (tucked cleanly into perimeter corners) & pallets
+    buildFloodlightMast(list, -28.5f, -68.5f, 0.65f);
+    buildFloodlightMast(list, 14.5f, -68.5f, -0.65f);
+    buildFloodlightMast(list, -86.5f, -34.5f, 0.85f);
+    buildFloodlightMast(list, -86.5f, -3.5f, 2.25f);
+    buildFloodlightMast(list, 88.5f, -36.5f, -0.85f);
+    buildFloodlightMast(list, 88.5f, 8.5f, -2.25f);
+    buildFloodlightMast(list, 5.5f, 73.5f, 2.40f);
+    buildFloodlightMast(list, 52.5f, 73.5f, -2.40f);
+
+    buildPalletStack(list, -26.5f, 0.0f, -52.5f, 2, 0.15f);
+    buildPalletStack(list, -84.5f, 0.0f, -7.5f, 3, -0.20f);
+    buildPalletStack(list, 64.5f, 0.0f, 7.5f, 2, 0.10f);
+    buildPalletStack(list, 6.5f, 0.0f, 70.5f, 3, 0.35f);
+}
+
 // Props in and around the hall, office, yard, truck, and loading dock.
-void buildYardProps(std::vector<Instance>& list) {
-    buildFenceCrown(list);
+void buildYardProps(std::vector<Instance>& list, bool fortress) {
+    buildFenceCrown(list, fortress);
     buildPortalGate(list, true, -45.0f, 20.0f, 26.0f, 0x3A6B9C); // North (blue)
     buildPortalGate(list, true, 45.0f, -8.0f, -2.0f, 0xB84A32);  // South (red-orange)
     buildPortalGate(list, false, -60.0f, 3.0f, 9.0f, 0x4E7D4A);  // West (green)
@@ -477,6 +710,9 @@ void buildYardProps(std::vector<Instance>& list) {
     buildBollard(list, -15.95f, 0.0f, 30.45f);
     buildBollard(list, -12.05f, 0.0f, 30.45f);
     buildBollard(list, -53.05f, 0.0f, -34.05f);
+
+    // Operation Fortress (v4.0) outer sector architectural details, gate approaches & breach beacons
+    if (fortress) buildOuterSectorDetails(list);
 }
 
 // Distant backdrop outside the fence (no shadows, zero collision): industrial skyline & hills.
@@ -500,9 +736,9 @@ void buildBackdrop(std::vector<Instance>& backdrop) {
         box(backdrop, {s.x, s.h - 15.0f, s.z}, {2.0f * s.r + 0.16f, 2.8f, 2.0f * s.r + 0.16f}, WARN_RED, InstanceKind::Normal, Shape::Cylinder);
     }
 
-    // Tall yellow tower crane in the northeast behind the container yard
+    // Tall yellow tower crane in the northeast behind the East Artillery Deck (clear of Sector C x <= 90)
     {
-        const float kx = 88.0f, kz = -26.0f, kh = 38.0f;
+        const float kx = 108.0f, kz = -34.0f, kh = 38.0f;
         box(backdrop, {kx, 0.5f * kh, kz}, {2.4f, kh, 2.4f}, RAILING_YELLOW, InstanceKind::Grate);
         box(backdrop, {kx, kh - 2.0f, kz}, {3.2f, 3.0f, 3.2f}, STEEL_DARK, InstanceKind::Normal, Shape::Bevel);
         // Jib (slightly angled over the yard)
@@ -514,7 +750,7 @@ void buildBackdrop(std::vector<Instance>& backdrop) {
         pipeSegment(backdrop, {kx, kh + 6.0f, kz}, {kx - 28.0f, kh + 0.5f, kz + 12.0f}, 0.14f, WARN_BLACK, InstanceKind::Normal);
     }
 
-    // Neighboring industrial halls with sawtooth roofs (Shape::Wedge) all around
+    // Neighboring industrial halls with sawtooth roofs (Shape::Wedge) all around (clear of outer sectors & breach airlocks)
     auto neighborHall = [&](float x, float z, float sx, float sy, float sz, unsigned int color, float yaw = 0.0f) {
         const Mat4 b = translation({x, 0.0f, z}) * rotationY(yaw);
         addPart(backdrop, b * translation({0.0f, 0.5f * sy, 0.0f}) * scaling({sx, sy, sz}), color, InstanceKind::Corrugated);
@@ -525,12 +761,12 @@ void buildBackdrop(std::vector<Instance>& backdrop) {
                     STEEL_DARK, InstanceKind::Corrugated, Shape::Wedge);
         }
     };
-    neighborHall(-45.0f, -88.0f, 52.0f, 14.0f, 28.0f, 0x6D747C, 0.04f);
+    neighborHall(-45.0f, -94.0f, 52.0f, 14.0f, 28.0f, 0x6D747C, 0.04f);
     neighborHall(32.0f, -92.0f, 44.0f, 12.0f, 24.0f, 0x7A7770, -0.06f);
-    neighborHall(-102.0f, -10.0f, 34.0f, 13.0f, 48.0f, 0x727880, 0.0f);
+    neighborHall(-114.0f, -10.0f, 34.0f, 13.0f, 48.0f, 0x727880, 0.0f);
     neighborHall(-96.0f, 52.0f, 42.0f, 11.0f, 26.0f, 0x867E72, 0.12f);
-    neighborHall(104.0f, 30.0f, 36.0f, 12.0f, 34.0f, 0x6C737B, -0.08f);
-    neighborHall(10.0f, 92.0f, 56.0f, 11.0f, 24.0f, 0x787A7C, 0.02f);
+    neighborHall(114.0f, 30.0f, 36.0f, 12.0f, 34.0f, 0x6C737B, -0.08f);
+    neighborHall(10.0f, 102.0f, 56.0f, 11.0f, 24.0f, 0x787A7C, 0.02f);
 
     // Silo battery in the southeast behind the tank yard
     for (int i = 0; i < 4; ++i) {
@@ -582,18 +818,20 @@ bool isTruckTireBlock(const Block& b) {
 } // namespace
 
 void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>& target,
-                        std::vector<Instance>& shadowlessBackdrop) {
+                        std::vector<Instance>& shadowlessBackdrop, bool fortress) {
     // Cache once: the static world never changes during a round.
     static std::vector<Instance> staticWorld;
     static std::vector<Instance> backdrop;
     static std::size_t builtForCount = 0;
+    static bool builtForFortress = false;
 
-    if (staticWorld.empty() || builtForCount != blocks.size()) {
+    if (staticWorld.empty() || builtForCount != blocks.size() || builtForFortress != fortress) {
         staticWorld.clear();
         backdrop.clear();
-        staticWorld.reserve(blocks.size() + 1100);
+        staticWorld.reserve(blocks.size() + 1800);
         backdrop.reserve(128);
         builtForCount = blocks.size();
+        builtForFortress = fortress;
 
         for (const Block& b : blocks) {
             // Visually replaced special objects (core collision matches the visible parts exactly)
@@ -712,7 +950,7 @@ void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>&
         buildRoundTank(staticWorld, 43.0f, 38.5f, 3.35f, 8.0f, PI);
 
         // Yard props + horizon backdrop
-        buildYardProps(staticWorld);
+        buildYardProps(staticWorld, fortress);
         buildBackdrop(backdrop);
     }
 

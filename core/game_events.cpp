@@ -165,7 +165,9 @@ void Game::updateMiniObjective() {
         objectiveWaitTimer_ += DT;
         if (objectiveWaitTimer_ >= mo.startDelaySec && ws.left > 0) {
             const int cycle = (ws.wave - mo.fromWave) / std::max(mo.everyWaves, 1);
-            const MiniContractKind desired = (cycle % 2 == 0) ? MiniContractKind::Hvt : MiniContractKind::Supply;
+            const bool supplyAllowed = !map_.fortress && mo.supplyCrateEnabled;
+            const MiniContractKind desired =
+                (supplyAllowed && (cycle % 2 != 0)) ? MiniContractKind::Supply : MiniContractKind::Hvt;
 
             if (desired == MiniContractKind::Hvt) {
                 int bestIdx = -1;
@@ -865,7 +867,7 @@ void Game::updatePlayerBuffs() {
 // ---------------------------------------------------------------------------
 
 void Game::recordKillstreakKill() {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress || pvpActive_) return;
     PlayerState& s = s_.player;
     if (s.dead || s.downed || s.bledOut) return;
 
@@ -874,7 +876,8 @@ void Game::recordKillstreakKill() {
 
     for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
         const KillstreakKind kind = loadout_.killstreaks[static_cast<std::size_t>(slot)];
-        const int needed = killstreakKills(ks, kind);
+        const int rawNeeded = killstreakKills(ks, kind);
+        const int needed = rawNeeded > 0 ? std::max(1, rawNeeded - perk_.killstreakDiscount) : 0;
         const std::uint8_t bit = static_cast<std::uint8_t>(1u << slot);
         if (needed > 0 && s.killstreak % needed == 0 && (s.streakReadyMask & bit) == 0) {
             s.streakReadyMask = static_cast<std::uint8_t>(s.streakReadyMask | bit);
@@ -1082,6 +1085,8 @@ void Game::handleKillstreaks(const Input& e) {
     }
 
     // --- Killstreak activation (keys 4 / 5 / 6) ---
+    // Operation Fortress and 1v1 PvP disable player killstreaks completely.
+    if (map_.fortress || pvpActive_) return;
     const KillstreakValues& ks = values_->killstreaks;
 
     auto activateKillstreak = [&](KillstreakKind kind) {
@@ -1179,7 +1184,7 @@ void Game::handleKillstreaks(const Input& e) {
     }
 
     if (!s.mortarAiming && ksAirstrikeAiming(e)) return;
-    if (!s.mortarAiming && !s.ksAirstrike.napalmAiming && ksTurretAiming(e)) return;
+    if (!s.mortarAiming && !s.ksAirstrike.tabletOpen() && ksTurretAiming(e)) return;
 
     if (s.mortarAiming) {
         const int mortarSlot = findMortarSlot();
@@ -1248,6 +1253,7 @@ bool Game::activateNewKillstreak(KillstreakKind kind, int slot) {
     switch (kind) {
     case KillstreakKind::JammerPulse:
     case KillstreakKind::Napalm:
+    case KillstreakKind::A10Strafe:
         return ksAirstrikeActivate(kind, slot);
     case KillstreakKind::PlayerSentry:
     case KillstreakKind::HunterDrones:
@@ -1379,7 +1385,10 @@ void Game::moveMortar() {
         std::size_t k = 0;
         for (const ProgressEvent& pe : progress_) {
             if (pe.kind != ProgressEvent::Kind::Kill) continue;
-            if (k < tickKills.size() && pe.source == KillSource::Killstreak) tickKills[k].countsForStreak = false;
+            if (k < tickKills.size() &&
+                (pe.source == KillSource::Killstreak || pe.source == KillSource::Fortress)) {
+                tickKills[k].countsForStreak = false;
+            }
             ++k;
         }
     }

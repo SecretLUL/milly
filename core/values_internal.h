@@ -15,11 +15,12 @@
 
 namespace milly::values_internal {
 
-inline constexpr int FILE_COUNT = 9;
+inline constexpr int FILE_COUNT = 10;
 inline constexpr const char* FILES[FILE_COUNT] = {"player.toml", "weapons.toml", "enemies.toml", "attachments.toml",
                                                   "waves.toml",  "perks.toml",   "progress.toml", "pvp.toml",
-                                                  "overdrive.toml"};
-// progress.toml, pvp.toml, and overdrive.toml do not affect base PvE simulation checksums: tuning XP, PvP, or Overdrive does not invalidate base PvE recordings.
+                                                  "overdrive.toml", "fortress.toml"};
+// progress.toml, pvp.toml, overdrive.toml, and fortress.toml do not affect base PvE simulation checksums:
+// tuning XP, PvP, Overdrive, or Fortress does not invalidate base PvE recordings.
 inline constexpr int FILES_IN_CHECKSUM = 6;
 
 // Reads values from a TOML section and tracks which keys were accessed.

@@ -113,10 +113,10 @@ zig_interval            = 0.75
 xp_kill               = 200
 
 [grenadier]
-health     = 160
+health     = 220
 walk_speed     = 2.0
 run_speed     = 4.0
-damage        = 90
+damage        = 115
 radius         = 4.5
 speed          = 22
 gravity    = 9.8

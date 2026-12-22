@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "medal_sector_breacher". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path d="M3 4h4v16H3V4zm14 0h4v16h-4V4z" fill="#20252c"/>
+<path d="M9 6h6v3H9V6zm3 4.5l4.2 4.5h-2.7V20h-3v-5H7.8L12 10.5z" fill="#20252c"/>
+</svg>

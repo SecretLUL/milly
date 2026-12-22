@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "perk_flak_jacket". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<!-- Heavy blast-deflecting flak vest with central explosive shield chevron -->
+<path fill="#ffffff" fill-rule="evenodd" d="M6.4 2.2 H9.6 C9.8 3.9 10.8 4.8 12.0 4.8 C13.2 4.8 14.2 3.9 14.4 2.2 H17.6 L21.0 6.4 L18.8 9.8 V19.6 C18.8 20.9 17.8 22.0 16.4 22.0 H7.6 C6.2 22.0 5.2 20.9 5.2 19.6 V9.8 L3.0 6.4 Z M12.0 8.0 L16.2 10.4 V14.4 C16.2 16.9 14.4 18.8 12.0 19.6 C9.6 18.8 7.8 16.9 7.8 14.4 V10.4 Z"/>
+</svg>

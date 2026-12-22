@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "fortress_barricade". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" fill-rule="evenodd" d="M3.2 5.4 H7.0 V7.2 H9.8 V5.4 H14.2 V7.2 H17.0 V5.4 H20.8 L21.8 8.2 V17.4 L22.0 20.6 H2.0 L2.2 17.4 V8.2 Z M5.0 10.2 H10.4 V12.6 H5.0 Z M13.6 10.2 H19.0 V12.6 H13.6 Z M10.6 15.2 H13.4 V18.6 H10.6 Z"/>
+</svg>

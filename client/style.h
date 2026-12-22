@@ -11,6 +11,9 @@ inline constexpr int ACCENT_COUNT = 3;
 // Accent color as 0xRRGGBB (for non-ImGui places such as the loading screen and HUD).
 unsigned int accentRgb(int accent);
 
+// Clickable surface without its own look. Unlike ImGui::InvisibleButton it can also be reached with arrow keys/gamepad.
+bool menuHotspot(const char* id, const ImVec2& size);
+
 struct Style {
     float scale = 1.0f;     // 1.0 at 1080p window height
     float fontSize = 21.0f; // base font size in pixels

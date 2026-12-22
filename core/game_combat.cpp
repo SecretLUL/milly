@@ -233,6 +233,7 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         armor = true;
     }
 
+    const bool turretSource = (source_.kind == KillSource::Fortress);
     if (soldier.type == EnemyType::CommanderVex && s_.vex.active && s_.vex.soldierIndex == static_cast<int>(id) &&
         s_.vex.shieldActive && s_.vex.shield > 0.0f && !vexBypassShield_) {
         armor = true;
@@ -241,11 +242,13 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
             if (map_.waves) startCombat(id, false);
             soldier.hitFlash = 1.0f;
             showHit(id, part, pos, impulse, true, false, false);
-            s_.hud.hitmarker = 1.0f;
-            s_.hud.hitmarkerHead = false;
-            s_.hud.hitmarkerKill = false;
-            s_.hud.hitmarkerArmor = true;
-            emit(EventKind::HitBody, pos);
+            if (!turretSource) {
+                s_.hud.hitmarker = 1.0f;
+                s_.hud.hitmarkerHead = false;
+                s_.hud.hitmarkerKill = false;
+                s_.hud.hitmarkerArmor = true;
+                emit(EventKind::HitBody, pos);
+            }
             return;
         }
     }
@@ -307,13 +310,13 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
     const bool envKill = environmentalDamage_ || (coopActive_ && activePlayer_ < 0);
 
     HudState& hud = s_.hud;
-    if (!envKill && (!burn || kill)) {
+    if (!envKill && !turretSource && (!burn || kill)) {
         hud.hitmarker = 1.0f;
         hud.hitmarkerHead = head;
         hud.hitmarkerKill = false;
         hud.hitmarkerArmor = armor && !burn;
     }
-    if (!envKill && !burn) {
+    if (!envKill && !burn && !turretSource) {
         int sounds = 0;
         for (const Event& e : events_) {
             sounds += (e.kind == EventKind::HitBody || e.kind == EventKind::HitHead) ? 1 : 0;
@@ -323,26 +326,31 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
     }
 
     if (!envKill && (map_.damageNumbers || damageNumbersOn_)) {
+        auto addOrAccumulateNumber = [&](Vec3 numPos, float dmgAmount, bool isHead, bool isKill, bool isBurn) {
+            DamageNumber* same = nullptr;
+            for (DamageNumber& num : hud.numbers) {
+                if (!num.kill && num.target == static_cast<int>(id)) same = &num;
+            }
+            if (same) {
+                same->damage += dmgAmount;
+                same->pos = numPos;
+                same->age = 0.0f;
+                same->head = same->head || isHead;
+                same->kill = same->kill || isKill;
+                if (!isBurn) same->burn = false;
+            } else {
+                hud.numbers.push_back({numPos, dmgAmount, 0.0f, isHead, isKill, isBurn, static_cast<int>(id)});
+            }
+        };
         if (burn) {
             intern.burnSum += damage;
             intern.burnTimer += DT;
             if (intern.burnTimer >= 0.5f || kill || intern.burnRem <= 0.0f) {
-                hud.numbers.push_back({soldier.figure.pos + Vec3{0.0f, 1.9f, 0.0f}, intern.burnSum, 0.0f, false, kill,
-                                       true, static_cast<int>(id)});
+                addOrAccumulateNumber(soldier.figure.pos + Vec3{0.0f, 1.9f, 0.0f}, intern.burnSum, false, kill, true);
                 intern.burnSum = intern.burnTimer = 0.0f;
             }
         } else {
-            DamageNumber* same = nullptr;
-            for (DamageNumber& num : hud.numbers) {
-                if (num.age == 0.0f && !num.burn && num.target == static_cast<int>(id)) same = &num;
-            }
-            if (same) {
-                same->damage += damage;
-                same->head = same->head || head;
-                same->kill = same->kill || kill;
-            } else {
-                hud.numbers.push_back({pos, damage, 0.0f, head, kill, false, static_cast<int>(id)});
-            }
+            addOrAccumulateNumber(pos, damage, head, kill, false);
         }
         if (hud.numbers.size() > 40) hud.numbers.erase(hud.numbers.begin());
     }
@@ -425,7 +433,9 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
                 ++hud.specialistKills;
             }
         }
-        hud.hitmarkerKill = true;
+        if (!turretSource) {
+            hud.hitmarkerKill = true;
+        }
         hud.xpTotal += xp;
         const XpKind killXpKind = (soldier.type == EnemyType::CommanderVex && !soldier.dummy)
                                       ? XpKind::BossKill
@@ -458,14 +468,15 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         pe.kind = ProgressEvent::Kind::Kill;
         pe.enemy = soldier.type;
         pe.source = hitKind == HitKind::Knife ? KillSource::Knife : source_.kind;
-        pe.weapon = pe.source == KillSource::Weapon ? source_.weapon : -1;
+        pe.weapon = (pe.source == KillSource::Weapon || pe.source == KillSource::Killstreak) ? source_.weapon : -1;
         pe.headshot = head || (hitKind == HitKind::Explosion && explosionDirect_);
         pe.xp = xp + (head ? headXp : 0) + riskExtraXp + hardcoreExtraXp;
         pe.player = static_cast<std::int8_t>(activePlayer_);
         pe.hardcore = s_.waves.hardcore;
         progress_.push_back(pe);
         emit(EventKind::Kill, pos, 1.0f, 0.025f);
-        events_.back().value = head ? 1 : 0;
+        events_.back().value =
+            (head ? EVENT_KILL_HEADSHOT : 0) | (pe.source == KillSource::Fortress ? EVENT_KILL_SILENT : 0);
 
         if (coopActive_ && !soldier.dummy && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
             const CoopValues& kw = values_->coop;
@@ -540,7 +551,11 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         const DamageSource prevSource = source_;
         const bool prevDirect = explosionDirect_;
         const int killsBefore = s_.hud.kills;
-        source_ = {KillSource::Other, -1};
+        // Preserve Fortress & K9 sources so turret/K9-triggered Bomber chain kills never trigger personal streaks.
+        const bool suppressChainStreak =
+            prevSource.kind == KillSource::Fortress ||
+            (prevSource.kind == KillSource::Killstreak && prevSource.weapon == static_cast<int>(KillstreakKind::K9Unit));
+        source_ = suppressChainStreak ? prevSource : DamageSource{KillSource::Other, -1};
         {
             const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber, -1, false,
                                                            soldier.mini});
@@ -552,6 +567,20 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
             (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
              source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel)) {
             awardMedal(Medal::ChainReaction);
+        }
+    }
+
+    // --- v4.0 Operation Fortress: Vampire perk heal on kill (disabled in 1v1 PvP, One-Shot Fiesta, Hardcore no-regen) ---
+    if (!envKill && !intern.dummy) {
+        const bool vampireAllowed = !pvpActive_ && !map_.pvp &&
+                                    !hasChaosMutator(s_.overdrive, ChaosMutator::OneShotFiesta) &&
+                                    !(s_.waves.hardcore && values_->hardcore.noRegen);
+        if (vampireAllowed && !s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
+            (perk_.killHeal > 0.0f || perk_.headshotKillHeal > 0.0f)) {
+            const float heal = head ? std::max(perk_.headshotKillHeal, perk_.killHeal) : perk_.killHeal;
+            if (heal > 0.0f) {
+                s_.player.health = std::min(s_.player.health + heal, s_.player.healthMax);
+            }
         }
     }
 
@@ -698,8 +727,16 @@ void Game::leaveCorpse(std::size_t id) {
 
 void Game::updateCorpses() {
     std::vector<Corpse>& list = s_.corpses;
+    const float fadeStart = CORPSE_DURATION - CORPSE_FADE;
+    const bool fortressMode = map_.fortress;
+    const float fortressMaxHold = 10.5f; // fade out after ~12 s total in huge Operation Fortress horde waves
+    const int maxVisible = fortressMode ? 12 : CORPSES_MAX;
+
     for (Corpse& c : list) {
         c.age += DT;
+        if (fortressMode && c.age >= fortressMaxHold && c.age < fadeStart) {
+            c.age = fadeStart;
+        }
         physics_.readRagdoll(c.id, c.parts);
     }
     for (std::size_t i = 0; i < list.size();) {
@@ -710,13 +747,53 @@ void Game::updateCorpses() {
         physics_.removeRagdoll(list[i].id);
         list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
     }
+
+    // In Operation Fortress, also trim dead soldier slots holding ragdolls so total corpses stay capped cleanly.
+    if (fortressMode) {
+        for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+            if (soldiers_[i].corpse == 0) continue;
+            SoldierState& gs = s_.soldiers[i];
+            if (gs.corpseAge >= CORPSE_DURATION) {
+                physics_.removeRagdoll(soldiers_[i].corpse);
+                soldiers_[i].corpse = 0;
+                gs.corpse = false;
+            } else if (gs.corpseAge >= fortressMaxHold && gs.corpseAge < fadeStart) {
+                gs.corpseAge = fadeStart;
+            }
+        }
+    }
+
     int stay = 0;
-    for (const Corpse& c : list) stay += c.age < CORPSE_DURATION - CORPSE_FADE ? 1 : 0;
+    for (const Corpse& c : list) stay += c.age < fadeStart ? 1 : 0;
+    if (fortressMode) {
+        for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+            if (soldiers_[i].corpse != 0 && s_.soldiers[i].corpseAge < fadeStart) ++stay;
+        }
+    }
     for (Corpse& c : list) {
-        if (stay <= CORPSES_MAX) break;
-        if (c.age >= CORPSE_DURATION - CORPSE_FADE) continue;
-        c.age = CORPSE_DURATION - CORPSE_FADE;
+        if (stay <= maxVisible) break;
+        if (c.age >= fadeStart) continue;
+        c.age = fadeStart;
         --stay;
+    }
+    if (fortressMode && stay > maxVisible) {
+        // Fade the oldest dead soldier ragdolls first when many enemies die within a few seconds.
+        while (stay > maxVisible) {
+            std::size_t oldestIdx = soldiers_.size();
+            float oldestAge = -1.0f;
+            for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+                if (soldiers_[i].corpse == 0) continue;
+                const float age = s_.soldiers[i].corpseAge;
+                if (age >= fadeStart) continue;
+                if (age > oldestAge) {
+                    oldestAge = age;
+                    oldestIdx = i;
+                }
+            }
+            if (oldestIdx >= soldiers_.size()) break;
+            s_.soldiers[oldestIdx].corpseAge = fadeStart;
+            --stay;
+        }
     }
 }
 
@@ -924,83 +1001,125 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
         }
     }
 
-    hud.streak = p_.sinceKill <= values_->streaks.window ? hud.streak + 1 : 1;
-    p_.sinceKill = 0.0f;
-    hud.bestStreak = std::max(hud.bestStreak, hud.streak);
-    if (hud.streak >= 2) awardStreak(hud.streak);
+    // Fortress structures and K9 dogs never advance personal multi-kill streaks/announcer events
+    // or personal weapon-skill medals; they still credit kill feed, cash, kills, and their medals below.
+    const bool fortressKill = (k.source == KillSource::Fortress);
+    const bool k9Kill =
+        (k.source == KillSource::Killstreak && k.weapon == static_cast<int>(KillstreakKind::K9Unit));
+    if (!fortressKill && !k9Kill) {
+        hud.streak = p_.sinceKill <= values_->streaks.window ? hud.streak + 1 : 1;
+        p_.sinceKill = 0.0f;
+        hud.bestStreak = std::max(hud.bestStreak, hud.streak);
+        if (hud.streak >= 2) awardStreak(hud.streak);
 
-    const SoldierInternal& soldierIntern = soldiers_[id];
-    if (bullet && length(soldier.figure.pos - s.pos) >= mw.longshotMinDist) awardMedal(Medal::Longshot);
-    if (bullet && bulletThroughWall_) awardMedal(Medal::Wallbang);
-    p_.headStreak = head ? p_.headStreak + 1 : 0;
-    if (p_.headStreak >= 3) {
-        awardMedal(Medal::Headhunter);
-        p_.headStreak = 0;
-    }
-    if (hitKind == HitKind::Knife && slashSilent_) awardMedal(Medal::Silent);
-    if (!s.dead && s.health < mw.closeCallMaxHp) awardMedal(Medal::CloseCall);
-    const bool inJump = !s.onGround && p_.airTime >= 0.1f;
-    if ((bullet || hitKind == HitKind::Knife) && (s.sliding || inJump)) awardMedal(Medal::OnTheMove);
-    if (head && isHeavyArmored(soldier.type)) awardMedal(Medal::CanOpener);
+        const SoldierInternal& soldierIntern = soldiers_[id];
+        if (bullet && length(soldier.figure.pos - s.pos) >= mw.longshotMinDist) awardMedal(Medal::Longshot);
+        if (bullet && bulletThroughWall_) awardMedal(Medal::Wallbang);
+        p_.headStreak = head ? p_.headStreak + 1 : 0;
+        if (p_.headStreak >= 3) {
+            awardMedal(Medal::Headhunter);
+            p_.headStreak = 0;
+        }
+        if (hitKind == HitKind::Knife && slashSilent_) awardMedal(Medal::Silent);
+        if (!s.dead && s.health < mw.closeCallMaxHp) awardMedal(Medal::CloseCall);
+        const bool inJump = !s.onGround && p_.airTime >= 0.1f;
+        if ((bullet || hitKind == HitKind::Knife) && (s.sliding || inJump)) awardMedal(Medal::OnTheMove);
+        if (head && isHeavyArmored(soldier.type)) awardMedal(Medal::CanOpener);
 
-    const int activeHandAmmo = shotLeftHand_ ? s_.weapon.ammoLeft : s_.weapon.ammo;
-    if (bullet && !shotUnderbarrel_ && weapon_.magazine > 1 && activeHandAmmo == 1) {
-        awardMedal(Medal::LastRound);
-    }
-    if (bullet && !soldier.dummy && hitWasFull_ && soldierIntern.maxHealth >= 50.0f) {
-        awardMedal(Medal::OneShot);
-    }
-    if (bullet && !shotUnderbarrel_ &&
-        (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k ||
-         weapon_.weaponClass == WeaponClass::BarrettM82) &&
-        s.adsRatio >= 0.85f && p_.adsTime <= mw.quickscopeMaxTime) {
-        awardMedal(Medal::Quickscope);
-    }
-    if ((bullet || hitKind == HitKind::Knife) && p_.sinceWeaponSwitch <= mw.quickdrawMaxTime) {
-        awardMedal(Medal::Quickdraw);
-    }
-    if (bullet && smokeBetween(s.pos, soldier.figure.pos)) {
-        awardMedal(Medal::SmokeGhost);
-    }
-    if (shotUnderbarrel_) {
-        awardMedal(Medal::UnderbarrelAce);
-    }
-    if (soldier.type == EnemyType::Bomber && length(soldier.figure.pos - s.pos) < mw.defusedMaxDist) {
-        awardMedal(Medal::Defused);
-    }
-    if (head && soldier.type == EnemyType::Shieldbearer && !soldier.shieldWindow) {
-        awardMedal(Medal::ThroughTheVisor);
-    }
-    if (soldier.type == EnemyType::Sniper && soldierIntern.aimTimer > 0.0f) {
-        awardMedal(Medal::CounterSniper);
-    }
-    if ((bullet || hitKind == HitKind::Knife) && (s.pos.y - soldier.figure.pos.y) >= mw.deathFromAboveMinHeight) {
-        awardMedal(Medal::DeathFromAbove);
-    }
-    if ((bullet || hitKind == HitKind::Knife) && p_.sinceClimb <= mw.parkourMaxTime) {
-        awardMedal(Medal::Parkour);
-    }
-    if (soldier.blinded > 0.0f && !soldier.dummy) {
-        awardMedal(Medal::Blinded);
-    }
-    if (hitKind == HitKind::Burn ||
-        (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::Flamethrower))) {
-        p_.fireKillStreak = (p_.sinceFireKill <= mw.pyroWindow) ? p_.fireKillStreak + 1 : 1;
-        p_.sinceFireKill = 0.0f;
-        if (p_.fireKillStreak >= 2) {
-            awardMedal(Medal::Pyromaniac);
-            p_.fireKillStreak = 0;
+        const int activeHandAmmo = shotLeftHand_ ? s_.weapon.ammoLeft : s_.weapon.ammo;
+        if (bullet && !shotUnderbarrel_ && weapon_.magazine > 1 && activeHandAmmo == 1) {
+            awardMedal(Medal::LastRound);
+        }
+        if (bullet && !soldier.dummy && hitWasFull_ && soldierIntern.maxHealth >= 50.0f) {
+            awardMedal(Medal::OneShot);
+        }
+        if (bullet && !shotUnderbarrel_ &&
+            (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k ||
+             weapon_.weaponClass == WeaponClass::BarrettM82) &&
+            s.adsRatio >= 0.85f && p_.adsTime <= mw.quickscopeMaxTime) {
+            awardMedal(Medal::Quickscope);
+        }
+        if ((bullet || hitKind == HitKind::Knife) && p_.sinceWeaponSwitch <= mw.quickdrawMaxTime) {
+            awardMedal(Medal::Quickdraw);
+        }
+        if (bullet && smokeBetween(s.pos, soldier.figure.pos)) {
+            awardMedal(Medal::SmokeGhost);
+        }
+        if (shotUnderbarrel_) {
+            awardMedal(Medal::UnderbarrelAce);
+        }
+        if (soldier.type == EnemyType::Bomber && length(soldier.figure.pos - s.pos) < mw.defusedMaxDist) {
+            awardMedal(Medal::Defused);
+        }
+        if (head && soldier.type == EnemyType::Shieldbearer && !soldier.shieldWindow) {
+            awardMedal(Medal::ThroughTheVisor);
+        }
+        if (soldier.type == EnemyType::Sniper && soldierIntern.aimTimer > 0.0f) {
+            awardMedal(Medal::CounterSniper);
+        }
+        if ((bullet || hitKind == HitKind::Knife) && (s.pos.y - soldier.figure.pos.y) >= mw.deathFromAboveMinHeight) {
+            awardMedal(Medal::DeathFromAbove);
+        }
+        if ((bullet || hitKind == HitKind::Knife) && p_.sinceClimb <= mw.parkourMaxTime) {
+            awardMedal(Medal::Parkour);
+        }
+        if (soldier.blinded > 0.0f && !soldier.dummy) {
+            awardMedal(Medal::Blinded);
+        }
+        if (hitKind == HitKind::Burn ||
+            (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::Flamethrower))) {
+            p_.fireKillStreak = (p_.sinceFireKill <= mw.pyroWindow) ? p_.fireKillStreak + 1 : 1;
+            p_.sinceFireKill = 0.0f;
+            if (p_.fireKillStreak >= 2) {
+                awardMedal(Medal::Pyromaniac);
+                p_.fireKillStreak = 0;
+            }
+        }
+        if (map_.waves && isBlackoutActive(s_)) {
+            ++p_.blackoutKills;
+            if (p_.blackoutKills >= mw.nightHunterKills) {
+                awardMedal(Medal::NightHunter);
+                p_.blackoutKills = 0;
+            }
+        }
+        if (s.downed && !soldier.dummy) {
+            awardMedal(Medal::LastBreath);
         }
     }
-    if (map_.waves && isBlackoutActive(s_)) {
-        ++p_.blackoutKills;
-        if (p_.blackoutKills >= mw.nightHunterKills) {
-            awardMedal(Medal::NightHunter);
-            p_.blackoutKills = 0;
+    // --- v4.0 Operation Fortress kill-driven medals & round stats ---
+    if (!soldier.dummy) {
+        if (source_.kind == KillSource::Fortress) {
+            ++hud.fortressKills;
+            bool isHeavyCannon = source_.weapon >= static_cast<int>(StructureKind::SiegeHowitzer) &&
+                                 source_.weapon <= static_cast<int>(StructureKind::HeliosLaser);
+            if (!isHeavyCannon && source_.weapon < 0) {
+                for (const FortressPadState& pad : s_.fortress.pads) {
+                    if (pad.active() && structurePadType(pad.kind) == PadType::Heavy &&
+                        (pad.fxBits & PAD_FX_FIRE) != 0u) {
+                        isHeavyCannon = true;
+                        break;
+                    }
+                }
+            }
+            if (isHeavyCannon) {
+                ++hud.heavyCannonKills;
+                if (hud.heavyCannonKills % 5 == 0) {
+                    awardMedal(Medal::HeavyOrdnance);
+                }
+            }
+        } else if (source_.kind == KillSource::Killstreak) {
+            if (source_.weapon == static_cast<int>(KillstreakKind::A10Strafe)) {
+                ++hud.a10Kills;
+                if (hud.a10Kills % 3 == 0) {
+                    awardMedal(Medal::BrrrtOperator);
+                }
+            } else if (source_.weapon == static_cast<int>(KillstreakKind::K9Unit)) {
+                ++hud.k9PackKills;
+                if (hud.k9PackKills % 3 == 0) {
+                    awardMedal(Medal::PackAlpha);
+                }
+            }
         }
-    }
-    if (s.downed && !soldier.dummy) {
-        awardMedal(Medal::LastBreath);
     }
 }
 

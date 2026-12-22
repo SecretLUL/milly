@@ -63,6 +63,177 @@ void drawWoodBand(WeaponBuilder& b, float y0, float z, float diam, unsigned int 
     b.steel({0.0f, y0 - r - 0.0015f, z}, {0.009f, 0.008f, 0.010f}, RPG_DARK);
 }
 
+// --- Loading: rocket bag, rocket and left arm ---
+
+constexpr Vec3 LEFT_GRIP{-0.012f, -0.070f, 0.022f}; // left fist on the rear vertical grip
+constexpr float HAND_ON_ROCKET = 0.105f;            // the hand holds the warhead cone this far ahead of its base
+constexpr float BAG_RIM = 0.070f;                   // the bag covers the rocket up to here (same reference)
+constexpr unsigned int CANVAS = 0x55543A;
+constexpr unsigned int CANVAS_DARK = 0x3C3C29;
+constexpr unsigned int WEBBING = 0x2E2F22;
+
+// Rigid transform between a (t = 0) and c (t = 1): straight path, shortest turn.
+Mat4 blendRigid(const Mat4& a, const Mat4& c, float t) {
+    const auto col = [](const Mat4& m, int i) { return Vec3{m.m[4 * i], m.m[4 * i + 1], m.m[4 * i + 2]}; };
+    // D turns the axes of a into those of c (sum of outer products c_i * a_i^T), as angle and axis.
+    float d[3][3] = {};
+    for (int i = 0; i < 3; ++i) {
+        const Vec3 p = col(c, i), q = col(a, i);
+        const float pv[3] = {p.x, p.y, p.z}, qv[3] = {q.x, q.y, q.z};
+        for (int r = 0; r < 3; ++r) {
+            for (int s = 0; s < 3; ++s) d[r][s] += pv[r] * qv[s];
+        }
+    }
+    const float angle = std::acos(std::clamp(0.5f * (d[0][0] + d[1][1] + d[2][2] - 1.0f), -1.0f, 1.0f));
+    const Vec3 raw{d[2][1] - d[1][2], d[0][2] - d[2][0], d[1][0] - d[0][1]};
+    const float rawLen = length(raw);
+    const Vec3 axis = rawLen > 1.0e-5f ? raw * (1.0f / rawLen) : Vec3{0.0f, 1.0f, 0.0f};
+    const float cosA = std::cos(angle * t), sinA = std::sin(angle * t);
+    Mat4 out;
+    for (int i = 0; i < 3; ++i) {
+        const Vec3 v = col(a, i);
+        const Vec3 u = v * cosA + cross(axis, v) * sinA + axis * (dot(axis, v) * (1.0f - cosA));
+        out.m[4 * i] = u.x, out.m[4 * i + 1] = u.y, out.m[4 * i + 2] = u.z;
+    }
+    const Vec3 pos = lerp(col(a, 3), col(c, 3), t);
+    out.m[12] = pos.x, out.m[13] = pos.y, out.m[14] = pos.z;
+    return out;
+}
+
+// Everything that moves while loading, in launcher space.
+struct RpgLoading {
+    Mat4 body;        // camera space -> launcher space (in the loading stance)
+    Mat4 bag;         // bag: origin in the middle of its rim at the front rocket, y up
+    Mat4 bagToRocket; // rocket standing in the bag
+    Mat4 rocket;      // moves the rocket away from its place in the tube
+    Mat4 hand;        // left glove: y = from palm to rocket axis, z = along the rocket
+};
+
+RpgLoading rpgLoading(const WeaponPose& pose, float y0, float headZ, float warheadRadius) {
+    RpgLoading n;
+    const Mat4 stance = translation(RPG_LOAD_POS) * rotationY(RPG_LOAD_YAW) * rotationX(RPG_LOAD_PITCH) *
+                        rotationZ(RPG_LOAD_ROLL);
+    invert(stance, &n.body);
+    const float at = std::clamp(pose.handAux, RPG_HAND_GRIP, RPG_HAND_BACK);
+
+    // Bag at the left hip; it swings in from below and behind.
+    const auto bagAt = [&](float front) {
+        const Vec3 pos = Vec3{-0.215f, -0.205f, 0.600f} + Vec3{-0.100f, -0.480f, -0.160f} * (1.0f - front);
+        return n.body * translation(pos) * rotationZ(0.10f) * rotationX(0.16f);
+    };
+    n.bag = bagAt(pose.rocketBag);
+    n.bagToRocket = rotationX(-0.5f * PI) * rotationZ(-1.40f) * translation({0.0f, -y0, -(headZ + BAG_RIM)});
+
+    // The rocket is moved by the point where the hand holds it.
+    const Mat4 grip = translation({0.0f, y0, headZ + HAND_ON_ROCKET});
+    const Mat4 gripBack = translation({0.0f, -y0, -(headZ + HAND_ON_ROCKET)});
+    const Mat4 inBag = n.bag * n.bagToRocket * grip;
+    const Mat4 align = translation({0.0f, 0.0f, 0.315f}) * grip * rotationZ(pose.magTilt);
+    const Mat4 seated = grip * rotationZ(pose.magTilt);
+    Mat4 held;
+    if (at <= RPG_HAND_GRAB) {
+        held = inBag;
+    } else if (at < RPG_HAND_ALIGN) {
+        // Straight up out of the bag first, then a curve to the muzzle while the rocket levels out.
+        const float u = at - RPG_HAND_GRAB;
+        const Mat4 restBag = bagAt(1.0f) * n.bagToRocket * grip;
+        const Vec3 p0{restBag.m[12], restBag.m[13], restBag.m[14]}, p2{align.m[12], align.m[13], align.m[14]};
+        const Vec3 p1 = p0 + transformDirection(n.body, {-0.020f, 0.300f, 0.020f});
+        held = blendRigid(restBag, align, std::clamp((u - 0.22f) / 0.78f, 0.0f, 1.0f));
+        const Vec3 p = lerp(lerp(p0, p1, u), lerp(p1, p2, u), u);
+        held.m[12] = p.x, held.m[13] = p.y, held.m[14] = p.z;
+    } else {
+        held = blendRigid(align, seated, std::clamp(at - RPG_HAND_ALIGN, 0.0f, 1.0f));
+    }
+    n.rocket = held * gripBack;
+
+    // Palm below left of the warhead.
+    const Mat4 palm = rotationZ(-0.62f) * translation({0.0f, -(warheadRadius + 0.016f), 0.0f});
+    const Mat4 fist = translation(LEFT_GRIP) * rotationX(0.04f);
+    Mat4 onRim = inBag * palm; // fist on the left rim of the bag
+    const Vec3 rim = transformPoint(n.bag, {-0.120f, 0.010f, -0.060f});
+    onRim.m[12] = rim.x, onRim.m[13] = rim.y, onRim.m[14] = rim.z;
+    if (at < RPG_HAND_BAG) n.hand = blendRigid(fist, onRim, at);
+    else if (at < RPG_HAND_GRAB) n.hand = blendRigid(onRim, held * palm, at - RPG_HAND_BAG);
+    else if (at <= RPG_HAND_SEATED) n.hand = held * palm;
+    else n.hand = blendRigid(held * palm, fist, at - RPG_HAND_SEATED);
+    return n;
+}
+
+// Olive canvas rocket carrier with webbing, open at the top.
+void drawRocketBag(WeaponBuilder& b, const Mat4& frame) {
+    const auto loose = b.floating();
+    b.setBasis(frame);
+    b.polymer({0.0f, -0.160f, 0.050f}, {0.252f, 0.312f, 0.206f}, CANVAS);
+    b.polymer({0.0f, -0.016f, 0.050f}, {0.262f, 0.030f, 0.216f}, CANVAS_DARK);           // hem
+    b.polymer({0.0f, 0.0006f, 0.050f}, {0.236f, 0.0040f, 0.190f}, RPG_BLACK, Mat4{}, Shape::Box); // dark inside
+    b.polymer({0.0f, -0.175f, -0.062f}, {0.150f, 0.130f, 0.030f}, CANVAS_DARK);          // front pocket
+    b.polymer({0.0f, -0.118f, -0.068f}, {0.158f, 0.030f, 0.032f}, CANVAS);
+    for (const float x : {-0.094f, 0.094f}) { // compression straps with buckles
+        b.polymer({x, -0.155f, -0.0545f}, {0.022f, 0.290f, 0.0050f}, WEBBING, Mat4{}, Shape::Box);
+        b.steel({x, -0.052f, -0.0590f}, {0.028f, 0.020f, 0.0050f}, STEEL_RING);
+    }
+    b.polymer({0.0f, -0.020f, 0.176f}, {0.226f, 0.150f, 0.012f}, CANVAS, rotationX(0.30f)); // flap thrown back
+    b.resetBasis();
+}
+
+// Left glove and arm while loading: a fist on the grip and on the bag, an open hand around the warhead.
+// `coneSlope` = how much the warhead gets thicker per metre towards the nose where the hand holds it.
+void drawLoadingArm(WeaponBuilder& b, const WeaponPose& pose, const RpgLoading& load, float warheadRadius, float coneSlope) {
+    const float at = pose.handAux;
+    const float open = std::clamp(at - 1.0f, 0.0f, 1.0f) * std::clamp((4.5f - at) / 0.5f, 0.0f, 1.0f);
+    b.setBasis(load.hand);
+    b.polymer({}, lerp(Vec3{0.046f, 0.062f, 0.056f}, Vec3{0.066f, 0.030f, 0.074f}, open), GLOVE);
+    const Vec3 loadWrist{-0.046f, -0.036f, -0.012f};
+    if (open <= 0.05f) {
+        b.polymer({-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNUCKLE);
+    } else {
+        // Fingers close around the right side of the warhead, the thumb around the left; angles about the rocket axis.
+        const float axisY = warheadRadius + 0.016f;
+        const auto digit = [&](float angle, float z, float arc, float width, float gap, unsigned int color) {
+            const float a = lerp(-0.5f * PI, angle, open);
+            const float r = warheadRadius + coneSlope * z + gap;
+            b.polymer({std::cos(a) * r, axisY + std::sin(a) * r, z}, {0.0150f, arc, width}, color, rotationZ(a));
+        };
+        for (int i = 0; i < 4; ++i) {
+            const float z = -0.0290f + 0.0193f * static_cast<float>(i);
+            digit(-0.52f, z, 0.040f, 0.0178f, 0.0085f, GLOVE);
+            digit(0.36f, z, 0.034f, 0.0166f, 0.0070f, GLOVE);
+            digit(-0.86f, z, 0.017f, 0.0140f, 0.0135f, KNUCKLE);
+        }
+        digit(-2.62f, 0.0170f, 0.040f, 0.0240f, 0.0085f, GLOVE);
+        digit(-3.42f, 0.0215f, 0.032f, 0.0200f, 0.0070f, GLOVE);
+        b.polymer(loadWrist * 0.5f, {0.050f, 0.034f, 0.056f}, GLOVE, rotationZ(0.66f)); // heel of the hand
+    }
+    b.resetBasis();
+
+    const auto limb = [&](Vec3 from, Vec3 to, float thick, unsigned int color) {
+        const Vec3 d = to - from;
+        const float len = std::max(length(d), 0.04f);
+        const Vec3 dir = d * (1.0f / len);
+        const Mat4 rot = rotationY(std::atan2(dir.x, dir.z)) * rotationX(-std::asin(std::clamp(dir.y, -1.0f, 1.0f)));
+        b.polymer((from + to) * 0.5f, {thick, thick, len + 0.02f}, color, rot);
+        return std::pair<Vec3, Mat4>{dir, rot};
+    };
+    // At both ends of the motion the arm has to match the resting arm on the grip.
+    const float busy = smoothstep(std::clamp(std::min(at, RPG_HAND_BACK - at) / 0.6f, 0.0f, 1.0f));
+    const Vec3 handPos = transformPoint(load.hand, {});
+    const Vec3 wrist = lerp(handPos + Vec3{-0.030f, -0.037f, -0.023f}, transformPoint(load.hand, loadWrist), busy);
+    const Vec3 shoulder = transformPoint(load.body, {-0.230f, -0.360f, 0.120f});
+    const Vec3 reach = wrist - shoulder;
+    const float dist = std::max(length(reach), 0.05f);
+    const Vec3 along = reach * (1.0f / dist);
+    const Vec3 pole = transformDirection(load.body, {-0.75f, -0.90f, 0.0f});
+    const Vec3 bend = normalized(pole - along * dot(pole, along));
+    const float bone = std::max(0.30f, 0.52f * dist);
+    const Vec3 elbowLoad = (shoulder + wrist) * 0.5f + bend * std::sqrt(std::max(bone * bone - 0.25f * dist * dist, 0.0f));
+    const Vec3 elbow = lerp(handPos + Vec3{-0.126f, -0.139f, -0.277f}, elbowLoad, busy);
+    const float thick = lerp(0.060f, 0.053f, busy);
+    limb(shoulder, elbow, 0.064f, SLEEVE);
+    const auto [dir, rot] = limb(elbow, wrist, thick, SLEEVE);
+    b.polymer(wrist - dir * 0.006f, {thick + 0.004f, thick + 0.004f, 0.036f}, CUFF, rot);
+}
+
 } // namespace
 
 Vec3 slotAnchorRpg(Slot slot) {
@@ -360,48 +531,35 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
         }
     }
 
-    // --- 8. Prominent olive-green PG-7V warhead (vanishes on fire, slides in from front on reload) ---
-    const bool rocketVisible = !pose.magRemoved;
-    const float insert = std::clamp(pose.magDrop, 0.0f, 1.0f) * 0.34f;
-    const float lift = pose.shell >= 0.0f ? std::clamp(pose.shell, 0.0f, 1.0f) : 0.0f;
-    if (rocketVisible) {
-        const float headZ = tubeFront + insert;
-        const bool inserting = insert > 0.005f || lift > 0.005f;
-        if (inserting) {
-            b.activeFlags = PART_ALLOW_FLOAT;
-            if (lift > 0.001f) {
-                const Vec3 pivot{0.0f, y0, headZ + 0.095f};
-                const Vec3 offset{-0.16f * lift, -0.22f * lift, -0.04f * lift};
-                b.setBasis(translation(pivot + offset) * rotationY(0.28f * lift) * rotationX(0.32f * lift) *
-                           translation(pivot * -1.0f));
-            }
-        }
-        const std::string& ammoId = idOf(Slot::Ammo);
-        const bool tandem = ammoId == "rocket_tandem";
-        const bool thermobar = ammoId == "rocket_thermobaric";
-        const bool fast = ammoId == "rocket_fast";
-
+    // --- 8. Prominent olive-green PG-7V warhead (vanishes on fire, comes out of the rocket bag on reload) ---
+    const float headZ = tubeFront;
+    const std::string& ammoId = idOf(Slot::Ammo);
+    const bool tandem = ammoId == "rocket_tandem";
+    const bool thermobar = ammoId == "rocket_thermobaric";
+    const bool fast = ammoId == "rocket_fast";
+    const float warheadD = thermobarKit ? 0.114f : (thermobar ? 0.104f : (fast ? 0.078f : 0.092f));
+    const float warheadRadius = thermobarKit ? 0.057f : (thermobar ? 0.050f : (fast ? 0.032f : 0.036f)); // at the hand
+    // Draws one rocket; `frame` moves it from its place in the tube. `full` = with sustainer tube and tail fins
+    // (`fins`: 1 = spread, 0 = folded against the tail inside the tube).
+    const auto drawRocket = [&](const Mat4& frame, bool full, float fins = 1.0f) {
+        b.setBasis(frame);
+        if (full) b.activeFlags = PART_ALLOW_FLOAT;
         const unsigned int headColor =
             thermobarKit ? 0x5B3D2C : (tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (fast ? 0x354D66 : OLIVE_HEAD)));
         const unsigned int headNeck =
             thermobarKit ? 0x3E281C : (tandem ? 0x22262B : (thermobar ? 0x463024 : (fast ? 0x293B4E : OLIVE_HEAD_DARK)));
         const unsigned int bandColor =
             thermobarKit ? 0xFF6428 : (tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (fast ? 0x6CB6F0 : 0u)));
-        const float maxD = thermobarKit ? 0.114f : (thermobar ? 0.104f : (fast ? 0.078f : 0.092f));
 
-        if (inserting) {
-            const float shaftBack = std::max(headZ - 0.28f, tubeBack + 0.10f);
-            const float shaftLen = std::max(0.05f, headZ - shaftBack);
-            b.cylinderZ({0.0f, y0, headZ - 0.5f * shaftLen + 0.01f}, 0.031f, shaftLen + 0.02f, headNeck);
+        if (full) {
+            b.cylinderZ({0.0f, y0, headZ - 0.130f}, 0.031f, 0.300f, headNeck);
             const float tailZ = headZ - 0.245f;
-            if (tailZ > tubeFront - 0.015f || lift > 0.05f) {
-                b.cylinderZ({0.0f, y0, tailZ}, 0.036f, 0.042f, RPG_DARK);
-                for (int i = 0; i < 4; ++i) {
-                    const float w = static_cast<float>(i) * 0.5f * PI;
-                    const float fx = std::cos(w) * 0.017f;
-                    const float fy = std::sin(w) * 0.017f;
-                    b.steel({fx, y0 + fy, tailZ - 0.008f}, {0.004f, 0.011f, 0.048f}, STEEL_RING, rotationZ(w), Shape::Box);
-                }
+            b.cylinderZ({0.0f, y0, tailZ}, 0.036f, 0.042f, RPG_DARK);
+            for (int i = 0; i < 4; ++i) {
+                const float w = static_cast<float>(i) * 0.5f * PI;
+                const float r = lerp(0.0115f, 0.017f, fins);
+                b.steel({std::cos(w) * r, y0 + std::sin(w) * r, tailZ - 0.008f}, {0.004f, 0.011f, 0.048f}, STEEL_RING,
+                        rotationZ(w), Shape::Box);
             }
         } else {
             b.cylinderZ({0.0f, y0, headZ - 0.010f}, 0.036f, 0.050f, headNeck);
@@ -417,30 +575,30 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
 
         if (thermobarKit) {
             // Authentic cylindrical TBG-7V thermobaric warhead: blunt wide canister + twin hazard rings + dome nose
-            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.092f, maxD, 8, headNeck);
-            b.cylinderZ({0.0f, y0, headZ + 0.194f}, maxD, 0.208f, headColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.128f}, maxD + 0.0035f, 0.015f, bandColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.258f}, maxD + 0.0035f, 0.015f, bandColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.194f}, maxD + 0.002f, 0.010f, RPG_DARK); // central seam band
+            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.092f, warheadD, 8, headNeck);
+            b.cylinderZ({0.0f, y0, headZ + 0.194f}, warheadD, 0.208f, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.128f}, warheadD + 0.0035f, 0.015f, bandColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.258f}, warheadD + 0.0035f, 0.015f, bandColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.194f}, warheadD + 0.002f, 0.010f, RPG_DARK); // central seam band
             // Rounded hemispherical TBG-7V nose dome & recessed contact ring fuze
-            coneZStep(b, y0, headZ + 0.296f, maxD, headZ + 0.332f, 0.074f, 6, headColor);
+            coneZStep(b, y0, headZ + 0.296f, warheadD, headZ + 0.332f, 0.074f, 6, headColor);
             coneZStep(b, y0, headZ + 0.330f, 0.074f, headZ + 0.352f, 0.032f, 5, RPG_DARK);
             b.cylinderZ({0.0f, y0, headZ + 0.360f}, 0.022f, 0.016f, BARE_STEEL, InstanceKind::WeaponBare);
         } else if (thermobar) {
-            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.112f, maxD, 10, headColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.185f}, maxD, 0.148f, headColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.155f}, maxD + 0.003f, 0.016f, bandColor);
-            coneZStep(b, y0, headZ + 0.258f, maxD, headZ + 0.326f, 0.022f, 12, headColor);
+            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.112f, warheadD, 10, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.185f}, warheadD, 0.148f, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.155f}, warheadD + 0.003f, 0.016f, bandColor);
+            coneZStep(b, y0, headZ + 0.258f, warheadD, headZ + 0.326f, 0.022f, 12, headColor);
             b.cylinderZ({0.0f, y0, headZ + 0.338f}, 0.017f, 0.020f, BARE_STEEL, InstanceKind::WeaponBare);
         } else {
-            coneZStep(b, y0, headZ + 0.050f, 0.051f, headZ + 0.168f, maxD, 14, headColor);
-            b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD, 0.016f, headColor);
+            coneZStep(b, y0, headZ + 0.050f, 0.051f, headZ + 0.168f, warheadD, 14, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.174f}, warheadD, 0.016f, headColor);
             if (bandColor != 0u) {
-                b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD + 0.003f, 0.013f, bandColor);
+                b.cylinderZ({0.0f, y0, headZ + 0.174f}, warheadD + 0.003f, 0.013f, bandColor);
             } else {
-                b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD + 0.0012f, 0.004f, headNeck);
+                b.cylinderZ({0.0f, y0, headZ + 0.174f}, warheadD + 0.0012f, 0.004f, headNeck);
             }
-            coneZStep(b, y0, headZ + 0.182f, maxD, headZ + 0.340f, 0.014f, 16, headColor);
+            coneZStep(b, y0, headZ + 0.182f, warheadD, headZ + 0.340f, 0.014f, 16, headColor);
 
             if (tandem) {
                 b.cylinderZ({0.0f, y0, headZ + 0.356f}, 0.036f, 0.038f, RPG_DARK);
@@ -455,6 +613,28 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
         }
         b.resetBasis();
         b.activeFlags = PART_DEFAULT;
+    };
+
+    const bool loading = pose.rocketBag > 0.0f || pose.handAux > 0.0f;
+    const RpgLoading load = loading ? rpgLoading(pose, y0, headZ, warheadRadius) : RpgLoading{};
+    if (loading) {
+        if (!pose.magRemoved) {
+            drawRocket(load.rocket, true, 1.0f - std::clamp((pose.handAux - RPG_HAND_ALIGN) / 0.10f, 0.0f, 1.0f));
+        }
+        if (pose.rocketBag > 0.0f) {
+            for (int i = 0; i < std::min(pose.bagRockets, 2); ++i) {
+                const Vec3 place = i == 0 ? Vec3{-0.070f, -0.012f, 0.095f} : Vec3{0.066f, -0.030f, 0.098f};
+                drawRocket(load.bag * translation(place) * load.bagToRocket, true);
+            }
+            drawRocketBag(b, load.bag);
+        }
+    } else if (!pose.magRemoved) {
+        // Teammates carry the rocket up from their left side (magDrop = in front of the tube, shell = still down there).
+        const float insert = 0.34f * std::clamp(pose.magDrop, 0.0f, 1.0f), lift = std::clamp(pose.shell, 0.0f, 1.0f);
+        const Vec3 pivot{0.0f, y0, headZ + insert + 0.095f};
+        const Mat4 carried = translation(pivot + Vec3{-0.16f, -0.22f, -0.04f} * lift) * rotationY(0.28f * lift) *
+                             rotationX(0.32f * lift) * translation(pivot * -1.0f) * translation({0.0f, 0.0f, insert});
+        drawRocket(carried, insert > 0.005f || lift > 0.005f, std::clamp((insert - 0.29f) / 0.04f, 0.0f, 1.0f));
     }
 
     // --- 9. Charm on left of front heatshield retaining band (if equipped) ---
@@ -471,42 +651,15 @@ void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPos
         b.polymer({0.096f, -0.172f, 0.042f}, {0.062f, 0.062f, 0.31f}, SLEEVE, rotationY(-0.34f) * rotationX(-0.32f));
         b.polymer({0.046f, -0.128f, 0.132f}, {0.058f, 0.058f, 0.042f}, CUFF, rotationY(-0.34f) * rotationX(-0.32f));
 
-        // Left hand on second vertical wooden grip (z = 0.022).
-        const Vec3 leftTarget{-0.012f, -0.070f, 0.022f};
-        Vec3 leftHand = leftTarget;
-        float loadHandRatio = 0.0f;
-        if (pose.handDrop >= 0.0f) {
-            loadHandRatio = std::clamp(pose.handDrop, 0.0f, 1.0f);
-            const Vec3 rocketGrip =
-                Vec3{-0.032f, y0 - 0.032f, tubeFront + insert + 0.145f} +
-                Vec3{-0.16f * lift, -0.22f * lift, -0.04f * lift};
-            leftHand = lerp(leftTarget, rocketGrip, loadHandRatio);
-        } else if (pose.magDrop > 0.001f) {
-            loadHandRatio = std::clamp(pose.magDrop, 0.0f, 1.0f);
-            leftHand = lerp(leftTarget, Vec3{-0.014f, -0.018f, tubeFront - 0.02f}, loadHandRatio);
-        }
-        b.polymer(leftHand, {0.046f, 0.062f, 0.056f}, GLOVE, rotationX(0.04f));
-        b.polymer(leftHand + Vec3{-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNUCKLE, rotationX(0.04f));
-        if (loadHandRatio > 0.001f) {
-            auto armSegment = [&](Vec3 a, Vec3 c, float thick, unsigned int color) {
-                const Vec3 d = c - a;
-                const float len = std::max(length(d), 0.04f);
-                const Vec3 dir = d * (1.0f / len);
-                const Mat4 rot = rotationY(std::atan2(dir.x, dir.z)) * rotationX(-std::asin(std::clamp(dir.y, -1.0f, 1.0f)));
-                b.polymer((a + c) * 0.5f, {thick, thick, len + 0.025f}, color, rot);
-                return std::pair<Vec3, Mat4>{dir, rot};
-            };
-            const Vec3 shoulderL{-0.26f, -0.34f, -0.14f};
-            const Vec3 elbowRest = leftHand + Vec3{-0.156f, -0.176f, -0.300f};
-            const Vec3 elbowLoad = (shoulderL + leftHand) * 0.5f + Vec3{-0.08f, -0.12f, -0.02f};
-            const Vec3 elbow = lerp(elbowRest, elbowLoad, loadHandRatio);
-            armSegment(shoulderL, elbow, 0.064f, SLEEVE);
-            const auto [uDir, uRot] = armSegment(elbow, leftHand, 0.056f, SLEEVE);
-            b.polymer(leftHand - uDir * 0.048f, {0.060f, 0.060f, 0.040f}, CUFF, uRot);
+        // Left hand on second vertical wooden grip (z = 0.022), or busy with the rocket.
+        if (loading) {
+            drawLoadingArm(b, pose, load, warheadRadius, thermobarKit || thermobar ? 0.0f : (fast ? 0.11f : 0.17f));
         } else {
-            b.polymer(leftHand + Vec3{-0.078f, -0.088f, -0.150f}, {0.060f, 0.060f, 0.29f}, SLEEVE,
+            b.polymer(LEFT_GRIP, {0.046f, 0.062f, 0.056f}, GLOVE, rotationX(0.04f));
+            b.polymer(LEFT_GRIP + Vec3{-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNUCKLE, rotationX(0.04f));
+            b.polymer(LEFT_GRIP + Vec3{-0.078f, -0.088f, -0.150f}, {0.060f, 0.060f, 0.29f}, SLEEVE,
                       rotationY(0.36f) * rotationX(-0.36f));
-            b.polymer(leftHand + Vec3{-0.036f, -0.042f, -0.065f}, {0.056f, 0.056f, 0.040f}, CUFF,
+            b.polymer(LEFT_GRIP + Vec3{-0.036f, -0.042f, -0.065f}, {0.056f, 0.056f, 0.040f}, CUFF,
                       rotationY(0.36f) * rotationX(-0.36f));
         }
     }

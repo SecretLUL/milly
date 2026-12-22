@@ -1,0 +1,486 @@
+# Operation Fortress (Milly v4.0) economy, shop, sectors & 14-family turret catalog (live-reloaded).
+# Distances in meters, times in seconds, cash in whole dollars ($).
+
+[economy]
+start_cash             = 850
+kill_soldier           = 12
+kill_rusher            = 13
+kill_armored           = 26
+kill_specialist        = 30
+kill_k9                = 10
+kill_miniboss          = 200
+kill_vex               = 1000
+headshot_bonus         = 10
+wave_clear_base        = 120
+wave_clear_per_wave    = 30
+hvt_bonus              = 220
+turret_kill_cash_scale = 0.50
+bleedout_penalty_ratio = 0.20
+tactical_break_wave    = 1
+tactical_break_sec     = 30.0
+ready_countdown_sec    = 3.0
+sell_refund_ratio      = 0.50
+repair_cost_ratio      = 0.35
+rebuild_cooldown_sec   = 3.0
+loadout_drop_duration  = 90.0
+victory_wave           = 20
+victory_bonus_xp       = 2500
+
+[shop]
+loadout_drop_cost          = 1500
+overclock_lv1_cost         = 1500
+overclock_lv2_cost         = 3000
+overclock_lv3_cost         = 5500
+overclock_lv1_dmg          = 1.25
+overclock_lv2_dmg          = 1.55
+overclock_lv3_dmg          = 1.90
+overclock_lv1_mag          = 1.20
+overclock_lv2_mag          = 1.40
+overclock_lv3_mag          = 1.65
+overclock_lv1_reload       = 0.90
+overclock_lv2_reload       = 0.80
+overclock_lv3_reload       = 0.70
+k9_lv1_cost                = 1200
+k9_lv2_cost                = 2200
+k9_lv3_cost                = 3500
+k9_lv4_cost                = 5000
+k9_lv1_count               = 1
+k9_lv2_count               = 2
+k9_lv3_count               = 3
+k9_lv4_count               = 4
+k9_lv1_hp                  = 160.0
+k9_lv2_hp                  = 210.0
+k9_lv3_hp                  = 270.0
+k9_lv4_hp                  = 340.0
+k9_lv1_dmg                 = 135.0
+k9_lv2_dmg                 = 175.0
+k9_lv3_dmg                 = 220.0
+k9_lv4_dmg                 = 280.0
+ks_uav_cost                = 900
+ks_mortar_cost             = 1400
+ks_a10_cost                = 1800
+ks_napalm_cost             = 2000
+ks_juggernaut_cost         = 3500
+emergency_repair_cost      = 1000
+overcharge_next_wave_cost  = 1500
+overcharge_damage_factor   = 1.25
+overcharge_fire_rate_factor = 1.25
+
+[sectors]
+unlock_waves             = [3, 7, 11, 15]
+main_base_hp_max         = 6000.0
+base_hp_max              = 4000.0
+base_wave_regen_fraction = 0.12
+base_flawless_bonus      = 150
+cost_north               = 1200
+cost_west                = 2000
+cost_east                = 2500
+cost_south               = 3500
+contribute_step          = 400
+
+[horde]
+enemies_start               = 65
+enemies_per_wave            = 22
+coop_enemy_scale_per_player = 0.50
+spawn_interval_scale        = 0.95
+enemy_hp_scale              = 1.15
+boss_hp_scale               = 1.40
+enemy_base_dmg_scale        = 0.85
+
+# --- 1) Choke-Pad Families (1..3) ---
+
+[structures.steel_barricade]
+cost_t1 = 250
+cost_t2 = 225
+cost_t3 = 300
+cost_lv4 = 400
+cost_lv5 = 600
+cost_lv6 = 950
+hp_t1 = 900.0
+hp_t2 = 1600.0
+hp_t3 = 2500.0
+damage_t1 = 0.0
+damage_t2 = 12.0
+damage_t3 = 28.0
+fire_rate_t1 = 0.0
+fire_rate_t2 = 1.0
+fire_rate_t3 = 2.0
+range = 4.5
+splash_radius = 2.5
+# Path A: Mega Armor Wall (extreme HP + firing-slit laser), Path B: High-Voltage Shockwall (melee stun/damage)
+branch_a_hp_mult = 1.65
+branch_a_dmg_mult = 1.35
+branch_a_rof_mult = 1.50
+branch_a_special = 14.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.80
+branch_b_rof_mult = 1.20
+branch_b_special = 1.8
+
+[structures.floor_trap]
+cost_t1 = 300
+cost_t2 = 250
+cost_t3 = 350
+cost_lv4 = 450
+cost_lv5 = 650
+cost_lv6 = 1000
+hp_t1 = 550.0
+hp_t2 = 900.0
+hp_t3 = 1350.0
+damage_t1 = 18.0
+damage_t2 = 30.0
+damage_t3 = 48.0
+fire_rate_t1 = 2.0
+fire_rate_t2 = 2.5
+fire_rate_t3 = 3.0
+range = 4.2
+splash_radius = 4.2
+# Path A: Cryo Stasis Grid (heavy slow/freeze), Path B: Thermite Armor-Breaker (melts armor & shields)
+branch_a_hp_mult = 1.15
+branch_a_dmg_mult = 0.90
+branch_a_rof_mult = 1.20
+branch_a_special = 0.72
+branch_b_hp_mult = 1.05
+branch_b_dmg_mult = 1.85
+branch_b_rof_mult = 1.15
+branch_b_special = 1.60
+
+[structures.mine_laser_barrier]
+cost_t1 = 350
+cost_t2 = 300
+cost_t3 = 400
+cost_lv4 = 500
+cost_lv5 = 750
+cost_lv6 = 1150
+hp_t1 = 600.0
+hp_t2 = 950.0
+hp_t3 = 1400.0
+damage_t1 = 140.0
+damage_t2 = 220.0
+damage_t3 = 320.0
+fire_rate_t1 = 0.25
+fire_rate_t2 = 0.35
+fire_rate_t3 = 0.50
+range = 6.5
+splash_radius = 4.0
+# Path A: Plasma Cutter Grid (continuous deadly laser beams), Path B: Auto-Claymore Dispenser (rapid mines)
+branch_a_hp_mult = 1.15
+branch_a_dmg_mult = 0.65
+branch_a_rof_mult = 5.00
+branch_a_special = 6.5
+branch_b_hp_mult = 1.05
+branch_b_dmg_mult = 1.45
+branch_b_rof_mult = 1.40
+branch_b_special = 5.0
+
+# --- 2) Defense-Pad Families (4..9) ---
+
+[structures.twin_autocannon]
+cost_t1 = 550
+cost_t2 = 400
+cost_t3 = 500
+cost_lv4 = 650
+cost_lv5 = 900
+cost_lv6 = 1500
+hp_t1 = 650.0
+hp_t2 = 1050.0
+hp_t3 = 1550.0
+damage_t1 = 24.0
+damage_t2 = 34.0
+damage_t3 = 46.0
+fire_rate_t1 = 8.0
+fire_rate_t2 = 10.5
+fire_rate_t3 = 13.0
+range = 36.0
+splash_radius = 0.0
+# Path A: Quad Shredder (4 barrels extreme ROF), Path B: AP Explosive Buster (armor-piercing explosive rounds)
+branch_a_hp_mult = 1.10
+branch_a_dmg_mult = 0.90
+branch_a_rof_mult = 1.75
+branch_a_special = 4.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.65
+branch_b_rof_mult = 0.85
+branch_b_special = 3.2
+
+[structures.inferno_thrower]
+cost_t1 = 600
+cost_t2 = 425
+cost_t3 = 525
+cost_lv4 = 675
+cost_lv5 = 950
+cost_lv6 = 1550
+hp_t1 = 750.0
+hp_t2 = 1150.0
+hp_t3 = 1650.0
+damage_t1 = 42.0
+damage_t2 = 64.0
+damage_t3 = 90.0
+fire_rate_t1 = 6.0
+fire_rate_t2 = 7.0
+fire_rate_t3 = 8.0
+range = 15.0
+splash_radius = 3.2
+# Path A: Napalm Rain (lingering fire pools), Path B: Cryo Frost-Thrower (freezes hordes)
+branch_a_hp_mult = 1.05
+branch_a_dmg_mult = 1.35
+branch_a_rof_mult = 1.10
+branch_a_special = 6.0
+branch_b_hp_mult = 1.20
+branch_b_dmg_mult = 1.05
+branch_b_rof_mult = 1.15
+branch_b_special = 0.65
+
+[structures.tesla_coil]
+cost_t1 = 650
+cost_t2 = 450
+cost_t3 = 575
+cost_lv4 = 725
+cost_lv5 = 1050
+cost_lv6 = 1650
+hp_t1 = 650.0
+hp_t2 = 1000.0
+hp_t3 = 1450.0
+damage_t1 = 55.0
+damage_t2 = 82.0
+damage_t3 = 115.0
+fire_rate_t1 = 1.5
+fire_rate_t2 = 1.9
+fire_rate_t3 = 2.3
+range = 24.0
+splash_radius = 7.5
+# Path A: Storm Coil (chains up to 6 targets), Path B: EMP Disruptor (stuns specialists, shields & sentries)
+branch_a_hp_mult = 1.05
+branch_a_dmg_mult = 1.30
+branch_a_rof_mult = 1.25
+branch_a_special = 6.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.00
+branch_b_rof_mult = 1.15
+branch_b_special = 2.8
+
+[structures.repair_support_hub]
+cost_t1 = 600
+cost_t2 = 425
+cost_t3 = 525
+cost_lv4 = 675
+cost_lv5 = 950
+cost_lv6 = 1550
+hp_t1 = 800.0
+hp_t2 = 1300.0
+hp_t3 = 1900.0
+damage_t1 = 22.0
+damage_t2 = 38.0
+damage_t3 = 58.0
+fire_rate_t1 = 1.0
+fire_rate_t2 = 1.2
+fire_rate_t3 = 1.5
+range = 18.0
+splash_radius = 18.0
+# Path A: Engineer Drone Hangar (2 repair drones), Path B: Command Amplifier (+25% ROF & damage aura)
+branch_a_hp_mult = 1.25
+branch_a_dmg_mult = 1.75
+branch_a_rof_mult = 1.40
+branch_a_special = 2.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.10
+branch_b_rof_mult = 1.00
+branch_b_special = 0.25
+
+[structures.sniper_turret]
+cost_t1 = 650
+cost_t2 = 475
+cost_t3 = 600
+cost_lv4 = 750
+cost_lv5 = 1100
+cost_lv6 = 1750
+hp_t1 = 550.0
+hp_t2 = 850.0
+hp_t3 = 1250.0
+damage_t1 = 165.0
+damage_t2 = 250.0
+damage_t3 = 360.0
+fire_rate_t1 = 0.85
+fire_rate_t2 = 1.05
+fire_rate_t3 = 1.25
+range = 75.0
+splash_radius = 0.0
+# Path A: Headhunter (1-hit precision headshots vs specialists/HVT), Path B: Anti-Materiel (pierces armor/helmets)
+branch_a_hp_mult = 1.00
+branch_a_dmg_mult = 1.75
+branch_a_rof_mult = 1.10
+branch_a_special = 2.2
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.50
+branch_b_rof_mult = 0.95
+branch_b_special = 3.0
+
+[structures.flak_shotgun_turret]
+cost_t1 = 600
+cost_t2 = 425
+cost_t3 = 525
+cost_lv4 = 675
+cost_lv5 = 950
+cost_lv6 = 1550
+hp_t1 = 750.0
+hp_t2 = 1200.0
+hp_t3 = 1750.0
+damage_t1 = 120.0
+damage_t2 = 180.0
+damage_t3 = 255.0
+fire_rate_t1 = 1.35
+fire_rate_t2 = 1.65
+fire_rate_t3 = 2.00
+range = 17.0
+splash_radius = 3.5
+# Path A: Dragon's Breath Volley (incendiary pellets), Path B: Concussion Blast Flak (heavy knockback/stagger)
+branch_a_hp_mult = 1.05
+branch_a_dmg_mult = 1.30
+branch_a_rof_mult = 1.20
+branch_a_special = 45.0
+branch_b_hp_mult = 1.20
+branch_b_dmg_mult = 1.25
+branch_b_rof_mult = 1.05
+branch_b_special = 7.5
+
+# --- 3) Heavy-Pad Giant Cannons (10..14) ---
+
+[structures.siege_howitzer]
+cost_t1 = 1300
+cost_t2 = 850
+cost_t3 = 1100
+cost_lv4 = 1400
+cost_lv5 = 2000
+cost_lv6 = 2900
+hp_t1 = 1400.0
+hp_t2 = 2100.0
+hp_t3 = 3000.0
+damage_t1 = 290.0
+damage_t2 = 430.0
+damage_t3 = 620.0
+fire_rate_t1 = 0.35
+fire_rate_t2 = 0.45
+fire_rate_t3 = 0.55
+range = 95.0
+splash_radius = 7.5
+# Path A: Cluster Bomb Howitzer (5 sub-munitions), Path B: Thermobaric Fire Crater (huge blast + fire pool)
+branch_a_hp_mult = 1.05
+branch_a_dmg_mult = 1.15
+branch_a_rof_mult = 1.10
+branch_a_special = 5.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.45
+branch_b_rof_mult = 0.90
+branch_b_special = 10.5
+
+[structures.heavy_railgun]
+cost_t1 = 1400
+cost_t2 = 950
+cost_t3 = 1200
+cost_lv4 = 1550
+cost_lv5 = 2200
+cost_lv6 = 3200
+hp_t1 = 1350.0
+hp_t2 = 2050.0
+hp_t3 = 2900.0
+damage_t1 = 420.0
+damage_t2 = 640.0
+damage_t3 = 920.0
+fire_rate_t1 = 0.45
+fire_rate_t2 = 0.55
+fire_rate_t3 = 0.65
+range = 105.0
+splash_radius = 1.5
+# Path A: Hyper Piercer (line pierce + boss armor shred), Path B: Twin Gauss Volley (rapid alternating twin barrels)
+branch_a_hp_mult = 1.10
+branch_a_dmg_mult = 1.65
+branch_a_rof_mult = 0.95
+branch_a_special = 6.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.05
+branch_b_rof_mult = 1.85
+branch_b_special = 2.0
+
+[structures.ciws_phalanx]
+cost_t1 = 1350
+cost_t2 = 900
+cost_t3 = 1150
+cost_lv4 = 1450
+cost_lv5 = 2100
+cost_lv6 = 3000
+hp_t1 = 1500.0
+hp_t2 = 2250.0
+hp_t3 = 3200.0
+damage_t1 = 28.0
+damage_t2 = 40.0
+damage_t3 = 54.0
+fire_rate_t1 = 22.0
+fire_rate_t2 = 28.0
+fire_rate_t3 = 35.0
+range = 52.0
+splash_radius = 1.8
+# Path A: Vulcan Storm (2400 RPM = 40 rps tracer hail), Path B: Flak Airburst (detonates above cover)
+branch_a_hp_mult = 1.10
+branch_a_dmg_mult = 1.05
+branch_a_rof_mult = 1.45
+branch_a_special = 40.0
+branch_b_hp_mult = 1.15
+branch_b_dmg_mult = 1.35
+branch_b_rof_mult = 0.90
+branch_b_special = 4.2
+
+[structures.mlrs_launcher]
+cost_t1 = 1450
+cost_t2 = 950
+cost_t3 = 1250
+cost_lv4 = 1600
+cost_lv5 = 2300
+cost_lv6 = 3300
+hp_t1 = 1450.0
+hp_t2 = 2150.0
+hp_t3 = 3050.0
+damage_t1 = 190.0
+damage_t2 = 280.0
+damage_t3 = 390.0
+fire_rate_t1 = 0.40
+fire_rate_t2 = 0.50
+fire_rate_t3 = 0.60
+range = 95.0
+splash_radius = 5.5
+# Path A: 8-Rocket Swarm Salvo (8 homing mini-rockets), Path B: Bunker-Buster Missile (giant boss missile)
+branch_a_hp_mult = 1.05
+branch_a_dmg_mult = 0.85
+branch_a_rof_mult = 1.25
+branch_a_special = 8.0
+branch_b_hp_mult = 1.20
+branch_b_dmg_mult = 2.60
+branch_b_rof_mult = 0.65
+branch_b_special = 9.0
+
+[structures.helios_laser]
+cost_t1 = 1500
+cost_t2 = 1000
+cost_t3 = 1300
+cost_lv4 = 1650
+cost_lv5 = 2400
+cost_lv6 = 3500
+hp_t1 = 1350.0
+hp_t2 = 2000.0
+hp_t3 = 2850.0
+damage_t1 = 110.0
+damage_t2 = 165.0
+damage_t3 = 240.0
+fire_rate_t1 = 10.0
+fire_rate_t2 = 10.0
+fire_rate_t3 = 10.0
+range = 65.0
+splash_radius = 0.0
+# Path A: Focus Meltdown (exponential ramp vs bosses/VEX), Path B: Prism Split-Beam (3 simultaneous beams)
+branch_a_hp_mult = 1.10
+branch_a_dmg_mult = 1.40
+branch_a_rof_mult = 1.00
+branch_a_special = 3.0
+branch_b_hp_mult = 1.10
+branch_b_dmg_mult = 0.90
+branch_b_rof_mult = 1.00
+branch_b_special = 3.0

@@ -1,4 +1,5 @@
 #include "client/weapons/builder.h"
+#include "client/weapons/loft.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,38 +8,31 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 19. Browning 725 (B725s Over-Under 12-Gauge Break-Action Shotgun)
-//     Calibrated from true 90-deg side-profile & close-up receiver/open-breech
-//     reference photos:
-//     Total length ~106.0 cm (z = -0.445 .. +0.616 m), height ~16.0 cm.
-//     Features: sleek rounded walnut stock with cylindrical comb crest & slim
-//     contoured hunting wrist/grip, low-profile brushed satin-silver B725s
-//     U-channel receiver with diagonal shoulder step letting the glossy blued
-//     upper barrel sit proudly exposed above the sidewalls, concentric front
-//     hinge knuckle embraced by the curved silver forend iron, sculpted twin
-//     rounded top fences with contrasting matte-black teardrop Browning top
-//     lever & tang safety, gleaming machined stainless monoblock with twin
-//     split V-notched ejectors & wide-open twin chambers (~44 deg break-open),
-//     slim rounded barrel-hugging walnut forend, vented top rib, green fiber-
-//     optic front bead, bore-aligned first-person shell loading, Sawed-Off
-//     Breacher Kit & Double-Trigger Salvo Kit.
+// 19. Browning 725 (B725 Over-Under 12-Gauge Break-Action Shotgun)
+//     Calibrated from a true 90-deg side profile (1 px = 1.041 mm, rib top y = +53.5 mm):
+//     Total length ~106 cm (z = -0.448 .. +0.616 m), height ~15.8 cm.
+//     The walnut furniture is lofted from contour rings (loftZ / loftY) instead of stacked
+//     boxes: one flowing stock with comb nose and flared pistol grip, adjustable comb on two
+//     posts, beavertail forend with finger groove and checkered belly. Low satin-silver
+//     receiver with sloped shoulders, curled top lever, tang safety, oval trigger guard and
+//     curved gold trigger. The hinged half (barrels, monoblock, forend) swings ~44 deg open for
+//     bore-aligned shell loading. Sawed-Off Breacher Kit & Double-Trigger Salvo Kit supported.
 // ---------------------------------------------------------------------------
 
 namespace b725_parts {
-constexpr float UPPER_Y = 0.0405f;
-constexpr float LOWER_Y = 0.0205f;
-constexpr float BARREL_DIA = 0.0196f;
+constexpr float UPPER_Y = 0.0399f;
+constexpr float LOWER_Y = 0.0211f;
+constexpr float BARREL_DIA = 0.0186f;
 constexpr float BREECH_Z = -0.066f;      // rear face of hinged upper barrel & stainless monoblock
 constexpr float BARREL_START = -0.008f;  // front of monoblock where lower barrel emerges
 constexpr float BARREL_LEN_STD = 0.618f; // z = -0.008 .. +0.610 clean blued twin muzzles
 
-// Sleek low-profile Browning B725s receiver (3.24 cm wide; sidewalls stay low at y = 0.0315 m
-// along the front so the glossy blued upper barrel sits exposed above them!)
+// Low-profile receiver (3.24 cm wide, side walls end at y = 31.6 mm so the upper barrel stays exposed)
 constexpr float REC_W = 0.0324f;
 constexpr float WALL_T = 0.0038f;
 constexpr float WALL_X = 0.5f * REC_W - 0.5f * WALL_T; // 0.0143 m (inner channel = 0.0248 m)
 
-// Concentric hinge pin centered in the rounded front receiver knuckle (zero gap with curved forend iron!)
+// Hinge axis at the front of the receiver
 constexpr Vec3 HINGE{0.0f, 0.015f, -0.004f};
 
 // Attachment mount points (Browning 725 local space)
@@ -48,18 +42,45 @@ constexpr Vec3 GRIP{0.0f, -0.052f, -0.140f};
 constexpr Vec3 AMMO_TAG{-0.0186f, 0.012f, -0.044f};
 constexpr Vec3 CHARM{-0.0172f, 0.014f, -0.088f};
 
-// Authentic Browning B725s palette (satin silver-nickel receiver + deep blued barrels + rich dark walnut)
-constexpr unsigned int WALNUT = 0x68381C;        // rich oil-finished Turkish walnut
-constexpr unsigned int WALNUT_DARK = 0x46220F;   // finely checkered walnut grip & forend panels
-constexpr unsigned int WALNUT_COMB = 0x723F20;   // raised adjustable comb cheekpiece
-constexpr unsigned int REC_SILVER = 0xABB2BA;    // brushed satin silver-nickel B725s receiver
-constexpr unsigned int REC_SILVER_HI = 0xC2C8D0; // polished standing breech shoulders & upper tang
-constexpr unsigned int BARREL_BLUE = 0x181C22;   // deep glossy blued over-under barrel steel
-constexpr unsigned int MONO_STEEL = 0xD2D8E0;    // machined bright stainless barrel monoblock
-constexpr unsigned int EJECTOR_STEEL = 0xB4BCC6; // crisp split V-notched ejector/extractor ears
-constexpr unsigned int CHAMBER_RING = 0xE2E7EE;  // gleaming polished steel chamber rim collar
-constexpr unsigned int CHOKE_GOLD = 0xD4A936;    // gold match trigger & crest finish
+// Palette: satin silver-nickel receiver, deep blued barrels, oil-finished dark walnut
+constexpr unsigned int WALNUT = 0x4C301C;        // oil-finished Turkish walnut
+constexpr unsigned int WALNUT_DARK = 0x35271F;   // checkered grip & forend panels
+constexpr unsigned int WALNUT_COMB = 0x50331E;   // adjustable comb
+constexpr unsigned int REC_SILVER = 0x9AA1A9;    // satin silver-nickel receiver
+constexpr unsigned int REC_SILVER_HI = 0xAEB5BD; // polished breech shoulders & tang
+constexpr unsigned int BARREL_BLUE = 0x181C22;   // deep glossy blued barrel steel
+constexpr unsigned int MONO_STEEL = 0xD2D8E0;    // machined bright stainless monoblock
+constexpr unsigned int CHAMBER_RING = 0xE2E7EE;  // polished chamber rim
+constexpr unsigned int CHOKE_GOLD = 0xD4A936;    // gold trigger & choke finish
 } // namespace b725_parts
+
+namespace {
+
+// "725" engraving from thin strokes on one receiver flank (side = -1 left, +1 right; reads left to right).
+void engrave725(WeaponBuilder& b, float side, Vec3 center, float height, unsigned int color) {
+    // Seven segments per digit: top, upper left, upper right, middle, lower left, lower right, bottom.
+    constexpr bool DIGIT[3][7] = {
+        {true, false, true, false, false, true, false}, // 7
+        {true, false, true, true, true, false, true},   // 2
+        {true, true, false, true, false, true, true},   // 5
+    };
+    const float w = 0.52f * height, stroke = 0.15f * height, pitch = 0.80f * height;
+    const float dir = -side; // reading direction along z: +z on the left flank, -z on the right flank
+    for (int d = 0; d < 3; ++d) {
+        const float cz = center.z + dir * pitch * static_cast<float>(d - 1);
+        const float hw = 0.5f * (w - stroke), hh = 0.5f * (height - stroke);
+        const Vec3 pos[7] = {{0, hh, 0}, {0, 0.5f * hh, -hw}, {0, 0.5f * hh, hw}, {0, 0, 0},
+                             {0, -0.5f * hh, -hw}, {0, -0.5f * hh, hw}, {0, -hh, 0}};
+        for (int k = 0; k < 7; ++k) {
+            if (!DIGIT[d][k]) continue;
+            const bool horizontal = k == 0 || k == 3 || k == 6;
+            const Vec3 size = horizontal ? Vec3{0.0008f, stroke, w} : Vec3{0.0007f, hh + stroke, stroke};
+            b.part({center.x, center.y + pos[k].y, cz + dir * pos[k].z}, size, color, Mat4{}, InstanceKind::Normal);
+        }
+    }
+}
+
+} // namespace
 
 void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
     WeaponBuilder b{model};
@@ -97,161 +118,210 @@ void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponMode
     const float breakRatio = std::clamp(pose.breakOpen, 0.0f, 1.0f);
     const float breakAngle = 0.76f * breakRatio; // authentic ~44 deg break-action hinge swing!
 
-    // --- 1) Sleek low-profile brushed satin-silver B725s receiver (w = 3.24 cm, z = -0.100 .. -0.002) ---
-    // Rear standing breech block (z = -0.100 .. -0.067) with sleek barrel-hugging twin rounded top fences
-    b.steel({0.0f, 0.0225f, -0.0835f}, {b725_parts::REC_W, 0.042f, 0.033f}, receiver);
-    for (float sx : {-1.0f, 1.0f}) {
-        b.cylinderZ({sx * 0.0066f, 0.0428f, -0.0830f}, 0.0124f, 0.028f, receiverHi, InstanceKind::WeaponSteel);
+    // --- 1) Satin-silver receiver: standing breech, open U-channel and sloped shoulders ---
+    const Mat4 faceBack = rotationY(PI);
+    {
+        // Standing breech block and the rounded fences that flow back into the top tang
+        const LoftRing block[] = {{-78.0f, 36.0f, -2.2f, 32.4f, 5.0f, 9.7f}, {-66.8f, 36.0f, -2.2f, 32.4f, 5.0f, 9.7f}};
+        loftZ(b, block, receiver, InstanceKind::WeaponSteel);
+        const LoftRing fences[] = {{-92.0f, 44.6f, 12.0f, 31.0f, 32.0f, 0.0f}, {-78.0f, 49.4f, 14.0f, 31.0f, 32.0f, 0.0f},
+                                   {-66.5f, 50.3f, 15.0f, 31.0f, 32.0f, 0.0f}};
+        loftZ(b, fences, receiver, InstanceKind::WeaponSteel);
+        // Rounded belly below the channel
+        const LoftRing belly[] = {{-67.0f, 7.5f, -2.2f, 32.4f, 0.0f, 9.7f}, {1.8f, 7.5f, -2.2f, 32.4f, 0.0f, 9.7f}};
+        loftZ(b, belly, receiver, InstanceKind::WeaponSteel);
+        // Matte sighting ramp that carries the rib line back over the fences
+        const LoftRing ramp[] = {{-89.0f, 48.4f, 44.0f, 8.6f, 0.0f, 0.0f}, {-78.0f, 52.0f, 46.0f, 9.4f, 0.0f, 0.0f},
+                                 {-66.2f, 53.3f, 46.0f, 9.8f, 0.0f, 0.0f}};
+        loftZ(b, ramp, ribCol, InstanceKind::WeaponSteel);
     }
-    // Smooth tapered rear receiver tang transition into the slim walnut stock cheeks
-    b.steel({0.0f, 0.025f, -0.098f}, {0.0272f, 0.032f, 0.022f}, receiver, rotationX(-0.20f));
-
-    // Open U-channel forward receiver cradle (z = -0.068 .. -0.002):
-    // Rounded lower receiver belly + LOW satin-silver sidewalls (top y = 0.032 m!) so the glossy blued
-    // upper barrel sits proudly exposed above the receiver, with the iconic diagonal shoulder step at z = -0.062!
-    b.steel({0.0f, 0.0062f, -0.035f}, {b725_parts::REC_W - 0.002f, 0.010f, 0.066f}, receiver);
-    b.cylinderZ({0.0f, 0.0062f, -0.046f}, b725_parts::REC_W - 0.0026f, 0.084f, receiver, InstanceKind::WeaponSteel);
     for (float sx : {-1.0f, 1.0f}) {
-        // Low-profile satin-silver sidewall flank (y = 0.007 .. 0.032 -> leaves upper barrel completely exposed!)
-        b.steel({sx * b725_parts::WALL_X, 0.0195f, -0.035f}, {b725_parts::WALL_T, 0.025f, 0.066f}, receiver);
-        // Signature B725 diagonal shoulder rise from low sidewall (z = -0.056) up to standing breech (z = -0.068)!
-        b.wedge({sx * b725_parts::WALL_X, 0.0385f, -0.0625f}, {b725_parts::WALL_T, 0.0155f, 0.013f}, receiverHi,
-                Mat4{}, InstanceKind::WeaponSteel);
-        // Concentric rounded front receiver knuckle centered right on HINGE (glides flush inside silver forend iron!)
-        b.cylinderX({sx * b725_parts::WALL_X, b725_parts::HINGE.y, b725_parts::HINGE.z}, 0.0215f, b725_parts::WALL_T,
-                    receiver, InstanceKind::WeaponSteel);
-        // Subtle dark engraved "B725s" marking near lower-rear receiver flank
-        b.part({sx * (0.5f * b725_parts::REC_W + 0.0003f), 0.0120f, -0.062f}, {0.0008f, 0.0036f, 0.013f}, DARK,
-               Mat4{}, InstanceKind::Normal);
+        // Side wall: upper part ends at the forend shoulder, lower part reaches under it to the hinge
+        b.steel({sx * b725_parts::WALL_X, 0.0239f, -0.0366f}, {b725_parts::WALL_T, 0.0154f, 0.0612f}, receiver, Mat4{},
+                Shape::Box);
+        b.steel({sx * b725_parts::WALL_X, 0.0093f, -0.0326f}, {b725_parts::WALL_T, 0.0138f, 0.0688f}, receiver, Mat4{},
+                Shape::Box);
+        // Shoulder sloping down from the standing breech to the low side wall
+        b.wedge({sx * b725_parts::WALL_X, 0.0337f, -0.0580f}, {b725_parts::WALL_T, 0.0044f, 0.0180f}, receiver, faceBack);
+        engrave725(b, sx, {sx * (0.5f * b725_parts::REC_W), 0.0100f, -0.0640f}, 0.0062f, DARK);
     }
-    // Deep recessed dark inner action floor + machined standing breech face when broken open
+    // Recessed action floor + machined standing breech face when broken open
     if (breakRatio > 0.02f) {
-        b.part({0.0f, 0.0118f, -0.038f}, {0.0225f, 0.0022f, 0.054f}, BLACK, Mat4{}, InstanceKind::Normal);
-        b.bare({0.0f, 0.0295f, -0.0672f}, {0.0235f, 0.036f, 0.0028f}, BOLT_METAL, Mat4{}, Shape::Box);
+        b.part({0.0f, 0.0080f, -0.036f}, {0.0225f, 0.0022f, 0.058f}, BLACK, Mat4{}, InstanceKind::Normal);
+        b.bare({0.0f, 0.0290f, -0.0672f}, {0.0235f, 0.036f, 0.0028f}, BOLT_METAL, Mat4{}, Shape::Box);
         b.cylinderZ({0.0f, b725_parts::UPPER_Y, -0.0656f}, 0.0032f, 0.002f, BLACK, InstanceKind::Normal);
         b.cylinderZ({0.0f, b725_parts::LOWER_Y, -0.0656f}, 0.0032f, 0.002f, BLACK, InstanceKind::Normal);
     }
-    // Flush steel hinge trunnion pin centered in the front knuckle
-    b.cylinderX(b725_parts::HINGE, 0.0095f, b725_parts::REC_W + 0.0014f, PIN, InstanceKind::WeaponBare);
+    // Flush hinge trunnions
+    b.cylinderX({0.0f, 0.0105f, b725_parts::HINGE.z}, 0.0062f, b725_parts::REC_W + 0.0008f, receiver);
     if (salvoKit) {
-        b.cylinderX({0.0f, 0.033f, -0.080f}, 0.0095f, b725_parts::REC_W + 0.0030f, BRONZE, InstanceKind::WeaponBare);
+        b.cylinderX({0.0f, 0.027f, -0.0720f}, 0.0075f, b725_parts::REC_W + 0.0030f, BRONZE, InstanceKind::WeaponBare);
     }
 
-    // Flush inlaid brushed satin-silver upper tang with rounded teardrop tail (matches B725s close-up!)
-    // Sits cleanly inlaid on top of the rounded walnut wrist shoulders — clearly visible in ADS, zero blocky edges.
-    b.steel({0.0f, 0.0376f, -0.125f}, {0.0114f, 0.0034f, 0.057f}, receiverHi, rotationX(-0.26f));
-    b.part({0.0f, 0.0294f, -0.1538f}, {0.0112f, 0.0028f, 0.0112f}, receiverHi, rotationX(-0.26f),
-           InstanceKind::WeaponSteel, Shape::Cylinder);
-    // Low, flush rounded-oval B725s tang safety selector with subtle central thumb ridge
-    b.part({0.0f, 0.0345f, -0.144f}, {0.0056f, 0.0020f, 0.0155f}, DARK, rotationX(-0.26f),
-           InstanceKind::WeaponSteel, Shape::Cylinder);
-    b.steel({0.0f, 0.0359f, -0.1435f}, {0.0044f, 0.0014f, 0.0040f}, STEEL, rotationX(-0.26f), Shape::Box);
-
-    // Sleek, low, streamlined matte-black Browning top opening lever (flat longitudinal teardrop paddle!)
+    // Inlaid top tang following the wrist, with rounded tail and thumb safety
     {
-        const Vec3 leverPivot{0.0f, 0.0480f, -0.094f};
+        const LoftRing tang[] = {{-143.0f, 33.3f, 28.6f, 10.4f, 2.0f, 2.0f}, {-132.0f, 37.6f, 32.6f, 10.4f, 2.0f, 2.0f},
+                                 {-123.7f, 40.2f, 35.2f, 10.4f, 2.0f, 2.0f}, {-106.0f, 43.4f, 38.4f, 10.8f, 2.0f, 2.0f},
+                                 {-90.0f, 45.9f, 40.6f, 11.4f, 2.0f, 2.0f}};
+        loftZ(b, tang, receiverHi, InstanceKind::WeaponSteel);
+        b.part({0.0f, 0.0313f, -0.1430f}, {0.0104f, 0.0042f, 0.0104f}, receiverHi, rotationX(-0.38f),
+               InstanceKind::WeaponSteel, Shape::Cylinder);
+        rollerX(b, {0.0f, 0.0370f, -0.1335f}, 0.0058f, 0.0100f, 0.0046f, -0.36f, DARK);
+    }
+
+    // Top opening lever: slim neck from the pivot boss back to a curled thumb piece
+    {
+        const Vec3 pivot{0.0f, 0.0470f, -0.0904f};
         const float leverRot = -0.58f * std::max(pose.handAux, breakRatio);
-        b.setBasis(translation(leverPivot) * rotationY(leverRot) * translation(-leverPivot));
-        // Rounded front pivot boss flush behind twin satin-silver fences
-        b.cylinderY({0.0f, 0.0480f, -0.094f}, 0.0092f, 0.0034f, DARK, InstanceKind::WeaponSteel);
-        // Slim sculpted neck sweeping gently back and slightly left above the silver tang
-        b.steel({-0.0009f, 0.0458f, -0.107f}, {0.0040f, 0.0022f, 0.020f}, DARK,
-                rotationY(0.11f) * rotationX(-0.26f));
-        // Flat elongated teardrop thumb paddle floating cleanly ~1 mm above the silver tang
-        b.part({-0.0026f, 0.0426f, -0.1215f}, {0.0062f, 0.0034f, 0.0155f}, DARK,
-               rotationY(0.15f) * rotationX(-0.26f), InstanceKind::WeaponSteel, Shape::Cylinder);
+        b.setBasis(translation(pivot) * rotationY(leverRot) * translation(-pivot));
+        b.cylinderY({0.0f, 0.0478f, -0.0904f}, 0.0112f, 0.0052f, DARK, InstanceKind::WeaponSteel);
+        const LoftRing neck[] = {{-114.0f, 49.2f, 43.4f, 7.4f, 5.0f, 0.0f}, {-105.0f, 48.2f, 43.9f, 6.6f, 4.0f, 0.0f},
+                                 {-90.0f, 50.6f, 45.4f, 7.8f, 4.0f, 0.0f}};
+        loftZ(b, neck, DARK, InstanceKind::WeaponSteel);
+        rollerX(b, {0.0f, 0.0460f, -0.1178f}, 0.0118f, 0.0144f, 0.0092f, -0.16f, DARK);
+        rollerX(b, {0.0f, 0.0460f, -0.1178f}, 0.0140f, 0.0112f, 0.0064f, -0.16f, DARK);
         b.resetBasis();
     }
 
-    // Slim matte-black oval trigger guard & curved gold match trigger
-    const float guardBack = salvoKit ? -0.138f : -0.132f;
-    b.steel({0.0f, 0.0010f, -0.104f}, {0.0165f, 0.0056f, salvoKit ? 0.082f : 0.074f}, DARK);
-    b.arc({0.0f, 0.0005f, -0.074f}, {0.0f, -0.045f, 0.5f * (-0.074f + guardBack)}, {0.0f, 0.0005f, guardBack},
-          salvoKit ? 0.0120f : 0.0100f, 0.0038f, 12, DARK);
+    // Oval trigger guard: three tangent-continuous curves on a slim trigger plate
+    {
+        const float back = salvoKit ? -0.008f : 0.0f;
+        b.strut({0.0f, -0.0050f, -0.1330f + back}, {0.0f, -0.0026f, -0.0780f}, 0.0146f, 0.0032f, DARK);
+        const float gw = salvoKit ? 0.0108f : 0.0092f;
+        const Vec3 frontLow{0.0f, -0.0292f, -0.0904f}, backLow{0.0f, -0.0287f, -0.1200f + back};
+        b.arc({0.0f, -0.0020f, -0.0826f}, {0.0f, -0.0252f, -0.0754f}, frontLow, gw, 0.0025f, 8, DARK);
+        b.arc(frontLow, {0.0f, -0.0332f, -0.1050f + 0.5f * back}, backLow, gw, 0.0025f, 7, DARK);
+        b.arc(backLow, {0.0f, -0.0252f, -0.1314f + back}, {0.0f, -0.0045f, -0.1300f + back}, gw, 0.0025f, 8, DARK);
+    }
+    // Curved trigger blade(s)
     const unsigned int trigCol = triggerAccentColor(t.model(Slot::Trigger));
     const unsigned int triggerFinish = trigCol ? trigCol : b725_parts::CHOKE_GOLD;
+    auto drawBlade = [&](float dz) {
+        b.arc({0.0f, -0.0040f, -0.1095f + dz}, {0.0f, -0.0105f, -0.1232f + dz}, {0.0f, -0.0245f, -0.1160f + dz}, 0.0052f,
+              0.0030f, 6, triggerFinish, InstanceKind::WeaponBare);
+    };
     if (salvoKit) {
-        b.bare({0.0f, -0.0105f, -0.102f}, {0.0048f, 0.016f, 0.0042f}, triggerFinish, rotationX(-0.20f), Shape::Box);
-        b.bare({0.0f, -0.0105f, -0.118f}, {0.0048f, 0.016f, 0.0042f}, triggerFinish, rotationX(-0.24f), Shape::Box);
-        b.bare({0.0f, -0.0065f, -0.110f}, {0.0035f, 0.0035f, 0.018f}, BRONZE, Mat4{}, Shape::Box);
+        drawBlade(0.0100f);
+        drawBlade(-0.0080f);
     } else {
-        b.bare({0.0f, -0.0110f, -0.109f}, {0.0044f, 0.0165f, 0.0044f}, triggerFinish, rotationX(-0.22f), Shape::Box);
+        drawBlade(0.0f);
     }
 
     model.ejectionPort = {0.018f, 0.064f, -0.036f};
 
-    // --- 2) Sculpted slim walnut stock head, rounded wrist, curved hunting pistol grip & rounded Pro Trap comb ---
+    // --- 2) Walnut stock: head & wrist, flared pistol grip, butt with comb nose, adjustable comb ---
     Vec3 rightHand{0.004f, -0.038f, -0.168f};
     if (stock.empty()) {
-        const bool ergoGrip = grip == "grip_ergonomic";
-        const float gripW = ergoGrip ? 0.0320f : 0.0272f;
+        const float gripScale = grip == "grip_ergonomic" ? 1.14f : 1.0f;
 
-        // Sleek sculpted walnut stock head flush against scalloped satin-silver receiver
-        b.polymer({0.0f, 0.0185f, -0.116f}, {0.0296f, 0.034f, 0.050f}, wood, rotationX(-0.18f));
-        // Rounded cylindrical top shoulders framing the inlaid satin-silver upper tang (just ~1.5 mm below tang crest)
-        b.part({0.0f, 0.0296f, -0.122f}, {0.0272f, 0.056f, 0.0185f}, wood, rotationX(0.5f * PI - 0.26f),
-               InstanceKind::WeaponPolymer, Shape::Cylinder);
-        // Slim sculpted hunting wrist/neck (cylindrical oval cross-section, zero harsh corners!)
-        b.part({0.0f, 0.0065f, -0.165f}, {0.0246f, 0.066f, 0.029f}, wood, rotationX(0.5f * PI - 0.44f),
-               InstanceKind::WeaponPolymer, Shape::Cylinder);
-        b.polymer({0.0f, 0.0045f, -0.162f}, {0.0248f, 0.029f, 0.058f}, wood, rotationX(-0.42f));
+        // Checkered wrap around the wrist
+        LoftRing wrist[] = {{-207.0f, 7.9f, -28.0f, 29.2f, 34.0f, 0.0f},   {-198.6f, 9.7f, -28.0f, 29.2f, 34.0f, 0.0f},
+                            {-190.3f, 13.3f, -26.0f, 29.2f, 34.0f, 0.0f},  {-182.0f, 17.5f, -22.0f, 29.2f, 34.0f, 0.0f},
+                            {-173.6f, 21.3f, -16.0f, 29.2f, 34.0f, 10.0f}, {-165.3f, 24.7f, -13.5f, 29.2f, 34.0f, 14.0f},
+                            {-157.0f, 27.9f, -10.8f, 29.2f, 34.0f, 20.0f}, {-137.0f, 35.0f, -5.8f, 29.2f, 34.0f, 28.0f}};
+        if (sawedOff) { // the chopped grip drops off right behind the hand
+            wrist[0] = {-207.4f, -3.5f, -28.0f, 28.6f, 30.0f, 0.0f};
+            wrist[1] = {-201.0f, 6.0f, -28.0f, 29.2f, 34.0f, 0.0f};
+        }
+        loftZ(b, wrist, woodDark);
+        // Stock head behind the receiver, proud of the checkering and pointed along both wrist flanks
+        loftPart(b, {0.0f, 0.0119f, -0.1530f}, {0.0296f, 0.0f, 0.0f}, {0.0f, 0.0162f, 0.0f}, {0.0f, 0.0010f, 0.0320f}, wood,
+                 InstanceKind::WeaponPolymer, Shape::Wedge);
+        const LoftRing head[] = {{-138.0f, 35.2f, -6.0f, 31.6f, 34.0f, 26.0f}, {-132.0f, 37.4f, -5.2f, 31.6f, 34.0f, 26.0f},
+                                 {-123.7f, 39.8f, -4.1f, 31.6f, 34.0f, 26.0f}, {-106.0f, 42.9f, -3.2f, 31.6f, 34.0f, 26.0f},
+                                 {-90.4f, 45.2f, -2.6f, 31.6f, 34.0f, 26.0f},  {-77.8f, 28.0f, -2.4f, 31.6f, 30.0f, 26.0f}};
+        loftZ(b, head, wood);
+
+        // Pistol grip contour from the wrist down to the flared toe (front edge / rear panel edge)
+        const float backShift = sawedOff ? -3.0f : 0.0f;
+        const float backArc = sawedOff ? 26.0f : 0.0f;
+        LoftRing gripRings[] = {{-5.0f, -150.0f, -205.0f, 29.6f, 30.0f, backArc},  {-12.1f, -158.6f, -212.6f, 30.2f, 30.0f, backArc},
+                                {-20.4f, -169.5f, -218.9f, 30.8f, 30.0f, backArc}, {-26.7f, -173.6f, -221.0f, 31.0f, 30.0f, backArc},
+                                {-35.0f, -177.8f, -222.6f, 31.0f, 30.0f, backArc}, {-45.4f, -180.9f, -223.6f, 31.0f, 28.0f, backArc},
+                                {-53.7f, -182.0f, -223.6f, 30.8f, 26.0f, backArc}, {-62.0f, -181.2f, -219.0f, 29.8f, 24.0f, backArc},
+                                {-66.0f, -180.3f, -214.0f, 29.0f, 23.0f, backArc}, {-70.0f, -179.4f, -207.0f, 28.4f, 22.0f, backArc}};
+        for (LoftRing& r : gripRings) {
+            r.width *= gripScale;
+            r.lo += backShift;
+        }
+        if (sawedOff) {
+            // The chopped grip ends in a full-width butt cap instead of the tapered toe
+            gripRings[7].width = 29.6f * gripScale;
+            gripRings[8] = {-68.5f, -179.8f, -221.0f, 28.8f * gripScale, 24.0f, backArc};
+            gripRings[9] = {-74.6f, -178.3f, -216.0f, 27.4f * gripScale, 22.0f, backArc};
+        }
+        loftY(b, gripRings, woodDark);
 
         if (sawedOff) {
-            b.polymer({0.0f, -0.032f, -0.200f}, {gripW, 0.074f, 0.041f}, wood, rotationX(0.54f));
-            b.cylinderX({0.0f, -0.056f, -0.222f}, 0.036f, gripW, wood, InstanceKind::WeaponPolymer);
-            b.polymer({0.0f, -0.032f, -0.202f}, {gripW + 0.0020f, 0.052f, 0.028f}, woodDark, rotationX(0.54f));
-            b.bare({0.0f, -0.064f, -0.234f}, {0.026f, 0.0065f, 0.032f}, b725_parts::CHOKE_GOLD, rotationX(0.54f));
+            // Chopped bird's-head grip: the contour above plus a brass butt cap
+            const LoftRing cap[] = {{-74.4f, -178.0f, -216.4f, 27.4f * gripScale, 20.0f, 26.0f},
+                                    {-78.6f, -179.0f, -214.6f, 25.4f * gripScale, 20.0f, 24.0f}};
+            loftY(b, cap, b725_parts::CHOKE_GOLD, InstanceKind::WeaponBare);
             rightHand = {0.004f, -0.034f, -0.184f};
         } else {
-            b.polymer({0.0f, -0.036f, -0.193f}, {gripW, 0.078f, 0.041f}, wood, rotationX(0.28f));
-            b.cylinderX({0.0f, -0.068f, -0.198f}, 0.028f, gripW, wood, InstanceKind::WeaponPolymer);
-            b.polymer({0.0f, -0.035f, -0.194f}, {gripW + 0.0020f, 0.060f, 0.030f}, woodDark, rotationX(0.28f));
+            const LoftRing toe[] = {{-69.8f, -179.6f, -190.0f, 26.6f * gripScale, 20.0f, 0.0f},
+                                    {-73.0f, -178.7f, -190.0f, 24.4f * gripScale, 18.0f, 0.0f},
+                                    {-76.0f, -177.9f, -190.0f, 21.0f * gripScale, 16.0f, 0.0f},
+                                    {-79.0f, -177.3f, -190.0f, 16.0f * gripScale, 12.0f, 0.0f},
+                                    {-82.0f, -176.9f, -190.0f, 7.0f * gripScale, 9.0f, 0.0f}};
+            loftY(b, toe, wood);
 
             if (pose.stockVisible) {
-                b.polymer({0.0f, -0.017f, -0.316f}, {0.0294f, 0.052f, 0.228f}, wood, rotationX(-0.04f));
-                b.polymer({0.0f, -0.057f, -0.322f}, {0.0290f, 0.048f, 0.214f}, wood, rotationX(-0.165f));
-                b.wedge({0.0f, -0.068f, -0.326f}, {0.0288f, 0.062f, 0.210f}, wood, rotationX(PI - 0.04f),
-                        InstanceKind::WeaponPolymer);
-                b.polymer({0.0f, -0.036f, -0.218f}, {0.0280f, 0.056f, 0.048f}, wood, rotationX(0.10f));
+                // Butt: straight toe line, comb slot, rounded comb nose dropping into the wrist
+                const LoftRing butt[] = {
+                    {-431.8f, 13.9f, -100.8f, 30.4f, 26.0f, 36.0f}, {-402.7f, 15.6f, -94.8f, 30.4f, 26.0f, 36.0f},
+                    {-383.0f, -2.4f, -90.8f, 30.4f, 26.0f, 36.0f},  {-258.0f, 4.3f, -65.2f, 30.4f, 26.0f, 36.0f},
+                    {-251.7f, 8.2f, -64.0f, 30.4f, 26.0f, 36.0f},   {-243.4f, 15.0f, -63.6f, 30.4f, 26.0f, 36.0f},
+                    {-236.1f, 21.2f, -65.0f, 30.4f, 26.0f, 36.0f},  {-232.0f, 23.8f, -66.8f, 30.4f, 26.0f, 36.0f},
+                    {-228.6f, 24.2f, -69.0f, 30.4f, 26.0f, 36.0f},  {-225.0f, 22.2f, -71.4f, 30.4f, 26.0f, 36.0f},
+                    {-220.5f, 16.0f, -74.6f, 30.2f, 28.0f, 36.0f},  {-216.3f, 11.0f, -76.6f, 29.4f, 30.0f, 36.0f},
+                    {-211.1f, 8.2f, -78.9f, 28.6f, 32.0f, 36.0f},   {-203.0f, 7.4f, -81.4f, 28.2f, 34.0f, 36.0f},
+                    {-190.3f, 7.4f, -82.7f, 27.8f, 34.0f, 36.0f}};
+                loftZ(b, butt, wood);
 
-                // Adjustable Pro Trap comb with SMOOTH ROUNDED CYLINDRICAL CREST
-                b.steel({0.0f, 0.0102f, -0.318f}, {0.0240f, 0.0044f, 0.164f}, PIN, rotationX(-0.04f));
-                b.polymer({0.0f, 0.0175f, -0.316f}, {0.0274f, 0.0125f, 0.172f}, woodComb, rotationX(-0.04f));
-                b.part({0.0f, 0.0218f, -0.316f}, {0.0262f, 0.172f, 0.0135f}, woodComb, rotationX(0.5f * PI - 0.04f),
-                       InstanceKind::WeaponPolymer, Shape::Cylinder);
-                b.cylinderX({0.0f, 0.0180f, -0.232f}, 0.0175f, 0.0258f, woodComb, InstanceKind::WeaponPolymer);
-                b.part({0.0f, 0.008f, -0.216f}, {0.0252f, 0.036f, 0.022f}, wood, rotationX(0.5f * PI - 0.35f),
-                       InstanceKind::WeaponPolymer, Shape::Cylinder);
-                b.polymer({0.0f, 0.005f, -0.414f}, {0.0292f, 0.022f, 0.034f}, wood, rotationX(-0.04f));
-                b.part({0.0f, 0.014f, -0.412f}, {0.0272f, 0.034f, 0.012f}, wood, rotationX(0.5f * PI - 0.04f),
-                       InstanceKind::WeaponPolymer, Shape::Cylinder);
-                b.cylinderX({0.0147f, 0.002f, -0.278f}, 0.0048f, 0.0020f, PIN, InstanceKind::WeaponBare);
-                b.cylinderX({0.0147f, -0.001f, -0.356f}, 0.0048f, 0.0020f, PIN, InstanceKind::WeaponBare);
+                // Adjustable comb: rounded crest, flat body with slanted ends, two height posts
+                const LoftRing crest[] = {{-399.0f, 19.5f, 11.5f, 28.4f, 8.0f, 0.0f}, {-235.0f, 28.1f, 20.1f, 28.4f, 8.0f, 0.0f}};
+                loftZ(b, crest, woodComb);
+                const LoftRing combBody[] = {{-382.9f, 16.3f, 1.4f, 28.4f, 0.0f, 3.0f}, {-259.0f, 22.9f, 8.7f, 28.4f, 0.0f, 3.0f}};
+                loftZ(b, combBody, woodComb);
+                const float cw = 0.0283f;
+                loftPart(b, {0.0f, 0.0086f, -0.3894f}, {-cw, 0.0f, 0.0f}, {0.0f, -0.0144f, 0.0f}, {0.0f, 0.0007f, 0.0134f},
+                         woodComb, InstanceKind::WeaponPolymer, Shape::Wedge);
+                loftPart(b, {0.0f, 0.0162f, -0.2494f}, {cw, 0.0f, 0.0f}, {0.0f, -0.0142f, 0.0f}, {0.0f, -0.0011f, -0.0198f},
+                         woodComb, InstanceKind::WeaponPolymer, Shape::Wedge);
+                b.cylinderY({0.0f, 0.0010f, -0.3575f}, 0.0060f, 0.0120f, PIN, InstanceKind::WeaponBare);
+                b.cylinderY({0.0f, 0.0050f, -0.2930f}, 0.0060f, 0.0120f, PIN, InstanceKind::WeaponBare);
 
-                b.polymer({0.0f, -0.045f, -0.436f}, {0.0310f, 0.114f, 0.018f}, RUBBER, rotationX(-0.075f));
-                for (int i = 0; i < 5; ++i) {
-                    const float f = static_cast<float>(i);
-                    b.polymer({0.0f, -0.088f + 0.021f * f, -0.4445f + 0.0016f * f}, {0.0260f, 0.0038f, 0.0030f},
-                              BLACK, rotationX(-0.075f), Shape::Box);
-                }
+                // Canted rubber recoil pad with rounded edges
+                const LoftRing pad[] = {{-447.4f, 10.0f, -98.0f, 28.0f, 24.0f, 34.0f}, {-446.0f, 12.8f, -100.4f, 30.6f, 26.0f, 36.0f},
+                                        {-443.6f, 14.2f, -101.6f, 31.6f, 26.0f, 36.0f}, {-433.4f, 14.6f, -101.4f, 31.6f, 26.0f, 36.0f}};
+                loftZ(b, pad, RUBBER, InstanceKind::WeaponPolymer, -0.062f);
             }
         }
 
         if (grip == "grip_tape" || grip == "grip_quick_ads" || grip == "grip_control") {
             const unsigned int tapeCol =
                 (grip == "grip_quick_ads") ? 0xC83A28 : ((grip == "grip_control") ? 0x262B33 : 0x8F7F5E);
-            const float tapePitch = sawedOff ? 0.54f : 0.28f;
-            const int bands = (grip == "grip_control") ? 4 : 3;
+            const bool fine = grip == "grip_control";
+            const int bands = fine ? 4 : 3;
+            const float half = fine ? 3.8f : 4.8f;
             for (int i = 0; i < bands; ++i) {
-                const float fi = static_cast<float>(i);
-                const float step = (grip == "grip_control") ? 0.0145f : 0.019f;
-                const float gy = -0.016f - step * fi;
-                const float gz = (sawedOff ? -0.188f : -0.186f) - (sawedOff ? 0.0095f : 0.0046f) * fi;
-                b.polymer({0.0f, gy, gz}, {gripW + 0.0038f, (grip == "grip_control") ? 0.0075f : 0.0095f, 0.044f},
-                          tapeCol, rotationX(tapePitch));
+                const float y = -24.0f - (fine ? 13.0f : 17.0f) * static_cast<float>(i);
+                LoftRing band[] = {ringAt(gripRings, y + half), ringAt(gripRings, y - half)};
+                for (LoftRing& r : band) {
+                    r.hi += 1.0f;
+                    r.lo -= 1.0f;
+                    r.width += 2.0f;
+                }
+                loftY(b, band, tapeCol);
             }
         }
     } else {
+        // Steel adapter behind the receiver for tactical stocks
+        const LoftRing adapter[] = {{-157.0f, 26.5f, -11.0f, 29.6f, 34.0f, 20.0f}, {-140.3f, 33.9f, -6.4f, 30.2f, 34.0f, 20.0f},
+                                    {-123.7f, 39.7f, -4.1f, 31.0f, 34.0f, 20.0f},  {-106.0f, 42.9f, -3.2f, 31.6f, 34.0f, 20.0f},
+                                    {-90.4f, 45.2f, -2.5f, 32.0f, 34.0f, 20.0f},   {-78.2f, 38.0f, -2.0f, 32.0f, 30.0f, 14.0f}};
+        loftZ(b, adapter, receiver, InstanceKind::WeaponSteel);
         b.polymer({0.0f, 0.008f, -0.128f}, {0.0368f, 0.042f, 0.066f}, receiver);
         if (pose.stockVisible) {
             b.setBasis(offsetBox(M4_STOCK, b725_parts::STOCK));
@@ -300,27 +370,22 @@ void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponMode
         barrelDia = std::max(barrelDia, b725_parts::BARREL_DIA + 0.0018f);
     }
     const float barrelEnd = b725_parts::BARREL_START + barrelLen;
-    const float forendEnd = sawedOff ? 0.168f : 0.214f;
-    const float forendStart = 0.008f; // starts flush right ahead of the curved silver forend iron!
-    const float forendLen = forendEnd - forendStart;
-    const float forendCenterZ = 0.5f * (forendStart + forendEnd);
+    const float forendEnd = sawedOff ? 0.168f : 0.2188f;
 
     const Mat4 hingeRot = translation(b725_parts::HINGE) * rotationX(breakAngle) * translation(-b725_parts::HINGE);
     b.setBasis(hingeRot);
 
-    // Machined bright stainless-steel lower barrel monoblock (2.34 cm wide, glides cleanly inside 2.48 cm U-channel!)
-    // Tucked snugly behind the low satin-silver sidewalls when closed, swings prominently UP & OUT when broken open!
-    b.bare({0.0f, 0.0225f, -0.0315f}, {0.0234f, 0.023f, 0.066f}, b725_parts::MONO_STEEL, Mat4{}, Shape::Box);
-    // Lower monoblock hinge hook engaging the steel hinge pin cleanly
-    b.bare({0.0f, 0.014f, -0.004f}, {0.0224f, 0.015f, 0.018f}, b725_parts::MONO_STEEL, Mat4{}, Shape::Box);
+    // Bright stainless monoblock (2.34 cm wide, glides inside the 2.48 cm channel, exposed when broken open)
+    b.bare({0.0f, 0.0222f, -0.0315f}, {0.0234f, 0.0225f, 0.066f}, b725_parts::MONO_STEEL, Mat4{}, Shape::Box);
+    // Hinge hook engaging the trunnions
+    b.bare({0.0f, 0.014f, -0.004f}, {0.0224f, 0.012f, 0.018f}, b725_parts::MONO_STEEL, Mat4{}, Shape::Box);
 
-    // Glossy blued UPPER BARREL runs all the way back to BREECH_Z (-0.066) so it sits proudly EXPOSED
-    // above the low satin-silver receiver sidewalls — exact signature B725s profile from Ammar's close-ups!
+    // Blued upper barrel runs back to the breech face, exposed above the low side walls
     const float upperFullLen = barrelEnd - b725_parts::BREECH_Z;
     b.cylinderZ({0.0f, b725_parts::UPPER_Y, b725_parts::BREECH_Z + 0.5f * upperFullLen}, barrelDia, upperFullLen,
                 barrelCol);
-    // Blued steel breech side-skirts between upper barrel & top of low silver receiver wall
-    b.steel({0.0f, 0.0340f, -0.0340f}, {barrelDia + 0.0024f, 0.0095f, 0.056f}, barrelCol);
+    // Blued breech flanks between upper barrel and side walls
+    b.steel({0.0f, 0.0344f, -0.0350f}, {0.0244f, 0.0080f, 0.0580f}, barrelCol, Mat4{}, Shape::Box);
 
     // Glossy blued LOWER BARREL emerging smoothly from the front of the stainless monoblock
     b.cylinderZ({0.0f, b725_parts::LOWER_Y, b725_parts::BARREL_START + 0.5f * barrelLen}, barrelDia, barrelLen,
@@ -394,26 +459,37 @@ void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponMode
         }
     }
 
-    // Matching curved satin-silver forend iron wrapping concentrically around the receiver knuckle!
-    b.steel({0.0f, 0.0185f, 0.007f}, {0.0318f, 0.027f, 0.012f}, receiver);
-    b.cylinderZ({0.0f, 0.0175f, 0.007f}, 0.0312f, 0.012f, receiver, InstanceKind::WeaponSteel);
+    // Forend iron: closes the rear of the walnut, visible once the action is open
+    b.bare({0.0f, 0.0210f, 0.0010f}, {0.0225f, 0.0250f, 0.0060f}, BOLT_METAL, Mat4{}, Shape::Box);
 
-    // Sleek rounded barrel-hugging walnut Trap forend (3.25 cm rounded cylinder profile, zero boxy ledges!)
-    b.cylinderZ({0.0f, 0.0185f, forendCenterZ}, 0.0324f, forendLen - 0.004f, wood, InstanceKind::WeaponPolymer);
-    b.polymer({0.0f, 0.0250f, forendCenterZ}, {0.0308f, 0.0185f, forendLen - 0.008f}, wood);
-    b.cylinderX({0.0f, 0.0195f, forendEnd - 0.009f}, 0.0322f, 0.0312f, wood, InstanceKind::WeaponPolymer);
-    b.polymer({0.0f, 0.0180f, forendCenterZ + 0.004f}, {0.0332f, 0.0150f, forendLen * 0.66f}, woodDark);
+    // Beavertail walnut forend: slim upper half (finger groove) above a wider rounded, checkered belly
+    {
+        const float dz = (forendEnd - 0.2188f) / LOFT_MM;
+        const LoftRing upper[] = {{-5.6f, 39.4f, 10.8f, 32.0f, 5.0f, 0.0f},       {26.0f, 39.4f, 10.8f, 32.0f, 5.0f, 0.0f},
+                                  {36.0f, 39.4f, 10.8f, 30.8f, 5.0f, 0.0f},       {198.0f + dz, 39.4f, 10.8f, 30.8f, 5.0f, 0.0f},
+                                  {206.0f + dz, 37.9f, 10.8f, 30.6f, 7.0f, 0.0f}, {211.5f + dz, 34.8f, 10.8f, 30.0f, 10.0f, 0.0f},
+                                  {215.4f + dz, 30.2f, 10.4f, 28.8f, 14.0f, 0.0f}, {217.8f + dz, 24.6f, 9.0f, 26.6f, 15.0f, 0.0f},
+                                  {218.8f + dz, 20.0f, 9.0f, 24.0f, 11.0f, 11.0f}};
+        loftZ(b, upper, wood);
+        const LoftRing belly[] = {{2.4f, 21.0f, -3.2f, 33.8f, 5.0f, 22.0f},        {200.0f + dz, 20.0f, -3.8f, 33.8f, 5.0f, 22.0f},
+                                  {207.0f + dz, 20.0f, -3.0f, 33.4f, 5.0f, 22.0f}, {212.0f + dz, 20.0f, -0.8f, 32.4f, 6.0f, 20.0f},
+                                  {215.6f + dz, 19.6f, 2.4f, 30.4f, 8.0f, 17.0f},  {217.9f + dz, 19.0f, 6.2f, 27.4f, 10.0f, 12.0f},
+                                  {218.8f + dz, 18.4f, 9.4f, 24.0f, 9.0f, 9.0f}};
+        loftZ(b, belly, wood);
+        const LoftRing panel[] = {{38.0f, 14.6f, -3.70f, 34.5f, 0.0f, 22.7f}, {178.0f + dz, 14.0f, -4.09f, 34.5f, 0.0f, 22.7f}};
+        loftZ(b, panel, woodDark);
+    }
 
-    // Stepped ventilated top trap rib running along the entire exposed blued upper barrel!
-    const float ribY = b725_parts::UPPER_Y + 0.5f * barrelDia + 0.0045f;
-    const float ribStart = b725_parts::BREECH_Z + 0.004f;
+    // Ventilated top rib along the full upper barrel
+    const float ribY = b725_parts::UPPER_Y + 0.5f * barrelDia + 0.0030f;
+    const float ribStart = b725_parts::BREECH_Z + 0.0004f;
     const float ribEnd = barrelEnd - 0.004f;
     const float ribLen = ribEnd - ribStart;
-    b.steel({0.0f, ribY, 0.5f * (ribStart + ribEnd)}, {0.0102f, 0.0032f, ribLen}, ribCol, Mat4{}, Shape::Box);
-    const int ribPosts = std::max(6, static_cast<int>(ribLen / 0.044f));
+    b.steel({0.0f, ribY, 0.5f * (ribStart + ribEnd)}, {0.0100f, 0.0026f, ribLen}, ribCol, Mat4{}, Shape::Box);
+    const int ribPosts = std::max(4, static_cast<int>(ribLen / 0.070f));
     for (int i = 0; i <= ribPosts; ++i) {
         const float pz = ribStart + 0.008f + (ribLen - 0.016f) * (static_cast<float>(i) / static_cast<float>(ribPosts));
-        b.steel({0.0f, ribY - 0.0030f, pz}, {0.0078f, 0.0052f, 0.0095f}, ribCol, Mat4{}, Shape::Box);
+        b.steel({0.0f, ribY - 0.0022f, pz}, {0.0078f, 0.0040f, 0.0160f}, ribCol, Mat4{}, Shape::Box);
     }
 
     // Rib-mounted optic rail & optics (pivots cleanly WITH the hinged barrel monoblock)
@@ -432,8 +508,8 @@ void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponMode
                Mat4{}, Shape::Box);
     }
     const float frontBeadZ = barrelEnd - 0.013f;
-    b.steel({0.0f, ribY + 0.0024f, frontBeadZ}, {0.0052f, 0.0034f, 0.014f}, DARK, Mat4{}, Shape::Box);
-    b.part({0.0f, ribY + 0.0044f, frontBeadZ}, {0.0032f, 0.0028f, 0.011f}, 0x62FF42, Mat4{}, InstanceKind::Emissive);
+    b.steel({0.0f, ribY + 0.0022f, frontBeadZ}, {0.0052f, 0.0034f, 0.018f}, DARK, Mat4{}, Shape::Box);
+    b.part({0.0f, ribY + 0.0044f, frontBeadZ}, {0.0032f, 0.0028f, 0.015f}, 0x62FF42, Mat4{}, InstanceKind::Emissive);
     model.sightHeight = (opticSightY > 0.0f) ? opticSightY : (ribY + 0.0084f);
 
     // --- 6) Muzzle (clean blued crowns by default, or custom chokes / brake / Salvo-12 suppressor) ---
@@ -522,10 +598,10 @@ void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponMode
 
     // --- 7) Underbarrel (docked flush under rounded walnut forend, pivots with barrels!) ---
     const float underZ = sawedOff ? 0.095f : 0.125f;
-    Vec3 leftHandLocal{0.0f, -0.003f, underZ};
+    Vec3 leftHandLocal{0.0f, -0.005f, underZ};
     if (!underbarrel.empty()) {
-        b.steel({0.0f, 0.001f, underZ}, {0.020f, 0.006f, 0.072f}, DARK);
-        b.setBasis(hingeRot * offsetBox(M4_UNDERBARREL, {0.0f, -0.001f, underZ}));
+        b.steel({0.0f, -0.003f, underZ}, {0.020f, 0.006f, 0.072f}, DARK);
+        b.setBasis(hingeRot * offsetBox(M4_UNDERBARREL, {0.0f, -0.005f, underZ}));
         const Vec3 gripHandWorld = b.point(drawUnderbarrel(b, model, underbarrel, 0.0f, wood));
         b.setBasis(hingeRot);
         leftHandLocal = gripHandWorld;

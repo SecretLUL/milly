@@ -92,6 +92,7 @@ private:
         std::string code;
         bool isSolo = false;
         bool isPvp1v1 = false;
+        bool fortress = false;
         bool isPrivate = false;
         bool hardcore = false;
         bool mirrorRandom = false;
@@ -122,9 +123,9 @@ private:
 
     bool findClient(int clientId, std::size_t* roomIdx, int* slot) const;
     Room* findRoomByCode(const std::string& code);
-    Room* findOpenCoopRoom();
+    Room* findOpenCoopRoom(bool fortress = false);
     Room* findOpenPvp1v1Room();
-    Room* createRoom(bool isSolo, bool isPrivate, bool isPvp1v1 = false);
+    Room* createRoom(bool isSolo, bool isPrivate, bool isPvp1v1 = false, bool fortress = false);
     std::string generateRoomCode() const;
     void disconnectDuplicateAccount(const std::string& accountId);
     void updateRoomList();
@@ -141,7 +142,8 @@ private:
     void stepRoom(Room& room);
     void sendRoundData(Room& room);
     void sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick, std::uint32_t barrelMask,
-                              const std::vector<PacketSnapshot::EnemyEntry>& livingEnemies, bool reliable);
+                              const std::vector<PacketSnapshot::EnemyEntry>& inlineEnemies, bool hasEnemyBatch,
+                              bool reliable);
     void sendImmediateSnapshot(Room& room, int slot);
     static std::string playerLockKey(const ClientSlot& c);
     static void recordWaveLock(Room& room, const ClientSlot& c);

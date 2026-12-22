@@ -234,7 +234,7 @@ TEST_CASE("ENet MTU budget: fixed-layout packets match wire-size constants and s
     CHECK(ciNormalOut.history.size() == 3);
     CHECK(ciNormalOut.spectatorSlot == MAX_COOP_PLAYERS - 1);
 
-    // Worst-case ticks (Napalm tactical map order in current + all 3 history entries): 111 B.
+    // Napalm tactical map order in current + all 3 history entries (no FortressCmd): 111 B.
     ci.input.hasNapalmOrder = true;
     ci.input.napalmX = -42.5f;
     ci.input.napalmZ = 31.25f;
@@ -245,14 +245,15 @@ TEST_CASE("ENet MTU budget: fixed-layout packets match wire-size constants and s
         e.input.napalmZ = -24.0f;
         e.input.napalmDir = -0.65f;
     }
-    const auto ciRaw = packClientInput(ci);
-    CHECK(ciRaw.size() == NET_WIRE_CLIENT_INPUT_MAX_BYTES);
-    checkUnderMtu("ClientInput (max 3 history + napalm orders + spectator)", ciRaw);
+    const auto ciNapalmRaw = packClientInput(ci);
+    CHECK(ciNapalmRaw.size() == 111u);
+    checkUnderMtu("ClientInput (max 3 history + napalm orders + spectator)", ciNapalmRaw);
     PacketClientInput ciOut;
-    REQUIRE(unpackClientInput(ciRaw.data(), ciRaw.size(), ciOut));
+    REQUIRE(unpackClientInput(ciNapalmRaw.data(), ciNapalmRaw.size(), ciOut));
     CHECK(ciOut.history.size() == 3);
     CHECK(ciOut.spectatorSlot == MAX_COOP_PLAYERS - 1);
     CHECK(ciOut.input.hasNapalmOrder);
+    CHECK_FALSE(ciOut.input.hasFortressCmd);
     CHECK(ciOut.input.napalmX == doctest::Approx(-42.5f).epsilon(0.07));
     CHECK(ciOut.input.napalmZ == doctest::Approx(31.25f).epsilon(0.07));
     CHECK(ciOut.input.napalmDir == doctest::Approx(1.15f).epsilon(0.001));
@@ -260,6 +261,34 @@ TEST_CASE("ENet MTU budget: fixed-layout packets match wire-size constants and s
     CHECK(ciOut.history[0].input.napalmX == doctest::Approx(18.75f).epsilon(0.07));
     CHECK(ciOut.history[0].input.napalmZ == doctest::Approx(-24.0f).epsilon(0.07));
     CHECK(ciOut.history[0].input.napalmDir == doctest::Approx(-0.65f).epsilon(0.001));
+
+    // Worst-case Protocol v27 ticks (Napalm + FortressCmd in current + all 3 history entries): 124 B.
+    ci.input.hasFortressCmd = true;
+    ci.input.fortressCmd = static_cast<std::uint8_t>(FortressCmd::BuyOverclock);
+    ci.input.fortressArg0 = 1;
+    ci.input.fortressArg1 = 2;
+    for (std::size_t i = 0; i < ci.history.size(); ++i) {
+        ci.history[i].input.hasFortressCmd = true;
+        ci.history[i].input.fortressCmd = static_cast<std::uint8_t>(FortressCmd::PadUpgrade);
+        ci.history[i].input.fortressArg0 = static_cast<std::uint8_t>(i + 3);
+        ci.history[i].input.fortressArg1 = static_cast<std::uint8_t>(Tier3Branch::PathB);
+    }
+    const auto ciWorstRaw = packClientInput(ci);
+    CHECK(ciWorstRaw.size() == NET_WIRE_CLIENT_INPUT_MAX_BYTES);
+    checkUnderMtu("ClientInput (v27 worst-case: 3 history + napalm + fortress cmds)", ciWorstRaw);
+    PacketClientInput ciWorstOut;
+    REQUIRE(unpackClientInput(ciWorstRaw.data(), ciWorstRaw.size(), ciWorstOut));
+    CHECK(ciWorstOut.input.hasFortressCmd);
+    CHECK(ciWorstOut.input.fortressCmd == static_cast<std::uint8_t>(FortressCmd::BuyOverclock));
+    CHECK(ciWorstOut.input.fortressArg0 == 1);
+    CHECK(ciWorstOut.input.fortressArg1 == 2);
+    REQUIRE(ciWorstOut.history.size() == 3);
+    for (std::size_t i = 0; i < ciWorstOut.history.size(); ++i) {
+        CHECK(ciWorstOut.history[i].input.hasFortressCmd);
+        CHECK(ciWorstOut.history[i].input.fortressCmd == static_cast<std::uint8_t>(FortressCmd::PadUpgrade));
+        CHECK(ciWorstOut.history[i].input.fortressArg0 == static_cast<std::uint8_t>(i + 3));
+        CHECK(ciWorstOut.history[i].input.fortressArg1 == static_cast<std::uint8_t>(Tier3Branch::PathB));
+    }
 }
 
 TEST_CASE("ENet MTU budget: worst-case PacketSnapshot scenarios stay strictly under 1350 B") {
@@ -795,7 +824,7 @@ TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p O
 }
 
 TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo overhead & worst-case < 1350 B") {
-    CHECK(NET_PROTOCOL_VERSION == 26);
+    CHECK(NET_PROTOCOL_VERSION == 27);
 
     // 1. Non-Akimbo baseline: verify exact 0-byte overhead and clean default Akimbo fields.
     PacketSnapshot nonAkimbo = makeBaseCoopSnapshot();
@@ -939,4 +968,233 @@ TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo ove
     CHECK(worstOut.spectator.weapon.shotNumberLeft == 147);
     CHECK(worstOut.spectator.weapon.muzzleFlashLeft == doctest::Approx(0.75f).epsilon(0.01));
     CHECK(worstOut.spectator.weapon.akimboReloadMask == (EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT));
+}
+
+TEST_CASE("ENet MTU budget: Protocol v27 FortressPlayerState, 23-pad BaseWorld, and 10p + 56 enemies EnemyBatch < 1350 B") {
+    CHECK(NET_PROTOCOL_VERSION == 27);
+    CHECK(SNAPSHOT_INLINE_ENEMY_CAP == 20);
+
+    // 1. Default FortressPlayerState adds 0 extra bytes; active state adds <= 5 B and round-trips cleanly.
+    PacketSnapshot baseSnap = makeBaseCoopSnapshot();
+    const auto baseRaw = packSnapshot(baseSnap);
+    PacketSnapshot fSnap = baseSnap;
+    fSnap.player.fortress.cash = 4850;
+    fSnap.player.fortress.overclock = {3, 2, 1};
+    fSnap.player.fortress.k9PackLevel = 4;
+    fSnap.player.fortress.loadoutDropPending = true;
+    fSnap.player.fortress.breakReady = true;
+    const auto fOnlyRaw = packSnapshot(fSnap);
+    CHECK(fOnlyRaw.size() <= baseRaw.size() + 5u);
+
+    WorldObject dropCrate;
+    dropCrate.kind = WorldObjectKind::LoadoutDrop;
+    dropCrate.pos = {-4.5f, 0.0f, 7.25f};
+    dropCrate.owner = 2;
+    dropCrate.usedMask = 0x02A5u;
+    dropCrate.duration = 45.0f;
+    fSnap.worldObjects.push_back(dropCrate);
+    const auto fRaw = packSnapshot(fSnap);
+    PacketSnapshot fOut;
+    REQUIRE(unpackSnapshot(fRaw.data(), fRaw.size(), fOut));
+    CHECK(fOut.player.fortress.cash == 4850);
+    CHECK(fOut.player.fortress.overclock[0] == 3);
+    CHECK(fOut.player.fortress.overclock[1] == 2);
+    CHECK(fOut.player.fortress.overclock[2] == 1);
+    CHECK(fOut.player.fortress.k9PackLevel == 4);
+    CHECK(fOut.player.fortress.loadoutDropPending);
+    CHECK(fOut.player.fortress.breakReady);
+    REQUIRE(!fOut.worldObjects.empty());
+    CHECK(fOut.worldObjects.back().kind == WorldObjectKind::LoadoutDrop);
+    CHECK(fOut.worldObjects.back().usedMask == 0x02A5u);
+
+    // 2. Worst-case PacketBaseWorld: Main Base + 4 Outposts + forecast/victory + all 23 pads active/rebuilding <= 290 B << 1350 B.
+    PacketBaseWorld bw;
+    bw.serverTick = 123456u;
+    bw.world.fortificationOnline = true;
+    bw.world.overchargeActive = true;
+    bw.world.overchargeNextWave = true;
+    bw.world.sectorUnlockedMask = 0x0Fu;
+    bw.world.sectorLostMask = 0x08u;
+    bw.world.sectorUnlockTokens = 2u;
+    bw.world.mainBaseHp = 4850.0f;
+    bw.world.mainBaseHpMax = 6000.0f;
+    bw.world.mainBaseDamagedWave = true;
+    bw.world.mainBaseHitFlash = true;
+    bw.world.baseHp = {4000.0f, 3250.0f, 1800.0f, 0.0f};
+    bw.world.baseHpMax = {4000.0f, 4000.0f, 4000.0f, 4000.0f};
+    bw.world.baseDamagedWaveMask = 0x0Au;
+    bw.world.baseHitFlashMask = 0x05u;
+    bw.world.baseDestroyed = true;
+    bw.world.destroyedBaseSector = FORTRESS_MAIN_BASE_ID;
+    bw.world.activeRouteMask = 0x06u;
+    bw.world.nextWaveRouteMask = 0x0Bu;
+    bw.world.nextWaveEnemyCount = 54u;
+    bw.world.nextWaveBomberCount = 5u;
+    bw.world.nextWaveBossCount = 3u;
+    bw.world.nextWaveVex = true;
+    bw.world.victoryReached = true;
+    bw.world.victoryChoiceActive = true;
+    bw.world.endlessMode = false;
+    bw.world.victoryVoteClaimMask = 0x0015u;
+    bw.world.victoryVoteEndlessMask = 0x002Au;
+    bw.world.breakReadyMask = 0x03FFu;
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        FortressPadState& pad = bw.world.pads[static_cast<std::size_t>(i)];
+        pad.padId = static_cast<std::uint8_t>(i);
+        if (i == 2 || i == 17) {
+            pad.kind = StructureKind::None;
+            pad.tier = 0;
+            pad.rebuildCooldown = 2.75f;
+        } else {
+            pad.kind = static_cast<StructureKind>((i % STRUCTURE_KIND_COUNT) + 1);
+            pad.tier = static_cast<std::uint8_t>((i % FORTRESS_MAX_TIER) + 1);
+            if (i == 6) pad.tier = FORTRESS_MASTERY_TIER;
+            pad.branch = pad.tier >= FORTRESS_BRANCH_TIER
+                             ? ((i % 2 == 0) ? Tier3Branch::PathA : Tier3Branch::PathB)
+                             : Tier3Branch::None;
+            pad.priority = static_cast<TargetPriority>(i % 4);
+            pad.owner = static_cast<std::int8_t>(i % MAX_COOP_PLAYERS);
+            pad.hp = 1450.0f + static_cast<float>(i * 15);
+            pad.hpMax = 6500.0f;
+            pad.yaw = -2.8f + 0.25f * static_cast<float>(i);
+            pad.pitch = -0.35f + 0.03f * static_cast<float>(i);
+            pad.kills = static_cast<std::uint16_t>(100 + i * 7);
+            pad.fxBits = static_cast<std::uint8_t>(PAD_FX_FIRE | PAD_FX_OVERCHARGE);
+        }
+    }
+    const auto bwRaw = packBaseWorld(bw);
+    CHECK(bwRaw.size() <= 290u);
+    checkUnderMtu("PacketBaseWorld (Main Base + 4 Outposts + forecast/victory + 23 pads)", bwRaw);
+    PacketBaseWorld bwOut;
+    REQUIRE(unpackBaseWorld(bwRaw.data(), bwRaw.size(), bwOut));
+    CHECK(bwOut.serverTick == 123456u);
+    CHECK(bwOut.world.fortificationOnline);
+    CHECK(bwOut.world.overchargeActive);
+    CHECK(bwOut.world.overchargeNextWave);
+    CHECK(bwOut.world.sectorUnlockedMask == 0x0Fu);
+    CHECK(bwOut.world.sectorLostMask == 0x08u);
+    CHECK(bwOut.world.sectorUnlockTokens == 2u);
+    CHECK(bwOut.world.mainBaseHp == doctest::Approx(4850.0f));
+    CHECK(bwOut.world.mainBaseHpMax == doctest::Approx(6000.0f));
+    CHECK(bwOut.world.mainBaseDamagedWave);
+    CHECK(bwOut.world.mainBaseHitFlash);
+    CHECK(bwOut.world.baseHp[0] == doctest::Approx(4000.0f));
+    CHECK(bwOut.world.baseHp[1] == doctest::Approx(3250.0f));
+    CHECK(bwOut.world.baseHp[2] == doctest::Approx(1800.0f));
+    CHECK(bwOut.world.baseHp[3] == doctest::Approx(0.0f));
+    CHECK(bwOut.world.baseHpMax[0] == doctest::Approx(4000.0f));
+    CHECK(bwOut.world.baseDamagedWaveMask == 0x0Au);
+    CHECK(bwOut.world.baseHitFlashMask == 0x05u);
+    CHECK(bwOut.world.baseDestroyed);
+    CHECK(bwOut.world.destroyedBaseSector == FORTRESS_MAIN_BASE_ID);
+    CHECK(bwOut.world.activeRouteMask == 0x06u);
+    CHECK(bwOut.world.nextWaveRouteMask == 0x0Bu);
+    CHECK(bwOut.world.nextWaveEnemyCount == 54u);
+    CHECK(bwOut.world.nextWaveBomberCount == 5u);
+    CHECK(bwOut.world.nextWaveBossCount == 3u);
+    CHECK(bwOut.world.nextWaveVex);
+    CHECK(bwOut.world.victoryReached);
+    CHECK(bwOut.world.victoryChoiceActive);
+    CHECK_FALSE(bwOut.world.endlessMode);
+    CHECK(bwOut.world.victoryVoteClaimMask == 0x0015u);
+    CHECK(bwOut.world.victoryVoteEndlessMask == 0x002Au);
+    CHECK(bwOut.world.breakReadyMask == 0x03FFu);
+    CHECK(bwOut.world.pads[2].rebuildCooldown == doctest::Approx(2.75f).epsilon(0.02));
+    CHECK_FALSE(bwOut.world.pads[2].active());
+    CHECK(bwOut.world.pads[2].tier == 0);
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        if (i == 2 || i == 17) continue;
+        CHECK(bwOut.world.pads[static_cast<std::size_t>(i)].tier == bw.world.pads[static_cast<std::size_t>(i)].tier);
+        CHECK(bwOut.world.pads[static_cast<std::size_t>(i)].branch ==
+              bw.world.pads[static_cast<std::size_t>(i)].branch);
+    }
+    CHECK(bwOut.world.pads[6].kind == bw.world.pads[6].kind);
+    CHECK(bwOut.world.pads[6].tier == FORTRESS_MASTERY_TIER);
+    CHECK(bwOut.world.pads[6].branch == Tier3Branch::PathA);
+    CHECK(bwOut.world.pads[6].priority == static_cast<TargetPriority>(6 % 4));
+    CHECK(bwOut.world.pads[6].owner == 6);
+    CHECK(bwOut.world.pads[6].hp == doctest::Approx(bw.world.pads[6].hp).epsilon(1.0));
+    CHECK(bwOut.world.pads[6].hpMax == doctest::Approx(6500.0f).epsilon(1.0));
+    CHECK(bwOut.world.pads[6].yaw == doctest::Approx(bw.world.pads[6].yaw).epsilon(0.04));
+    CHECK(bwOut.world.pads[6].pitch == doctest::Approx(bw.world.pads[6].pitch).epsilon(0.04));
+    CHECK(bwOut.world.pads[6].kills == bw.world.pads[6].kills);
+    CHECK(bwOut.world.pads[6].fxBits == static_cast<std::uint8_t>(PAD_FX_FIRE | PAD_FX_OVERCHARGE));
+
+    // 3. 10-player worst-case: 56 active enemies + VEX split across inline Snapshot (20) + EnemyBatch (36), ALL < 1350 B!
+    PacketSnapshot hordeSnap = makeBaseCoopSnapshot();
+    hordeSnap.serverTick = 77777u;
+    hordeSnap.player.fortress.cash = 9950;
+    hordeSnap.player.fortress.overclock = {3, 3, 2};
+    hordeSnap.player.fortress.k9PackLevel = 4;
+    hordeSnap.hasFieldKs = true;
+    hordeSnap.hasOverdrive = true;
+    hordeSnap.hasBaseWorld = true;
+    hordeSnap.hasEnemyBatch = true;
+    hordeSnap.vex.active = true;
+    hordeSnap.vex.soldierIndex = 0;
+    hordeSnap.vex.phase = 3;
+    hordeSnap.vex.health = 18500.0f;
+    hordeSnap.vex.healthMax = 24000.0f;
+    hordeSnap.vex.shield = 5200.0f;
+    hordeSnap.vex.shieldMax = 6500.0f;
+    hordeSnap.vex.warnLaserActive = true;
+    hordeSnap.vex.rocketLaserActive = true;
+    for (int slot = 1; slot < MAX_COOP_PLAYERS; ++slot) {
+        hordeSnap.teammates.push_back(makeFullTeammate(slot, false, false));
+    }
+
+    static constexpr EnemyType HORDE_MIX[] = {
+        EnemyType::Soldier, EnemyType::Rusher, EnemyType::Armored, EnemyType::Infiltrator,
+        EnemyType::Grenadier, EnemyType::Sniper, EnemyType::Bomber, EnemyType::Shieldbearer,
+        EnemyType::K9, EnemyType::Juggernaut,
+    };
+    PacketEnemyBatch batch;
+    batch.serverTick = hordeSnap.serverTick;
+    for (std::uint16_t i = 0; i < 56; ++i) {
+        PacketSnapshot::EnemyEntry ee;
+        ee.index = i;
+        ee.state.type = (i == 0) ? EnemyType::CommanderVex
+                                 : HORDE_MIX[i % (sizeof(HORDE_MIX) / sizeof(HORDE_MIX[0]))];
+        ee.state.health = (i == 0) ? 18500.0f : (ee.state.type == EnemyType::Juggernaut ? 900.0f : 140.0f);
+        ee.state.maxHealth = (i == 0) ? 24000.0f : (ee.state.type == EnemyType::Juggernaut ? 1200.0f : 140.0f);
+        ee.state.helmet = (i % 3 == 0);
+        ee.state.mini = (i % 7 == 0 && i > 0);
+        ee.state.figure.pos = {-80.0f + static_cast<float>(i) * 2.8f, 0.0f, -65.0f + static_cast<float>(i % 14) * 9.5f};
+        ee.state.figure.yaw = -3.0f + 0.1f * static_cast<float>(i);
+        if (i < SNAPSHOT_INLINE_ENEMY_CAP) {
+            hordeSnap.enemies.push_back(ee);
+        } else {
+            batch.enemies.push_back(ee);
+        }
+    }
+    REQUIRE(hordeSnap.enemies.size() == SNAPSHOT_INLINE_ENEMY_CAP);
+    REQUIRE(batch.enemies.size() == 36);
+
+    const auto hordeSnapRaw = packSnapshot(hordeSnap);
+    const auto batchRaw = packEnemyBatch(batch);
+    checkUnderMtu("10p VEX + Fortress Snapshot (20 inline enemies, pos16)", hordeSnapRaw);
+    checkUnderMtu("PacketEnemyBatch (36 overflow enemies -> 56 total active)", batchRaw);
+
+    PacketSnapshot hordeSnapOut;
+    PacketEnemyBatch batchOut;
+    REQUIRE(unpackSnapshot(hordeSnapRaw.data(), hordeSnapRaw.size(), hordeSnapOut));
+    REQUIRE(unpackEnemyBatch(batchRaw.data(), batchRaw.size(), batchOut));
+    CHECK(hordeSnapOut.hasBaseWorld);
+    CHECK(hordeSnapOut.hasEnemyBatch);
+    REQUIRE(hordeSnapOut.enemies.size() == 20);
+    REQUIRE(batchOut.enemies.size() == 36);
+    CHECK(batchOut.serverTick == hordeSnapOut.serverTick);
+
+    // Merge inline + batch just like CoopClient and verify all 56 enemies round-trip losslessly (within 1 cm pos16).
+    std::vector<PacketSnapshot::EnemyEntry> merged = hordeSnapOut.enemies;
+    merged.insert(merged.end(), batchOut.enemies.begin(), batchOut.enemies.end());
+    REQUIRE(merged.size() == 56);
+    for (std::uint16_t i = 0; i < 56; ++i) {
+        CHECK(merged[i].index == i);
+        const Vec3 expectedPos = {-80.0f + static_cast<float>(i) * 2.8f, 0.0f,
+                                  -65.0f + static_cast<float>(i % 14) * 9.5f};
+        CHECK(merged[i].state.figure.pos.x == doctest::Approx(expectedPos.x).epsilon(0.02));
+        CHECK(merged[i].state.figure.pos.y == doctest::Approx(expectedPos.y).epsilon(0.02));
+        CHECK(merged[i].state.figure.pos.z == doctest::Approx(expectedPos.z).epsilon(0.02));
+    }
 }

@@ -3,10 +3,12 @@
 // mini-contracts (Start / Success), and OverdriveActive.
 #include "client/audio_extras.h"
 
+#include "core/fortress.h"
 #include "core/game_state.h"
 #include "core/world.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -1395,6 +1397,8 @@ bool checkVexVoice(const Event& e, const World& world, VexVoiceTickCooldown& coo
         if (e.value >= 3) return take(SoundId::BossVexPhase3, 3, e.delay + 0.35f, 4.70f, 0u);
         return take(SoundId::BossVexPhase2, 2, e.delay + 0.35f, 5.30f, 0u);
     case EventKind::VexLaserWarn:
+        if (e.value == 2) return false; // EMP beam discharge phase — voice line already played on charge start
+        if (e.value == 1) return take(SoundId::BossVexBlackout, 4, e.delay + 0.05f, 3.60f, 210u);
         return take(SoundId::BossVexLaser, 4, e.delay + 0.05f, 3.40f, 210u);
     case EventKind::VexRocketSalvo:
         return take(SoundId::BossVexRockets, 5, e.delay + 0.15f, 2.60f, 210u);
@@ -1624,8 +1628,21 @@ bool playTrackEventEvents(const Event& e, const SoundEventContext& ctx) {
         }
         return true;
     case EventKind::VexLaserWarn:
-        ctx.audio.play(SoundId::VexLaser, &e.pos, 1.0f, ctx.pitch(0.02f), e.delay, false);
-        ctx.audio.play(SoundId::VexLaser, nullptr, 0.36f, 1.0f, e.delay);
+        if (e.value == 1) {
+            // Commander VEX EMP Beam Phase 1: rising high-voltage electrical charge-up
+            ctx.audio.play(SoundId::VexShieldOverload, &e.pos, 0.92f, 1.24f * ctx.pitch(0.03f), e.delay, false);
+            ctx.audio.play(SoundId::FortressTesla, &e.pos, 0.78f, 0.82f * ctx.pitch(0.04f), e.delay + 0.08f, false);
+            ctx.audio.play(SoundId::FortressEmpZap, nullptr, 0.34f, 1.28f, e.delay + 0.12f);
+        } else if (e.value == 2) {
+            // Commander VEX EMP Beam Phase 2: menacing deep electric EMP beam discharge
+            ctx.audio.play(SoundId::EmpExplosion, &e.pos, 1.0f, 0.76f * ctx.pitch(0.03f), e.delay, false);
+            ctx.audio.play(SoundId::FortressEmpZap, &e.pos, 1.0f, 0.68f * ctx.pitch(0.03f), e.delay + 0.02f, false);
+            ctx.audio.play(SoundId::FortressTesla, &e.pos, 0.95f, 0.65f * ctx.pitch(0.04f), e.delay + 0.06f, false);
+            ctx.audio.play(SoundId::FortressEmpZap, nullptr, 0.52f, 0.72f, e.delay + 0.04f);
+        } else {
+            ctx.audio.play(SoundId::VexLaser, &e.pos, 1.0f, ctx.pitch(0.02f), e.delay, false);
+            ctx.audio.play(SoundId::VexLaser, nullptr, 0.36f, 1.0f, e.delay);
+        }
         return true;
     case EventKind::VexFlare:
         ctx.audio.play(SoundId::VexFlare, &e.pos, 0.96f, ctx.pitch(0.05f), e.delay, ctx.occluded(e.pos));
@@ -1816,6 +1833,239 @@ bool playTrackEventEvents(const Event& e, const SoundEventContext& ctx) {
                        0.92f, ctx.pitch(0.05f), e.delay,
                        (ctx.ownSlot >= 0 && e.player != ctx.ownSlot) ? ctx.occluded(e.pos) : false);
         return true;
+    // --- v4.0 Operation Fortress cues (economy, shop, loadout drop, sectors, fortification online, pads) ---
+    case EventKind::FortressCash: {
+        const bool isOwn = ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot;
+        if (isOwn && e.value >= 100) {
+            ctx.audio.play(SoundId::Medal, nullptr, 0.36f, e.value >= 350 ? 1.26f : 1.14f, e.delay);
+        }
+        return true;
+    }
+    case EventKind::FortressShop: {
+        const bool isOwn = ctx.ownSlot < 0 || e.player < 0 || e.player == ctx.ownSlot;
+        switch (e.value) {
+        case FORTRESS_SHOP_EV_LOADOUT_DROP_CALL:
+            ctx.audio.play(SoundId::RadioCrackle, isOwn ? nullptr : &e.pos, 0.70f, 1.02f, e.delay);
+            ctx.audio.play(SoundId::CrateDeploy, &e.pos, 0.90f, 0.96f, e.delay + 0.06f, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_SHOP_EV_OVERCLOCK:
+            if (isOwn) ctx.audio.play(SoundId::UpgradeSelect, nullptr, 0.90f, 1.12f, e.delay);
+            break;
+        case FORTRESS_SHOP_EV_K9_PACK:
+            ctx.audio.play(SoundId::K9DeployWhistle, isOwn ? nullptr : &e.pos, isOwn ? 0.88f : 0.65f, 1.04f, e.delay,
+                           isOwn ? false : ctx.occluded(e.pos));
+            break;
+        case FORTRESS_SHOP_EV_INSTANT_KS:
+            if (isOwn) ctx.audio.play(SoundId::ContractSuccess, nullptr, 0.86f, 1.12f, e.delay);
+            break;
+        case FORTRESS_SHOP_EV_EMERGENCY_REPAIR:
+            ctx.audio.play(SoundId::PowerRestore, nullptr, 0.85f, 1.06f, e.delay);
+            break;
+        case FORTRESS_SHOP_EV_OVERCHARGE_WAVE:
+            ctx.audio.play(SoundId::OverdriveActive, nullptr, 0.82f, 1.14f, e.delay);
+            break;
+        case FORTRESS_SHOP_EV_BREAK_READY:
+            ctx.audio.play(SoundId::MenuClick, nullptr, 0.72f, 1.18f, e.delay);
+            break;
+        case FORTRESS_SHOP_EV_LOADOUT_APPLIED:
+            if (isOwn) {
+                ctx.audio.play(SoundId::WorkbenchClose, nullptr, 0.82f, 1.08f, e.delay);
+                ctx.audio.play(SoundId::WeaponDraw, nullptr, 0.78f, 1.0f, e.delay + 0.05f);
+            }
+            break;
+        default:
+            if (isOwn) ctx.audio.play(SoundId::MenuClick, nullptr, 0.70f, 1.0f, e.delay);
+            break;
+        }
+        return true;
+    }
+    case EventKind::FortressSector: {
+        static TickCooldown sBaseAttackAlert;
+        const int action = e.value & ~15;
+        const int baseId = e.value & 15;
+        switch (action) {
+        case FORTRESS_SEC_EV_UNLOCKED:
+            ctx.audio.play(SoundId::PowerRestore, &e.pos, 0.96f, 0.92f, e.delay, false);
+            ctx.audio.play(SoundId::ContractSuccess, nullptr, 0.88f, 1.04f, e.delay + 0.08f);
+            break;
+        case FORTRESS_SEC_EV_BASE_ATTACK:
+            if (sBaseAttackAlert.ready(tick, 180u)) {
+                const float pitch = (baseId == FORTRESS_MAIN_BASE_ID) ? 0.90f : 1.04f;
+                ctx.audio.play(SoundId::FortressUnderAttack, nullptr, 0.86f, pitch, e.delay);
+                sBaseAttackAlert.mark(tick);
+            }
+            break;
+        case FORTRESS_SEC_EV_BASE_DESTROYED: {
+            const bool isMain = (baseId == FORTRESS_MAIN_BASE_ID);
+            ctx.audio.triggerDuck(isMain ? 0.55f : 0.72f, isMain ? 0.90f : 0.55f, true, e.delay);
+            ctx.audio.play(SoundId::FortressCollapse, &e.pos, 1.00f, isMain ? 0.78f : 0.94f, e.delay, false);
+            ctx.audio.play(SoundId::FortressUnderAttack, nullptr, 0.94f, isMain ? 0.74f : 0.88f, e.delay + 0.06f);
+            break;
+        }
+        case FORTRESS_SEC_EV_FLAWLESS_BONUS:
+            ctx.audio.play(SoundId::ContractSuccess, nullptr, 0.84f, 1.10f, e.delay);
+            break;
+        case FORTRESS_SEC_EV_TOKEN_GRANTED:
+            ctx.audio.play(SoundId::ContractStart, nullptr, 0.90f, 1.06f, e.delay);
+            break;
+        case FORTRESS_SEC_EV_VICTORY:
+            ctx.audio.triggerDuck(0.65f, 0.80f, true, e.delay);
+            ctx.audio.play(SoundId::PowerRestore, nullptr, 0.96f, 1.05f, e.delay);
+            ctx.audio.play(SoundId::ContractSuccess, nullptr, 0.96f, 1.00f, e.delay + 0.12f);
+            break;
+        default:
+            ctx.audio.play(SoundId::MenuClick, &e.pos, 0.78f, 1.10f, e.delay, ctx.occluded(e.pos));
+            break;
+        }
+        return true;
+    }
+    case EventKind::FortressOnline:
+        ctx.audio.triggerDuck(0.70f, 0.64f, true, e.delay);
+        ctx.audio.play(SoundId::PowerRestore, nullptr, 0.96f, 1.0f, e.delay);
+        ctx.audio.play(SoundId::ContractStart, nullptr, 0.88f, 1.08f, e.delay + 0.14f);
+        return true;
+    case EventKind::FortressPad: {
+        static TickCooldown sUnderAttackAlert;
+        const int action = (e.value >> 5) & 0x07;
+        switch (action) {
+        case FORTRESS_PAD_EV_BUILD:
+            ctx.audio.play(SoundId::PlayerSentryDeploy, &e.pos, 0.92f, ctx.pitch(0.04f), e.delay, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_PAD_EV_UPGRADE:
+            ctx.audio.play(SoundId::UpgradeSelect, &e.pos, 0.88f, 1.08f, e.delay, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_PAD_EV_REPAIR:
+            ctx.audio.play(SoundId::WorkbenchOpen, &e.pos, 0.82f, 1.12f, e.delay, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_PAD_EV_SELL:
+            ctx.audio.play(SoundId::MenuClick, &e.pos, 0.76f, 0.88f, e.delay, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_PAD_EV_COLLAPSE: {
+            const bool nearPlayer = length(e.pos - ctx.listenerPos) < 16.0f;
+            ctx.audio.play(SoundId::FortressCollapse, &e.pos, 1.00f, ctx.pitch(0.04f), e.delay,
+                           nearPlayer ? false : ctx.occluded(e.pos));
+            ctx.audio.play(SoundId::FortressUnderAttack, nullptr, 0.86f, 0.84f, e.delay + 0.06f);
+            break;
+        }
+        case FORTRESS_PAD_EV_EMP:
+            ctx.audio.play(SoundId::FortressEmpZap, &e.pos, 0.92f, ctx.pitch(0.05f), e.delay, ctx.occluded(e.pos));
+            break;
+        case FORTRESS_PAD_EV_UNDER_ATTACK:
+            if (sUnderAttackAlert.ready(tick, 180u)) {
+                ctx.audio.play(SoundId::FortressUnderAttack, nullptr, 0.78f, 1.0f, e.delay);
+                sUnderAttackAlert.mark(tick);
+            }
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+    case EventKind::FortressTurretFire: {
+        static std::array<TickCooldown, FORTRESS_PAD_COUNT> sPadFireCd{};
+        const int padId = std::clamp(e.value & 0x1F, 0, FORTRESS_PAD_COUNT - 1);
+        const auto kind = static_cast<StructureKind>((e.value >> 5) & 0x0F);
+        const auto branch = static_cast<Tier3Branch>((e.value >> 9) & 0x03);
+        TickCooldown& cd = sPadFireCd[static_cast<std::size_t>(padId)];
+        const bool occ = ctx.occluded(e.pos);
+
+        switch (kind) {
+        case StructureKind::HeavyRailgun: {
+            const float p = (branch == Tier3Branch::PathB ? 1.12f : 0.96f) * ctx.pitch(0.03f);
+            ctx.audio.play(SoundId::FortressRailgun, &e.pos, 0.98f, p, e.delay, occ);
+            break;
+        }
+        case StructureKind::SiegeHowitzer: {
+            const float p = (branch == Tier3Branch::PathB ? 0.88f : 1.00f) * ctx.pitch(0.04f);
+            ctx.audio.play(SoundId::FortressHowitzer, &e.pos, 1.00f, p, e.delay, occ);
+            break;
+        }
+        case StructureKind::CiwsPhalanx:
+            if (cd.ready(tick, 9u)) {
+                const float p = (branch == Tier3Branch::PathA ? 1.08f : 0.94f) * ctx.pitch(0.04f);
+                ctx.audio.play(SoundId::FortressCiws, &e.pos, 0.88f, p, e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::MlrsLauncher: {
+            const float p = (branch == Tier3Branch::PathB ? 0.82f : 1.04f) * ctx.pitch(0.05f);
+            ctx.audio.play(SoundId::FortressMlrs, &e.pos, 0.94f, p, e.delay, occ);
+            break;
+        }
+        case StructureKind::HeliosLaser:
+            if (cd.ready(tick, 14u)) {
+                const float p = (branch == Tier3Branch::PathB ? 1.16f : 0.98f) * ctx.pitch(0.03f);
+                ctx.audio.play(SoundId::FortressHelios, &e.pos, 0.86f, p, e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::TeslaCoil:
+            ctx.audio.play(SoundId::FortressTesla, &e.pos, 0.88f, ctx.pitch(0.06f), e.delay, occ);
+            if (branch == Tier3Branch::PathB) {
+                ctx.audio.play(SoundId::FortressEmpZap, &e.pos, 0.68f, 1.12f * ctx.pitch(0.04f), e.delay + 0.02f, occ);
+            }
+            break;
+        case StructureKind::TwinAutocannon:
+            if (cd.ready(tick, 4u)) {
+                const float p = (branch == Tier3Branch::PathB ? 0.84f : (branch == Tier3Branch::PathA ? 1.12f : 1.0f)) *
+                                ctx.pitch(0.05f);
+                ctx.audio.play(SoundId::FortressAutocannon, &e.pos, 0.80f, p, e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::SniperTurret: {
+            const float p = (branch == Tier3Branch::PathB ? 0.82f : 1.04f) * ctx.pitch(0.04f);
+            ctx.audio.play(SoundId::FortressSniper, &e.pos, 0.90f, p, e.delay, occ);
+            break;
+        }
+        case StructureKind::FlakShotgunTurret: {
+            const float p = (branch == Tier3Branch::PathB ? 0.88f : 1.02f) * ctx.pitch(0.05f);
+            ctx.audio.play(SoundId::FortressFlak, &e.pos, 0.90f, p, e.delay, occ);
+            break;
+        }
+        case StructureKind::InfernoThrower:
+            if (cd.ready(tick, 12u)) {
+                const float p = (branch == Tier3Branch::PathB ? 1.28f : 0.98f) * ctx.pitch(0.05f);
+                ctx.audio.play(SoundId::PyroFlame, &e.pos, 0.82f, p, e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::SteelBarricade:
+            if (cd.ready(tick, 10u)) {
+                if (branch == Tier3Branch::PathB) {
+                    ctx.audio.play(SoundId::FortressTesla, &e.pos, 0.78f, 1.12f * ctx.pitch(0.05f), e.delay, occ);
+                } else {
+                    ctx.audio.play(SoundId::FortressRailgun, &e.pos, 0.62f, 1.38f * ctx.pitch(0.05f), e.delay, occ);
+                }
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::FloorTrap:
+            if (cd.ready(tick, 18u)) {
+                ctx.audio.play(branch == Tier3Branch::PathA ? SoundId::CryoBurst : SoundId::FireCrackle, &e.pos, 0.65f,
+                               ctx.pitch(0.06f), e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::MineLaserBarrier:
+            if (cd.ready(tick, 12u)) {
+                ctx.audio.play(branch == Tier3Branch::PathA ? SoundId::FortressHelios : SoundId::ClaymoreClick, &e.pos,
+                               0.78f, 1.15f * ctx.pitch(0.05f), e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        case StructureKind::RepairSupportHub:
+            if (cd.ready(tick, 30u)) {
+                ctx.audio.play(SoundId::MedicHum, &e.pos, 0.50f, 1.06f, e.delay, occ);
+                cd.mark(tick);
+            }
+            break;
+        default:
+            ctx.audio.play(SoundId::FortressAutocannon, &e.pos, 0.78f, ctx.pitch(0.06f), e.delay, occ);
+            break;
+        }
+        return true;
+    }
     default:
         return false;
     }

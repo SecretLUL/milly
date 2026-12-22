@@ -372,6 +372,18 @@ TEST_CASE("All referenced icons and profile SVGs exist and are valid SVG files")
         requireIcon(info.icon ? info.icon : "", "core killstreakInfo(" + std::string(info.id) + ")");
     }
 
+    // Fortress turret & structure families (14 bespoke square 1:1 SVGs)
+    for (int i = 1; i <= STRUCTURE_KIND_COUNT; ++i) {
+        const auto kind = static_cast<StructureKind>(i);
+        const std::string icon = structureIcon(kind);
+        requireIcon(icon, "core structureIcon(" + std::string(structureId(kind)) + ")");
+        const std::string svg = readWholeFile(iconsDir / (icon + ".svg"));
+        CHECK_MESSAGE(svg.find("viewBox=\"0 0 24 24\"") != std::string::npos,
+                      "Fortress structure icon must use square viewBox=\"0 0 24 24\": assets/icons/" << icon << ".svg");
+        CHECK_MESSAGE(svg.find("width=\"192\" height=\"192\"") != std::string::npos,
+                      "Fortress structure icon must be square 192x192: assets/icons/" << icon << ".svg");
+    }
+
     // Enemy types + range dummy
     for (int i = 0; i < ENEMY_TYPE_COUNT; ++i) {
         const auto et = static_cast<EnemyType>(i);

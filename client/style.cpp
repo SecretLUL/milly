@@ -1,5 +1,7 @@
 #include "client/style.h"
 
+#include "client/menu_nav.h"
+
 #include "client/font.h"
 
 #include <imgui_internal.h> // FindRenderedTextEnd
@@ -225,7 +227,7 @@ bool styleButton(const char* text, ImVec2 size, bool emphasized) {
 
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b(a.x + sz.x, a.y + sz.y);
-    const bool pressed = ImGui::InvisibleButton(text, sz);
+    const bool pressed = menuHotspot(text, sz);
     const bool hovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
     const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
@@ -247,13 +249,19 @@ bool styleButton(const char* text, ImVec2 size, bool emphasized) {
     return pressed;
 }
 
+bool menuHotspot(const char* id, const ImVec2& size) {
+    const bool pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
+    menuNavRegister();
+    return pressed;
+}
+
 bool styleMenuRow(const char* text, const char* hint, float width, bool emphasized) {
     const Style& s = g_style;
     const float largeSize = ImGui::GetStyle().FontSizeBase * 1.55f;
     const float smallSize = ImGui::GetStyle().FontSizeBase * 0.86f;
     const float height = std::round(largeSize * 1.62f);
     const ImVec2 a = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(text, ImVec2(width, height));
+    const bool pressed = menuHotspot(text, ImVec2(width, height));
     const bool hovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
     const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f, 16.0f);

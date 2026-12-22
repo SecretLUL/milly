@@ -96,6 +96,7 @@ void drawCharmTilePattern(ImDrawList* dl, ImVec2 a, ImVec2 b, const AttachmentVa
     else if (part->id == "trophy_bomber_detonator") sym = "enemy_bomber";
     else if (part->id == "trophy_hardcore_skull") sym = "hardcore";
     else if (part->id == "trophy_overdrive_hazard") sym = "warning";
+    else if (part->id == "trophy_mini_cannon") sym = "trophy_mini_cannon";
     else if (isTrophy) sym = "trophy";
 
     menuIconCentered(dl, sym, mx, my, h * 0.36f, hexScale(hex, dim, 255));
@@ -357,7 +358,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
         {
             const float mitteY = dockY + 0.5f * kopfH;
             ImGui::SetCursorScreenPos(ImVec2(switchX, dockY + 4.0f * m));
-            if (ImGui::InvisibleButton("##dock_tarn_btn", ImVec2(swTarnB + 4.0f * m, kopfH - 8.0f * m))) {
+            if (menuHotspot("##dock_tarn_btn", ImVec2(swTarnB + 4.0f * m, kopfH - 8.0f * m))) {
                 if (ctx.charmMode) {
                     ctx.charmMode = false;
                     ctx.skinSelectedId = bau.in(Slot::Cosmetic);
@@ -371,7 +372,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
             const float togX = switchX + swTarnB + swGap;
             const float togY = std::round(mitteY - 0.5f * toggleH);
             ImGui::SetCursorScreenPos(ImVec2(togX, togY));
-            if (ImGui::InvisibleButton("##dock_mode_toggle", ImVec2(toggleW, toggleH))) {
+            if (menuHotspot("##dock_mode_toggle", ImVec2(toggleW, toggleH))) {
                 ctx.charmMode = !ctx.charmMode;
                 ctx.skinSelectedId = bau.in(ctx.charmMode ? Slot::Charm : Slot::Cosmetic);
             }
@@ -387,7 +388,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
 
             const float anhX = togX + toggleW + swGap;
             ImGui::SetCursorScreenPos(ImVec2(anhX, dockY + 4.0f * m));
-            if (ImGui::InvisibleButton("##dock_anh_btn", ImVec2(swAnhB + 4.0f * m, kopfH - 8.0f * m))) {
+            if (menuHotspot("##dock_anh_btn", ImVec2(swAnhB + 4.0f * m, kopfH - 8.0f * m))) {
                 if (!ctx.charmMode) {
                     ctx.charmMode = true;
                     ctx.skinSelectedId = bau.in(Slot::Charm);
@@ -416,7 +417,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
                 const ImVec2 pc(px + pb, pillY + pillH);
                 ImGui::SetCursorScreenPos(pa);
                 ImGui::PushID(7200 + i);
-                const bool klick = ImGui::InvisibleButton("##skin_pill", ImVec2(pb, pillH));
+                const bool klick = menuHotspot("##skin_pill", ImVec2(pb, pillH));
                 ImGui::PopID();
                 if (klick) ctx.skinCategoryFilter = filter;
 
@@ -490,7 +491,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
         // --- Left: 2x6 visual tile grid (12 large cards visible at once, smooth scroll) ---
         ImGui::SetCursorScreenPos(ImVec2(dockMin.x + pad, bodyY));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        if (ImGui::BeginChild("##dock_kachel_raster", ImVec2(gridW, bodyH), false)) {
+        if (ImGui::BeginChild("##dock_kachel_raster", ImVec2(gridW, bodyH), ImGuiChildFlags_NavFlattened)) {
             ImDrawList* gdl = ImGui::GetWindowDrawList();
             // List of tiles: entry 0 = Default (only in "ALL" or charm mode), then all filtered.
             struct TileEntry {
@@ -540,7 +541,7 @@ void drawWorkbenchSkins(WorkbenchContext& ctx) {
 
                     ImGui::SetCursorScreenPos(ka);
                     ImGui::PushID(static_cast<int>(idx));
-                    const bool klick = ImGui::InvisibleButton("##skin_tile", ImVec2(tileW, tileH));
+                    const bool klick = menuHotspot("##skin_tile", ImVec2(tileW, tileH));
                     ImGui::PopID();
                     ctx.recordCoord(a ? ("teil_" + id) : "teil_nichts");
 

@@ -249,6 +249,9 @@ bool Game::addCoopPlayer(int slot, const std::string& name, const Loadout& loado
         s_.player.tacticalGrenades = values_->pvp.tacticalCount;
     } else if (map_.waves) {
         equip();
+        if (map_.fortress) {
+            s_.player.fortress.cash = std::max(0, values_->fortress.startCash);
+        }
     }
     if (s_.waves.hardcore) {
         const float hpF = values_->hardcore.playerHpFactor;
@@ -676,6 +679,7 @@ void Game::updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs) {
                 endDownedPistol();
                 penalizeBleedoutUpgradeLoss(p);
                 penalizeBleedoutCrownLoss(p);
+                penalizeBleedoutCashLoss(p);
                 pushPlayerDownedFeed(p, true, {DownedCause::BledOut, EnemyType::Soldier, -1, false});
                 savePlayerContext(p);
                 refreshOverdriveTeammateVisuals();
@@ -893,7 +897,7 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
     progress_.clear();
     sounds_.clear();
 
-    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+    if (map_.waves && !pvpActive_ && s_.waves.phase == WavePhase::End) {
         return;
     }
 
@@ -952,12 +956,13 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
             }
             movePlayer(inMove);
             handleWaveRisk(in, p);
-            handleOverdriveInput(in, p);
+            if (!map_.fortress) handleOverdriveInput(in, p);
+            if (map_.fortress) handleFortressInput(in, p);
             s_.player.canInteract = false;
             s_.player.interactKind = 0;
             s_.player.throwRatio = std::max(s_.player.throwRatio - DT / 0.35f, 0.0f);
             handlePing(in);
-            updateOverdrivePlayerTick();
+            if (!map_.fortress) updateOverdrivePlayerTick();
             updatePlayerBuffs();
 
             std::vector<Figure> backup;
@@ -1003,7 +1008,8 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
         } else {
             movePlayer(in);
             handleWaveRisk(in, p);
-            handleOverdriveInput(in, p);
+            if (!map_.fortress) handleOverdriveInput(in, p);
+            if (map_.fortress) handleFortressInput(in, p);
             updateInteractHint();
             Input inEvents = in;
             if (sl.player.revivingTarget >= 0 || sl.player.canRevive) {
@@ -1034,9 +1040,9 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                 handleKillstreaks(inEvents);
             }
             handlePing(in);
-            updateOverdrivePlayerTick();
+            if (!map_.fortress) updateOverdrivePlayerTick();
             updatePlayerBuffs();
-            if (!pvpActive_ || values_->pvp.killstreaksEnabled) {
+            if (!map_.fortress && (!pvpActive_ || values_->pvp.killstreaksEnabled)) {
                 ksJuggernautPlayerTick(); // Skeleton 29.11.2026, group "juggernaut"
             }
 
@@ -1047,7 +1053,7 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
                                 applyLagCompensation(lagTick[static_cast<std::size_t>(p)], backup,
                                                      lagFrac[static_cast<std::size_t>(p)], &shieldBackup);
             // Skeleton 29.11.2026 (group "juggernaut"): in the suit, the minigun leads (with same lag compensation).
-            if (!ksJuggernautWeapon(in) && !handleOverdriveTempWeapon(in)) {
+            if ((map_.fortress || !ksJuggernautWeapon(in)) && (map_.fortress || !handleOverdriveTempWeapon(in))) {
                 switchWeapon(in);
                 handleWeapon(in);
                 if (p_.rouletteSwapPending) {
@@ -1106,15 +1112,25 @@ void Game::stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
         moveHelmets();
         // Skeleton 29.11.2026: world ticks for new field equipment & killstreaks (activePlayer_ = -1).
         fieldNewWorldTick();
-        ksAirstrikeWorldTick();
-        ksTurretWorldTick();
+        if (!map_.fortress) {
+            ksAirstrikeWorldTick();
+            ksTurretWorldTick();
+        }
         ksK9WorldTick();
-        moveMortar();
+        if (!map_.fortress) moveMortar();
         manageWaves();
-        if (!(s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded)) {
+        if (s_.waves.phase != WavePhase::End) {
             updateMiniObjective();
             moveEnemiesCoop();
-            moveSentries();
+            if (s_.waves.phase != WavePhase::End) moveSentries();
+        }
+        if (map_.fortress) {
+            if (s_.waves.phase != WavePhase::End) {
+                updateFortressWorldTick();
+            } else {
+                s_.fortress.breakReadyMask = 0;
+                fortressPrevPhase_ = WavePhase::End;
+            }
         }
     }
 
@@ -1374,7 +1390,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
     progress_.clear();
     sounds_.clear();
 
-    if (map_.waves && s_.waves.phase == WavePhase::End && s_.overdrive.evacSucceeded) {
+    if (map_.waves && !s_.pvp.active && s_.waves.phase == WavePhase::End) {
         return;
     }
 
@@ -1441,7 +1457,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
         } else {
             movePlayer(input);
             s_.player.health = serverHp;
-            if (s_.player.mortarAiming) {
+            if (!map_.fortress && s_.player.mortarAiming) {
                 int mortarSlot = -1;
                 for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
                     if (loadout_.killstreaks[static_cast<std::size_t>(slot)] == KillstreakKind::MortarStrike &&
@@ -1481,7 +1497,7 @@ void Game::stepClientPrediction(const Input& inputIn) {
                         p_.equipmentCooldown = std::max(p_.equipmentCooldown, confirm ? 0.25f : 0.18f);
                     }
                 }
-            } else {
+            } else if (!map_.fortress) {
                 const bool free = !s_.player.mantling && s_.player.knifeRatio <= 0.0f &&
                                   s_.player.grenadeInHand == 0 && s_.player.plateRatio <= 0.0f &&
                                   s_.player.stimRatio <= 0.0f && s_.player.revivingRatio <= 0.0f;
@@ -1545,9 +1561,12 @@ void Game::stepClientPrediction(const Input& inputIn) {
             // Skeleton 29.11.2026: predict Special Mag ("field"), Napalm targeter ("airstrike"),
             // Sentry placement mode ("turret"), and Suit Minigun ("juggernaut") locally.
             fieldNewClientPrediction(input);
-            ksAirstrikeClientPrediction(input);
-            ksTurretClientPrediction(input);
-            if (!ksJuggernautClientPrediction(input) && !handleOverdriveTempWeaponClientPrediction(input)) {
+            if (!map_.fortress) {
+                ksAirstrikeClientPrediction(input);
+                ksTurretClientPrediction(input);
+            }
+            if ((map_.fortress || !ksJuggernautClientPrediction(input)) &&
+                (map_.fortress || !handleOverdriveTempWeaponClientPrediction(input))) {
                 switchWeapon(input);
                 // Local weapon animation (aim, recoil, reload, fire for instant feel).
                 // Enemy hits come authoritatively from the server!
@@ -1693,6 +1712,7 @@ void Game::syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
             weapons_[static_cast<std::size_t>(i)].akimbo = false;
         }
     }
+    applyOverclockToWeapons();
     weapon_ = weapons_[static_cast<std::size_t>(act)];
     s_.weapon.akimbo = weapon_.akimbo;
     if (!weapon_.akimbo) {

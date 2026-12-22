@@ -9,6 +9,7 @@
 #include "client/menu.h"
 
 #include "client/menu_helpers.h"
+#include "client/menu_kit.h"
 
 #include <imgui.h>
 
@@ -21,9 +22,6 @@ namespace milly {
 
 namespace {
 
-constexpr ImGuiWindowFlags FULLSCREEN_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                                              ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
 
 constexpr int TAB_COUNT = 3;
 const char* progressTabName(int r) {
@@ -74,23 +72,6 @@ bool hoverArea(ImVec2 a, ImVec2 b) {
     ImGui::SetCursorScreenPos(a);
     ImGui::Dummy(ImVec2(b.x - a.x, b.y - a.y));
     return ImGui::IsItemHovered();
-}
-
-float cardMargin() {
-    return std::round(18.0f * style().scale);
-}
-
-// Card: calm surface with thin border and small title at top-left (optional muted text at top-right).
-// Returns the Y coordinate where the content begins.
-float card(ImDrawList* d, ImVec2 a, ImVec2 b, const char* title, const std::string& right = {}) {
-    const Style& s = style();
-    const float m = s.scale;
-    d->AddRectFilled(a, b, styleColor(s.surface, 0.55f));
-    d->AddRect(a, b, styleColor(s.line, 0.55f));
-    const float g = s.fontSize * 0.82f;
-    drawText(d, boldFont(), g, a.x + cardMargin(), a.y + 12.0f * m, styleColor(s.muted), title);
-    if (!right.empty()) drawTextRight(d, regularFont(), g, b.x - cardMargin(), a.y + 12.0f * m, styleColor(s.muted), right);
-    return std::round(a.y + 12.0f * m + g + 12.0f * m);
 }
 
 // --- What unlocks when? ---------------------------------------------------------------------------
@@ -173,6 +154,7 @@ const char* challengeIcon(ChallengeKind kind) {
     case ChallengeKind::Evacuation: return "medal_extracted";
     case ChallengeKind::OverdriveWave: return "medal_overdrive_veteran";
     case ChallengeKind::K9: return "enemy_k9";
+    case ChallengeKind::FortressKills: return "trophy_mini_cannon";
     }
     return "challenge";
 }
@@ -196,6 +178,7 @@ std::string trophyDisplayNameUi(const Values& values, const std::string& id) {
     else if (id == "trophy_bomber_detonator") key = "trophies.bomber_fuse";
     else if (id == "trophy_hardcore_skull") key = "trophies.hardcore_skull";
     else if (id == "trophy_overdrive_hazard") key = "trophies.overdrive_hazard";
+    else if (id == "trophy_mini_cannon") key = "trophies.mini_cannon";
     const AttachmentValues* a = findAttachment(values, id, WeaponClass::AssaultRifle);
     const char* fallback = a ? a->name.c_str() : id.c_str();
     return key ? std::string(T(key, fallback)) : Tw(std::string(fallback));
@@ -212,6 +195,8 @@ std::string trophyDisplayInfoUi(const TrophyChallenge& ta) {
         return Tf("trophies.reach_wave_in_hardcore_mode", "Reach Wave {0} in Hardcore Mode.", {target});
     if (ta.partId == "trophy_overdrive_hazard")
         return Tf("trophies.reach_overdrive_wave", "Reach Wave {0} in Overdrive.", {target});
+    if (ta.partId == "trophy_mini_cannon")
+        return Tf("trophies.get_fortress_kills", "Get {0} Fortress turret kills.", {target});
     return Tf("trophies.progress", "{0} / {1}", {"0", target});
 }
 
@@ -340,15 +325,15 @@ void challengesCard(ImDrawList* d, ImVec2 a, ImVec2 b, const char* title, const 
                     const Values& values, bool weekly) {
     const Style& s = style();
     const float m = s.scale;
-    const float margin = cardMargin();
-    const float y0 = card(d, a, b, title, right);
+    const float margin = menuCardMargin();
+    const float y0 = menuCard(d, a, b, title, right);
     if (list.empty()) {
         drawText(d, regularFont(), s.fontSize, a.x + margin, y0, styleColor(s.muted), T("progress.no_challenges", "No challenges."));
         return;
     }
     const float rowH = std::min(56.0f * m, (b.y - 8.0f * m - y0) / static_cast<float>(list.size()));
     const bool compact = rowH < 42.0f * m;
-    const float textSize = compact ? s.fontSize * 0.88f : s.fontSize;
+    const float textSize = compact ? menuTextSize(TextRole::Small) : s.fontSize;
     const float topPad = compact ? 1.0f * m : 4.0f * m;
     for (std::size_t i = 0; i < list.size(); ++i) {
         const ChallengeState& ch = list[i];
@@ -375,7 +360,7 @@ void challengesCard(ImDrawList* d, ImVec2 a, ImVec2 b, const char* title, const 
 void trophiesCard(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const Progress& f) {
     const Style& s = style();
     const float m = s.scale;
-    const float margin = cardMargin();
+    const float margin = menuCardMargin();
     const auto& list = values.progress.trophyChallenges;
     int unlockedN = 0;
     for (const TrophyChallenge& ta : list) {
@@ -383,12 +368,12 @@ void trophiesCard(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
     }
     const std::string right = Tf("trophies.of_trophies_unlocked", "{0} of {1} trophies unlocked",
                                  {std::to_string(unlockedN), std::to_string(list.size())});
-    const float y0 = card(d, a, b, T("trophies.trophy_charm", "TROPHY CHARM"), right);
+    const float y0 = menuCard(d, a, b, T("trophies.trophy_charm", "TROPHY CHARM"), right);
     if (list.empty()) return;
 
-    const int cols = 3;
+    const int cols = list.size() > 6 ? 4 : 3;
     const int rows = std::max(1, static_cast<int>((list.size() + cols - 1) / cols));
-    const float gapX = std::round(8.0f * m);
+    const float gapX = std::round(7.0f * m);
     const float gapY = std::round(7.0f * m);
     const float innerW = b.x - a.x - 2.0f * margin;
     const float innerH = std::max(40.0f * m, b.y - 10.0f * m - y0);
@@ -410,25 +395,26 @@ void trophiesCard(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
         d->AddRect(ka, kc, unlocked ? IM_COL32(246, 198, 72, 165) : styleColor(s.line, 0.45f));
         if (unlocked) d->AddRectFilled(ka, ImVec2(ka.x + std::max(2.0f, std::round(3.0f * m)), kc.y), gold);
 
-        const float iconH = std::round(std::min(22.0f * m, tileH * 0.48f));
-        menuIconAt(d, "trophy", ka.x + 10.0f * m, ka.y + 8.0f * m, iconH, unlocked ? gold : styleColor(s.muted, 0.72f));
-        const float tx = ka.x + 10.0f * m + iconH + 8.0f * m;
-        const float rx = kc.x - 8.0f * m;
-        const float ng = s.fontSize * 0.80f;
+        const float iconH = std::round(std::min(20.0f * m, tileH * 0.44f));
+        menuIconAt(d, "trophy", ka.x + 8.0f * m, ka.y + 0.5f * (tileH - iconH), iconH,
+                   unlocked ? gold : styleColor(s.muted, 0.72f));
+        const float tx = ka.x + 8.0f * m + iconH + 7.0f * m;
+        const float rx = kc.x - 7.0f * m;
+        const float ng = s.fontSize * (cols >= 4 ? 0.76f : 0.80f);
         if (unlocked) {
-            const float hh = std::round(15.0f * m);
+            const float hh = std::round(14.0f * m);
             const float hb = icons().width("check", hh);
             drawText(d, boldFont(), ng, tx, ka.y + 7.0f * m, styleColor(s.text),
-                     truncateText(boldFont(), ng, trophyDisplayNameUi(values, ta.partId), std::max(28.0f * m, rx - tx - hb - 6.0f * m)));
+                     truncateText(boldFont(), ng, trophyDisplayNameUi(values, ta.partId), std::max(24.0f * m, rx - tx - hb - 5.0f * m)));
             menuIconAt(d, "check", rx - hb, ka.y + 7.0f * m + 0.5f * (ng - hh), hh, styleColor(s.good));
         } else {
             const std::string statusTxt = Tf("trophies.progress", "{0} / {1}", {std::to_string(progress), std::to_string(target)});
-            const float stW = textWidth(boldFont(), ng * 0.90f, statusTxt);
+            const float stW = textWidth(boldFont(), ng * 0.88f, statusTxt);
             drawText(d, boldFont(), ng, tx, ka.y + 7.0f * m, styleColor(s.muted),
-                     truncateText(boldFont(), ng, trophyDisplayNameUi(values, ta.partId), std::max(28.0f * m, rx - tx - stW - 6.0f * m)));
-            drawTextRight(d, boldFont(), ng * 0.90f, rx, ka.y + 8.0f * m, styleColor(s.accentLight), statusTxt);
+                     truncateText(boldFont(), ng, trophyDisplayNameUi(values, ta.partId), std::max(24.0f * m, rx - tx - stW - 5.0f * m)));
+            drawTextRight(d, boldFont(), ng * 0.88f, rx, ka.y + 8.0f * m, styleColor(s.accentLight), statusTxt);
         }
-        menuBar(d, ImVec2(tx, kc.y - 10.0f * m), std::max(10.0f, rx - tx), std::round(4.5f * m), ratio,
+        menuBar(d, ImVec2(tx, kc.y - 9.0f * m), std::max(10.0f, rx - tx), std::round(4.5f * m), ratio,
                 unlocked ? gold : styleColor(s.accent));
 
         if (hoverArea(ka, kc)) {
@@ -445,7 +431,7 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
     const Style& s = style();
     const float m = s.scale;
     const ProgressValues& fw = values.progress;
-    const float margin = cardMargin();
+    const float margin = menuCardMargin();
     const float gap = std::round(12.0f * m);
     const float width = b.x - a.x;
     const float almostH = std::round(112.0f * m);
@@ -458,23 +444,23 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
     const float levelH = std::round(134.0f * m);
     {
         const ImVec2 ka(a.x, a.y), kb(a.x + leftW, a.y + levelH);
-        const float y0 = card(d, ka, kb, T("progress.player_level", "PLAYER LEVEL"));
+        const float y0 = menuCard(d, ka, kb, T("progress.player_level", "PLAYER LEVEL"));
         const float lx = ka.x + margin - 2.0f * m;
         drawText(d, boldFont(), std::round(48.0f * m), lx, y0 - 6.0f * m, styleColor(s.accent), std::to_string(level.level));
-        drawTextRight(d, regularFont(), s.fontSize * 0.94f, kb.x - margin, y0 + 20.0f * m, styleColor(s.text), levelText(level));
+        drawTextRight(d, regularFont(), menuTextSize(TextRole::Body), kb.x - margin, y0 + 20.0f * m, styleColor(s.text), levelText(level));
         const float by = std::round(y0 + 50.0f * m);
         menuBar(d, ImVec2(ka.x + margin, by), leftW - 2.0f * margin, std::round(7.0f * m), levelRatio(level), styleColor(s.accent));
         const std::string remaining = level.maxed
                                           ? std::string(T("progress.max_level_reached", "Max level reached."))
                                           : Tf("progress.xp_left_until_level", "{0} XP left until level {1}",
                                                {formatThousands(level.xpForLevel - level.xpInLevel), std::to_string(level.level + 1)});
-        drawText(d, regularFont(), s.fontSize * 0.84f, ka.x + margin, by + 13.0f * m, styleColor(s.muted), remaining);
+        drawText(d, regularFont(), menuTextSize(TextRole::Small), ka.x + margin, by + 13.0f * m, styleColor(s.muted), remaining);
     }
 
     // --- bottom left: next levels that unlock something ---
     {
         const ImVec2 ka(a.x, a.y + levelH + gap), kb(a.x + leftW, colsBottom);
-        const float y0 = card(d, ka, kb, T("progress.next_unlocks", "NEXT UNLOCKS"));
+        const float y0 = menuCard(d, ka, kb, T("progress.next_unlocks", "NEXT UNLOCKS"));
         const float rowH = std::round(40.0f * m);
         const int maxRows = std::clamp(static_cast<int>((kb.y - 6.0f * m - y0) / rowH), 1, 7);
         int row = 0;
@@ -483,8 +469,8 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
             if (unlocked.empty()) continue;
             const float y = y0 + static_cast<float>(row) * rowH;
             if (row > 0) d->AddLine(ImVec2(ka.x + margin, y), ImVec2(kb.x - margin, y), styleColor(s.line, 0.45f));
-            const float ty = y + 0.5f * (rowH - s.fontSize * 0.92f);
-            drawText(d, boldFont(), s.fontSize * 0.86f, ka.x + margin, ty + 1.0f * m, styleColor(s.accent),
+            const float ty = y + 0.5f * (rowH - menuTextSize(TextRole::Body));
+            drawText(d, boldFont(), menuTextSize(TextRole::Small), ka.x + margin, ty + 1.0f * m, styleColor(s.accent),
                      Tf("common.level_upper", "LEVEL {0}", {std::to_string(l)}));
             float x = ka.x + margin + 96.0f * m;
             const float rx = kb.x - margin;
@@ -496,13 +482,13 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
                 const float h = std::min(iconH, 54.0f * m / std::max(v, 0.1f));
                 menuIconAt(d, n.icon.c_str(), x, y + 0.5f * (rowH - h), h, styleColor(s.text, 0.9f));
                 x += h * v + 8.0f * m;
-                drawText(d, regularFont(), s.fontSize * 0.92f, x, ty, styleColor(s.text), n.name);
-                x += textWidth(regularFont(), s.fontSize * 0.92f, n.name) + 18.0f * m;
+                drawText(d, regularFont(), menuTextSize(TextRole::Body), x, ty, styleColor(s.text), n.name);
+                x += textWidth(regularFont(), menuTextSize(TextRole::Body), n.name) + 18.0f * m;
             }
             d->PopClipRect();
             ++row;
         }
-        if (row == 0) drawText(d, regularFont(), s.fontSize * 0.92f, ka.x + margin, y0, styleColor(s.muted), T("progress.everything_is_unlocked", "Everything is unlocked."));
+        if (row == 0) drawText(d, regularFont(), menuTextSize(TextRole::Body), ka.x + margin, y0, styleColor(s.muted), T("progress.everything_is_unlocked", "Everything is unlocked."));
     }
 
     // --- right: today's challenges, weekly challenges, trophy charm ---
@@ -522,7 +508,7 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
     // --- bottom: "Almost done" with the three closest goals ---
     {
         const float y = b.y - almostH;
-        drawText(d, boldFont(), s.fontSize * 0.82f, a.x, y + 2.0f * m, styleColor(s.muted), T("progress.almost_done", "ALMOST DONE"));
+        drawText(d, boldFont(), menuTextSize(TextRole::Small), a.x, y + 2.0f * m, styleColor(s.muted), T("progress.almost_done", "ALMOST DONE"));
         const float ky = std::round(y + 28.0f * m);
         const std::vector<NextGoal> goals = nextGoals(f, values, 3);
         if (goals.empty()) {
@@ -543,7 +529,7 @@ void drawOverview(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const
             const float iconH = std::round(26.0f * m);
             menuIconAt(d, icon, ka.x + 18.0f * m, ka.y + 16.0f * m, iconH, styleColor(s.accent));
             const float tx = ka.x + 18.0f * m + iconH + 14.0f * m, rx = kb.x - 16.0f * m;
-            const float g = s.fontSize * 0.95f;
+            const float g = menuTextSize(TextRole::Body);
             const float by = std::round(kb.y - 20.0f * m);
             // The sentence may wrap onto two lines.
             d->PushClipRect(ImVec2(tx, ka.y), ImVec2(rx, by - 6.0f * m), true);
@@ -562,7 +548,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
     const Style& s = style();
     const float m = s.scale;
     const ProgressValues& fw = values.progress;
-    const float margin = cardMargin();
+    const float margin = menuCardMargin();
     const float gap = std::round(16.0f * m);
     const int bestIdx = mostPlayedWeapon(f);
     if (selected < 0 || selected >= WEAPON_COUNT) selected = bestIdx >= 0 ? bestIdx : 0;
@@ -575,7 +561,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
     ImGui::SetCursorScreenPos(ImVec2(la.x + 1.0f, la.y + 1.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-    if (ImGui::BeginChild("##progress_weapon_list", ImVec2(listW - 2.0f, lb.y - la.y - 2.0f), false)) {
+    if (ImGui::BeginChild("##progress_weapon_list", ImVec2(listW - 2.0f, lb.y - la.y - 2.0f), ImGuiChildFlags_NavFlattened)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float width = ImGui::GetContentRegionAvail().x;
         const float rowH = std::round(52.0f * m);
@@ -589,12 +575,12 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                     header = true;
                     const ImVec2 p = ImGui::GetCursorScreenPos();
                     ImGui::Dummy(ImVec2(width, std::round(30.0f * m)));
-                    drawText(dl, boldFont(), s.fontSize * 0.78f, p.x + 14.0f * m, p.y + 10.0f * m, styleColor(s.muted), Tw(categoryName(category)));
+                    drawText(dl, boldFont(), menuTextSize(TextRole::Caption), p.x + 14.0f * m, p.y + 10.0f * m, styleColor(s.muted), Tw(categoryName(category)));
                 }
                 const bool unlocked = isWeaponUnlocked(values, f, cls);
                 const bool active = selected == k;
                 const ImVec2 p = ImGui::GetCursorScreenPos();
-                if (ImGui::InvisibleButton((std::string("##fw_") + weaponId(cls)).c_str(), ImVec2(width, rowH))) selected = k;
+                if (menuHotspot((std::string("##fw_") + weaponId(cls)).c_str(), ImVec2(width, rowH))) selected = k;
                 const bool hovered = ImGui::IsItemHovered();
                 const float t = styleSmooth(ImGui::GetItemID(), active ? 1.0f : (hovered ? 0.5f : 0.0f));
                 const ImVec2 q(p.x + width, p.y + rowH);
@@ -611,7 +597,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                 const float iconH = std::min(boxH, boxW / std::max(v, 0.1f));
                 menuIconAt(dl, weaponIconName(cls), p.x + 14.0f * m + 0.5f * (boxW - iconH * v), p.y + 0.5f * (rowH - iconH), iconH, color);
                 const float tx = p.x + 14.0f * m + boxW + 14.0f * m;
-                const float smallSize = s.fontSize * 0.8f;
+                const float smallSize = menuTextSize(TextRole::Caption);
                 const int totalN = static_cast<int>(fw.camoChallenges.size());
                 const int unlockedN = unlocked ? unlockedCamoCount(values, f, cls) : 0;
                 const std::string counter = std::to_string(unlockedN) + "/" + std::to_string(totalN);
@@ -681,7 +667,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
             const std::string lv = Tf("common.level_upper", "LEVEL {0}", {std::to_string(wl.level)});
             drawText(d, boldFont(), s.fontSize, nx, ny, styleColor(s.accent), lv);
             nx += textWidth(boldFont(), s.fontSize, lv) + 16.0f * m;
-            if (selected == bestIdx) drawText(d, regularFont(), s.fontSize * 0.86f, nx, ny + 2.0f * m, styleColor(s.muted), T("progress.most_played", "·  most played"));
+            if (selected == bestIdx) drawText(d, regularFont(), menuTextSize(TextRole::Small), nx, ny + 2.0f * m, styleColor(s.muted), T("progress.most_played", "·  most played"));
             drawTextRight(d, regularFont(), s.fontSize, rx, ny, styleColor(s.text), levelText(wl));
         } else {
             const float lh = std::round(18.0f * m);
@@ -694,16 +680,16 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
         menuBar(d, ImVec2(tx, by), rx - tx, std::round(8.0f * m), unlocked ? levelRatio(wl) : 0.0f, styleColor(s.accent));
         const float zy = by + 20.0f * m;
         if (!unlocked) {
-            drawText(d, regularFont(), s.fontSize * 0.95f, tx, zy, styleColor(s.muted), T("progress.the_weapon_is_still_locked", "The weapon is still locked."));
+            drawText(d, regularFont(), menuTextSize(TextRole::Body), tx, zy, styleColor(s.muted), T("progress.the_weapon_is_still_locked", "The weapon is still locked."));
         } else if (wl.maxed) {
-            drawText(d, regularFont(), s.fontSize * 0.95f, tx, zy, styleColor(s.muted), T("progress.all_parts_are_unlocked", "All parts are unlocked."));
+            drawText(d, regularFont(), menuTextSize(TextRole::Body), tx, zy, styleColor(s.muted), T("progress.all_parts_are_unlocked", "All parts are unlocked."));
         } else {
             const std::string prefix = Tf("progress.level_gives", "Level {0} gives", {std::to_string(wl.level + 1)});
-            drawText(d, regularFont(), s.fontSize * 0.95f, tx, zy, styleColor(s.muted), prefix);
-            const float vx = tx + textWidth(regularFont(), s.fontSize * 0.95f, prefix) + 12.0f * m;
+            drawText(d, regularFont(), menuTextSize(TextRole::Body), tx, zy, styleColor(s.muted), prefix);
+            const float vx = tx + textWidth(regularFont(), menuTextSize(TextRole::Body), prefix) + 12.0f * m;
             const std::string parts = partsAtLevel(values, cls, wl.level + 1);
-            drawText(d, regularFont(), s.fontSize * 0.95f, vx, zy, styleColor(s.text),
-                     truncateText(regularFont(), s.fontSize * 0.95f, parts.empty() ? std::string(T("progress.xp_only", "XP only")) : parts, rx - vx));
+            drawText(d, regularFont(), menuTextSize(TextRole::Body), vx, zy, styleColor(s.text),
+                     truncateText(regularFont(), menuTextSize(TextRole::Body), parts.empty() ? std::string(T("progress.xp_only", "XP only")) : parts, rx - vx));
         }
     }
 
@@ -717,12 +703,12 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
         const std::string statusText = n > 0 ? Tf("progress.of_unlocked", "{0} of {1} unlocked",
                                                   {std::to_string(unlockedCamoCount(values, f, cls)), std::to_string(n)})
                                              : std::string();
-        const float y0 = card(d, ka, kb, title, statusText);
+        const float y0 = menuCard(d, ka, kb, title, statusText);
 
         camoFilter = std::clamp(camoFilter, -1, SKIN_CATEGORY_COUNT - 1);
         if (n > 0) {
             // Compact category filter row in the card header between title and "X of Y unlocked".
-            const float headSize = s.fontSize * 0.82f;
+            const float headSize = menuTextSize(TextRole::Small);
             const float titleRight = ka.x + margin + textWidth(boldFont(), headSize, title) + 16.0f * m;
             const float statusLeft = kb.x - margin - (statusText.empty() ? 0.0f : textWidth(regularFont(), headSize, statusText) + 16.0f * m);
             const float filterSpace = statusLeft - titleRight;
@@ -730,7 +716,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                 constexpr int PILL_COUNT = SKIN_CATEGORY_COUNT + 1;
                 const float pillGap = std::round(4.0f * m);
                 const float padX = std::round(10.0f * m);
-                float pillSize = s.fontSize * 0.76f;
+                float pillSize = menuTextSize(TextRole::Caption);
                 const char* labels[PILL_COUNT];
                 float pb[PILL_COUNT];
                 float totalW = 0.0f;
@@ -756,7 +742,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                     const ImVec2 pa(px, pillY), pc(px + pb[i], pillY + pillH);
                     ImGui::SetCursorScreenPos(pa);
                     ImGui::PushID(6100 + i);
-                    const bool clicked = ImGui::InvisibleButton("##ft_cat", ImVec2(pb[i], pillH));
+                    const bool clicked = menuHotspot("##ft_cat", ImVec2(pb[i], pillH));
                     ImGui::PopID();
                     if (clicked) camoFilter = filt;
                     const bool active = camoFilter == filt;
@@ -795,7 +781,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
             const float gridW = kb.x - ka.x - 2.0f * margin;
             const float gridH = std::max(40.0f * m, kb.y - 10.0f * m - gridY);
             ImGui::SetCursorScreenPos(ImVec2(gridX, gridY));
-            if (ImGui::BeginChild("##camo_grid", ImVec2(gridW, gridH), false)) {
+            if (ImGui::BeginChild("##camo_grid", ImVec2(gridW, gridH), ImGuiChildFlags_NavFlattened)) {
                 ImDrawList* cdl = ImGui::GetWindowDrawList();
                 const float availW = ImGui::GetContentRegionAvail().x;
                 if (visible.empty()) {
@@ -829,7 +815,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                         cdl->AddRectFilled(ta, ImVec2(tc.x, ta.y + barH), skinColor);
 
                         const std::string name = camoName(values, cls, t.partId);
-                        const float nameSize = s.fontSize * 0.94f;
+                        const float nameSize = menuTextSize(TextRole::Body);
                         drawTextCenter(cdl, boldFont(), nameSize, mx, ta.y + 11.0f * m, styleColor(ts.unlocked || active ? s.text : s.muted),
                                        truncateText(boldFont(), nameSize, name, tb - 12.0f * m));
 
@@ -838,13 +824,13 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                             const float iconH = std::round(24.0f * m);
                             const float checkW = icons().width("check", iconH);
                             const std::string unlockedTxt = T("progress.unlocked", "unlocked");
-                            const float fg = s.fontSize * 0.92f;
+                            const float fg = menuTextSize(TextRole::Body);
                             const float totalW = checkW + 7.0f * m + textWidth(boldFont(), fg, unlockedTxt);
                             const float fx = mx - 0.5f * totalW;
                             menuIconAt(cdl, "check", fx, my - 0.5f * iconH, iconH, styleColor(s.good));
                             drawText(cdl, boldFont(), fg, fx + checkW + 7.0f * m, my - 0.5f * fg, styleColor(s.good), unlockedTxt);
                         } else if (active) {
-                            const float zg = std::round(s.fontSize * 1.18f);
+                            const float zg = std::round(menuTextSize(TextRole::Heading));
                             drawTextCenter(cdl, boldFont(), zg, mx, my - 0.5f * zg - 6.0f * m, styleColor(s.accentLight),
                                            formatThousands(ts.progress) + " / " + formatThousands(ts.target));
                             menuBar(cdl, ImVec2(ta.x + 12.0f * m, std::round(my + 0.5f * zg)), tb - 24.0f * m, std::round(5.0f * m),
@@ -854,7 +840,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
                         }
 
                         // Bottom: condition (and if locked: prerequisite).
-                        const float kg = s.fontSize * 0.78f;
+                        const float kg = menuTextSize(TextRole::Caption);
                         const std::string condition = camoCondition(values, cls, t);
                         const bool locked = !ts.unlocked && !active;
                         const float line2H = locked ? kg + 2.0f * m : 0.0f;
@@ -894,7 +880,7 @@ void drawWeapons(ImDrawList* d, ImVec2 a, ImVec2 b, const Values& values, const 
     // Numbers for this weapon.
     {
         const float y = b.y - numbersH;
-        drawText(d, boldFont(), s.fontSize * 0.82f, x0, y + 2.0f * m, styleColor(s.muted), T("progress.numbers", "NUMBERS"));
+        drawText(d, boldFont(), menuTextSize(TextRole::Small), x0, y + 2.0f * m, styleColor(s.muted), T("progress.numbers", "NUMBERS"));
         const float ky = std::round(y + 28.0f * m);
         const float kl = std::round(10.0f * m);
         const float kb = std::floor((b.x - x0 - 2.0f * kl) / 3.0f);
@@ -940,7 +926,7 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
     const float m = s.scale;
     const PlayerStats& st = f.stats;
     const float width = b.x - a.x;
-    const float titleSize = s.fontSize * 0.82f;
+    const float titleSize = menuTextSize(TextRole::Small);
 
     // --- Best stats: eight tiles in two rows ---
     drawText(d, boldFont(), titleSize, a.x, a.y + 1.0f * m, styleColor(s.muted), T("progress.best_stats", "BEST STATS"));
@@ -1066,7 +1052,7 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
     const float vy = std::round(my + 22.0f * m);
     const float cabinetH = std::max(120.0f * m, b.y - vy);
     ImGui::SetCursorScreenPos(ImVec2(a.x, vy));
-    ImGui::BeginChild("medal_cabinet", ImVec2(width, cabinetH), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+    ImGui::BeginChild("medal_cabinet", ImVec2(width, cabinetH), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_AlwaysVerticalScrollbar);
     ImDrawList* vzl = ImGui::GetWindowDrawList();
     const float usableW = std::max(200.0f, ImGui::GetContentRegionAvail().x);
     const int perRow = 6;
@@ -1085,7 +1071,7 @@ void drawStats(ImDrawList* d, ImVec2 a, ImVec2 b, const Progress& f) {
         const float ay = za.y + 0.40f * zh;
         menuBadge(vzl, md, mx, ay, r, count <= 0);
         const char* name = Tw(medalName(md));
-        const float g = s.fontSize * 0.82f;
+        const float g = menuTextSize(TextRole::Small);
         drawTextCenter(vzl, regularFont(), g, mx, zc.y - g - 10.0f * m, styleColor(count > 0 ? s.text : s.muted, count > 0 ? 1.0f : 0.7f), name);
         if (count > 0) drawText(vzl, boldFont(), s.fontSize, mx + r + 6.0f * m, ay - 0.5f * s.fontSize, styleColor(s.accentLight), "×" + formatThousands(count));
         if (hoverArea(za, zc)) {
@@ -1113,81 +1099,24 @@ ProgressMenuResult Menu::drawProgress(const ProgressMenuData& data) {
     const Style& s = style();
     const float m = s.scale;
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 screen = vp->Size;
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(screen);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("##progress_full", nullptr, FULLSCREEN_FLAGS);
-    ImGui::PopStyleVar(2);
-
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (ImGui::IsWindowAppearing()) {
-        ImGui::GetStateStorage()->SetFloat(ImGui::GetID("fadeIn"), 0.0f);
-    }
-    const float fadeIn = styleSmooth(ImGui::GetID("fadeIn"), 1.0f, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, fadeIn);
-
-    // Dim the background so the panel remains easy to read.
-    d->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + screen.x, vp->Pos.y + screen.y), IM_COL32(4, 6, 9, static_cast<int>(190.0f * fadeIn)));
-
-    // Main panel in the center; all dimensions scale with window height, so the same layout fits any resolution.
-    const float panelW = std::round(std::min(1240.0f * m, screen.x * 0.94f));
-    const float panelH = std::round(std::min(820.0f * m, screen.y * 0.90f));
-    const ImVec2 ta(std::round(vp->Pos.x + 0.5f * (screen.x - panelW)), std::round(vp->Pos.y + 0.5f * (screen.y - panelH)));
-    const ImVec2 tb(ta.x + panelW, ta.y + panelH);
-    stylePanel(d, ta, tb, 0.95f);
-
-    const float margin = std::round(28.0f * m);
-    const float innerW = panelW - 2.0f * margin;
-
-    // --- Header: title and hint on the right ---
-    const float titleSize = std::round(40.0f * m);
-    d->AddText(s.bold, titleSize, ImVec2(ta.x + margin, ta.y + std::round(20.0f * m)), styleColor(s.text), T("progress.progression", "PROGRESSION"));
-    const float lineY = ta.y + std::round(20.0f * m) + titleSize * 1.04f;
-    d->AddRectFilled(ImVec2(ta.x + margin, lineY), ImVec2(ta.x + margin + 86.0f * m, lineY + std::round(4.0f * m)), styleColor(s.accent));
-    const char* hint = data.inCoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
-                                     : T("common.esc_closes", "Esc to close");
-    const ImVec2 hm = s.regular->CalcTextSizeA(s.fontSize * 0.88f, 10000.0f, 0.0f, hint);
-    d->AddText(data.inCoop ? s.bold : s.regular, s.fontSize * 0.88f, ImVec2(tb.x - margin - hm.x, ta.y + std::round(32.0f * m)),
-               styleColor(data.inCoop ? s.bad : s.muted), hint);
+    const MenuScreen screen = beginMenuScreen("##progress_full");
+    ImDrawList* d = screen.draw;
+    const MenuPanel panel = menuPanel(screen, 1240.0f, 820.0f, T("progress.progression", "PROGRESSION"),
+                                      data.inCoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
+                                                  : T("common.esc_closes", "Esc to close"),
+                                      data.inCoop);
 
     const bool hasProgress = data.values && data.progress && data.values->progress.loaded && !data.sandbox;
-    const float tabY = lineY + std::round(18.0f * m);
-    const float tabH = std::round(42.0f * m);
-    const float footerH = std::round(64.0f * m);
     progressTab_ = std::clamp(progressTab_, 0, TAB_COUNT - 1);
 
     if (hasProgress) {
-        // --- Three tab buttons ---
-        const float tabGap = std::round(8.0f * m);
-        const float tabW = std::floor((innerW - static_cast<float>(TAB_COUNT - 1) * tabGap) / static_cast<float>(TAB_COUNT));
-        for (int r = 0; r < TAB_COUNT; ++r) {
-            const ImVec2 ra(ta.x + margin + static_cast<float>(r) * (tabW + tabGap), tabY);
-            const ImVec2 rb(ra.x + tabW, ra.y + tabH);
-            ImGui::SetCursorScreenPos(ra);
-            ImGui::PushID(r);
-            const bool clicked = ImGui::InvisibleButton("##tab", ImVec2(tabW, tabH));
-            const bool active = progressTab_ == r;
-            const bool hovered = ImGui::IsItemHovered();
-            const float t = styleSmooth(ImGui::GetItemID(), active ? 1.0f : (hovered ? 0.45f : 0.0f));
-            const ImVec4 bg = active ? ImVec4(s.surface.x + (s.accent.x - s.surface.x) * 0.18f, s.surface.y + (s.accent.y - s.surface.y) * 0.18f,
-                                              s.surface.z + (s.accent.z - s.surface.z) * 0.18f, 0.96f)
-                                     : ImVec4(s.surface.x, s.surface.y, s.surface.z, 0.65f + 0.25f * t);
-            d->AddRectFilled(ra, rb, styleColor(bg));
-            if (t > 0.01f) d->AddRectFilled(ImVec2(ra.x, rb.y - std::round(3.0f * m)), rb, styleColor(s.accent, active ? 1.0f : 0.55f * t));
-            const char* tabText = progressTabName(r);
-            const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.96f, 10000.0f, 0.0f, tabText);
-            d->AddText(s.bold, s.fontSize * 0.96f, ImVec2(std::round(ra.x + 0.5f * (tabW - tm.x)), std::round(ra.y + 0.5f * (tabH - tm.y))),
-                       styleColor(active ? s.accentLight : (hovered ? s.text : s.muted)), tabText);
-            if (clicked) progressTab_ = r;
-            ImGui::PopID();
-        }
+        const char* tabNames[TAB_COUNT];
+        for (int r = 0; r < TAB_COUNT; ++r) tabNames[r] = progressTabName(r);
+        menuTabs(d, ImVec2(panel.left, panel.top), panel.innerWidth(), tabNames, TAB_COUNT, progressTab_);
 
         // --- Tab content: fixed area, nothing scrolls (only the weapon list when there are many weapons) ---
-        const ImVec2 ia(ta.x + margin, std::round(tabY + tabH + 14.0f * m));
-        const ImVec2 ib(tb.x - margin, std::round(tb.y - footerH - 12.0f * m));
+        const ImVec2 ia(panel.left, std::round(panel.top + (MENU_TAB_HEIGHT + 14.0f) * m));
+        const ImVec2 ib(panel.right, std::round(panel.bottom));
         const Values& values = *data.values;
         const Progress& f = *data.progress;
         if (progressTab_ == 0) drawOverview(d, ia, ib, values, f, data);
@@ -1200,27 +1129,20 @@ ProgressMenuResult Menu::drawProgress(const ProgressMenuData& data) {
         // Without save data (Sandbox, Co-op with "all unlocked", test run) there is nothing to show.
         const char* sentence = data.sandbox ? T("progress.everything_is_unlocked_in_the", "Everything is unlocked in the Sandbox. Nothing is counted or saved here.")
                                             : T("progress.there_is_no_save_data", "There is no save data in this run.");
-        const float g = s.fontSize * 1.1f;
+        const float g = menuTextSize(TextRole::Heading);
         const ImVec2 sm = s.regular->CalcTextSizeA(g, 10000.0f, 0.0f, sentence);
-        d->AddText(s.regular, g, ImVec2(std::round(0.5f * (ta.x + tb.x) - 0.5f * sm.x), std::round(0.5f * (ta.y + tb.y) - 0.5f * sm.y)),
+        d->AddText(s.regular, g, ImVec2(std::round(0.5f * (panel.min.x + panel.max.x - sm.x)), std::round(0.5f * (panel.min.y + panel.max.y - sm.y))),
                    styleColor(s.muted), sentence);
     }
 
-    // --- Footer: divider line, short hint, "Back" ---
-    const float footerY = tb.y - footerH;
-    d->AddLine(ImVec2(ta.x + margin, footerY), ImVec2(tb.x - margin, footerY), styleColor(s.line, 0.8f), std::max(1.0f, m));
-    const float buttonY = footerY + std::round(12.0f * m);
-    const float buttonH = std::round(40.0f * m);
+    // --- Footer: "Back" on the left, short hint on the right ---
+    if (menuBackButton(ImVec2(panel.left, panel.footerY))) result.close = true;
     if (hasProgress) {
-        d->AddText(s.regular, s.fontSize * 0.88f, ImVec2(ta.x + margin, std::round(buttonY + 0.5f * (buttonH - s.fontSize * 0.88f))), styleColor(s.muted),
-                   T("progress.xp_and_counters_are_only", "XP and counters are earned in Wave Mode and 1v1 PvP."));
+        const float g = menuTextSize(TextRole::Small);
+        drawTextRight(d, regularFont(), g, panel.right, panel.footerY + 0.5f * (panel.footerH - g), styleColor(s.muted),
+                      T("progress.xp_and_counters_are_only", "XP and counters are earned in Wave Mode and 1v1 PvP."));
     }
-    const float backW = std::round(180.0f * m);
-    ImGui::SetCursorScreenPos(ImVec2(tb.x - margin - backW, buttonY));
-    if (styleButton(T("common.back", "BACK"), ImVec2(backW, buttonH), true)) result.close = true;
-
-    ImGui::PopStyleVar();
-    ImGui::End();
+    endMenuScreen();
     return result;
 }
 

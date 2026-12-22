@@ -88,10 +88,10 @@ bool isFieldUpgradeUnlocked(const Values& values, const Progress& p, FieldUpgrad
 }
 
 bool isKillstreakUnlocked(const Values& values, const Progress& p, KillstreakKind kind) {
+    if (!isSelectableKillstreak(kind)) return false;
     const ProgressValues& pv = values.progress;
     if (!pv.loaded) return true;
     const int idx = static_cast<int>(kind);
-    if (idx < 0 || idx >= KILLSTREAK_COUNT) return false;
     return playerLevel(pv, p.playerXp).level >= pv.killstreakUnlockLevel[static_cast<std::size_t>(idx)];
 }
 
@@ -125,6 +125,8 @@ std::string trophyLockReason(const Values& values, const Progress& p, const std:
             return "Complete " + std::to_string(target) + (target == 1 ? " Evacuation" : " Evacuations") + prog;
         case ChallengeKind::OverdriveWave:
             return "Reach Wave " + std::to_string(target) + " in Overdrive" + prog;
+        case ChallengeKind::FortressKills:
+            return "Get " + std::to_string(target) + " Fortress turret kills" + prog;
         default:
             return "Trophy Challenge" + prog;
         }
@@ -182,6 +184,7 @@ void recordTrophies(Progress& p, const Values& values, const ProgressEvent& e,
             case ChallengeKind::Bomber: counts = e.enemy == EnemyType::Bomber; break;
             case ChallengeKind::Shieldbearer: counts = e.enemy == EnemyType::Shieldbearer; break;
             case ChallengeKind::K9: counts = e.enemy == EnemyType::K9; break;
+            case ChallengeKind::FortressKills: counts = e.source == KillSource::Fortress; break;
             default: break;
             }
             if (counts) {

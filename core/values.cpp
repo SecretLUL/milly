@@ -94,7 +94,7 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         s.checkUnknown();
     }
     {
-        static_assert(MEDAL_COUNT == 39, "Check MedalValues::xp size");
+        static_assert(MEDAL_COUNT == 45, "Check MedalValues::xp size");
         Section s(file, f, "medals", errors);
         w.medals.longshotMinDist = s.number("long_shot_min", 1, 1000);
         w.medals.closeCallMaxHp = s.number("knife_edge_max", 1, 1000);
@@ -298,20 +298,23 @@ void readEquipment(const toml::table& file, Values& w, std::vector<std::string>&
         k9.enemyRange = s.number("enemy_range", 1, 150);
         s.checkUnknown();
     }
-    // Equal kill counts make two slots ready at the same time; allowed, but never intended.
-    {
-        std::array<int, KILLSTREAK_COUNT> kills{};
-        for (int i = 0; i < KILLSTREAK_COUNT; ++i) kills[static_cast<std::size_t>(i)] = killstreakKills(w.killstreaks, static_cast<KillstreakKind>(i));
-        for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
-            for (int j = i + 1; j < KILLSTREAK_COUNT; ++j) {
-                if (kills[static_cast<std::size_t>(i)] == kills[static_cast<std::size_t>(j)]) {
-                    errors.push_back(f + ": Killstreaks \"" + killstreakId(static_cast<KillstreakKind>(i)) + "\" and \"" +
-                                     killstreakId(static_cast<KillstreakKind>(j)) + "\" require the same number of kills (" +
-                                     std::to_string(kills[static_cast<std::size_t>(i)]) + ")");
-                }
-            }
-        }
+    if (file.contains("ks_a10")) {
+        Section s(file, f, "ks_a10", errors);
+        A10StrafeValues& a10 = w.killstreaks.a10;
+        a10.kills = s.integer("kills", 1, 100);
+        a10.length = s.number("length", 6, 120);
+        a10.width = s.number("width", 1, 30);
+        a10.warningTime = s.number("warning_time", 0.2, 10);
+        a10.strafeDuration = s.number("strafe_duration", 0.1, 10);
+        a10.brrrtDelay = s.optNumber("brrrt_delay", 0.0, 5.0, 0.35f);
+        a10.damagePerBurst = s.number("damage_per_burst", 1, 10000);
+        a10.splashRadius = s.number("splash_radius", 0.5, 20);
+        a10.shieldArmorFactor = s.optNumber("shield_armor_factor", 0.5, 5.0, 1.5f);
+        a10.targetRange = s.optNumber("target_range", 10, 300, 140.0f);
+        a10.playerDamageFactor = s.optNumber("player_damage_factor", 0, 1, 0.0f);
+        s.checkUnknown();
     }
+    // Equal kill counts are allowed (e.g. Sentry & Overdrive both require 18 kills in v4.0).
 }
 
 void readPlayer(const toml::table& file, PlayerValues& p, std::vector<std::string>& errors) {
@@ -320,7 +323,7 @@ void readPlayer(const toml::table& file, PlayerValues& p, std::vector<std::strin
                   {"movement", "slide", "mantle", "body", "health", "armor", "knife", "ammo", "streaks",
                    "medals", "coop", "field_equipment", "killstreaks",
                    "field_medic", "field_special_mag", "field_adrenaline", "ks_jammer_pulse", "ks_napalm",
-                   "ks_sentry", "ks_drones", "ks_juggernaut", "ks_k9"},
+                   "ks_sentry", "ks_drones", "ks_juggernaut", "ks_k9", "ks_a10"},
                   errors);
     {
         Section s(file, f, "movement", errors);
@@ -1062,7 +1065,22 @@ void readWaves(const toml::table& file, Values& values, std::vector<std::string>
         w.minSpawnDistance = s.number("min_distance", 0, 200);
         w.checkpointEvery = s.integer("checkpoint_every", 1, 10000);
         w.bonusXp = s.integer("bonus_xp", 0, 1000000);
+        w.maxActiveEarlySolo = optInteger(s, "simultaneous_early_solo", 1, 64, 16);
+        w.maxActiveEarlyCoop = optInteger(s, "simultaneous_early_coop", 1, 64, 20);
+        w.maxActiveMidSolo = optInteger(s, "simultaneous_mid_solo", 1, 64, 28);
+        w.maxActiveMidCoop = optInteger(s, "simultaneous_mid_coop", 1, 64, 36);
+        w.midFromWave = optInteger(s, "mid_from_wave", 1, 10000, 3);
+        w.maxActiveLateSolo = optInteger(s, "simultaneous_late_solo", 1, 64, 45);
+        w.maxActiveLateCoop = optInteger(s, "simultaneous_late_coop", 1, 64, 56);
+        w.squadBurstFromWave = optInteger(s, "squad_burst_from_wave", 1, 10000, 3);
+        w.squadBurstMin = optInteger(s, "squad_burst_min", 1, 12, 2);
+        w.squadBurstMax = optInteger(s, "squad_burst_max", 1, 12, 4);
+        w.antiCampHoldSec = s.optNumber("anti_camp_hold_sec", 0.5, 60.0, 6.5f);
+        w.antiCampDist = s.optNumber("anti_camp_dist", 5.0, 200.0, 32.0f);
         s.checkUnknown();
+        if (errors.empty() && w.squadBurstMin > w.squadBurstMax) {
+            errors.push_back(f + ", [waves]: squad_burst_min must not exceed squad_burst_max.");
+        }
     }
     {
         Section s(file, f, "barrel", errors);
@@ -1108,6 +1126,7 @@ void readWaves(const toml::table& file, Values& values, std::vector<std::string>
         mc.duration = s.number("duration", 5, 600);
         mc.hvtHpFactor = s.number("hvt_hp_factor", 1, 10);
         mc.hvtXp = s.integer("hvt_xp", 0, 100000);
+        mc.supplyCrateEnabled = s.optBool("supply_crate_enabled", false);
         mc.supplyHoldDuration = s.number("supply_hold_duration", 0.2, 30);
         mc.supplyXp = s.integer("supply_xp", 0, 100000);
         s.checkUnknown();
@@ -1195,6 +1214,23 @@ void readPerks(const toml::table& file, std::vector<PerkValues>& list, std::vect
         p.reserveMags = static_cast<int>(s.optNumber("reserve_magazines", 0, 100) + 0.5f);
         p.reserveShotgunShells = static_cast<int>(s.optNumber("reserve_shells", 0, 1000) + 0.5f);
         p.thirdWeaponSlot = s.optBool("third_weapon_slot");
+        p.sprintSpeed = s.optNumber("sprint_speed", -0.5, 2.0, 0.0f);
+        p.slideSpeed = s.optNumber("slide_speed", -0.5, 2.0, 0.0f);
+        p.adsMoveSpeed = s.optNumber("ads_move_speed", -0.5, 2.0, 0.0f);
+        p.swapTime = s.optNumber("swap_time", -0.90, 2.0, 0.0f);
+        p.throwTime = s.optNumber("throw_time", -0.90, 2.0, 0.0f);
+        p.repairCost = s.optNumber("repair_cost", -0.90, 2.0, 0.0f);
+        p.structureHp = s.optNumber("structure_hp", -0.5, 3.0, 0.0f);
+        p.cashBonus = s.optNumber("cash_bonus", -0.5, 5.0, 0.0f);
+        p.killstreakDiscount = optInteger(s, "killstreak_discount", 0, 10, 0);
+        p.shopStreakDiscount = s.optNumber("shop_streak_discount", -0.80, 1.0, 0.0f);
+        p.k9Hp = s.optNumber("k9_hp", -0.5, 5.0, 0.0f);
+        p.k9Damage = s.optNumber("k9_damage", -0.5, 5.0, 0.0f);
+        p.k9Speed = s.optNumber("k9_speed", -0.5, 2.0, 0.0f);
+        p.explosiveDamage = s.optNumber("explosive_damage", -0.5, 5.0, 0.0f);
+        p.killHeal = s.optNumber("kill_heal", 0.0, 200.0, 0.0f);
+        p.headshotKillHeal = s.optNumber("headshot_kill_heal", 0.0, 200.0, 0.0f);
+        p.explosiveResist = s.optNumber("explosive_resist", -0.90, 1.0, 0.0f);
         p.reserveSpecialWeapon.fill(-1);
         const toml::table* perkTab = file[e.name].as_table();
         if (perkTab && perkTab->contains("reserve_special")) {
@@ -1432,6 +1468,167 @@ void readOverdrive(const toml::table& file, OverdriveValues& o, std::vector<std:
     o.loaded = true;
 }
 
+void readFortress(const toml::table& file, FortressValues& fv, std::vector<std::string>& errors) {
+    const std::string f = FILES[9];
+    checkSections(file, f, {"economy", "shop", "sectors", "horde", "structures"}, errors);
+    if (file.contains("economy")) {
+        Section s(file, f, "economy", errors);
+        fv.startCash = s.integer("start_cash", 0, 100000);
+        fv.killSoldier = s.integer("kill_soldier", 0, 50000);
+        fv.killRusher = s.integer("kill_rusher", 0, 50000);
+        fv.killArmored = s.integer("kill_armored", 0, 50000);
+        fv.killSpecialist = s.integer("kill_specialist", 0, 50000);
+        fv.killK9 = s.integer("kill_k9", 0, 50000);
+        fv.killMiniboss = s.integer("kill_miniboss", 0, 100000);
+        fv.killVex = s.integer("kill_vex", 0, 200000);
+        fv.headshotBonus = s.integer("headshot_bonus", 0, 10000);
+        fv.waveClearBase = s.integer("wave_clear_base", 0, 100000);
+        fv.waveClearPerWave = s.integer("wave_clear_per_wave", 0, 50000);
+        fv.hvtBonus = s.integer("hvt_bonus", 0, 100000);
+        fv.turretKillCashScale = s.optNumber("turret_kill_cash_scale", 0.0, 2.0, 0.50f);
+        fv.bleedoutPenaltyRatio = s.number("bleedout_penalty_ratio", 0.0, 1.0);
+        fv.tacticalBreakWave = s.integer("tactical_break_wave", 1, 100);
+        fv.tacticalBreakSec = s.number("tactical_break_sec", 5.0, 120.0);
+        fv.readyCountdownSec = s.number("ready_countdown_sec", 1.0, 15.0);
+        fv.sellRefundRatio = s.number("sell_refund_ratio", 0.0, 1.0);
+        fv.repairCostRatio = s.number("repair_cost_ratio", 0.0, 2.0);
+        fv.rebuildCooldownSec = s.number("rebuild_cooldown_sec", 0.5, 30.0);
+        fv.loadoutDropDuration = s.number("loadout_drop_duration", 10.0, 600.0);
+        fv.victoryWave = optInteger(s, "victory_wave", 1, 1000, 20);
+        fv.victoryBonusXp = optInteger(s, "victory_bonus_xp", 0, 100000, 2500);
+        s.checkUnknown();
+    }
+    if (file.contains("shop")) {
+        Section s(file, f, "shop", errors);
+        fv.loadoutDropCost = s.integer("loadout_drop_cost", 0, 100000);
+        fv.overclockCost[0] = s.integer("overclock_lv1_cost", 0, 100000);
+        fv.overclockCost[1] = s.integer("overclock_lv2_cost", 0, 100000);
+        fv.overclockCost[2] = s.integer("overclock_lv3_cost", 0, 100000);
+        fv.overclockDmg[0] = s.number("overclock_lv1_dmg", 1.0, 5.0);
+        fv.overclockDmg[1] = s.number("overclock_lv2_dmg", 1.0, 5.0);
+        fv.overclockDmg[2] = s.number("overclock_lv3_dmg", 1.0, 5.0);
+        fv.overclockMag[0] = s.number("overclock_lv1_mag", 1.0, 4.0);
+        fv.overclockMag[1] = s.number("overclock_lv2_mag", 1.0, 4.0);
+        fv.overclockMag[2] = s.number("overclock_lv3_mag", 1.0, 4.0);
+        fv.overclockReload[0] = s.number("overclock_lv1_reload", 0.2, 1.0);
+        fv.overclockReload[1] = s.number("overclock_lv2_reload", 0.2, 1.0);
+        fv.overclockReload[2] = s.number("overclock_lv3_reload", 0.2, 1.0);
+        fv.k9Cost[0] = s.integer("k9_lv1_cost", 0, 100000);
+        fv.k9Cost[1] = s.integer("k9_lv2_cost", 0, 100000);
+        fv.k9Cost[2] = s.integer("k9_lv3_cost", 0, 100000);
+        fv.k9Cost[3] = s.integer("k9_lv4_cost", 0, 100000);
+        fv.k9Count[0] = s.integer("k9_lv1_count", 1, 6);
+        fv.k9Count[1] = s.integer("k9_lv2_count", 1, 6);
+        fv.k9Count[2] = s.integer("k9_lv3_count", 1, 6);
+        fv.k9Count[3] = s.integer("k9_lv4_count", 1, 6);
+        fv.k9Hp[0] = s.number("k9_lv1_hp", 10.0, 10000.0);
+        fv.k9Hp[1] = s.number("k9_lv2_hp", 10.0, 10000.0);
+        fv.k9Hp[2] = s.number("k9_lv3_hp", 10.0, 10000.0);
+        fv.k9Hp[3] = s.number("k9_lv4_hp", 10.0, 10000.0);
+        fv.k9Dmg[0] = s.number("k9_lv1_dmg", 1.0, 10000.0);
+        fv.k9Dmg[1] = s.number("k9_lv2_dmg", 1.0, 10000.0);
+        fv.k9Dmg[2] = s.number("k9_lv3_dmg", 1.0, 10000.0);
+        fv.k9Dmg[3] = s.number("k9_lv4_dmg", 1.0, 10000.0);
+        fv.ksUavCost = s.integer("ks_uav_cost", 0, 100000);
+        fv.ksMortarCost = s.integer("ks_mortar_cost", 0, 100000);
+        fv.ksA10Cost = s.integer("ks_a10_cost", 0, 100000);
+        fv.ksNapalmCost = s.integer("ks_napalm_cost", 0, 100000);
+        fv.ksJuggernautCost = s.integer("ks_juggernaut_cost", 0, 100000);
+        fv.emergencyRepairCost = s.integer("emergency_repair_cost", 0, 100000);
+        fv.overchargeNextWaveCost = s.integer("overcharge_next_wave_cost", 0, 100000);
+        fv.overchargeDamageFactor = s.number("overcharge_damage_factor", 1.0, 3.0);
+        fv.overchargeFireRateFactor = s.number("overcharge_fire_rate_factor", 1.0, 3.0);
+        s.checkUnknown();
+    }
+    if (file.contains("sectors")) {
+        Section s(file, f, "sectors", errors);
+        if (const toml::table* secTbl = file["sectors"].as_table(); secTbl && secTbl->contains("unlock_waves")) {
+            s.mark("unlock_waves");
+            const toml::array* arr = (*secTbl)["unlock_waves"].as_array();
+            if (!arr || arr->size() != FORTRESS_SECTOR_COUNT) {
+                errors.push_back(f + ", [sectors]: \"unlock_waves\" must have 4 integer entries (e.g. [3, 8, 13, 18]).");
+            } else {
+                for (int i = 0; i < FORTRESS_SECTOR_COUNT; ++i) {
+                    const std::optional<std::int64_t> wv = (*arr)[static_cast<std::size_t>(i)].value<std::int64_t>();
+                    if (!wv || *wv < 1 || *wv > 1000) {
+                        errors.push_back(f + ", [sectors]: \"unlock_waves\" entries must be integers in 1..1000.");
+                    } else {
+                        fv.sectorUnlockWaves[static_cast<std::size_t>(i)] = static_cast<int>(*wv);
+                    }
+                }
+            }
+        }
+        fv.mainBaseHpMax = s.optNumber("main_base_hp_max", 100.0, 65000.0, 6000.0f);
+        fv.baseHpMax = s.optNumber("base_hp_max", 100.0, 65000.0, 4000.0f);
+        fv.baseWaveRegenFraction = s.optNumber("base_wave_regen_fraction", 0.0, 1.0, 0.12f);
+        fv.baseFlawlessBonus = optInteger(s, "base_flawless_bonus", 0, 50000, 150);
+        fv.sectorCosts[0] = optInteger(s, "cost_north", 0, 65000, 1200);
+        fv.sectorCosts[1] = optInteger(s, "cost_west", 0, 65000, 2000);
+        fv.sectorCosts[2] = optInteger(s, "cost_east", 0, 65000, 2500);
+        fv.sectorCosts[3] = optInteger(s, "cost_south", 0, 65000, 3500);
+        fv.sectorContributeStep = optInteger(s, "contribute_step", 1, 65000, 400);
+        s.checkUnknown();
+    }
+    if (file.contains("horde")) {
+        Section s(file, f, "horde", errors);
+        fv.hordeStartEnemies = optInteger(s, "enemies_start", 1, 500, 18);
+        fv.hordeEnemiesPerWave = optInteger(s, "enemies_per_wave", 0, 100, 6);
+        fv.hordeCoopScalePerPlayer = s.optNumber("coop_enemy_scale_per_player", 0.0, 2.0, 0.35f);
+        fv.hordeSpawnIntervalScale = s.optNumber("spawn_interval_scale", 0.2, 2.0, 0.70f);
+        fv.hordeEnemyHpScale = s.optNumber("enemy_hp_scale", 0.1, 2.0, 0.65f);
+        fv.hordeBossHpScale = s.optNumber("boss_hp_scale", 0.1, 2.0, 0.85f);
+        fv.hordeEnemyBaseDmgScale = s.optNumber("enemy_base_dmg_scale", 0.1, 2.0, 0.65f);
+        s.checkUnknown();
+    }
+    if (const toml::table* structs = file["structures"].as_table()) {
+        for (const auto& [key, val] : *structs) {
+            const std::string id(key.str());
+            int foundIdx = -1;
+            for (int k = 1; k <= STRUCTURE_KIND_COUNT; ++k) {
+                if (id == structureId(static_cast<StructureKind>(k))) {
+                    foundIdx = k - 1;
+                    break;
+                }
+            }
+            if (foundIdx < 0 || !val.is_table()) {
+                errors.push_back(f + ": Unknown structure section [structures." + id + "].");
+                continue;
+            }
+            Section s(*structs, f, id, errors);
+            StructureValues& sv = fv.structures[static_cast<std::size_t>(foundIdx)];
+            sv.costT1 = s.integer("cost_t1", 0, 100000);
+            sv.costT2 = s.integer("cost_t2", 0, 100000);
+            sv.costT3 = s.integer("cost_t3", 0, 100000);
+            sv.costLv4 = optInteger(s, "cost_lv4", 0, 100000, sv.costT3 + std::max(100, sv.costT3 - sv.costT2));
+            sv.costLv5 = optInteger(s, "cost_lv5", 0, 100000,
+                                    static_cast<int>(std::lround(static_cast<double>(sv.costLv4) * 1.5)));
+            sv.costLv6 = optInteger(s, "cost_lv6", 0, 100000,
+                                    static_cast<int>(std::lround(static_cast<double>(sv.costLv5) * 1.45)));
+            sv.hpT1 = s.number("hp_t1", 10.0, 65000.0);
+            sv.hpT2 = s.number("hp_t2", 10.0, 65000.0);
+            sv.hpT3 = s.number("hp_t3", 10.0, 65000.0);
+            sv.damageT1 = s.number("damage_t1", 0.0, 50000.0);
+            sv.damageT2 = s.number("damage_t2", 0.0, 50000.0);
+            sv.damageT3 = s.number("damage_t3", 0.0, 50000.0);
+            sv.fireRateT1 = s.number("fire_rate_t1", 0.0, 120.0);
+            sv.fireRateT2 = s.number("fire_rate_t2", 0.0, 120.0);
+            sv.fireRateT3 = s.number("fire_rate_t3", 0.0, 120.0);
+            sv.range = s.number("range", 0.5, 250.0);
+            sv.splashRadius = s.number("splash_radius", 0.0, 40.0);
+            sv.branchAHpMult = s.number("branch_a_hp_mult", 0.2, 5.0);
+            sv.branchADmgMult = s.number("branch_a_dmg_mult", 0.2, 5.0);
+            sv.branchARofMult = s.number("branch_a_rof_mult", 0.2, 10.0);
+            sv.branchASpecial = s.number("branch_a_special", 0.0, 1000.0);
+            sv.branchBHpMult = s.number("branch_b_hp_mult", 0.2, 5.0);
+            sv.branchBDmgMult = s.number("branch_b_dmg_mult", 0.2, 5.0);
+            sv.branchBRofMult = s.number("branch_b_rof_mult", 0.2, 10.0);
+            sv.branchBSpecial = s.number("branch_b_special", 0.0, 1000.0);
+            s.checkUnknown();
+        }
+    }
+    fv.loaded = true;
+}
+
 std::uint64_t computeChecksum(const std::string texts[FILE_COUNT]) {
     std::uint64_t h = 0xCBF29CE484222325ull;
     for (int i = 0; i < FILES_IN_CHECKSUM; ++i) {
@@ -1470,7 +1667,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml, const std::string* perksToml,
                                          const std::string* progressToml, const std::string* pvpToml,
-                                         const std::string* overdriveToml) {
+                                         const std::string* overdriveToml, const std::string* fortressToml) {
     const std::string texts[FILE_COUNT] = {playerToml,
                                            weaponsToml,
                                            enemiesToml,
@@ -1479,7 +1676,8 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
                                            perksToml ? *perksToml : std::string(),
                                            progressToml ? *progressToml : std::string(),
                                            pvpToml ? *pvpToml : std::string(),
-                                           overdriveToml ? *overdriveToml : std::string()};
+                                           overdriveToml ? *overdriveToml : std::string(),
+                                           fortressToml ? *fortressToml : std::string()};
     Values values;
     std::vector<std::string> messages;
     for (int i = 0; i < FILE_COUNT; ++i) {
@@ -1488,6 +1686,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
         if (i == 6 && !progressToml) continue;
         if (i == 7 && !pvpToml) continue;
         if (i == 8 && !overdriveToml) continue;
+        if (i == 9 && !fortressToml) continue;
         try {
             const toml::table file = toml::parse(texts[i]);
             if (i == 0) {
@@ -1502,6 +1701,7 @@ std::optional<Values> loadValuesFromText(const std::string& playerToml, const st
             if (i == 6) values_internal::readProgress(file, values, messages);
             if (i == 7) readPvp(file, values.pvp, messages);
             if (i == 8) readOverdrive(file, values.overdrive, messages);
+            if (i == 9) readFortress(file, values.fortress, messages);
         } catch (const toml::parse_error& e) {
             std::ostringstream text;
             text << FILES[i] << ", line " << e.source().begin.line << ": File is unreadable ("
@@ -1524,7 +1724,7 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
         const std::string path = dir + "/" + FILES[i];
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            if (i >= 5) continue; // perks.toml, progress.toml, pvp.toml, and overdrive.toml are optional
+            if (i >= 5) continue; // perks, progress, pvp, overdrive, and fortress TOML files are optional
             if (error) *error = "Config file not found: " + path;
             return std::nullopt;
         }
@@ -1535,7 +1735,7 @@ std::optional<Values> loadValues(const std::string& dir, std::string* error) {
     }
     return loadValuesFromText(texts[0], texts[1], texts[2], texts[3], error, &texts[4], present[5] ? &texts[5] : nullptr,
                               present[6] ? &texts[6] : nullptr, present[7] ? &texts[7] : nullptr,
-                              present[8] ? &texts[8] : nullptr);
+                              present[8] ? &texts[8] : nullptr, present[9] ? &texts[9] : nullptr);
 }
 
 ValuesWatcher::ValuesWatcher(std::string dir) : dir_(std::move(dir)) {

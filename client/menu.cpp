@@ -4,6 +4,8 @@
 #include "client/text.h"
 #include "client/audio.h"
 
+#include "client/menu_nav.h"
+
 #include <imgui.h>
 #include <imgui_internal.h> // GetHoveredID (hover sound)
 #include <raylib.h>
@@ -54,7 +56,9 @@ void Menu::shutdown() {
 void Menu::begin() {
     uiAlpha_ = 1.0f;
     uiInteractive_ = true;
-    if (ready_) rlImGuiBegin();
+    if (!ready_) return;
+    menuNavBegin(waitingKey_ >= 0);
+    rlImGuiBegin();
 }
 
 void Menu::setUiAlpha(float alpha, bool interactive) {
@@ -64,6 +68,7 @@ void Menu::setUiAlpha(float alpha, bool interactive) {
 
 void Menu::end() {
     if (!ready_) return;
+    menuNavEnd();
     // Hover and click sound for all menus in one place: whenever the mouse enters something new that
     // can be clicked, and on every click on it. Do not trigger sounds during pure UI fade-outs.
     if (uiInteractive_) {
@@ -71,6 +76,8 @@ void Menu::end() {
         if (hovered != 0 && hovered != prevHover_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) sounds_.hover = true;
         if (hovered != 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) sounds_.click = true;
         prevHover_ = hovered;
+        if (menuNavMoved()) sounds_.hover = true;
+        if (menuNavConfirmed()) sounds_.click = true;
     } else {
         prevHover_ = 0;
     }
@@ -210,7 +217,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
 
     if (ImGui::BeginTabBar("SoundPreviewTabs")) {
         if (ImGui::BeginTabItem(T("sound_preview.hits_kills_dopamine", "Hits & Kills (Dopamine)"))) {
-            if (ImGui::BeginChild("kp_hits", ImVec2(0.0f, -46.0f), false)) {
+            if (ImGui::BeginChild("kp_hits", ImVec2(0.0f, -46.0f), ImGuiChildFlags_NavFlattened)) {
                 if (ImGui::BeginTable("tbl_feedback", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
                     ImGui::TableSetupColumn("Sound", ImGuiTableColumnFlags_WidthStretch, 2.8f);
                     ImGui::TableSetupColumn("New", ImGuiTableColumnFlags_WidthFixed, 115.0f);
@@ -267,7 +274,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
         }
 
         if (ImGui::BeginTabItem(T("sound_preview.weapons_layered", "Weapons (Layered)"))) {
-            if (ImGui::BeginChild("kp_weapons", ImVec2(0.0f, -46.0f), false)) {
+            if (ImGui::BeginChild("kp_weapons", ImVec2(0.0f, -46.0f), ImGuiChildFlags_NavFlattened)) {
                 if (ImGui::BeginTable("tbl_weapons", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
                     ImGui::TableSetupColumn("Weapon", ImGuiTableColumnFlags_WidthStretch, 2.2f);
                     ImGui::TableSetupColumn("New", ImGuiTableColumnFlags_WidthFixed, 100.0f);
@@ -315,7 +322,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
                               SoundId::ShotVal, true);
                     weaponRow("Desert Eagle (Pistol)", "deagle", SoundId::ShotDeagle, SoundId::ShotDeagle, false,
                               SoundId::ShotDeagleSuppressed, true);
-                    weaponRow(".357 Revolver (Pistol)", "revolver", SoundId::ShotRevolver, SoundId::ShotRevolver, false,
+                    weaponRow("Colt Python (Pistol)", "revolver", SoundId::ShotRevolver, SoundId::ShotRevolver, false,
                               SoundId::ShotRevolver, false);
                     weaponRow("AA-12 (Shotgun)", "aa12", SoundId::ShotAa12, SoundId::ShotAa12, false,
                               SoundId::ShotAa12Suppressed, true);
@@ -354,7 +361,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
         }
 
         if (ImGui::BeginTabItem(T("sound_preview.combat_world_new", "Combat & World (New)"))) {
-            if (ImGui::BeginChild("kp_world", ImVec2(0.0f, -46.0f), false)) {
+            if (ImGui::BeginChild("kp_world", ImVec2(0.0f, -46.0f), ImGuiChildFlags_NavFlattened)) {
                 auto group = [](const char* title) {
                     ImGui::Spacing();
                     ImGui::SeparatorText(title);
@@ -407,7 +414,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
         }
 
         if (ImGui::BeginTabItem(T("sound_preview.room_reverb_damping", "Room, Reverb & Damping"))) {
-            if (ImGui::BeginChild("kp_space", ImVec2(0.0f, -46.0f), false)) {
+            if (ImGui::BeginChild("kp_space", ImVec2(0.0f, -46.0f), ImGuiChildFlags_NavFlattened)) {
                 ImGui::TextWrapped("Select an environment for reverb, then trigger a shot or explosion:");
                 ImGui::Spacing();
                 if (ImGui::Button("Open yard (dry, 5 %)")) result.reverbOverride = 0.05f;
@@ -460,7 +467,7 @@ SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float curr
         }
 
         if (ImGui::BeginTabItem(T("sound_preview.ambience_music_voices_new", "Ambience, Music & Voices (New)"))) {
-            if (ImGui::BeginChild("kp_ambience", ImVec2(0.0f, -46.0f), false)) {
+            if (ImGui::BeginChild("kp_ambience", ImVec2(0.0f, -46.0f), ImGuiChildFlags_NavFlattened)) {
                 ImGui::SeparatorText("Menu & workbench music (always off in combat)");
                 ImGui::TextDisabled("\"Pondering the Cosmos\" (Ruskerdax, CC0) - plays in menus, workbench, lobby and results.");
                 if (musicPreview) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.28f, 1.0f));

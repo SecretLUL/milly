@@ -568,7 +568,7 @@ TEST_CASE("PvP progression: separate PvP stats, XP/camos granted, and save.toml 
 
 TEST_CASE("Protocol v17: PvP packets roundtrip and stay well under 1350 B MTU") {
     using namespace milly;
-    CHECK(NET_PROTOCOL_VERSION == 26);
+    CHECK(NET_PROTOCOL_VERSION == 27);
 
     // 1. PacketHello: wantPvp1v1 = false adds 0 bytes; wantPvp1v1 = true roundtrips (+2 bytes).
     PacketHello hCoop;
@@ -1126,11 +1126,22 @@ TEST_CASE("PvP 1v1 allowed loadout item predicates filter banned weapons, attach
     checkPerk("tough", false);
     checkPerk("medic", false);
     checkPerk("heavy_vest", false);
+    // v4.0 Operation Fortress perks: 5 combat/mobility perks allowed, 5 PvE-only perks rejected.
+    checkPerk("marathon", true);
+    checkPerk("stalker", true);
+    checkPerk("quickswap", true);
+    checkPerk("demolition_expert", true);
+    checkPerk("flak_jacket", true);
+    checkPerk("vampire", false);
+    checkPerk("war_profiteer", false);
+    checkPerk("pack_master", false);
+    checkPerk("field_engineer", false);
+    checkPerk("hardline", false);
 
-    // Slot 0 (Tempo) & Slot 1 (Equipment) have usable PvP perks; Slot 2 (Survival) has none.
+    // All 3 perk slots now have usable PvP perks (Slot 2 Survival has Flak Jacket).
     CHECK(Game::isPvpAllowedPerkSlot(v, 0));
     CHECK(Game::isPvpAllowedPerkSlot(v, 1));
-    CHECK_FALSE(Game::isPvpAllowedPerkSlot(v, 2));
+    CHECK(Game::isPvpAllowedPerkSlot(v, 2));
 }
 
 TEST_CASE("1v1 PvP Mirror Random ignores mid-match LoadoutUpdate and preserves primary weapon damage") {

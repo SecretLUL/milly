@@ -78,7 +78,7 @@ struct Options {
     bool testWorkbenchLoadout = false; // open workbench in loadout main menu
     bool testWorkbenchDetails = false; // open details column in modify view
     bool testWorkbenchUiOff = false;   // start workbench with UI hidden (key H)
-    int testKillstreakSelect = -1;     // open killstreak selector for slot 0..2
+    int testGearSelect = -1;       // Loadout: open the picker of this slot (GEAR_* + index)
     int testWorkbenchSlot = -1;        // weapon switcher slot (0 = Primary, 1 = Secondary, 2 = Special)
     std::string testWorkbenchPreview;  // simulate hovering over this part in the open slot
     bool testWorkbenchRandom = false;  // apply a random build when opening workbench

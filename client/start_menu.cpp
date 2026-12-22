@@ -4,6 +4,7 @@
 
 #include "client/style.h"
 #include "client/text.h"
+#include "client/menu_nav.h"
 
 #include <imgui.h>
 
@@ -57,7 +58,7 @@ FirstRunResult Menu::drawFirstRun(Settings& s) {
 
     ImGui::SetCursorScreenPos(ImVec2(pa.x + margin, barY + std::round(20.0f * m)));
     ImGui::BeginChild("##first_run_content", ImVec2(innerW, pb.y - (barY + std::round(20.0f * m)) - std::round(24.0f * m)),
-                      false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                      ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(st.muted, "%s",
                        T("first_run.before_you_start_quickly_set",
@@ -93,7 +94,7 @@ FirstRunResult Menu::drawFirstRun(Settings& s) {
     ImGui::SetCursorScreenPos(ImVec2(pb.x - margin - btnW, pb.y - std::round(24.0f * m) - btnH));
     const bool typing = ImGui::IsAnyItemActive() && ImGui::GetIO().WantTextInput;
     if (styleButton(T("first_run.let_s_go", "LET'S GO"), ImVec2(btnW, btnH), true)) result.done = true;
-    if (!typing && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+    if (!typing && menuEnterPressed()) {
         result.done = true;
     }
     ImGui::EndChild();

@@ -290,7 +290,7 @@ bool drawPillButton(const char* id, const char* text, ImVec2 groesse, bool aktiv
     const float m = s.scale;
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b(a.x + groesse.x, a.y + groesse.y);
-    const bool klick = ImGui::InvisibleButton(id, groesse);
+    const bool klick = menuHotspot(id, groesse);
     const bool ueber = !deaktiviert && ImGui::IsItemHovered();
     const float t = styleSmooth(ImGui::GetItemID(), (aktiv || ueber) ? 1.0f : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -349,63 +349,11 @@ bool drawPillButton(const char* id, const char* text, ImVec2 groesse, bool aktiv
     return klick && !deaktiviert;
 }
 
-bool drawIconTile(const char* kennung, const char* symbol, ImVec2 groesse, int zustand,
-                  float symbolHoehe, const char* unterzeile) {
-    const Style& s = style();
-    const float m = s.scale;
-    const ImVec2 a = ImGui::GetCursorScreenPos();
-    const ImVec2 b(a.x + groesse.x, a.y + groesse.y);
-    const bool klick = ImGui::InvisibleButton(kennung, groesse);
-    const bool ueber = ImGui::IsItemHovered();
-    const float t = styleSmooth(ImGui::GetItemID(), ueber && zustand != 2 ? 1.0f : 0.0f);
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    const bool gewaehlt = zustand == 1;
-    const float rund = std::round(8.0f * m);
-
-    if (gewaehlt) {
-        const ImU32 fill = IM_COL32(58, 44, 22, 232);
-        d->AddRectFilled(a, b, fill, rund);
-        d->AddRect(a, b, styleColor(s.accent, 1.0f), rund, 0, std::max(1.8f, 2.0f * m));
-    } else {
-        const int alpha = zustand == 2 ? 115 : static_cast<int>((0.76f + 0.18f * t) * 255.0f);
-        d->AddRectFilled(a, b, IM_COL32(22, 28, 36, alpha), rund);
-        d->AddRect(a, b, zustand == 2 ? IM_COL32(62, 70, 82, 110) : (ueber ? styleColor(s.accent, 0.72f) : CARD_BORDER),
-                   rund, 0, 1.0f);
-    }
-
-    const float unterH = unterzeile ? 0.92f * s.fontSize : 0.0f;
-    const float my = a.y + 0.5f * (groesse.y - unterH) - (unterzeile ? 1.0f * m : 0.0f);
-    const ImVec4 farbe = zustand == 2 ? s.muted : (gewaehlt ? s.text : (ueber ? s.accentLight : s.text));
-    const float deck = zustand == 2 ? 0.42f : (zustand == 3 ? 0.55f : 0.95f);
-    const float v = icons().aspectRatio(symbol);
-    const float sh = std::min(symbolHoehe, (groesse.x - 14.0f * m) / std::max(v, 0.1f));
-    menuIconCentered(d, symbol, 0.5f * (a.x + b.x), my, sh, styleColor(farbe, deck));
-
-    if (unterzeile) {
-        float g = 0.76f * s.fontSize;
-        ImVec2 ts = fontRegular()->CalcTextSizeA(g, 10000.0f, 0.0f, unterzeile);
-        if (ts.x > groesse.x - 8.0f * m && ts.x > 1.0f) {
-            g *= std::clamp((groesse.x - 8.0f * m) / ts.x, 0.72f, 1.0f);
-            ts = fontRegular()->CalcTextSizeA(g, 10000.0f, 0.0f, unterzeile);
-        }
-        d->PushClipRect(ImVec2(a.x + 3.0f, a.y), ImVec2(b.x - 3.0f, b.y), true);
-        d->AddText(fontRegular(), g,
-                   ImVec2(std::round(std::max(a.x + 3.0f, 0.5f * (a.x + b.x) - 0.5f * ts.x)), b.y - ts.y - 6.0f * m),
-                   styleColor(zustand == 2 ? s.muted : (gewaehlt ? s.text : s.muted), zustand == 2 ? 0.5f : 0.95f), unterzeile);
-        d->PopClipRect();
-    }
-    if (zustand == 2) {
-        const float lh = 0.78f * s.fontSize;
-        menuIconAt(d, "lock", b.x - lh - 5.0f * m, a.y + 5.0f * m, lh, styleColor(s.muted, 0.8f));
-    }
-    return klick && zustand != 2;
-}
-
 bool drawIconButton(const char* id, const char* icon, float edge, const char* tooltip, bool red, bool armed) {
     const Style& s = style();
     const float m = s.scale;
     const ImVec2 a = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(edge, edge));
+    const bool clicked = menuHotspot(id, ImVec2(edge, edge));
     const bool hovered = ImGui::IsItemHovered();
     const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
     ImDrawList* d = ImGui::GetWindowDrawList();
@@ -443,7 +391,7 @@ float drawWeaponHeader(WorkbenchContext& ctx) {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar |
                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                   ImGuiWindowFlags_NoBackground;
+                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##workbench_weapon_header", nullptr, flags)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(W, headerH),
@@ -504,7 +452,7 @@ float drawWeaponHeader(WorkbenchContext& ctx) {
             const ImVec2 pb(tabX + tb, headerH);
             ImGui::SetCursorScreenPos(pa);
             ImGui::PushID(8100 + i);
-            const bool clicked = ImGui::InvisibleButton("##weapon_subtab", ImVec2(tb, headerH));
+            const bool clicked = menuHotspot("##weapon_subtab", ImVec2(tb, headerH));
             ImGui::PopID();
             ctx.recordCoord(tabCoords[i]);
             const bool hovered = ImGui::IsItemHovered();
@@ -834,8 +782,7 @@ void Menu::armDelete(int slot) {
 
 void Menu::setWorkbenchPage(WorkbenchPage page) {
     workbenchPage_ = page;
-    openPerkSlot_ = -1;
-    openKillstreakSlot_ = -1;
+    openGearSlot_ = -1;
     // The details column (Key 1) stays as the player left it, even across a detour to skins.
     if (page != WorkbenchPage::Modify) workbenchPopoverOpen_ = false;
     if (page == WorkbenchPage::Loadout || page == WorkbenchPage::WeaponSwitcher) {
@@ -845,8 +792,7 @@ void Menu::setWorkbenchPage(WorkbenchPage page) {
 
 void Menu::openWorkbenchFresh() {
     workbenchPage_ = WorkbenchPage::Loadout;
-    openPerkSlot_ = -1;
-    openKillstreakSlot_ = -1;
+    openGearSlot_ = -1;
     workbenchPopoverOpen_ = false;
     workbenchAllStatsOpen_ = false;
     workbenchUiHidden_ = false;
@@ -883,12 +829,8 @@ bool Menu::workbenchHandleEsc() {
         workbenchPage_ = WorkbenchPage::Loadout;
         return true;
     }
-    if (openPerkSlot_ >= 0) {
-        openPerkSlot_ = -1;
-        return true;
-    }
-    if (openKillstreakSlot_ >= 0) {
-        openKillstreakSlot_ = -1;
+    if (openGearSlot_ >= 0) {
+        openGearSlot_ = -1;
         return true;
     }
     return false;
@@ -945,8 +887,7 @@ WorkbenchResult Menu::drawWorkbench(WorkbenchData& d) {
         int tmpSwitcherCat = switcherCategory_;
         int tmpSwitcherWeapon = switcherSelectedWeapon_;
         int tmpLoadoutTab = tmpStore.activeSlot;
-        int tmpPerk = openPerkSlot_;
-        int tmpKillstreak = openKillstreakSlot_;
+        int tmpGearSlot = openGearSlot_;
         int tmpDelete = deleteArmed_;
         double tmpDeleteSince = deleteArmedSince_;
         int tmpSlot = slot_;
@@ -962,7 +903,7 @@ WorkbenchResult Menu::drawWorkbench(WorkbenchData& d) {
             d, *d.values, s, tmpLoadout, tmpWeapon, tmpStore, tmpView, d.progress, tmpResult,
             size, s.scale, std::max(1.0f, size.y / 1080.0f), ImGui::GetTextLineHeight(),
             tmpPage, tmpSwitcherSlot, tmpSwitcherCat, tmpSwitcherWeapon, tmpLoadoutTab,
-            tmpPerk, tmpKillstreak, tmpDelete, tmpDeleteSince,
+            tmpGearSlot, tmpDelete, tmpDeleteSince,
             tmpSlot, tmpPopover, tmpAllStats, tmpUiOff, tmpRandom,
             tmpSkinFilter, tmpCharm, tmpSkinId,
         };
@@ -999,8 +940,7 @@ WorkbenchResult Menu::drawWorkbench(WorkbenchData& d) {
         switcherCategory_,
         switcherSelectedWeapon_,
         activeLoadoutTab_,
-        openPerkSlot_,
-        openKillstreakSlot_,
+        openGearSlot_,
         deleteArmed_,
         deleteArmedSince_,
         slot_,

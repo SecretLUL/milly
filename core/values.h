@@ -3,6 +3,7 @@
 // and numbers are not hardcoded in C++.
 #pragma once
 
+#include "core/fortress.h"
 #include "core/values_types.h"
 
 #include <array>
@@ -243,7 +244,7 @@ struct MedalValues {
     float parkourMaxTime = 2.5f;         // seconds after mantle
     float pyroWindow = 4.0f;             // seconds between 2 fire kills
     int nightHunterKills = 5;            // kills during blackout
-    std::array<int, 39> xp{};
+    std::array<int, 45> xp{};
     template <typename T>
     int xpFor(T m) const {
         const auto idx = static_cast<std::size_t>(m);
@@ -338,7 +339,7 @@ struct AdrenalineValues {             // [feld_adrenalin]
     float standUpDuration = 0.6f;     // seconds of stand-up animation
 };
 struct JammerPulseValues {            // [ks_stoerimpuls]
-    int kills = 8;
+    int kills = 11;
     float warningTime = 1.2f;         // seconds flyover until pulse
     float stunDuration = 1.5f;        // seconds map-wide brief stun
     float debuffDuration = 15.0f;     // seconds reduced accuracy/speed
@@ -347,7 +348,7 @@ struct JammerPulseValues {            // [ks_stoerimpuls]
     float bossFactor = 0.5f;          // bosses: stun & debuff duration multiplier
 };
 struct NapalmValues {                 // [ks_napalm]
-    int kills = 11;
+    int kills = 16;
     float length = 22.0f;             // meters carpet length (along look direction)
     float width = 6.0f;               // meters carpet width
     float duration = 12.0f;           // seconds burning
@@ -357,7 +358,7 @@ struct NapalmValues {                 // [ks_napalm]
     float playerDamageFactor = 0.0f;  // burn damage to players multiplier (0 = none)
 };
 struct PlayerSentryValues {           // [ks_sentry]
-    int kills = 10;
+    int kills = 18;
     float duration = 45.0f;           // seconds active time
     int ammo = 120;                   // rounds
     float damage = 26.0f;             // damage per shot
@@ -373,7 +374,7 @@ struct PlayerSentryValues {           // [ks_sentry]
     float enemyRange = 35.0f;         // meters: how far enemies shoot at the sentry
 };
 struct HunterDroneValues {            // [ks_drohnen]
-    int kills = 14;
+    int kills = 24;
     int count = 5;
     float speed = 14.0f;              // m/s
     float blastRadius = 4.5f;         // meters
@@ -387,7 +388,7 @@ struct HunterDroneValues {            // [ks_drohnen]
     float prioSniper = 5.0f, prioGrenadier = 4.0f, prioHvt = 6.0f, prioBoss = 3.0f, prioGroup = 2.0f;
 };
 struct JuggernautSuitValues {         // [ks_juggernaut]
-    int kills = 20;
+    int kills = 30;
     int ammo = 450;                   // minigun rounds
     float damage = 30.0f;             // per shot
     float fireRate = 1400.0f;         // rounds per minute
@@ -422,13 +423,26 @@ struct K9KillstreakValues {           // [ks_k9]
     float enemyHitDistant = 0.16f;    // enemy gunfire hit chance at max range
     float enemyRange = 30.0f;         // max range at which enemies shoot friendly K9s
 };
+struct A10StrafeValues {              // [ks_a10]
+    int kills = 15;
+    float length = 36.0f;             // meters corridor length
+    float width = 7.0f;               // meters corridor width
+    float warningTime = 1.2f;         // seconds from confirm to impact start
+    float strafeDuration = 0.65f;     // seconds of 30mm cannon sweep
+    float brrrtDelay = 0.35f;         // seconds after impact start for delayed GAU-8 "BRRRT!" audio
+    float damagePerBurst = 210.0f;    // explosive 30mm burst damage
+    float splashRadius = 4.2f;        // meters splash per impact
+    float shieldArmorFactor = 1.5f;   // multiplier vs shields, armor & boss plating
+    float targetRange = 140.0f;       // meters tactical map range
+    float playerDamageFactor = 0.0f;  // friendly/self damage multiplier (0 = none)
+};
 struct KillstreakValues {
-    int uavKills = 5;
+    int uavKills = 7;
     float uavDuration = 25.0f;
-    int mortarKills = 9, mortarSalvos = 5;
+    int mortarKills = 14, mortarSalvos = 5;
     float mortarDuration = 1.6f, mortarWarning = 0.50f, mortarSpread = 5.2f;
     float mortarDamage = 340.0f, mortarRadius = 6.5f;
-    int overdriveKills = 13;
+    int overdriveKills = 18;
     float overdriveDuration = 15.0f, overdriveDamageFactor = 1.30f, overdriveSpeedFactor = 1.25f;
     float overdriveFireRateFactor = 1.30f, overdriveReloadFactor = 0.70f, overdriveRecoilFactor = 0.70f;
     JammerPulseValues jammerPulse;
@@ -437,6 +451,7 @@ struct KillstreakValues {
     NapalmValues napalm;
     JuggernautSuitValues juggernaut;
     K9KillstreakValues k9;
+    A10StrafeValues a10;
 };
 
 // --- Enemies ----------------------------------------------------------------
@@ -495,7 +510,7 @@ struct InfiltratorValues {
     int xpKill = 0;
 };
 
-// Grenadier: fires grenades in an arc, even behind cover.
+// Grenadier: direct-fire heavy grenadier (requires clear line of sight).
 struct GrenadierValues {
     float health = 0, walkSpeed = 0, runSpeed = 0;
     float damage = 0, radius = 0, speed = 0, gravity = 0;
@@ -812,6 +827,19 @@ struct WaveValues {
     int k9FromWave = 3, k9Every = 2, k9Max = 4;
     float spawnInterval = 0, minSpawnDistance = 0;
     int checkpointEvery = 0, bonusXp = 0;
+    // v4.0 Horde Escalation (optional in waves.toml; defaults match Operation Fortress spec)
+    int maxActiveEarlySolo = 16;
+    int maxActiveEarlyCoop = 20;
+    int maxActiveMidSolo = 28;
+    int maxActiveMidCoop = 36;
+    int midFromWave = 3;
+    int maxActiveLateSolo = 45;
+    int maxActiveLateCoop = 56;
+    int squadBurstFromWave = 3;
+    int squadBurstMin = 2;
+    int squadBurstMax = 4;
+    float antiCampHoldSec = 6.5f;
+    float antiCampDist = 32.0f;
 };
 
 struct BarrelValues {
@@ -843,7 +871,7 @@ struct SpecialWaveValues {
     float juggernautXpBonus = 0.40f;
 };
 
-// Mid-Wave Mini Contracts (config/waves.toml [mini_auftrag]).
+// Mid-Wave Mini Contracts (config/waves.toml [mini_mission]).
 struct MiniContractValues {
     int fromWave = 2;
     int everyWaves = 2;
@@ -851,6 +879,7 @@ struct MiniContractValues {
     float duration = 45.0f;
     float hvtHpFactor = 1.50f;
     int hvtXp = 400;
+    bool supplyCrateEnabled = false;
     float supplyHoldDuration = 2.5f;
     int supplyXp = 450;
 };
@@ -1077,6 +1106,206 @@ struct OverdriveValues {
     float nukeVexHpShare = 0.40f;
 };
 
+// --- Operation Fortress (config/fortress.toml) ------------------------------
+struct StructureValues {
+    int costT1 = 500, costT2 = 400, costT3 = 550, costLv4 = 750, costLv5 = 1200, costLv6 = 1800;
+    float hpT1 = 650.0f, hpT2 = 1050.0f, hpT3 = 1550.0f;
+    float damageT1 = 30.0f, damageT2 = 45.0f, damageT3 = 65.0f;
+    float fireRateT1 = 2.0f, fireRateT2 = 2.5f, fireRateT3 = 3.0f;
+    float range = 25.0f;
+    float splashRadius = 0.0f;
+    float branchAHpMult = 1.10f, branchADmgMult = 1.25f, branchARofMult = 1.15f, branchASpecial = 1.0f;
+    float branchBHpMult = 1.10f, branchBDmgMult = 1.25f, branchBRofMult = 1.15f, branchBSpecial = 1.0f;
+
+    int costForTier(int tier) const {
+        switch (tier) {
+        case 1: return costT1;
+        case 2: return costT2;
+        case 3: return costT3;
+        case 4: return costLv4;
+        case 5: return costLv5;
+        case 6: return costLv6;
+        default: return 0;
+        }
+    }
+    int upgradeCost(int currentTier) const {
+        if (currentTier < 1 || currentTier >= static_cast<int>(FORTRESS_MAX_TIER)) return 0;
+        return costForTier(currentTier + 1);
+    }
+    int totalInvestedCost(int tier) const {
+        int total = 0;
+        const int clamped = tier > static_cast<int>(FORTRESS_MAX_TIER) ? static_cast<int>(FORTRESS_MAX_TIER) : tier;
+        for (int t = 1; t <= clamped; ++t) total += costForTier(t);
+        return total;
+    }
+    float hpFor(int tier, Tier3Branch branch) const {
+        float base = hpT1;
+        if (tier == 2) base = hpT2;
+        else if (tier == 3) base = hpT3;
+        else if (tier == 4) base = hpT3 + 0.55f * (hpT3 - hpT2);
+        else if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) base = hpT3 + 1.10f * (hpT3 - hpT2);
+        if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) {
+            if (branch == Tier3Branch::PathA) base *= branchAHpMult;
+            else if (branch == Tier3Branch::PathB) base *= branchBHpMult;
+        }
+        if (tier >= static_cast<int>(FORTRESS_MASTERY_TIER)) base *= 1.25f;
+        return base;
+    }
+    float damageFor(int tier, Tier3Branch branch) const {
+        float base = damageT1;
+        if (tier == 2) base = damageT2;
+        else if (tier == 3) base = damageT3;
+        else if (tier == 4) base = damageT3 + 0.45f * (damageT3 - damageT2);
+        else if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) base = damageT3 + 0.90f * (damageT3 - damageT2);
+        if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) {
+            if (branch == Tier3Branch::PathA) base *= branchADmgMult;
+            else if (branch == Tier3Branch::PathB) base *= branchBDmgMult;
+        }
+        if (tier >= static_cast<int>(FORTRESS_MASTERY_TIER)) base *= 1.25f;
+        return base;
+    }
+    float fireRateFor(int tier, Tier3Branch branch) const {
+        float base = fireRateT1;
+        if (tier == 2) base = fireRateT2;
+        else if (tier == 3) base = fireRateT3;
+        else if (tier == 4) base = fireRateT3 + 0.35f * (fireRateT3 - fireRateT2);
+        else if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) base = fireRateT3 + 0.70f * (fireRateT3 - fireRateT2);
+        if (tier >= static_cast<int>(FORTRESS_BRANCH_TIER)) {
+            if (branch == Tier3Branch::PathA) base *= branchARofMult;
+            else if (branch == Tier3Branch::PathB) base *= branchBRofMult;
+        }
+        if (tier >= static_cast<int>(FORTRESS_MASTERY_TIER)) base *= 1.15f;
+        return base;
+    }
+};
+
+struct FortressValues {
+    bool loaded = false;
+    // [economy]
+    int startCash = 850;
+    int killSoldier = 25;
+    int killRusher = 28;
+    int killArmored = 50;
+    int killSpecialist = 60;
+    int killK9 = 20;
+    int killMiniboss = 200;
+    int killVex = 1000;
+    int headshotBonus = 10;
+    int waveClearBase = 120;
+    int waveClearPerWave = 30;
+    int hvtBonus = 220;
+    float turretKillCashScale = 0.50f;
+    float bleedoutPenaltyRatio = 0.20f;
+    int tacticalBreakWave = 1;
+    float tacticalBreakSec = 30.0f;
+    float readyCountdownSec = 3.0f;
+    float sellRefundRatio = 0.50f;
+    float repairCostRatio = 0.35f;
+    float rebuildCooldownSec = 3.0f;
+    float loadoutDropDuration = 90.0f;
+    int victoryWave = 20;
+    int victoryBonusXp = 2500;
+    // [shop]
+    int loadoutDropCost = 1500;
+    std::array<int, FORTRESS_OVERCLOCK_MAX> overclockCost{1500, 3000, 5500};
+    std::array<float, FORTRESS_OVERCLOCK_MAX> overclockDmg{1.25f, 1.55f, 1.90f};
+    std::array<float, FORTRESS_OVERCLOCK_MAX> overclockMag{1.20f, 1.40f, 1.65f};
+    std::array<float, FORTRESS_OVERCLOCK_MAX> overclockReload{0.90f, 0.80f, 0.70f};
+    std::array<int, FORTRESS_K9_PACK_MAX> k9Cost{1200, 2200, 3500, 5000};
+    std::array<int, FORTRESS_K9_PACK_MAX> k9Count{1, 2, 3, 4};
+    std::array<float, FORTRESS_K9_PACK_MAX> k9Hp{160.0f, 210.0f, 270.0f, 340.0f};
+    std::array<float, FORTRESS_K9_PACK_MAX> k9Dmg{135.0f, 175.0f, 220.0f, 280.0f};
+    int ksUavCost = 900;
+    int ksMortarCost = 1400;
+    int ksA10Cost = 1800;
+    int ksNapalmCost = 2000;
+    int ksJuggernautCost = 3500;
+    int emergencyRepairCost = 1000;
+    int overchargeNextWaveCost = 1500;
+    float overchargeDamageFactor = 1.25f;
+    float overchargeFireRateFactor = 1.25f;
+    // [sectors]
+    std::array<int, FORTRESS_SECTOR_COUNT> sectorUnlockWaves{3, 7, 11, 15};
+    float mainBaseHpMax = 6000.0f;
+    float baseHpMax = 4000.0f;
+    float baseWaveRegenFraction = 0.12f;
+    int baseFlawlessBonus = 150;
+    std::array<int, FORTRESS_SECTOR_COUNT> sectorCosts{1200, 2000, 2500, 3500};
+    int sectorContributeStep = 400;
+    // [horde]
+    int hordeStartEnemies = 18;
+    int hordeEnemiesPerWave = 6;
+    float hordeCoopScalePerPlayer = 0.35f;
+    float hordeSpawnIntervalScale = 0.70f;
+    float hordeEnemyHpScale = 0.65f;
+    float hordeBossHpScale = 0.85f;
+    float hordeEnemyBaseDmgScale = 0.65f;
+    // [structures.<id>] indexed by static_cast<int>(StructureKind) - 1 (0..13)
+    std::array<StructureValues, STRUCTURE_KIND_COUNT> structures{};
+
+    int sectorUnlockWave(int sectorId) const {
+        if (sectorId < 0 || sectorId >= FORTRESS_SECTOR_COUNT) return 0;
+        return sectorUnlockWaves[static_cast<std::size_t>(sectorId)];
+    }
+    int sectorCost(int sectorId) const {
+        if (sectorId < 0 || sectorId >= FORTRESS_SECTOR_COUNT) return 0;
+        return sectorCosts[static_cast<std::size_t>(sectorId)];
+    }
+    int overclockNextCost(int currentLevel) const {
+        if (currentLevel < 0 || currentLevel >= FORTRESS_OVERCLOCK_MAX) return 0;
+        return overclockCost[static_cast<std::size_t>(currentLevel)];
+    }
+    float overclockDmgFactor(int level) const {
+        if (level <= 0) return 1.0f;
+        const int idx = level > FORTRESS_OVERCLOCK_MAX ? FORTRESS_OVERCLOCK_MAX - 1 : level - 1;
+        return overclockDmg[static_cast<std::size_t>(idx)];
+    }
+    float overclockMagFactor(int level) const {
+        if (level <= 0) return 1.0f;
+        const int idx = level > FORTRESS_OVERCLOCK_MAX ? FORTRESS_OVERCLOCK_MAX - 1 : level - 1;
+        return overclockMag[static_cast<std::size_t>(idx)];
+    }
+    float overclockReloadFactor(int level) const {
+        if (level <= 0) return 1.0f;
+        const int idx = level > FORTRESS_OVERCLOCK_MAX ? FORTRESS_OVERCLOCK_MAX - 1 : level - 1;
+        return overclockReload[static_cast<std::size_t>(idx)];
+    }
+    int k9NextCost(int currentLevel) const {
+        if (currentLevel < 0 || currentLevel >= FORTRESS_K9_PACK_MAX) return 0;
+        return k9Cost[static_cast<std::size_t>(currentLevel)];
+    }
+    int k9CountForLevel(int level) const {
+        if (level <= 0) return 0;
+        const int idx = level > FORTRESS_K9_PACK_MAX ? FORTRESS_K9_PACK_MAX - 1 : level - 1;
+        return k9Count[static_cast<std::size_t>(idx)];
+    }
+    float k9HpForLevel(int level) const {
+        if (level <= 0) return 140.0f;
+        const int idx = level > FORTRESS_K9_PACK_MAX ? FORTRESS_K9_PACK_MAX - 1 : level - 1;
+        return k9Hp[static_cast<std::size_t>(idx)];
+    }
+    float k9DmgForLevel(int level) const {
+        if (level <= 0) return 135.0f;
+        const int idx = level > FORTRESS_K9_PACK_MAX ? FORTRESS_K9_PACK_MAX - 1 : level - 1;
+        return k9Dmg[static_cast<std::size_t>(idx)];
+    }
+    int shopKillstreakCost(KillstreakKind kind) const {
+        switch (kind) {
+        case KillstreakKind::Uav: return ksUavCost;
+        case KillstreakKind::MortarStrike: return ksMortarCost;
+        case KillstreakKind::A10Strafe: return ksA10Cost;
+        case KillstreakKind::Napalm: return ksNapalmCost;
+        case KillstreakKind::JuggernautSuit: return ksJuggernautCost;
+        default: return 0;
+        }
+    }
+    const StructureValues& structure(StructureKind kind) const {
+        const int idx = static_cast<int>(kind) - 1;
+        if (idx < 0 || idx >= STRUCTURE_KIND_COUNT) return structures[0];
+        return structures[static_cast<std::size_t>(idx)];
+    }
+};
+
 struct SoldierValues {
     float health = 0, walkSpeed = 0, runSpeed = 0;
     float sightRange = 0, sightAngle = 0, closeRange = 0;
@@ -1121,6 +1350,24 @@ struct PerkValues {
     bool thirdWeaponSlot = false;
     int reserveSpecial = 0; // default bonus if no per-weapon override is set
     std::array<int, WEAPON_COUNT> reserveSpecialWeapon = emptySpecialReserveBonuses(); // -1 = use default
+    // v4.0 Operation Fortress perks (10 new perks)
+    float sprintSpeed = 0.0f;
+    float slideSpeed = 0.0f;
+    float adsMoveSpeed = 0.0f;
+    float swapTime = 0.0f;
+    float throwTime = 0.0f;
+    float repairCost = 0.0f;
+    float structureHp = 0.0f;
+    float cashBonus = 0.0f;
+    int killstreakDiscount = 0;
+    float shopStreakDiscount = 0.0f;
+    float k9Hp = 0.0f;
+    float k9Damage = 0.0f;
+    float k9Speed = 0.0f;
+    float explosiveDamage = 0.0f;
+    float killHeal = 0.0f;
+    float headshotKillHeal = 0.0f;
+    float explosiveResist = 0.0f;
 
     int reserveSpecialFor(WeaponClass weaponClass) const {
         const std::size_t idx = static_cast<std::size_t>(weaponClass);
@@ -1138,6 +1385,24 @@ struct PerkEffect {
     bool thirdWeaponSlot = false;
     int reserveSpecial = 0;
     std::array<int, WEAPON_COUNT> reserveSpecialWeapon{};
+    // v4.0 Operation Fortress perk effects
+    float sprintSpeedFactor = 1.0f;
+    float slideSpeedFactor = 1.0f;
+    float adsMoveSpeedFactor = 1.0f;
+    float swapTimeFactor = 1.0f;
+    float throwTimeFactor = 1.0f;
+    float repairCostFactor = 1.0f;
+    float structureHpFactor = 1.0f;
+    float cashBonusFactor = 1.0f;
+    int killstreakDiscount = 0;
+    float shopStreakCostFactor = 1.0f;
+    float k9HpFactor = 1.0f;
+    float k9DamageFactor = 1.0f;
+    float k9SpeedFactor = 1.0f;
+    float explosiveDamageFactor = 1.0f;
+    float killHeal = 0.0f;
+    float headshotKillHeal = 0.0f;
+    float explosiveResistFactor = 1.0f;
 
     int reserveSpecialFor(WeaponClass weaponClass) const {
         const std::size_t idx = static_cast<std::size_t>(weaponClass);
@@ -1171,6 +1436,7 @@ enum class ChallengeKind : std::uint8_t {
     Evacuation,   // Complete an Evacuation defense
     OverdriveWave,// Reach an Overdrive wave
     K9,           // K9 Dogs killed
+    FortressKills,// Kills by Operation Fortress base turrets/structures
 };
 const char* challengeKindId(ChallengeKind kind);
 std::optional<ChallengeKind> challengeKindFromId(const std::string& id);
@@ -1268,7 +1534,7 @@ struct ProgressValues {
     std::array<int, LETHAL_COUNT> lethalUnlockLevel{1, 6, 21, 31, 14};
     std::array<int, TACTICAL_COUNT> tacticalUnlockLevel{1, 11, 15, 19, 24};
     std::array<int, FIELD_COUNT> fieldUnlockLevel{1, 17, 25, 38, 48};
-    std::array<int, KILLSTREAK_COUNT> killstreakUnlockLevel{1, 1, 1, 9, 22, 34, 44, 55, 28};
+    std::array<int, KILLSTREAK_COUNT> killstreakUnlockLevel{1, 1, 1, 9, 22, 34, 44, 55, 28, 15};
     std::array<int, PERK_SLOTS> perkSlotUnlockLevel{1, 1, 1};
     // Per weapon: part -> weapon level. Parts missing here are unlocked from the start.
     std::array<std::vector<std::pair<std::string, int>>, WEAPON_COUNT> partUnlockLevel;
@@ -1344,6 +1610,7 @@ struct Values {
     CoopValues coop;
     PvpValues pvp;
     OverdriveValues overdrive;
+    FortressValues fortress;
     std::vector<AttachmentValues> attachments; // in file order
     std::vector<PerkValues> perks;             // in file order
     ProgressValues progress;
@@ -1353,19 +1620,20 @@ struct Values {
 };
 
 // Loads player.toml, weapons.toml, enemies.toml, attachments.toml, waves.toml, perks.toml,
-// progress.toml, pvp.toml, and overdrive.toml from `dir`.
+// progress.toml, pvp.toml, overdrive.toml, and fortress.toml from `dir`.
 // On error (missing file, typo in key, missing/out-of-range value): returns empty and sets *error.
 std::optional<Values> loadValues(const std::string& dir, std::string* error);
 
 // Loads values from strings instead of files (for tests).
-// perks.toml, progress.toml, pvp.toml, and overdrive.toml may be null (defaults used).
+// perks.toml, progress.toml, pvp.toml, overdrive.toml, and fortress.toml may be null (defaults used).
 std::optional<Values> loadValuesFromText(const std::string& playerToml, const std::string& weaponsToml,
                                          const std::string& enemiesToml, const std::string& attachmentsToml,
                                          std::string* error, const std::string* wavesToml = nullptr,
                                          const std::string* perksToml = nullptr,
                                          const std::string* progressToml = nullptr,
                                          const std::string* pvpToml = nullptr,
-                                         const std::string* overdriveToml = nullptr);
+                                         const std::string* overdriveToml = nullptr,
+                                         const std::string* fortressToml = nullptr);
 
 // Returns the perk with this ID or nullptr.
 const PerkValues* findPerk(const Values& values, const std::string& id);
@@ -1380,7 +1648,7 @@ public:
 
 private:
     std::string dir_;
-    long long timestamps_[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    long long timestamps_[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 };
 
 } // namespace milly

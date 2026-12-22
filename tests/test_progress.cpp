@@ -77,10 +77,10 @@ void writeText(const std::string& file, const std::string& text) {
 // Config files
 // ---------------------------------------------------------------------------
 
-// (Since 2026-11-24: "Gunsmith"; since 2026-11-29: "Medic" -> eleven perks.)
-TEST_CASE("Progress: perks.toml has the eleven perks; two unlocked from start, others up to level 50") {
+// (v4.0 Operation Fortress: +10 new perks -> 21 perks total.)
+TEST_CASE("Progress: perks.toml has the 21 perks; two unlocked from start, others up to level 50") {
     const Values& v = *baseValues();
-    REQUIRE(v.perks.size() == 11);
+    REQUIRE(v.perks.size() == 21);
     int fromStart = 0, latest = 0;
     for (const PerkValues& p : v.perks) {
         CAPTURE(p.id);
@@ -283,11 +283,12 @@ TEST_CASE("Progress: perks in loadout (text, sanitize, slots and locks)") {
 TEST_CASE("Perk slots (M5d, step 16.4): each perk has its slot, at most one per slot") {
     const Values& v = *baseValues();
     // The split from PLAN.md (clarification 4).
-    const char* const TEMPO[] = {"quick_hands", "sprint_reflex", "plate_pro"};
-    // (Since 2026-11-24 "Equipment" has a fourth perk: "Gunsmith".)
-    const char* const EQUIPMENT[] = {"grenade_belt", "ammo_belt", "looter", "gunsmith"};
-    const char* const SURVIVAL[] = {"tough", "medic", "heavy_vest", "quiet_step"};
-    REQUIRE(v.perks.size() == 11);
+    const char* const TEMPO[] = {"quick_hands", "sprint_reflex", "plate_pro",
+                                 "marathon",    "stalker",       "quickswap", "field_engineer"};
+    const char* const EQUIPMENT[] = {"grenade_belt", "ammo_belt", "looter",           "gunsmith",
+                                     "war_profiteer", "hardline", "pack_master",      "demolition_expert"};
+    const char* const SURVIVAL[] = {"tough", "medic", "heavy_vest", "quiet_step", "vampire", "flak_jacket"};
+    REQUIRE(v.perks.size() == 21);
     // Every perk belongs to exactly one of the three slots.
     for (const PerkValues& p : v.perks) {
         CAPTURE(p.id);
@@ -1612,4 +1613,153 @@ TEST_CASE("Progress: Kar98k unlock level and 10 new attachments unlock cleanly a
     CHECK(partUnlockWeaponLevel(v, WeaponClass::BarrettM82, "conv_m82_ap") == 20);
     CHECK(partUnlockWeaponLevel(v, WeaponClass::PkpPecheneg, "conv_pkp_heavy") == 20);
     CHECK(partUnlockWeaponLevel(v, WeaponClass::Mg4, "conv_mg4_mg5") == 20);
+}
+
+TEST_CASE("Operation Fortress v4.0: 6 medals, round awards, FORTRESS banner & Mini-Cannon trophy charm") {
+    const Values& v = *baseValues();
+
+    // 1. All 6 new v4.0 Fortress medals have valid names, unique IDs, XP > 0, and persist in save files.
+    constexpr Medal V4_MEDALS[6] = {
+        Medal::FortressArchitect,
+        Medal::SectorBreacher,
+        Medal::HeavyOrdnance,
+        Medal::IronBastion,
+        Medal::BrrrtOperator,
+        Medal::PackAlpha,
+    };
+    CHECK(MEDAL_COUNT == 45);
+    Progress prog;
+    for (Medal m : V4_MEDALS) {
+        CAPTURE(medalId(m));
+        CHECK(std::string(medalName(m)) != "?");
+        CHECK(std::string(medalId(m)) != "?");
+        CHECK(v.medals.xpFor(m) > 0);
+        ProgressEvent ev;
+        ev.kind = ProgressEvent::Kind::Medal;
+        ev.medal = m;
+        ev.xp = v.medals.xpFor(m);
+        recordProgressEvent(prog, v, ev);
+        CHECK(prog.stats.medals[static_cast<std::size_t>(m)] == 1);
+    }
+
+    // 2. FORTRESS Profile Banner exists, starts locked, unlocks upon earning Iron Bastion, and roundtrips on wire.
+    const ProfileItemValues* fortBanner = findProfileItem(v, "banner_fortress");
+    REQUIRE(fortBanner != nullptr);
+    CHECK(fortBanner->kind == ProfileKind::Banner);
+    CHECK(fortBanner->name == "FORTRESS");
+    CHECK(fortBanner->num == 13);
+    CHECK(fortBanner->condition == ProfileCondition::Medal);
+    CHECK(fortBanner->medal == static_cast<int>(Medal::IronBastion));
+    {
+        Progress fresh;
+        CHECK_FALSE(isProfileItemUnlocked(v, fresh, "banner_fortress"));
+        CHECK(profileLockReason(v, fresh, "banner_fortress").find("Iron Bastion") != std::string::npos);
+
+        ProgressEvent ev;
+        ev.kind = ProgressEvent::Kind::Medal;
+        ev.medal = Medal::IronBastion;
+        ev.xp = v.medals.xpFor(Medal::IronBastion);
+        const auto notices = recordProgressEvent(fresh, v, ev);
+        CHECK(isProfileItemUnlocked(v, fresh, "banner_fortress"));
+        CHECK(profileLockReason(v, fresh, "banner_fortress").empty());
+        bool sawBannerNotice = false;
+        for (const ProgressNotice& n : notices) {
+            if (n.kind == ProgressNotice::Kind::Profile && n.itemId == "banner_fortress") sawBannerNotice = true;
+        }
+        CHECK(sawBannerNotice);
+
+        Appearance app;
+        app.banner = "banner_fortress";
+        CHECK(effectiveAppearance(app, v, &fresh).banner == "banner_fortress");
+        const NetAppearance net = appearanceToNet(v, app, 10);
+        CHECK(appearanceFromNet(v, net).banner == "banner_fortress");
+    }
+
+    // 3. Mini-Cannon Trophy Charm unlocks via Fortress turret kills (KillSource::Fortress), not regular weapon kills.
+    REQUIRE(findAttachment(v, "trophy_mini_cannon", WeaponClass::AssaultRifle) != nullptr);
+    int cannonTarget = 0;
+    for (const TrophyChallenge& tc : v.progress.trophyChallenges) {
+        if (tc.partId == "trophy_mini_cannon") {
+            CHECK(tc.kind == ChallengeKind::FortressKills);
+            cannonTarget = tc.target;
+        }
+    }
+    REQUIRE(cannonTarget >= 1);
+    {
+        Progress tp;
+        CHECK_FALSE(isTrophyUnlocked(v, tp, "trophy_mini_cannon"));
+        CHECK_FALSE(isPartUnlocked(v, tp, WeaponClass::AssaultRifle, "trophy_mini_cannon"));
+        CHECK(trophyLockReason(v, tp, "trophy_mini_cannon").find("Fortress") != std::string::npos);
+
+        // Regular weapon kills must NOT progress the Fortress turret trophy.
+        for (int i = 0; i < 5; ++i) {
+            recordProgressEvent(tp, v, kill(static_cast<int>(ASSAULT), false, EnemyType::Soldier, KillSource::Weapon, 25));
+        }
+        CHECK(tp.stats.fortressKills == 0);
+        CHECK_FALSE(isTrophyUnlocked(v, tp, "trophy_mini_cannon"));
+
+        // Fortress kills progress and unlock at target.
+        for (int i = 0; i < cannonTarget - 1; ++i) {
+            recordProgressEvent(tp, v, kill(-1, false, EnemyType::Soldier, KillSource::Fortress, 25));
+        }
+        CHECK_FALSE(isTrophyUnlocked(v, tp, "trophy_mini_cannon"));
+        CHECK(tp.stats.fortressKills == cannonTarget - 1);
+
+        const auto notices = recordProgressEvent(tp, v, kill(-1, false, EnemyType::Soldier, KillSource::Fortress, 25));
+        CHECK(tp.stats.fortressKills == cannonTarget);
+        CHECK(isTrophyUnlocked(v, tp, "trophy_mini_cannon"));
+        CHECK(isPartUnlocked(v, tp, WeaponClass::AssaultRifle, "trophy_mini_cannon"));
+        CHECK(trophyLockReason(v, tp, "trophy_mini_cannon").empty());
+        bool sawTrophyNotice = false;
+        for (const ProgressNotice& n : notices) {
+            if (n.kind == ProgressNotice::Kind::Trophy && n.itemId == "trophy_mini_cannon") sawTrophyNotice = true;
+        }
+        CHECK(sawTrophyNotice);
+
+        // Save/load roundtrip preserves fortressKills, medals, banner unlock & trophy unlock.
+        for (Medal m : V4_MEDALS) tp.stats.medals[static_cast<std::size_t>(m)] = 2;
+        Progress loaded;
+        std::string err;
+        REQUIRE_MESSAGE(progressFromText(toText(tp), &loaded, &err), err);
+        CHECK(loaded.stats.fortressKills == cannonTarget);
+        CHECK(isTrophyUnlocked(v, loaded, "trophy_mini_cannon"));
+        CHECK(isProfileItemUnlocked(v, loaded, "banner_fortress"));
+        for (Medal m : V4_MEDALS) {
+            CHECK(loaded.stats.medals[static_cast<std::size_t>(m)] == 2);
+        }
+    }
+
+    // 4. v4.0 Round Awards: Master Engineer, Fortress Defender, and Heavy Gunner.
+    {
+        std::vector<RoundAwardPlayer> players;
+        RoundAwardPlayer eng;
+        eng.name = "Engineer";
+        eng.kills = 40;
+        eng.damage = 4000;
+        eng.wave = 6;
+        eng.fortressStructuresBuilt = 5;
+        eng.fortressKills = 18;
+        eng.heavyCannonKills = 2;
+        RoundAwardPlayer gunner;
+        gunner.name = "Gunner";
+        gunner.kills = 55;
+        gunner.damage = 6000;
+        gunner.wave = 6;
+        gunner.fortressStructuresBuilt = 2;
+        gunner.fortressKills = 34;
+        gunner.heavyCannonKills = 14;
+        players.push_back(eng);
+        players.push_back(gunner);
+
+        const auto awards = computeRoundAwards(players, true, 4);
+        bool hasEng = false, hasDef = false, hasHeavy = false;
+        for (const RoundAward& a : awards) {
+            if (a.kind == RoundAwardKind::MasterEngineer && a.playerName == "Engineer" && a.value == 5) hasEng = true;
+            if (a.kind == RoundAwardKind::FortressDefender && a.playerName == "Gunner" && a.value == 34) hasDef = true;
+            if (a.kind == RoundAwardKind::HeavyGunner && a.playerName == "Gunner" && a.value == 14) hasHeavy = true;
+        }
+        CHECK(hasEng);
+        CHECK(hasDef);
+        CHECK(hasHeavy);
+    }
 }

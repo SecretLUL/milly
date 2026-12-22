@@ -291,6 +291,34 @@ void menuProfileBanner(ImDrawList* d, const Values& values, const std::string& b
             d->AddText(bold, fSize, ImVec2(tx, ty), imColor(0xF2C220, brightness, 0.96f), label);
         }
         d->PopClipRect();
+    } else if (bannerId == "banner_fortress") {
+        const float w = bx - ax;
+        const float h = by - ay;
+        const float trim = std::clamp(std::round(h * 0.08f), 2.0f, 4.0f);
+        d->PushClipRect(a, b, true);
+        // Dark steel armored vignette across right side so gold/amber fortress stamp pops cleanly
+        d->AddRectFilledMultiColor(ImVec2(ax + 0.18f * w, ay), b, imColor(0x0B1018, 1.0f, 0.0f),
+                                   imColor(0x0B1018, 1.0f, 0.80f * brightness),
+                                   imColor(0x0B1018, 1.0f, 0.84f * brightness), imColor(0x0B1018, 1.0f, 0.0f));
+        d->AddRectFilled(a, ImVec2(bx, ay + trim), imColor(0xE8A638, brightness));
+        d->AddRectFilled(ImVec2(ax, by - trim), b, imColor(0xE8A638, brightness));
+        d->AddRectFilled(ImVec2(ax, ay + trim + 1.0f), ImVec2(bx, ay + trim + 2.0f),
+                         imColor(0x52C8FF, brightness, 0.55f));
+        if (h >= 34.0f && w >= 120.0f) {
+            ImFont* bold = style().bold ? style().bold : ImGui::GetFont();
+            const float iconH = std::round(h * 0.36f);
+            const float fSize = std::round(std::clamp(h * 0.26f, 11.0f, 18.0f));
+            const char* label = "FORTRESS";
+            const float txtW = bold->CalcTextSizeA(fSize, 10000.0f, 0.0f, label).x;
+            const float padR = std::round(10.0f * std::max(style().scale, 0.7f));
+            const float tx = bx - padR - txtW;
+            const float ty = by - trim - fSize - std::round(4.0f * std::max(style().scale, 0.7f));
+            menuIconCentered(d, "fortress_crest", tx - iconH * 0.72f, ty + 0.5f * fSize, iconH,
+                             imColor(0xE8A638, brightness, 0.94f));
+            d->AddText(bold, fSize, ImVec2(tx + 1.0f, ty + 1.5f), imColor(0x000000, 1.0f, 0.78f * brightness), label);
+            d->AddText(bold, fSize, ImVec2(tx, ty), imColor(0xF6C04A, brightness, 0.98f), label);
+        }
+        d->PopClipRect();
     }
 }
 
@@ -368,6 +396,10 @@ void drawProfileBanner(const Values& values, const std::string& bannerId, const 
         const float trim = std::clamp(std::round(r.height * 0.08f), 2.0f, 4.0f);
         DrawRectangleRec(Rectangle{r.x, r.y, r.width, trim}, rlColor(0xF2C220, alpha));
         DrawRectangleRec(Rectangle{r.x, r.y + r.height - trim, r.width, trim}, rlColor(0xF2C220, alpha));
+    } else if (bannerId == "banner_fortress") {
+        const float trim = std::clamp(std::round(r.height * 0.08f), 2.0f, 4.0f);
+        DrawRectangleRec(Rectangle{r.x, r.y, r.width, trim}, rlColor(0xE8A638, alpha));
+        DrawRectangleRec(Rectangle{r.x, r.y + r.height - trim, r.width, trim}, rlColor(0xE8A638, alpha));
     }
 }
 

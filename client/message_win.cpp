@@ -242,6 +242,34 @@ void clearAlwaysOnTop(void* window) {
     }
 }
 
+void waitForDwmVblank() {
+    using DwmFlushFn = HRESULT(WINAPI*)();
+    static DwmFlushFn fn = []() -> DwmFlushFn {
+        HMODULE mod = LoadLibraryW(L"dwmapi.dll");
+        return mod ? reinterpret_cast<DwmFlushFn>(GetProcAddress(mod, "DwmFlush")) : nullptr;
+    }();
+    if (fn) fn();
+}
+
+void sleepPreciseMicroseconds(long long usec) {
+    if (usec <= 0) return;
+    // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (0x00000002) uses the Windows 10/11
+    // ~0.5 ms high-resolution kernel timer, avoiding Windows 11's 15.625 ms Sleep() throttling.
+    static HANDLE hTimer = []() -> HANDLE {
+        constexpr DWORD HIGH_RES_FLAG = 0x00000002u;
+        return CreateWaitableTimerExW(nullptr, nullptr, HIGH_RES_FLAG, TIMER_ALL_ACCESS);
+    }();
+    if (hTimer) {
+        LARGE_INTEGER dueTime{};
+        dueTime.QuadPart = -(usec * 10LL); // relative 100 ns intervals
+        if (SetWaitableTimer(hTimer, &dueTime, 0, nullptr, nullptr, FALSE)) {
+            WaitForSingleObject(hTimer, INFINITE);
+            return;
+        }
+    }
+    SwitchToThread();
+}
+
 void reportError(const std::string& text) {
     std::printf("ERROR: %s\n", text.c_str());
     std::fflush(stdout);

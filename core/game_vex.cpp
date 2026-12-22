@@ -25,6 +25,17 @@ constexpr std::size_t VEX_MAX_MORTAR_TARGETS = 8;
 // snapshot, which in the 10-player boss case is already close to 1,350 B -> rotate in co-op instead of more circles.
 constexpr int VEX_MAX_CIRCLES_PER_SALVO = 4;
 
+// Operation Fortress: Commander VEX anti-turret EMP Beam tuning (Raid Boss siege).
+constexpr float VEX_EMP_BEAM_RANGE = 65.0f;
+constexpr float VEX_EMP_BEAM_CHARGE = 1.00f;
+constexpr float VEX_EMP_BEAM_FIRE = 1.40f;
+constexpr float VEX_EMP_BEAM_LOCKOUT = 8.0f;
+constexpr float VEX_EMP_BEAM_SPLASH_RADIUS = 10.5f;
+constexpr float VEX_EMP_BEAM_COOLDOWN = 9.0f;
+constexpr float VEX_EMP_BEAM_INITIAL_CD = 2.5f;
+constexpr float VEX_EMP_BEAM_PRIMARY_DMG = 450.0f;
+constexpr float VEX_EMP_BEAM_SPLASH_DMG = 220.0f;
+
 // Global breather pause (seconds) between two special abilities (slow-paced colossus pacing).
 float vexGlobalPause(std::uint8_t phase, float t, float maxReduction) {
     float base = 7.5f;
@@ -58,6 +69,39 @@ float enemyDamageScalar(const GameState& s, const Values& w) {
     return f;
 }
 
+bool hasAnyActiveVexFortressPad(const Map& map, const FortressWorldState& fw) {
+    const std::size_t n = std::min<std::size_t>(map.pads.size(), FORTRESS_PAD_COUNT);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (fw.pads[i].active() && fw.pads[i].hp > 0.0f) return true;
+    }
+    return false;
+}
+
+bool hasAnyActiveVexSectorBase(const Map& map, const FortressWorldState& fw) {
+    if (fw.baseDestroyed) return false;
+    if (map.hasMainBase && fw.mainBaseHp > 0.0f) return true;
+    const std::size_t n = std::min<std::size_t>(map.sectors.size(), FORTRESS_SECTOR_COUNT);
+    for (std::size_t sid = 0; sid < n; ++sid) {
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << sid);
+        if ((fw.sectorUnlockedMask & bit) != 0u && (fw.sectorLostMask & bit) == 0u && fw.baseHp[sid] > 0.0f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Vec3 vexPadAimPos(Vec3 padPos, StructureKind kind) {
+    switch (structurePadType(kind)) {
+    case PadType::Choke:
+        return padPos + Vec3{0.0f, kind == StructureKind::FloorTrap ? 0.35f : 1.0f, 0.0f};
+    case PadType::Heavy:
+        return padPos + Vec3{0.0f, 1.85f, 0.0f};
+    case PadType::Defense:
+    default:
+        return padPos + Vec3{0.0f, 1.15f, 0.0f};
+    }
+}
+
 } // namespace
 
 float Game::vexCoopOffenseFactor(int players) const {
@@ -73,17 +117,20 @@ float Game::vexCoopOffenseFactor(int players) const {
 }
 
 float Game::vexCoopOffenseFactor() const {
-    if (!coopActive_) return 0.0f;
-    const int players = s_.vex.active ? vexInternal_.coopPlayers : coopPlayerCount();
-    return vexCoopOffenseFactor(players);
+    const float base =
+        coopActive_ ? vexCoopOffenseFactor(s_.vex.active ? vexInternal_.coopPlayers : coopPlayerCount()) : 0.0f;
+    // Operation Fortress: VEX is an end-of-run Raid Boss facing a full fortified defense grid,
+    // so enforce high offensive tempo even in Solo (scaling up to 1.0 in co-op).
+    return map_.fortress ? std::max(base, 0.70f) : base;
 }
 
 int Game::vexBodyguardCap(int players) const {
-    if (players <= 1) return 0;
+    const int minCap = map_.fortress ? 2 : 0;
+    if (players <= 1) return minCap;
     const BossWaveValues& bw = values_->bossWave;
-    if (players <= 3) return std::max(bw.coopBodyguardCapSmall, 0);
-    if (players <= 6) return std::max(bw.coopBodyguardCapMedium, 0);
-    return std::max(bw.coopBodyguardCapLarge, 0);
+    if (players <= 3) return std::max(std::max(bw.coopBodyguardCapSmall, 0), minCap);
+    if (players <= 6) return std::max(std::max(bw.coopBodyguardCapMedium, 0), minCap);
+    return std::max(std::max(bw.coopBodyguardCapLarge, 0), minCap);
 }
 
 int Game::livingVexBodyguards() const {
@@ -136,7 +183,9 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
 
     // Co-op: record player count on spawn; join/leave adjusts it proportionally later.
     vexInternal_.coopPlayers = std::max(coopPlayerCount(), 1);
-    const float moduleScale = coopScale(bw.coopShieldModuleFactorPerPlayer, vexInternal_.coopPlayers);
+    const float fortressModuleMult = map_.fortress ? 3.5f : 1.0f;
+    const float moduleScale =
+        coopScale(bw.coopShieldModuleFactorPerPlayer, vexInternal_.coopPlayers) * fortressModuleMult;
     s_.vex.shieldMax = cv.shieldMax * moduleScale;
     s_.vex.shield = 0.0f;
     vexInternal_.moduleRocketHp = cv.moduleRocketsHp * moduleScale;
@@ -184,7 +233,7 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
     } else {
         s_.vex.landingActive = false;
         vexInternal_.attackWait = 0.5f;
-        if (coopActive_ && vexInternal_.coopPlayers >= 2 && s_.vex.phase == 1) {
+        if ((map_.fortress || (coopActive_ && vexInternal_.coopPlayers >= 2)) && s_.vex.phase == 1) {
             vexInternal_.bodyguardP1DelayRem = bw.coopBodyguardPhase1Delay;
         }
     }
@@ -199,6 +248,7 @@ void Game::initVexState(int soldierIdx, int phase, bool landedImmediately) {
     vexInternal_.blackoutCd = 10.0f * cdFactor;
     vexInternal_.napalmCd = (tOffense > 0.0f) ? (4.0f * coopCdFactor) : 4.0f;
     vexInternal_.jumpCd = (tOffense > 0.0f) ? (7.0f * coopCdFactor) : 7.0f;
+    s_.vex.empBeamCd = VEX_EMP_BEAM_INITIAL_CD * cdFactor;
 }
 
 // Co-op: if someone joins or leaves mid-VEX fight, health, shield, and modules are
@@ -312,6 +362,7 @@ void Game::hitVexModule(std::size_t index, int part, float damage, Vec3 pos, Vec
 
     if (part == PART_VEX_ROCKET_POD) {
         s_.vex.rocketLaserActive = false;
+        if (s_.vex.attack == VexAttack::Rockets) s_.vex.attack = VexAttack::None;
         vexInternal_.rocketChargeRem = 0.0f;
     } else if (part == PART_VEX_MODULE_LEFT || part == PART_VEX_MODULE_RIGHT) {
         const float remFactor =
@@ -363,6 +414,12 @@ void Game::processVexDeath(std::size_t index) {
     s_.vex.flareActive = false;
     s_.vex.napalmActive = false;
     s_.vex.napalmRem = 0.0f;
+    s_.vex.attack = VexAttack::None;
+    s_.vex.empBeamFiring = false;
+    s_.vex.empBeamApplied = false;
+    s_.vex.empBeamPadId = -1;
+    s_.vex.empBeamPhaseRem = 0.0f;
+    s_.vex.empBeamCd = 0.0f;
     s_.waves.bossBlackoutRemaining = 0.0f;
     vexInternal_ = VexInternal{};
     vexBypassShield_ = false;
@@ -409,6 +466,55 @@ void Game::processVexDeath(std::size_t index) {
     emit(EventKind::VexDefeated, pos, 1.0f);
     events_.back().value = static_cast<int>(buffType);
     if (coopActive_) events_.back().player = -1;
+
+    // Operation Fortress: immediately conclude the boss wave as soon as VEX falls (no mopping up leftover minions/vassals).
+    if (map_.fortress && map_.waves && !pvpActive_ && s_.waves.phase == WavePhase::Combat) {
+        queue_.clear();
+        for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+            if (i == index) continue;
+            SoldierState& minion = s_.soldiers[i];
+            SoldierInternal& mi = soldiers_[i];
+            if (!minion.alive || minion.dummy) continue;
+            minion.health = 0.0f;
+            minion.alive = false;
+            minion.burning = 0.0f;
+            minion.flameActive = false;
+            minion.droneActive = false;
+            minion.shieldFieldActive = false;
+            minion.staggered = false;
+            minion.katanaFraction = 0.0f;
+            minion.teleportEffect = 0.0f;
+            minion.corpseAge = 0.0f;
+            mi.burnRem = 0.0f;
+            mi.combat = false;
+            mi.respawn = 12.0f;
+            navForSoldier(i).removeAgent(mi.agent);
+            mi.agent = -1;
+            if (mi.cover >= 0) covers_[static_cast<std::size_t>(mi.cover)].occupied = -1;
+            mi.cover = -1;
+            minion.blinded = 0.0f;
+            if (noCorpsePhysics_) {
+                minion.corpse = false;
+                mi.corpse = 0;
+                emit(EventKind::EnemyDied, minion.figure.pos, minion.figure.yaw, minion.figure.crouch);
+                events_.back().direction = {};
+                events_.back().normal = mi.vel;
+                events_.back().value = (static_cast<int>(minion.type) & 0xF) |
+                                       ((static_cast<int>(BodyPartKind::Chest) & 0xFF) << 4) |
+                                       (minion.helmet ? (1 << 12) : 0) | (minion.mini ? (1 << 13) : 0);
+                events_.back().player = -1;
+            } else {
+                minion.corpse = true;
+                mi.corpse = physics_.createRagdoll(computePose(minion.figure), mi.vel,
+                                                   static_cast<int>(BodyPartKind::Chest), {});
+                physics_.readRagdoll(mi.corpse, minion.parts);
+            }
+        }
+        s_.sentries.clear();
+        sentryInternal_.clear();
+        updateSentryAggroStatus();
+        s_.waves.left = 0;
+    }
 }
 
 int Game::chooseVexTargetPlayer(std::size_t index) const {
@@ -547,6 +653,37 @@ void Game::applyVexShockwave(Vec3 pos, float radius, float damage, float kickStr
             applyToActivePlayer();
         }
     }
+    // Operation Fortress (M4/M5): VEX landing / Exo-Jump / shield-overload shockwaves also damage nearby structures & Sector Bases.
+    if (damage > 0.0f && radius > 0.1f && map_.waves && !pvpActive_) {
+        if (hasAnyActiveVexFortressPad(map_, s_.fortress)) {
+            const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+            for (std::size_t pid = 0; pid < padCount; ++pid) {
+                const FortressPadState& pad = s_.fortress.pads[pid];
+                if (!pad.active() || pad.hp <= 0.0f) continue;
+                const float d = length(vexPadAimPos(map_.pads[pid].pos, pad.kind) - pos);
+                if (d >= radius) continue;
+                const float frac = std::clamp(1.0f - d / radius, 0.25f, 1.0f);
+                damageFortressPad(static_cast<int>(pid), damage * frac * sf, false);
+            }
+        }
+        if (hasAnyActiveVexSectorBase(map_, s_.fortress)) {
+            const float baseDmgScale =
+                map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+            auto hitVexSplash = [&](int bid) {
+                if (!isFortressBaseActive(bid)) return;
+                const Vec3 aim = fortressBasePos(bid) + Vec3{0.0f, 1.25f, 0.0f};
+                const float d = length(aim - pos);
+                if (d >= radius) return;
+                const float frac = std::clamp(1.0f - d / radius, 0.25f, 1.0f);
+                damageSectorBase(bid, damage * frac * sf * baseDmgScale, false);
+            };
+            hitVexSplash(FORTRESS_MAIN_BASE_ID);
+            const std::size_t secCount = std::min<std::size_t>(map_.sectors.size(), FORTRESS_SECTOR_COUNT);
+            for (std::size_t sid = 0; !s_.fortress.baseDestroyed && sid < secCount; ++sid) {
+                hitVexSplash(static_cast<int>(sid));
+            }
+        }
+    }
 }
 
 bool Game::vexBodyCollides(Vec3 groundPos, float radius, float height, float minBlockHeight) const {
@@ -666,9 +803,9 @@ void Game::callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, i
         return idx;
     };
 
-    const bool isCoopScaled = coopActive_ && vexInternal_.coopPlayers >= 2;
+    const bool isCoopOrFortress = map_.fortress || (coopActive_ && vexInternal_.coopPlayers >= 2);
     const bool allowBodyguard =
-        withBodyguard && (!isCoopScaled || livingVexBodyguards() < vexBodyguardCap(vexInternal_.coopPlayers));
+        withBodyguard && (!isCoopOrFortress || livingVexBodyguards() < vexBodyguardCap(vexInternal_.coopPlayers));
     if (allowBodyguard) {
         std::array<EnemyType, 4> candidates{};
         int nCand = 0;
@@ -688,7 +825,8 @@ void Game::callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, i
             const float baseGuardHp = std::max(gz.maxHealth, 100.0f);
             const float moduleScale =
                 coopScale(values_->bossWave.coopShieldModuleFactorPerPlayer, vexInternal_.coopPlayers);
-            const float guardHp = std::max(baseGuardHp * cv.bodyguardHpFactor * moduleScale, 100.0f);
+            const float guardHpFactor = map_.fortress ? std::max(cv.bodyguardHpFactor, 1.0f) : cv.bodyguardHpFactor;
+            const float guardHp = std::max(baseGuardHp * guardHpFactor * moduleScale, 100.0f);
             gz.health = guardHp;
             gz.maxHealth = guardHp;
             gi.maxHealth = guardHp;
@@ -705,7 +843,7 @@ void Game::callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, i
     const int spawnCount = std::min(std::max(count, 0), freeLimit);
     for (int k = 0; k < spawnCount; ++k) {
         EnemyType t = EnemyType::Soldier;
-        if (isCoopScaled) {
+        if (isCoopOrFortress) {
             if (phase <= 1) {
                 static constexpr std::array<EnemyType, 4> P1_ELITE = {
                     EnemyType::Armored, EnemyType::Infiltrator, EnemyType::Rusher, EnemyType::Soldier};
@@ -813,8 +951,8 @@ void Game::triggerVexPhase2Transition(std::size_t index) {
     events_.back().value = 2;
     if (coopActive_) events_.back().player = -1;
 
-    // Co-op (2+ players): call a bodyguard on Phase 2 transition (even on Wave 10).
-    if (coopActive_ && vexInternal_.coopPlayers >= 2 && !vexInternal_.bodyguardP2Called) {
+    // Co-op (2+ players) or Operation Fortress: call a bodyguard on Phase 2 transition.
+    if ((map_.fortress || (coopActive_ && vexInternal_.coopPlayers >= 2)) && !vexInternal_.bodyguardP2Called) {
         vexInternal_.bodyguardP2Called = true;
         const Vec3 pos = g.figure.pos; // copy before vector reallocation in callVexReinforcements
         callVexReinforcements(pos, 0, true, 2);
@@ -847,6 +985,7 @@ void Game::triggerVexPhase3Transition(std::size_t index) {
     vexInternal_.rocketCd *= cdF;
     vexInternal_.overloadCd *= cdF;
     vexInternal_.blackoutCd *= cdF;
+    s_.vex.empBeamCd *= cdF;
     vexInternal_.attackWait = std::max(vexInternal_.attackWait, 4.5f);
     vexInternal_.napalmCd = (tOffense > 0.0f) ? (6.0f * coopCdFactor) : 6.0f;
     vexInternal_.jumpCd = (tOffense > 0.0f) ? (11.0f * coopCdFactor) : 11.0f;
@@ -879,6 +1018,47 @@ void Game::updateVexWorld() {
     const float rocketSpeed =
         (tOffense > 0.0f) ? (VEX_ROCKET_SPEED * (1.0f + bw.coopRocketSpeedMaxBonus * tOffense)) : VEX_ROCKET_SPEED;
 
+    // 0. Operation Fortress (M4/M5): apply VEX mortar bombardment splash damage to active Fortress pads & Sector Bases
+    //    on the tick immediately preceding moveMortar()'s detonation (each target enters (0, DT] once).
+    if (map_.waves && !pvpActive_ &&
+        (hasAnyActiveVexFortressPad(map_, s_.fortress) || hasAnyActiveVexSectorBase(map_, s_.fortress))) {
+        const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+        const std::size_t secCount = std::min<std::size_t>(map_.sectors.size(), FORTRESS_SECTOR_COUNT);
+        const float mortarDmg =
+            cv.mortarDamage * enemyDamageScalar(s_, *values_) * (tOffense > 0.0f ? coopDmgFactor : 1.0f);
+        for (const MortarTarget& mt : s_.mortarTargets) {
+            if (mt.owner >= 0 || mt.remaining <= 0.0f || mt.remaining > DT) continue;
+            const float splashRad = std::max(mt.radius > 0.0f ? mt.radius : cv.mortarRadius, 4.5f);
+            for (std::size_t pid = 0; pid < padCount; ++pid) {
+                const FortressPadState& pad = s_.fortress.pads[pid];
+                if (!pad.active() || pad.hp <= 0.0f) continue;
+                const Vec3 aim = vexPadAimPos(map_.pads[pid].pos, pad.kind);
+                const float d = length(aim - mt.pos);
+                if (d > splashRad) continue;
+                const float falloff =
+                    d <= 2.0f ? 1.0f : std::clamp(1.0f - (d - 2.0f) / std::max(splashRad - 2.0f, 0.5f), 0.30f, 1.0f);
+                damageFortressPad(static_cast<int>(pid), mortarDmg * falloff, false);
+            }
+            if (!s_.fortress.baseDestroyed) {
+                const float baseDmgScale =
+                    map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+                auto hitVexMortar = [&](int bid) {
+                    if (!isFortressBaseActive(bid)) return;
+                    const Vec3 aim = fortressBasePos(bid) + Vec3{0.0f, 1.25f, 0.0f};
+                    const float d = length(aim - mt.pos);
+                    if (d > splashRad) return;
+                    const float falloff =
+                        d <= 2.2f ? 1.0f : std::clamp(1.0f - (d - 2.2f) / std::max(splashRad - 2.2f, 0.5f), 0.30f, 1.0f);
+                    damageSectorBase(bid, mortarDmg * falloff * baseDmgScale, false);
+                };
+                hitVexMortar(FORTRESS_MAIN_BASE_ID);
+                for (std::size_t sid = 0; !s_.fortress.baseDestroyed && sid < secCount; ++sid) {
+                    hitVexMortar(static_cast<int>(sid));
+                }
+            }
+        }
+    }
+
     // 1. Update burning napalm carpet globally (solo & all co-op players).
     if (s_.vex.napalmActive && s_.vex.napalmRem > 0.0f) {
         s_.vex.napalmRem = std::max(s_.vex.napalmRem - DT, 0.0f);
@@ -902,6 +1082,35 @@ void Game::updateVexWorld() {
                 if (!isPlayerTargetable(p)) continue;
                 const PlayerContextScope ctx(*this, p);
                 burnActive();
+            }
+        }
+        if (map_.waves && !pvpActive_ && hasAnyActiveVexFortressPad(map_, s_.fortress)) {
+            const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+            for (std::size_t pid = 0; pid < padCount; ++pid) {
+                const FortressPadState& pad = s_.fortress.pads[pid];
+                if (!pad.active() || pad.hp <= 0.0f) continue;
+                const Vec3 padPos = map_.pads[pid].pos;
+                if (std::fabs(padPos.y - lineY) > 2.6f) continue;
+                if (distPointToSegmentFlat(padPos, s_.vex.napalmStart, s_.vex.napalmEnd) <= halfWidth + 1.2f) {
+                    damageFortressPad(static_cast<int>(pid), tickDamage, false);
+                }
+            }
+        }
+        if (map_.waves && !pvpActive_ && hasAnyActiveVexSectorBase(map_, s_.fortress)) {
+            const float baseDmgScale =
+                map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+            auto burnBase = [&](int bid) {
+                if (!isFortressBaseActive(bid)) return;
+                const Vec3 basePos = fortressBasePos(bid);
+                if (std::fabs(basePos.y - lineY) > 2.8f) return;
+                if (distPointToSegmentFlat(basePos, s_.vex.napalmStart, s_.vex.napalmEnd) <= halfWidth + 1.5f) {
+                    damageSectorBase(bid, tickDamage * baseDmgScale, false);
+                }
+            };
+            burnBase(FORTRESS_MAIN_BASE_ID);
+            const std::size_t secCount = std::min<std::size_t>(map_.sectors.size(), FORTRESS_SECTOR_COUNT);
+            for (std::size_t sid = 0; !s_.fortress.baseDestroyed && sid < secCount; ++sid) {
+                burnBase(static_cast<int>(sid));
             }
         }
         if (s_.vex.napalmRem <= 0.0f) {
@@ -949,7 +1158,8 @@ void Game::updateVexWorld() {
                 emit(EventKind::VexLanding, vexInternal_.landingGroundPos, 1.0f);
                 if (coopActive_) events_.back().player = -1;
                 vexInternal_.attackWait = std::max(vexInternal_.attackWait, 4.0f);
-                if (coopActive_ && vexInternal_.coopPlayers >= 2 && s_.vex.phase == 1 && !vexInternal_.bodyguardP1Called) {
+                if ((map_.fortress || (coopActive_ && vexInternal_.coopPlayers >= 2)) && s_.vex.phase == 1 &&
+                    !vexInternal_.bodyguardP1Called) {
                     vexInternal_.bodyguardP1DelayRem = bw.coopBodyguardPhase1Delay;
                 }
                 if (map_.waves) startCombat(idx, true);
@@ -992,7 +1202,7 @@ void Game::updateVexWorld() {
     // 5. Phase transitions (66% and 33% HP) and co-op Phase 1 delayed bodyguard (~4.5s after landing).
     // Important: callVexReinforcements() inside transitions may reallocate s_.soldiers / soldiers_,
     // so fetch g & intern from the vector again after transitions.
-    if (coopActive_ && vexInternal_.coopPlayers >= 2 && !vexInternal_.bodyguardP1Called &&
+    if ((map_.fortress || (coopActive_ && vexInternal_.coopPlayers >= 2)) && !vexInternal_.bodyguardP1Called &&
         vexInternal_.bodyguardP1DelayRem > 0.0f) {
         vexInternal_.bodyguardP1DelayRem = std::max(vexInternal_.bodyguardP1DelayRem - DT, 0.0f);
         if (vexInternal_.bodyguardP1DelayRem <= 0.0f) {
@@ -1026,6 +1236,9 @@ void Game::updateVexWorld() {
     vexInternal_.laserCd = std::max(vexInternal_.laserCd - DT, 0.0f);
     vexInternal_.mortarCd = std::max(vexInternal_.mortarCd - DT, 0.0f);
     vexInternal_.flareCd = std::max(vexInternal_.flareCd - DT, 0.0f);
+    if (s_.vex.attack != VexAttack::EmpBeam) {
+        s_.vex.empBeamCd = std::max(s_.vex.empBeamCd - DT, 0.0f);
+    }
     if (s_.vex.phase >= 2) {
         vexInternal_.rocketCd = std::max(vexInternal_.rocketCd - DT, 0.0f);
         if (!s_.vex.shieldActive) {
@@ -1048,7 +1261,7 @@ void Game::updateVexWorld() {
 
     // 8. Ongoing piercing warning laser (Phase 1+).
     const float vexScale = std::max(1.0f, g.figure.bulk);
-    if (s_.vex.warnLaserActive) {
+    if (s_.vex.warnLaserActive && s_.vex.attack != VexAttack::EmpBeam) {
         vexInternal_.laserChargeRem -= DT;
         s_.vex.warnLaserFrom = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
         const float laserTotalCharge = (tOffense > 0.0f) ? (cv.laserCharge * telegraphFactor) : cv.laserCharge;
@@ -1064,6 +1277,7 @@ void Game::updateVexWorld() {
         }
         if (blocked) {
             s_.vex.warnLaserActive = false;
+            if (s_.vex.attack == VexAttack::Laser) s_.vex.attack = VexAttack::None;
             vexInternal_.laserChargeRem = 0.0f;
             vexInternal_.laserCd = cv.laserCooldown * cdFactor * 0.5f;
         } else if (vexInternal_.laserChargeRem <= 0.0f) {
@@ -1095,12 +1309,113 @@ void Game::updateVexWorld() {
                     checkLaserHit();
                 }
             }
+            if (map_.waves && !pvpActive_ && hasAnyActiveVexFortressPad(map_, s_.fortress)) {
+                const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+                for (std::size_t pid = 0; pid < padCount; ++pid) {
+                    const FortressPadState& pad = s_.fortress.pads[pid];
+                    if (!pad.active() || pad.hp <= 0.0f) continue;
+                    const Vec3 m = vexPadAimPos(map_.pads[pid].pos, pad.kind);
+                    const float along = std::clamp(dot(m - from, dir), 0.0f, beamLen);
+                    const Vec3 point = from + dir * along;
+                    if (length(m - point) <= 1.25f) {
+                        damageFortressPad(static_cast<int>(pid), laserDmg, false);
+                    }
+                }
+            }
+            if (map_.waves && !pvpActive_ && hasAnyActiveVexSectorBase(map_, s_.fortress)) {
+                const float baseDmgScale =
+                    map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+                auto laserBase = [&](int bid) {
+                    if (!isFortressBaseActive(bid)) return;
+                    const Vec3 m = fortressBasePos(bid) + Vec3{0.0f, 1.25f, 0.0f};
+                    const float along = std::clamp(dot(m - from, dir), 0.0f, beamLen);
+                    const Vec3 point = from + dir * along;
+                    if (length(m - point) <= 1.65f) {
+                        damageSectorBase(bid, laserDmg * baseDmgScale, false);
+                    }
+                };
+                laserBase(FORTRESS_MAIN_BASE_ID);
+                const std::size_t secCount = std::min<std::size_t>(map_.sectors.size(), FORTRESS_SECTOR_COUNT);
+                for (std::size_t sid = 0; !s_.fortress.baseDestroyed && sid < secCount; ++sid) {
+                    laserBase(static_cast<int>(sid));
+                }
+            }
             s_.tracers.push_back({from, end, 0.0f, false});
             emit(EventKind::EnemySniper, from, 1.0f);
             if (coopActive_) events_.back().player = -1;
             s_.vex.warnLaserActive = false;
+            if (s_.vex.attack == VexAttack::Laser) s_.vex.attack = VexAttack::None;
             vexInternal_.laserChargeRem = 0.0f;
             vexInternal_.laserCd = cv.laserCooldown * cdFactor;
+            vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
+        }
+    }
+
+    // 8b. Operation Fortress: ongoing anti-turret EMP Beam (Phase 1: charge telegraph -> Phase 2: 8.0 s EMP beam).
+    if (s_.vex.attack == VexAttack::EmpBeam) {
+        s_.vex.empBeamPhaseRem -= DT;
+        s_.vex.warnLaserActive = true;
+        s_.vex.warnLaserFrom = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
+
+        const int padId = static_cast<int>(s_.vex.empBeamPadId);
+        const PadDef* targetPadDef = findFortressPadDef(padId);
+        const bool padValid = targetPadDef != nullptr && padId >= 0 && padId < FORTRESS_PAD_COUNT &&
+                              s_.fortress.pads[static_cast<std::size_t>(padId)].active() &&
+                              s_.fortress.pads[static_cast<std::size_t>(padId)].hp > 0.0f;
+        if (padValid) {
+            s_.vex.warnLaserTo = targetPadDef->pos + Vec3{0.0f, 1.4f, 0.0f};
+        }
+
+        if (blocked || (!s_.vex.empBeamFiring && !padValid)) {
+            s_.vex.attack = VexAttack::None;
+            s_.vex.empBeamFiring = false;
+            s_.vex.empBeamApplied = false;
+            s_.vex.empBeamPadId = -1;
+            s_.vex.empBeamPhaseRem = 0.0f;
+            s_.vex.warnLaserActive = false;
+            s_.vex.empBeamCd = VEX_EMP_BEAM_COOLDOWN * cdFactor * 0.5f;
+        } else if (!s_.vex.empBeamFiring) {
+            if (s_.vex.empBeamPhaseRem <= 0.0f) {
+                s_.vex.empBeamFiring = true;
+                s_.vex.empBeamPhaseRem = VEX_EMP_BEAM_FIRE;
+                s_.vex.empBeamApplied = false;
+
+                const Vec3 from = s_.vex.warnLaserFrom;
+                const Vec3 to = s_.vex.warnLaserTo;
+                emit(EventKind::VexLaserWarn, from, 1.0f);
+                events_.back().value = 2; // EMP beam discharge audio/VFX subtype
+                events_.back().direction = length(to - from) > 1.0e-4f
+                                               ? normalized(to - from)
+                                               : Vec3{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
+                if (coopActive_) events_.back().player = -1;
+
+                const float dmgScale = (tOffense > 0.0f) ? (coopDmgFactor * sf) : sf;
+                if (padValid) {
+                    empDisableFortressPad(padId, VEX_EMP_BEAM_LOCKOUT);
+                    damageFortressPad(padId, VEX_EMP_BEAM_PRIMARY_DMG * dmgScale, false);
+                }
+                const Vec3 impactPos = s_.vex.warnLaserTo;
+                for (const PadDef& pd : map_.pads) {
+                    const int otherId = static_cast<int>(pd.padId);
+                    if (otherId == padId || otherId < 0 || otherId >= FORTRESS_PAD_COUNT) continue;
+                    const FortressPadState& other = s_.fortress.pads[static_cast<std::size_t>(otherId)];
+                    if (!other.active() || other.hp <= 0.0f) continue;
+                    if (structurePadType(other.kind) == PadType::Choke) continue;
+                    if (horizontalDistance(pd.pos, impactPos) <= VEX_EMP_BEAM_SPLASH_RADIUS) {
+                        empDisableFortressPad(otherId, VEX_EMP_BEAM_LOCKOUT);
+                        damageFortressPad(otherId, VEX_EMP_BEAM_SPLASH_DMG * dmgScale, false);
+                    }
+                }
+                s_.vex.empBeamApplied = true;
+            }
+        } else if (s_.vex.empBeamPhaseRem <= 0.0f) {
+            s_.vex.attack = VexAttack::None;
+            s_.vex.empBeamFiring = false;
+            s_.vex.empBeamApplied = false;
+            s_.vex.empBeamPadId = -1;
+            s_.vex.empBeamPhaseRem = 0.0f;
+            s_.vex.warnLaserActive = false;
+            s_.vex.empBeamCd = VEX_EMP_BEAM_COOLDOWN * cdFactor;
             vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         }
     }
@@ -1110,6 +1425,7 @@ void Game::updateVexWorld() {
         vexInternal_.rocketChargeRem -= DT;
         if ((s_.vex.moduleMask & 0x01u) == 0u || blocked) {
             s_.vex.rocketLaserActive = false;
+            if (s_.vex.attack == VexAttack::Rockets) s_.vex.attack = VexAttack::None;
             vexInternal_.rocketChargeRem = 0.0f;
         } else if (vexInternal_.rocketChargeRem <= 0.0f) {
             const VexModuleGeometry rl = computeVexRocketPod(g.figure);
@@ -1137,6 +1453,7 @@ void Game::updateVexWorld() {
             emit(EventKind::RocketLaunch, start, 1.0f);
             if (coopActive_) events_.back().player = -1;
             s_.vex.rocketLaserActive = false;
+            if (s_.vex.attack == VexAttack::Rockets) s_.vex.attack = VexAttack::None;
             vexInternal_.rocketChargeRem = 0.0f;
             vexInternal_.rocketCd = cv.rocketCooldown * cdFactor;
             vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
@@ -1144,7 +1461,7 @@ void Game::updateVexWorld() {
     }
 
     if (blocked || !hasLivingPlayer || intern.ai != Ai::Combat || vexInternal_.attackWait > 0.0f ||
-        s_.vex.warnLaserActive || s_.vex.rocketLaserActive) {
+        s_.vex.warnLaserActive || s_.vex.rocketLaserActive || s_.vex.attack == VexAttack::EmpBeam) {
         return;
     }
 
@@ -1239,14 +1556,76 @@ void Game::updateVexWorld() {
         return;
     }
 
+    // Operation Fortress: EMP Beam anti-turret attack (Phase 1+, prioritizes Heavy / high-tier / firing turrets).
+    // Skipped cleanly when no active non-EMP'd turrets exist within 65 m (zero regression to standard boss fights).
+    if (s_.vex.empBeamCd <= 0.0f && map_.waves && !pvpActive_ && !map_.pads.empty()) {
+        int bestEmpPad = -1;
+        float bestEmpScore = -1.0e9f;
+        Vec3 bestEmpAim{};
+        const Vec3 emitterPos = g.figure.pos + Vec3{0.0f, 1.42f * vexScale, 0.0f};
+        for (const PadDef& pd : map_.pads) {
+            const int pid = static_cast<int>(pd.padId);
+            if (pid < 0 || pid >= FORTRESS_PAD_COUNT) continue;
+            const FortressPadState& pad = s_.fortress.pads[static_cast<std::size_t>(pid)];
+            if (!pad.active() || pad.hp <= 0.0f) continue;
+            const PadType pt = structurePadType(pad.kind);
+            if (pt == PadType::Choke) continue;
+            if ((pad.fxBits & PAD_FX_EMP) != 0u) continue;
+            const float padDist = length(pd.pos - g.figure.pos);
+            if (padDist > VEX_EMP_BEAM_RANGE) continue;
+
+            const Vec3 aimPos = pd.pos + Vec3{0.0f, 1.4f, 0.0f};
+            float score = 0.0f;
+            if (pt == PadType::Heavy) score += 1000.0f;
+            score += static_cast<float>(pad.tier) * 120.0f;
+            if ((pad.fxBits & PAD_FX_FIRE) != 0u ||
+                padInternal_[static_cast<std::size_t>(pid)].recentlyFiredRem > 0.0f) {
+                score += 260.0f;
+            }
+            if (pad.kind == StructureKind::RepairSupportHub) score += 80.0f;
+            if (lineOfSightClear(emitterPos, aimPos)) score += 350.0f;
+            score -= padDist * 2.5f;
+
+            if (bestEmpPad < 0 || score > bestEmpScore ||
+                (score == bestEmpScore && pid < bestEmpPad)) {
+                bestEmpPad = pid;
+                bestEmpScore = score;
+                bestEmpAim = aimPos;
+            }
+        }
+        if (bestEmpPad >= 0) {
+            s_.vex.attack = VexAttack::EmpBeam;
+            s_.vex.empBeamFiring = false;
+            s_.vex.empBeamApplied = false;
+            s_.vex.empBeamPadId = static_cast<std::int8_t>(bestEmpPad);
+            s_.vex.empBeamPhaseRem =
+                (tOffense > 0.0f) ? (VEX_EMP_BEAM_CHARGE * telegraphFactor) : VEX_EMP_BEAM_CHARGE;
+            s_.vex.warnLaserActive = true;
+            s_.vex.warnLaserFrom = emitterPos;
+            s_.vex.warnLaserTo = bestEmpAim;
+            if (intern.agent >= 0) navForSoldier(idx).stopAgent(intern.agent);
+            emit(EventKind::VexLaserWarn, emitterPos, 1.0f);
+            events_.back().value = 1; // EMP beam charge telegraph audio/VFX subtype
+            events_.back().direction = length(bestEmpAim - emitterPos) > 1.0e-4f
+                                           ? normalized(bestEmpAim - emitterPos)
+                                           : Vec3{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
+            if (coopActive_) events_.back().player = -1;
+            return;
+        }
+    }
+
+    const int vexTurretPad =
+        (map_.waves && !pvpActive_ && !map_.pads.empty()) ? findNearestStructurePad(g.figure.pos, 60.0f, true) : -1;
+
     if (s_.vex.phase >= 2 && (s_.vex.moduleMask & 0x01u) != 0u && vexInternal_.rocketCd <= 0.0f &&
-        !s_.vex.rocketLaserActive && !s_.vex.warnLaserActive && dist <= cv.laserRange) {
+        !s_.vex.rocketLaserActive && !s_.vex.warnLaserActive && (dist <= cv.laserRange || vexTurretPad >= 0)) {
         const Vec3 dir = length(horizontal(targetPos - g.figure.pos)) > 0.1f
                              ? normalized(horizontal(targetPos - g.figure.pos))
                              : Vec3{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
         const Vec3 side{-dir.z, 0.0f, dir.x};
         const std::array<float, 3> offsets = {0.0f, -2.5f, 2.5f};
         std::array<Vec3, 3> rawTargets{};
+        std::array<bool, 3> isPadTarget{false, false, false};
         for (std::size_t r = 0; r < 3; ++r) rawTargets[r] = targetPos + side * offsets[r];
         // Co-op: center rocket stays on primary target, the other two target up to 2 additional
         // players in range (nearest first). If teammates are absent, fan stays +-2.5m around primary.
@@ -1278,13 +1657,48 @@ void Game::updateVexWorld() {
                     slots_[static_cast<std::size_t>(others[static_cast<std::size_t>(k)])].player.pos;
             }
         }
+        // Operation Fortress (M4): aim rocket salvo rockets directly at active turret nests within 60 m!
+        if (vexTurretPad >= 0 && static_cast<std::size_t>(vexTurretPad) < map_.pads.size() &&
+            s_.fortress.pads[static_cast<std::size_t>(vexTurretPad)].active()) {
+            const Vec3 p0 = map_.pads[static_cast<std::size_t>(vexTurretPad)].pos;
+            const Vec3 aim0 = vexPadAimPos(p0, s_.fortress.pads[static_cast<std::size_t>(vexTurretPad)].kind);
+            rawTargets[1] = aim0;
+            isPadTarget[1] = true;
+            if (!intern.sees || dist > cv.laserRange) {
+                rawTargets[0] = aim0;
+                isPadTarget[0] = true;
+            }
+            // Optionally aim rocket #2 at a second active turret pad within 60 m.
+            int secondPad = -1;
+            float secondBest = 60.0f;
+            const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+            for (std::size_t pid = 0; pid < padCount; ++pid) {
+                if (static_cast<int>(pid) == vexTurretPad) continue;
+                const FortressPadState& pad = s_.fortress.pads[pid];
+                if (!pad.active() || pad.hp <= 0.0f || structurePadType(pad.kind) == PadType::Choke) continue;
+                const float d = length(map_.pads[pid].pos - g.figure.pos);
+                if (d < secondBest) {
+                    secondBest = d;
+                    secondPad = static_cast<int>(pid);
+                }
+            }
+            if (secondPad >= 0) {
+                rawTargets[2] =
+                    vexPadAimPos(map_.pads[static_cast<std::size_t>(secondPad)].pos,
+                                 s_.fortress.pads[static_cast<std::size_t>(secondPad)].kind);
+                isPadTarget[2] = true;
+            }
+        }
         for (int r = 0; r < 3; ++r) {
             Vec3 tp = rawTargets[static_cast<std::size_t>(r)];
-            const RayHit ground = physics_.raycast(tp + Vec3{0.0f, 6.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 12.0f);
-            if (ground.hit) tp.y = ground.pos.y + 0.35f;
+            if (!isPadTarget[static_cast<std::size_t>(r)]) {
+                const RayHit ground = physics_.raycast(tp + Vec3{0.0f, 6.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 12.0f);
+                if (ground.hit) tp.y = ground.pos.y + 0.35f;
+            }
             s_.vex.rocketTargets[static_cast<std::size_t>(r)] = tp;
         }
         s_.vex.rocketLaserActive = true;
+        s_.vex.attack = VexAttack::Rockets;
         vexInternal_.rocketChargeRem = (tOffense > 0.0f) ? (cv.rocketCharge * telegraphFactor) : cv.rocketCharge;
         vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
         emit(EventKind::VexRocketSalvo, computeVexRocketPod(g.figure).center, 1.0f);
@@ -1312,6 +1726,7 @@ void Game::updateVexWorld() {
         }
         if (laserReady) {
             s_.vex.warnLaserActive = true;
+            s_.vex.attack = VexAttack::Laser;
             vexInternal_.laserChargeRem = (tOffense > 0.0f) ? (cv.laserCharge * telegraphFactor) : cv.laserCharge;
             vexInternal_.attackWait = vexGlobalPause(s_.vex.phase, tOffense, bw.coopGlobalPauseMaxReduction);
             if (coopActive_ && tOffense > 0.0f && laserSlot >= 0) {
@@ -1341,21 +1756,65 @@ void Game::updateVexWorld() {
         const int circleCount = std::clamp(std::max(baseCircles, nLiv), 1, VEX_MAX_CIRCLES_PER_SALVO);
         const int startPlayer = nLiv > 0 ? vexInternal_.mortarOffset % nLiv : 0;
         const float mortarWarn = (tOffense > 0.0f) ? (cv.mortarWarning * telegraphFactor) : cv.mortarWarning;
+        // Operation Fortress (M4): collect up to 2 active turret pads within 60 m for bombardment salvos.
+        std::array<int, 2> bombardPads{-1, -1};
+        int nBombardPads = 0;
+        if (vexTurretPad >= 0 && static_cast<std::size_t>(vexTurretPad) < map_.pads.size() &&
+            s_.fortress.pads[static_cast<std::size_t>(vexTurretPad)].active()) {
+            bombardPads[nBombardPads++] = vexTurretPad;
+            int secondPad = -1;
+            float secondBest = 60.0f;
+            const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+            for (std::size_t pid = 0; pid < padCount; ++pid) {
+                if (static_cast<int>(pid) == vexTurretPad) continue;
+                const FortressPadState& pad = s_.fortress.pads[pid];
+                if (!pad.active() || pad.hp <= 0.0f || structurePadType(pad.kind) == PadType::Choke) continue;
+                const float d = length(map_.pads[pid].pos - g.figure.pos);
+                if (d < secondBest) {
+                    secondBest = d;
+                    secondPad = static_cast<int>(pid);
+                }
+            }
+            if (secondPad >= 0) bombardPads[nBombardPads++] = secondPad;
+        }
+
         Vec3 firstPos = targetPos;
         bool placed = false;
         for (int m = 0; m < circleCount && s_.mortarTargets.size() < VEX_MAX_MORTAR_TARGETS; ++m) {
             Vec3 focus = targetPos;
             bool direct = (m == 0);
-            if (nLiv > 0) {
+            bool targetingPad = false;
+            if (nBombardPads > 0) {
+                if (m == circleCount - 1) {
+                    focus = map_.pads[static_cast<std::size_t>(bombardPads[0])].pos;
+                    direct = true;
+                    targetingPad = true;
+                } else if (nBombardPads >= 2 && circleCount >= 3 && m == circleCount - 2) {
+                    focus = map_.pads[static_cast<std::size_t>(bombardPads[1])].pos;
+                    direct = true;
+                    targetingPad = true;
+                } else if (!intern.sees && m == 0) {
+                    focus = map_.pads[static_cast<std::size_t>(bombardPads[0])].pos;
+                    direct = true;
+                    targetingPad = true;
+                }
+            }
+            if (!targetingPad && nLiv > 0) {
                 const int slot = living[static_cast<std::size_t>((startPlayer + m) % nLiv)];
                 focus = slots_[static_cast<std::size_t>(slot)].player.pos;
                 direct = m < nLiv; // first circle per player lands right on them
             }
             const float ang = rng_.range(0.0f, 2.0f * PI);
-            const float rad = direct ? rng_.range(0.0f, 1.2f) : rng_.range(1.5f, 4.2f);
+            const float rad = targetingPad ? rng_.range(0.0f, 0.55f)
+                                           : (direct ? rng_.range(0.0f, 1.2f) : rng_.range(1.5f, 4.2f));
             Vec3 point{focus.x + std::cos(ang) * rad, focus.y, focus.z + std::sin(ang) * rad};
-            const RayHit ground = physics_.raycast(point + Vec3{0.0f, 32.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 64.0f);
-            if (ground.hit) point.y = ground.pos.y;
+            if (targetingPad) {
+                const RayHit ground = physics_.raycast(point + Vec3{0.0f, 2.5f, 0.0f}, {0.0f, -1.0f, 0.0f}, 5.0f);
+                if (ground.hit) point.y = ground.pos.y;
+            } else {
+                const RayHit ground = physics_.raycast(point + Vec3{0.0f, 32.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 64.0f);
+                if (ground.hit) point.y = ground.pos.y;
+            }
             MortarTarget mt;
             mt.pos = point;
             mt.remaining = mortarWarn + static_cast<float>(m) * 0.2f;
@@ -1407,7 +1866,7 @@ void Game::thinkVex(std::size_t index) {
     const bool isActiveVex = s_.vex.active && s_.vex.soldierIndex == static_cast<int>(index);
     Navigation& vNav = navForSoldier(index);
 
-    if (isActiveVex && (s_.vex.landingActive || s_.vex.jumpActive)) {
+    if (isActiveVex && (s_.vex.landingActive || s_.vex.jumpActive || s_.vex.attack == VexAttack::EmpBeam)) {
         if (intern.agent >= 0) vNav.stopAgent(intern.agent);
         intern.aiTimer = 0.1f;
         return;
@@ -1455,15 +1914,28 @@ void Game::moveVex(std::size_t index) {
         return;
     }
 
+    // Operation Fortress (M4): VEX stomps/crushes any Steel Barricade blocking his path.
+    if (map_.waves && !pvpActive_ && hasAnyActiveVexFortressPad(map_, s_.fortress)) {
+        const Vec3 moveDir = length(horizontal(intern.vel)) > 0.25f
+                                 ? normalized(horizontal(intern.vel))
+                                 : Vec3{std::sin(f.yaw), 0.0f, std::cos(f.yaw)};
+        const int blockPad = findBlockingBarricadePad(f.pos, moveDir, 4.0f);
+        if (blockPad >= 0) {
+            const float sf = enemyDamageScalar(s_, *values_);
+            damageFortressPad(blockPad, 180.0f * DT * sf, false);
+        }
+    }
+
     f.aim = approach(f.aim, 1.0f, 5.0f * DT);
-    const Vec3 targetPos = intern.sees ? s_.player.pos : intern.lastPos;
+    const bool empBeamActive = isActiveVex && s_.vex.attack == VexAttack::EmpBeam;
+    const Vec3 targetPos = empBeamActive ? s_.vex.warnLaserTo : (intern.sees ? s_.player.pos : intern.lastPos);
     const float tOffense = isActiveVex ? vexCoopOffenseFactor() : 0.0f;
     const BossWaveValues& bw = values_->bossWave;
     const float turnSpeed =
         (tOffense > 0.0f) ? (cv.turnSpeed * (1.0f + bw.coopTurnSpeedMaxBonus * tOffense)) : cv.turnSpeed;
-    turnEnemyToward(index, targetPos, turnSpeed);
+    turnEnemyToward(index, targetPos, empBeamActive ? (turnSpeed * 1.6f) : turnSpeed);
 
-    if (isActiveVex && s_.vex.warnLaserActive) return;
+    if (isActiveVex && (s_.vex.warnLaserActive || empBeamActive)) return;
     if (!intern.sees || s_.player.dead || s_.player.downed || s_.player.bledOut) return;
 
     const float pauseFactor = (isActiveVex && s_.vex.phase >= 3) ? cv.overdriveCooldownFactor : 1.0f;

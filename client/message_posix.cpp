@@ -139,6 +139,16 @@ void clearAlwaysOnTop(void* window) {
     (void)window;
 }
 
+void waitForDwmVblank() {}
+
+void sleepPreciseMicroseconds(long long usec) {
+    if (usec <= 0) return;
+    struct timespec ts{};
+    ts.tv_sec = static_cast<time_t>(usec / 1000000LL);
+    ts.tv_nsec = static_cast<long>((usec % 1000000LL) * 1000LL);
+    nanosleep(&ts, nullptr);
+}
+
 void reportError(const std::string& text) {
     std::fprintf(stderr, "ERROR: %s\n", text.c_str());
     std::fflush(stderr);

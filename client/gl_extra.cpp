@@ -130,7 +130,7 @@ void markAndLimitGpuFrame(GpuFrameFence& fence) {
         fence.fences[fence.slot] = nullptr;
     }
     fence.fences[fence.slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    fence.slot = (fence.slot + 1) % 3;
+    fence.slot = (fence.slot + 1) % 2;
     if (fence.fences[fence.slot]) {
         GLsync old = static_cast<GLsync>(fence.fences[fence.slot]);
         // Wait at most 100 ms so a hung driver can never cause a permanent deadlock.
@@ -138,6 +138,10 @@ void markAndLimitGpuFrame(GpuFrameFence& fence) {
         glDeleteSync(old);
         fence.fences[fence.slot] = nullptr;
     }
+}
+
+void flushGpuCommands() {
+    if (glFlush) glFlush();
 }
 
 void destroyGpuFrameFence(GpuFrameFence& fence) {

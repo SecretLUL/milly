@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "fortress_railgun". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" d="M2.8 6.0 H8.6 A1.0 1.0 0 0 1 9.6 7.0 V14.6 A1.0 1.0 0 0 1 8.6 15.6 H2.8 A0.8 0.8 0 0 1 2.0 14.8 V6.8 A0.8 0.8 0 0 1 2.8 6.0 Z"/>
+<path fill="#ffffff" d="M4.6 16.2 H10.2 L12.4 21.2 H2.4 Z"/>
+<path fill="#ffffff" d="M10.4 6.2 H20.8 L19.8 8.6 H10.4 Z"/>
+<path fill="#ffffff" d="M10.4 12.8 H19.8 L20.8 15.2 H10.4 Z"/>
+<polygon fill="#ffffff" points="11.0,9.8 19.2,9.8 21.8,10.7 19.2,11.6 11.0,11.6"/>
+</svg>

@@ -1,12 +1,13 @@
-// View 1 of the Workbench: Loadout Main Menu (always the start page of the Workbench).
-// Bento dashboard over the darkened 3D workshop:
-//   Header:   WORKBENCH · LOADOUT, Level/XP (or Sandbox), 5 Loadout Presets, Shooting Range, BACK [ESC]
-//   Column 1: Weapons (Primary, Secondary, Special with Gunsmith badge/hint)
-//   Column 2: Equipment (Lethal [G], Tactical [Q], Field Equipment [C])
-//   Column 3: Perks (3 slots: Tempo, Equipment, Survival with direct 1-line effect & click-switch)
-//   Bottom:   Killstreaks (3 real loadout slots with their actual key, default [5]/[6]/[7], expandable via pool picker)
+// View 1 of the Workbench: Loadout (always the start page of the Workbench).
+// Shows the current choice of every slot; options appear only after a click, in one shared picker.
+//   Header:  title, level/XP (or Sandbox), loadout presets
+//   Left:    weapons (click = MODIFY, small button = SWAP)
+//   Right:   equipment and perks (3 slots each), killstreaks below
+//   Footer:  BACK on the left, Shooting Range etc. on the right
 #include "client/workbench_internal.h"
+#include "client/menu_kit.h"
 #include "client/scene_frame.h"
+#include "client/menu_nav.h"
 #include "core/game.h"
 
 #include <imgui.h>
@@ -15,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,38 +24,17 @@ namespace milly::workbench {
 
 namespace {
 
-// Baseline 2026-11-29: Display data for all 8 killstreaks comes from killstreakInfo (core/values.cpp).
-struct KsDisplay {
-    const char* symbol = "";
-    const char* title = "";
-    const char* info = "";
-};
-
-KsDisplay ksDisplay(int ksId) {
-    const KillstreakInfo ki = killstreakInfo(static_cast<KillstreakKind>(std::clamp(ksId, 0, KILLSTREAK_COUNT - 1)));
-    return {ki.icon, T(ki.nameKey, ki.nameDefault), T(ki.descKey, ki.descDefault)};
-}
-
 int readKillstreakSlot(const Loadout& loadout, int slot) {
     const int p = std::clamp(slot, 0, KILLSTREAK_SLOTS - 1);
-    return std::clamp(static_cast<int>(loadout.killstreaks[static_cast<std::size_t>(p)]), 0, KILLSTREAK_COUNT - 1);
-}
-
-// The key that actually triggers this killstreak slot in-game, e.g. "[5]" (bugfix 2026-11-29: previously
-// hardcoded [4]/[5]/[6], even though [4] has equipped the knife since v10 and slots default to 5/6/7).
-std::string killstreakKey(const WorkbenchData& data, int slot) {
-    static constexpr std::array<KeyAction, KILLSTREAK_SLOTS> ACTIONS = {KeyAction::Killstreak1, KeyAction::Killstreak2,
-                                                                       KeyAction::Killstreak3};
-    const KeyAction a = ACTIONS[static_cast<std::size_t>(std::clamp(slot, 0, KILLSTREAK_SLOTS - 1))];
-    const int code = data.keys ? (*data.keys)[static_cast<std::size_t>(a)] : defaultKey(a);
-    const std::string shortStr = keyShortName(code);
-    return "[" + (shortStr.empty() ? std::string("?") : shortStr) + "]";
+    const KillstreakKind k = loadout.killstreaks[static_cast<std::size_t>(p)];
+    return isSelectableKillstreak(k) ? static_cast<int>(k)
+                                     : static_cast<int>(DEFAULT_KILLSTREAKS[static_cast<std::size_t>(p)]);
 }
 
 void writeKillstreakSlot(Loadout& loadout, int slot, int value) {
     const int p = std::clamp(slot, 0, KILLSTREAK_SLOTS - 1);
-    const int w = std::clamp(value, 0, KILLSTREAK_COUNT - 1);
-    setKillstreakSlot(loadout, p, static_cast<KillstreakKind>(w));
+    const KillstreakKind k = static_cast<KillstreakKind>(std::clamp(value, 0, KILLSTREAK_COUNT - 1));
+    if (isSelectableKillstreak(k)) setKillstreakSlot(loadout, p, k);
 }
 
 // Short summary of the attached functional parts of a weapon (e.g. "Holo · Suppressor · 45-Round").
@@ -77,207 +58,540 @@ std::string shortPartsList(const Values& values, const Build& build, WeaponClass
     return out;
 }
 
-// Draws a clean switch icon (two opposing arrows) for the perk cards as in the mockup.
-void drawSwitchArrows(ImDrawList* dl, ImVec2 center, float size, ImU32 color) {
-    const float hw = 0.45f * size;
-    const float dy = 0.24f * size;
-    const float sp = 0.22f * size;
-    const float thickness = std::max(1.3f, size * 0.10f);
-    // Top arrow pointing right
-    const float y1 = center.y - dy;
-    dl->AddLine(ImVec2(center.x - hw, y1), ImVec2(center.x + hw, y1), color, thickness);
-    dl->AddLine(ImVec2(center.x + hw - sp, y1 - sp), ImVec2(center.x + hw, y1), color, thickness);
-    dl->AddLine(ImVec2(center.x + hw - sp, y1 + sp), ImVec2(center.x + hw, y1), color, thickness);
-    // Bottom arrow pointing left
-    const float y2 = center.y + dy;
-    dl->AddLine(ImVec2(center.x - hw, y2), ImVec2(center.x + hw, y2), color, thickness);
-    dl->AddLine(ImVec2(center.x - hw + sp, y2 - sp), ImVec2(center.x - hw, y2), color, thickness);
-    dl->AddLine(ImVec2(center.x - hw + sp, y2 + sp), ImVec2(center.x - hw, y2), color, thickness);
+// Returns true for the 5 v4.0 PvE-only perks that are disabled in 1v1 PvP.
+bool isPveOnlyPerk(const std::string& id) {
+    return id == "vampire" || id == "war_profiteer" || id == "pack_master" ||
+           id == "field_engineer" || id == "hardline";
 }
 
-// Draws a single weapon card in Column 1 (Primary / Secondary / Special).
-void drawWeaponCard(WorkbenchContext& ctx, ImVec2 pos, ImVec2 sz, int slot, const char* slotTitle,
-                    WeaponClass weapon, bool gunsmithBadge, bool lockedByPerk) {
+// --- Gear slots: equipment, perks and killstreaks share one card and one picker ----------------------------
+
+// One selectable item in the picker.
+struct GearOption {
+    std::string coord;  // name of the test click region
+    std::string icon;
+    std::string name;
+    std::string info;   // what it does (also shown on the slot card)
+    std::string detail; // extra line in the picker only (cooldown, kills)
+    bool unlocked = true;
+    bool active = false;
+    bool pveOnly = false;
+    int unlockLevel = 0;
+    std::string newKey; // "NEW" badge key (empty = never)
+    std::function<void()> select;
+};
+
+struct GearSlot {
+    int id = 0; // GEAR_EQUIPMENT / GEAR_PERK / GEAR_KILLSTREAK + index
+    std::string coord;
+    std::string label; // e.g. "LETHAL"
+    std::string key;   // e.g. "[G]"
+    std::string empty; // text while nothing is chosen
+    bool locked = false;
+    std::string lockText;
+    std::vector<GearOption> options;
+
+    const GearOption* current() const {
+        for (const GearOption& o : options) {
+            if (o.active) return &o;
+        }
+        return nullptr;
+    }
+};
+
+std::string keyLabel(const WorkbenchData& data, KeyAction action) {
+    const int code = data.keys ? (*data.keys)[static_cast<std::size_t>(action)] : defaultKey(action);
+    const std::string name = keyShortName(code);
+    return "[" + (name.empty() ? std::string("?") : name) + "]";
+}
+
+GearSlot lethalSlot(WorkbenchContext& ctx) {
+    struct Entry {
+        LethalKind kind;
+        const char *id, *icon, *nameKey, *nameDef, *infoKey, *infoDef;
+    };
+    static const Entry ENTRIES[LETHAL_COUNT] = {
+        {LethalKind::Frag, "splinter", "grenade_frag", "equipment.frag_grenade", "Frag Grenade",
+         "equipment.classic_frag_grenade_with_a", "Classic frag grenade with a strong blast radius."},
+        {LethalKind::Molotov, "molotov", "grenade_molotov", "equipment.molotov_cocktail", "Molotov Cocktail",
+         "equipment.ignites_a_blazing_fire_zone", "Ignites a blazing fire zone on impact for area damage."},
+        {LethalKind::C4, "c4", "grenade_c4", "equipment.c4_explosive_charge", "C4 Explosive Charge",
+         "equipment.sticks_to_walls_and_floors", "Sticks to walls and floors - detonates manually on button press."},
+        {LethalKind::Claymore, "claymore", "grenade_claymore", "equipment.claymore_mine", "Claymore Mine",
+         "equipment.directional_mine_with_laser_trigger", "Directional mine with laser trigger for flank protection."},
+        {LethalKind::ThrowingKnife, "throwing_knife", "grenade_throwing_knife", "equipment.throwing_knife_long", "Throwing Knife",
+         "equipment.throwing_knife_desc", "Fast, silent lethal blade. 1-hit kills regular enemies and can be retrieved after impact."},
+    };
+    const bool pvp = ctx.data.pvpMode;
+    const LethalKind active = pvp && !Game::isPvpAllowedLethal(ctx.loadout.lethal) ? LethalKind::Frag : ctx.loadout.lethal;
+    GearSlot slot;
+    slot.id = GEAR_EQUIPMENT;
+    slot.coord = "slot_lethal";
+    slot.label = T("workbench.lethal", "LETHAL");
+    slot.key = keyLabel(ctx.data, KeyAction::Grenade);
+    for (const Entry& e : ENTRIES) {
+        if (pvp && !Game::isPvpAllowedLethal(e.kind)) continue;
+        GearOption o;
+        o.coord = std::string("toedlich_") + e.id;
+        o.icon = e.icon;
+        o.name = T(e.nameKey, e.nameDef);
+        o.info = T(e.infoKey, e.infoDef);
+        o.unlocked = !ctx.progress || isLethalUnlocked(ctx.values, *ctx.progress, e.kind);
+        o.unlockLevel = ctx.values.progress.lethalUnlockLevel[static_cast<std::size_t>(e.kind)];
+        o.active = active == e.kind;
+        o.select = [&ctx, kind = e.kind] { ctx.loadout.lethal = kind; };
+        slot.options.push_back(std::move(o));
+    }
+    return slot;
+}
+
+GearSlot tacticalSlot(WorkbenchContext& ctx) {
+    struct Entry {
+        TacticalKind kind;
+        const char *id, *icon, *nameKey, *nameDef, *infoKey, *infoDef;
+    };
+    static const Entry ENTRIES[TACTICAL_COUNT] = {
+        {TacticalKind::Flash, "flash", "grenade_flash", "equipment.flashbang", "Flashbang",
+         "equipment.blinds_and_stuns_enemies_in", "Blinds and stuns enemies in the blast radius."},
+        {TacticalKind::Smoke, "smoke", "grenade_smoke", "equipment.smoke_grenade", "Smoke Grenade",
+         "equipment.creates_a_dense_smoke_wall", "Creates a dense smoke wall for visual cover."},
+        {TacticalKind::Stim, "stim", "tactical_stim", "equipment.stim_shot", "Stim Shot",
+         "equipment.heals_instantly_and_grants_a", "Heals instantly and grants a brief speed boost."},
+        {TacticalKind::Emp, "emp", "grenade_emp", "equipment.emp_grenade", "EMP Grenade", "equipment.emp_grenade_desc",
+         "Electromagnetic pulse that stuns enemies, reveals stealth units, opens shields, and disables turrets & drones."},
+        {TacticalKind::Cryo, "cryo", "grenade_cryo", "equipment.cryo_grenade", "Cryo Grenade", "equipment.cryo_grenade_desc",
+         "Frost blast that heavily slows enemies and reduces their accuracy and fire rate."},
+    };
+    const bool pvp = ctx.data.pvpMode;
+    const TacticalKind active = ctx.loadout.effectiveTactical();
+    GearSlot slot;
+    slot.id = GEAR_EQUIPMENT + 1;
+    slot.coord = "slot_tactical";
+    slot.label = T("workbench.tactical_2", "TACTICAL");
+    slot.key = keyLabel(ctx.data, KeyAction::Tactical);
+    slot.empty = T("workbench.choose_item", "Choose");
+    for (const Entry& e : ENTRIES) {
+        if (pvp && !Game::isPvpAllowedTactical(e.kind)) continue;
+        GearOption o;
+        o.coord = e.id;
+        o.icon = e.icon;
+        o.name = T(e.nameKey, e.nameDef);
+        o.info = T(e.infoKey, e.infoDef);
+        o.unlocked = !ctx.progress || isTacticalUnlocked(ctx.values, *ctx.progress, e.kind);
+        o.unlockLevel = ctx.values.progress.tacticalUnlockLevel[static_cast<std::size_t>(e.kind)];
+        o.active = active == e.kind;
+        o.select = [&ctx, kind = e.kind] {
+            ctx.loadout.tactical = kind;
+            ctx.loadout.smoke = kind == TacticalKind::Smoke;
+        };
+        slot.options.push_back(std::move(o));
+    }
+    return slot;
+}
+
+GearSlot fieldSlot(WorkbenchContext& ctx) {
+    GearSlot slot;
+    slot.id = GEAR_EQUIPMENT + 2;
+    slot.coord = "slot_field";
+    slot.label = T("workbench.field_upgrade", "FIELD UPGRADE");
+    slot.key = keyLabel(ctx.data, KeyAction::FieldUpgrade);
+    char kill[16], revive[16];
+    std::snprintf(kill, sizeof kill, "%.1f", static_cast<double>(ctx.values.field.killBonus));
+    std::snprintf(revive, sizeof revive, "%.0f", static_cast<double>(ctx.values.field.reviveBonus));
+    for (int i = 0; i < FIELD_COUNT; ++i) {
+        const FieldUpgradeInfo fi = fieldUpgradeInfo(static_cast<FieldUpgradeKind>(i));
+        GearOption o;
+        o.coord = std::string("field_") + fi.id;
+        o.icon = fi.icon;
+        o.name = T(fi.longKey, fi.longDefault);
+        o.info = T(fi.infoKey, fi.infoDefault);
+        o.detail = Tf("equipment.cooldown_s_kill_s_revive", "Cooldown: {0} s  (Kill -{1} s · Revive -{2} s)",
+                      {std::to_string(std::lround(fieldUpgradeCooldownSec(ctx.values.field, fi.kind))), kill, revive});
+        o.unlocked = !ctx.progress || isFieldUpgradeUnlocked(ctx.values, *ctx.progress, fi.kind);
+        o.unlockLevel = ctx.values.progress.fieldUnlockLevel[static_cast<std::size_t>(i)];
+        o.active = ctx.loadout.field == fi.kind;
+        o.select = [&ctx, kind = fi.kind] { ctx.loadout.field = kind; };
+        slot.options.push_back(std::move(o));
+    }
+    return slot;
+}
+
+GearSlot perkSlot(WorkbenchContext& ctx, int index) {
+    static const char* const NAMES[PERK_SLOTS] = {"TEMPO", "EQUIPMENT", "SURVIVAL"};
+    const std::size_t idx = static_cast<std::size_t>(index);
+    const bool pvp = ctx.data.pvpMode;
+    const std::string& chosen = ctx.loadout.perks[idx];
+    GearSlot slot;
+    slot.id = GEAR_PERK + index;
+    slot.coord = "perk_" + std::to_string(index + 1);
+    slot.label = Tw(NAMES[index]);
+    slot.empty = T("workbench.choose_perk", "Choose perk");
+    slot.locked = ctx.progress && !isPerkSlotUnlocked(ctx.values, *ctx.progress, index);
+    if (slot.locked) {
+        slot.lockText = Tf("workbench.unlocks_at_level", "Unlocks at Player Level {0}",
+                           {std::to_string(ctx.values.progress.perkSlotUnlockLevel[idx])});
+    }
+    for (const PerkValues& p : ctx.values.perks) {
+        if (pvp && !Game::isPvpAllowedPerk(p, ctx.values.pvp)) continue;
+        if (!perkFitsSlot(ctx.values, p.id, index)) continue;
+        if (p.slot == 0) { // fits everywhere: list it only where it is equipped (default: first slot)
+            int place = 0;
+            for (int j = 0; j < PERK_SLOTS; ++j) {
+                if (ctx.loadout.perks[static_cast<std::size_t>(j)] == p.id) place = j;
+            }
+            if (place != index) continue;
+        }
+        GearOption o;
+        o.coord = "perkwahl_" + p.id;
+        o.icon = "perk_" + p.id;
+        o.name = Tw(p.name);
+        o.info = Tw(p.description);
+        o.active = chosen == p.id;
+        if (o.active) o.detail = T("workbench.click_again_to_remove", "Click again to remove");
+        o.pveOnly = !pvp && isPveOnlyPerk(p.id);
+        o.unlocked = !slot.locked && (!ctx.progress || isPerkUnlocked(ctx.values, *ctx.progress, p.id));
+        o.unlockLevel = slot.locked ? ctx.values.progress.perkSlotUnlockLevel[idx] : p.unlockLevel;
+        o.newKey = unseenKeyPerk(p.id);
+        o.select = [&ctx, idx, id = p.id] {
+            std::string& perk = ctx.loadout.perks[idx];
+            perk = perk == id ? std::string() : id;
+            sanitize(ctx.loadout, ctx.values);
+        };
+        slot.options.push_back(std::move(o));
+    }
+    return slot;
+}
+
+GearSlot killstreakSlot(WorkbenchContext& ctx, int index) {
+    static constexpr std::array<KeyAction, KILLSTREAK_SLOTS> ACTIONS = {KeyAction::Killstreak1, KeyAction::Killstreak2,
+                                                                       KeyAction::Killstreak3};
+    GearSlot slot;
+    slot.id = GEAR_KILLSTREAK + index;
+    slot.coord = "killstreak_" + std::to_string(index + 1);
+    slot.key = keyLabel(ctx.data, ACTIONS[static_cast<std::size_t>(index)]);
+    std::vector<KillstreakKind> kinds;
+    for (int k = 0; k < KILLSTREAK_COUNT; ++k) {
+        if (isSelectableKillstreak(static_cast<KillstreakKind>(k))) kinds.push_back(static_cast<KillstreakKind>(k));
+    }
+    std::stable_sort(kinds.begin(), kinds.end(), [&](KillstreakKind a, KillstreakKind b) {
+        return killstreakKills(ctx.values.killstreaks, a) < killstreakKills(ctx.values.killstreaks, b);
+    });
+    const int active = readKillstreakSlot(ctx.loadout, index);
+    for (const KillstreakKind kind : kinds) {
+        const KillstreakInfo ki = killstreakInfo(kind);
+        GearOption o;
+        o.coord = std::string("killstreak_wahl_") + killstreakId(kind);
+        o.icon = ki.icon;
+        o.name = T(ki.nameKey, ki.nameDefault);
+        o.info = T(ki.descKey, ki.descDefault);
+        o.detail = Tf("workbench.kills", "{0} KILLS", {std::to_string(killstreakKills(ctx.values.killstreaks, kind))});
+        o.unlocked = !ctx.progress || isKillstreakUnlocked(ctx.values, *ctx.progress, kind);
+        o.unlockLevel = ctx.values.progress.killstreakUnlockLevel[static_cast<std::size_t>(kind)];
+        o.active = active == static_cast<int>(kind);
+        o.select = [&ctx, index, kind] { writeKillstreakSlot(ctx.loadout, index, static_cast<int>(kind)); };
+        if (o.active) slot.label = o.detail;
+        slot.options.push_back(std::move(o));
+    }
+    return slot;
+}
+
+// Applies an option and marks the loadout as changed only if something really changed.
+void applyOption(WorkbenchContext& ctx, const GearOption& option) {
+    const Loadout before = ctx.loadout;
+    option.select();
+    if (!(ctx.loadout == before)) ctx.result.buildChanged = true;
+}
+
+// Shortens text word by word until it fits the box, so no line is ever cut in half.
+std::string fitText(ImFont* font, float size, std::string text, float width, float maxHeight) {
+    if (font->CalcTextSizeA(size, 10000.0f, width, text.c_str()).y <= maxHeight) return text;
+    while (!text.empty()) {
+        const std::size_t space = text.find_last_of(' ');
+        if (space == std::string::npos) break;
+        text.resize(space);
+        if (font->CalcTextSizeA(size, 10000.0f, width, (text + " …").c_str()).y <= maxHeight) break;
+    }
+    return text + " …";
+}
+
+// Compact card: shows only the current choice of a slot. Left click opens the picker; right click on
+// equipment jumps straight to the next unlocked item.
+void drawGearCard(WorkbenchContext& ctx, ImDrawList* dl, const GearSlot& slot, ImVec2 pos, ImVec2 size, bool open, int justClosed) {
     const Style& s = ctx.st;
     const float m = ctx.m;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 ende(pos.x + sz.x, pos.y + sz.y);
-    const float rund = std::round(10.0f * m);
+    const GearOption* current = slot.current();
+    ImGui::PushID(4000 + slot.id);
+    if (menuSelectable("##gear_slot", pos, size, open)) ctx.openGearSlot = open ? -1 : slot.id;
+    const bool hovered = ImGui::IsItemHovered();
+    if (justClosed == slot.id) menuFocusLastItem(); // picker closed: highlight returns to its slot
+    const bool rightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+    ctx.recordCoord(slot.coord);
+    ImGui::PopID();
+
+    const bool equipment = slot.id < GEAR_PERK;
+    if (equipment && rightClicked && current) {
+        const std::size_t n = slot.options.size();
+        const std::size_t at = static_cast<std::size_t>(current - slot.options.data());
+        for (std::size_t step = 1; step < n; ++step) {
+            const GearOption& next = slot.options[(at + step) % n];
+            if (!next.unlocked) continue;
+            applyOption(ctx, next);
+            break;
+        }
+    }
+    if (equipment && hovered && !open && !menuNavVisible()) ImGui::SetTooltip("%s", T("workbench.right_click_next", "Right-click: next item"));
+
+    const float iconX = pos.x + 44.0f * m;
+    const float midY = pos.y + 0.5f * size.y;
+    if (slot.locked) menuIconCentered(dl, "lock", iconX, midY, 26.0f * m, styleColor(s.muted, 0.7f));
+    else if (current) menuIconCentered(dl, current->icon.c_str(), iconX, midY, 40.0f * m, styleColor(s.text));
+    else {
+        const float r = 11.0f * m, t = std::max(1.5f, 1.2f * m);
+        const ImU32 plus = styleColor(hovered ? s.accentLight : s.muted);
+        dl->AddRectFilled(ImVec2(iconX - r, midY - t), ImVec2(iconX + r, midY + t), plus);
+        dl->AddRectFilled(ImVec2(iconX - t, midY - r), ImVec2(iconX + t, midY + r), plus);
+    }
+
+    const float x = pos.x + 86.0f * m;
+    const float width = pos.x + size.x - 14.0f * m - x;
+    const float labelSize = menuTextSize(TextRole::Caption);
+    const float nameSize = menuTextSize(TextRole::Body);
+    const float infoSize = menuTextSize(TextRole::Small);
+    const std::string name = current && !slot.locked ? current->name : (slot.locked ? std::string() : slot.empty);
+    const float labelH = labelSize + 5.0f * m;
+    const float nameH = name.empty() ? 0.0f : nameSize + 5.0f * m;
+    const float infoMax = std::min(size.y - 20.0f * m - labelH - nameH, 3.3f * infoSize);
+    const std::string info = fitText(s.regular, infoSize, slot.locked ? slot.lockText : (current ? current->info : std::string()), width, infoMax);
+    const float infoH = info.empty() ? 0.0f : s.regular->CalcTextSizeA(infoSize, 10000.0f, width, info.c_str()).y;
+    float y = std::round(midY - 0.5f * (labelH + nameH + infoH));
+    dl->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
+    dl->AddText(s.bold, labelSize, ImVec2(x, y), styleColor(s.muted), slot.label.c_str());
+    if (!slot.key.empty()) {
+        const float kx = s.regular->CalcTextSizeA(labelSize, 10000.0f, 0.0f, slot.key.c_str()).x;
+        dl->AddText(s.regular, labelSize, ImVec2(pos.x + size.x - 14.0f * m - kx, y), styleColor(s.muted), slot.key.c_str());
+    }
+    y += labelH;
+    if (!name.empty()) dl->AddText(s.bold, nameSize, ImVec2(x, y), styleColor(current ? s.text : (hovered ? s.accentLight : s.muted)), name.c_str());
+    y += nameH;
+    if (!info.empty()) dl->AddText(s.regular, infoSize, ImVec2(x, y), styleColor(s.muted), info.c_str(), nullptr, width);
+    dl->PopClipRect();
+
+    for (const GearOption& o : slot.options) {
+        if (o.newKey.empty() || !ctx.isNewEntry(o.newKey)) continue;
+        drawNewBadge(dl, pos.x + 8.0f * m, pos.y + 7.0f * m, 0.58f * s.fontSize);
+        break;
+    }
+}
+
+// Selection list for one slot: every option with its full description and unlock level.
+void drawGearPicker(WorkbenchContext& ctx, ImDrawList* dl, const GearSlot& slot, ImVec2 a, ImVec2 b, bool justOpened) {
+    const Style& s = ctx.st;
+    const float m = ctx.m;
+    stylePanel(dl, a, b, 0.97f);
     const float pad = std::round(16.0f * m);
+    std::string title = slot.label;
+    if (slot.id >= GEAR_PERK && slot.id < GEAR_KILLSTREAK) {
+        title = std::string(T("workbench.perks_heading", "PERKS")) + " · " + slot.label;
+    } else if (slot.id >= GEAR_KILLSTREAK) {
+        title = Tf("workbench.choose_killstreak_for_slot", "Choose killstreak for slot {0}", {std::to_string(slot.id - GEAR_KILLSTREAK + 1)});
+    }
+    dl->AddText(s.bold, menuTextSize(TextRole::Heading), ImVec2(a.x + pad, a.y + 13.0f * m), styleColor(s.text), title.c_str());
+    const float closeSize = std::round(32.0f * m);
+    ImGui::SetCursorScreenPos(ImVec2(b.x - pad - closeSize, a.y + 9.0f * m));
+    if (drawIconButton("##picker_close", "cross", closeSize, T("workbench.close_selection", "Close (Esc)"))) ctx.openGearSlot = -1;
+    ctx.recordCoord("auswahl_schliessen");
 
-    // Karte (gedimmt, wenn Spezialwaffe ohne Waffenmeister-Perk)
-    drawPanelBorder(dl, pos, ende, rund, lockedByPerk ? 0.62f : 0.88f, false, 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(a.x + pad, a.y + 50.0f * m));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(6.0f * m)));
+    ImGui::PushID(slot.id);
+    if (ImGui::BeginChild("##picker_list", ImVec2(b.x - a.x - 2.0f * pad, b.y - a.y - 62.0f * m), ImGuiChildFlags_NavFlattened)) {
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        // Always leave room for the scrollbar so rows keep their width.
+        const float rowW = b.x - a.x - 2.0f * pad - ImGui::GetStyle().ScrollbarSize - 6.0f * m;
+        const float nameSize = menuTextSize(TextRole::Body), infoSize = menuTextSize(TextRole::Small);
+        const float detailSize = menuTextSize(TextRole::Caption);
+        for (const GearOption& o : slot.options) {
+            const float textX = 56.0f * m, textW = rowW - textX - 14.0f * m;
+            const float infoH = s.regular->CalcTextSizeA(infoSize, 10000.0f, textW, o.info.c_str()).y;
+            const float rowH = std::round(20.0f * m + nameSize + 3.0f * m + infoH + (o.detail.empty() ? 0.0f : detailSize + 4.0f * m));
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::PushID(o.coord.c_str());
+            const bool clicked = menuSelectable("##option", p, ImVec2(rowW, rowH), o.active);
+            ImGui::PopID();
+            if (justOpened && (o.active || (!slot.current() && &o == &slot.options.front()))) menuFocusLastItem();
+            const bool hovered = ImGui::IsItemHovered();
+            ctx.recordCoord(o.coord);
+            if (hovered && !o.newKey.empty()) ctx.markSeen(o.newKey);
+            if (clicked && o.unlocked) {
+                applyOption(ctx, o);
+                ctx.openGearSlot = -1;
+            }
 
-    // Kopfzeile der Karte: z. B. "PRIMÄRWAFFE · AR"
-    const char* katKurz = categoryShortText(weaponCategory(weapon));
-    const std::string kopfText = std::string(slotTitle) + " · " + katKurz;
-    const float kopfG = 0.86f * s.fontSize;
-    dl->AddText(fontBold(), kopfG, ImVec2(pos.x + pad, pos.y + std::round(11.0f * m)),
-                lockedByPerk ? IM_COL32(142, 148, 158, 170) : BRIGHT_COL, kopfText.c_str());
+            const float alpha = o.unlocked ? 1.0f : 0.5f;
+            menuIconCentered(list, o.icon.c_str(), p.x + 28.0f * m, p.y + 0.5f * rowH, 28.0f * m, styleColor(o.active ? s.accentLight : s.text, alpha));
+            float y = p.y + 10.0f * m;
+            list->AddText(s.bold, nameSize, ImVec2(p.x + textX, y), styleColor(o.active ? s.accentLight : s.text, alpha), o.name.c_str());
 
-    // Optionales Waffenmeister-Badge oben rechts auf der 3. Karte
-    if (gunsmithBadge) {
-        const char* badgeTxt = T("workbench.gunsmith", "Gunsmith");
-        const float bgG = 0.72f * s.fontSize;
-        const ImVec2 bts = fontRegular()->CalcTextSizeA(bgG, 10000.0f, 0.0f, badgeTxt);
-        const float bpX = std::round(10.0f * m);
-        const float bh = std::round(24.0f * m);
-        const float bb = bts.x + 2.0f * bpX;
-        const ImVec2 ba(ende.x - pad - bb, pos.y + std::round(9.0f * m));
-        const ImVec2 bc(ba.x + bb, ba.y + bh);
-        dl->AddRectFilled(ba, bc, lockedByPerk ? IM_COL32(34, 32, 26, 170) : IM_COL32(62, 46, 18, 220), 0.5f * bh);
-        dl->AddRect(ba, bc, styleColor(s.accent, lockedByPerk ? 0.45f : 0.90f), 0.5f * bh);
-        dl->AddText(fontRegular(), bgG, ImVec2(std::round(ba.x + bpX), std::round(ba.y + 0.5f * (bh - bts.y))),
-                    styleColor(s.accentLight, lockedByPerk ? 0.65f : 1.0f), badgeTxt);
+            // Right side of the title line: lock and level, check mark, "NO 1V1", "NEW".
+            float rx = p.x + rowW - 12.0f * m;
+            const float tagSize = menuTextSize(TextRole::Caption);
+            if (!o.unlocked) {
+                const std::string level = "LV " + std::to_string(o.unlockLevel);
+                rx -= s.bold->CalcTextSizeA(tagSize, 10000.0f, 0.0f, level.c_str()).x;
+                list->AddText(s.bold, tagSize, ImVec2(rx, y + 2.0f * m), styleColor(s.accentLight), level.c_str());
+                rx -= 20.0f * m;
+                menuIconAt(list, "lock", rx, y + 1.0f * m, 15.0f * m, styleColor(s.accentLight));
+                rx -= 10.0f * m;
+            } else if (o.active) {
+                rx -= 18.0f * m;
+                menuIconAt(list, "check", rx, y, 18.0f * m, styleColor(s.accentLight));
+                rx -= 10.0f * m;
+            }
+            if (o.pveOnly) {
+                const char* tag = T("workbench.pve_only_badge", "NO 1V1");
+                rx -= s.bold->CalcTextSizeA(tagSize, 10000.0f, 0.0f, tag).x;
+                list->AddText(s.bold, tagSize, ImVec2(rx, y + 2.0f * m), styleColor(s.bad), tag);
+                rx -= 10.0f * m;
+            }
+            if (!o.newKey.empty() && ctx.isNewEntry(o.newKey)) {
+                const float badgeH = 0.58f * s.fontSize;
+                drawNewBadge(list, rx - newBadgeWidth(badgeH), y + 2.0f * m, badgeH);
+            }
+            y += nameSize + 3.0f * m;
+            list->AddText(s.regular, infoSize, ImVec2(p.x + textX, y), styleColor(s.muted, alpha), o.info.c_str(), nullptr, textW);
+            if (!o.detail.empty()) {
+                list->AddText(s.regular, detailSize, ImVec2(p.x + textX, y + infoH + 4.0f * m), styleColor(s.accentLight, 0.85f * alpha), o.detail.c_str());
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopID();
+    ImGui::PopStyleVar();
+}
+
+// --- Weapons ----------------------------------------------------------------------------------------------
+
+void openWeaponPage(WorkbenchContext& ctx, WeaponClass weapon, WorkbenchPage page) {
+    ctx.weapon = weapon;
+    ctx.view.yaw = 0.0f;
+    ctx.view.tilt = 0.0f;
+    ctx.view.zoom = 1.0f;
+    ctx.page = page;
+    ctx.popoverOpen = false;
+    ctx.openGearSlot = -1;
+}
+
+// The whole card opens MODIFY; SWAP is a small button in the corner. A special weapon without the Gunsmith
+// perk only names its condition, and a click leads to that perk.
+void drawWeaponCard(WorkbenchContext& ctx, ImDrawList* dl, ImVec2 pos, ImVec2 size, int slot, const char* title,
+                    WeaponClass weapon, bool needsGunsmith) {
+    const Style& s = ctx.st;
+    const float m = ctx.m;
+    const float pad = std::round(16.0f * m);
+    const ImVec2 end(pos.x + size.x, pos.y + size.y);
+    ImGui::PushID(2000 + slot);
+    ImGui::SetNextItemAllowOverlap();
+    const bool clicked = menuSelectable("##weapon", pos, size, false);
+    const bool hovered = ImGui::IsItemHovered();
+    ctx.recordCoord(slot == 0 ? "primaer_umbauen" : (slot == 1 ? "pistole_umbauen" : "spezial_umbauen"));
+    if (clicked && !needsGunsmith) openWeaponPage(ctx, weapon, WorkbenchPage::Modify);
+    if (clicked && needsGunsmith && (!ctx.data.pvpMode || Game::isPvpAllowedPerkSlot(ctx.values, 1))) ctx.openGearSlot = GEAR_PERK + 1;
+
+    const float alpha = needsGunsmith ? 0.45f : 1.0f;
+    const float labelSize = menuTextSize(TextRole::Caption);
+    std::string label = title;
+    if (slot != 2) label += std::string(" · ") + categoryShortText(weaponCategory(weapon)); // "SPECIAL · SPECIAL" says nothing
+    dl->PushClipRect(pos, end, true);
+    dl->AddText(s.bold, labelSize, ImVec2(pos.x + pad, pos.y + 13.0f * m), styleColor(s.muted), label.c_str());
+    if (!needsGunsmith) {
+        const char* modify = T("workbench.modify", "MODIFY");
+        const float w = s.bold->CalcTextSizeA(labelSize, 10000.0f, 0.0f, modify).x;
+        const ImU32 color = styleColor(hovered ? s.accentLight : s.muted);
+        menuIconAt(dl, "slot_conversion", end.x - pad - w - 21.0f * m, pos.y + 13.0f * m, 15.0f * m, color);
+        dl->AddText(s.bold, labelSize, ImVec2(end.x - pad - w, pos.y + 13.0f * m), color, modify);
     }
 
-    // Inhalt darunter: links Silhouette, rechts Name + Level + Teile + Knöpfe
-    const float inhaltOben = pos.y + std::round(38.0f * m);
-    const float inhaltH = ende.y - inhaltOben - std::round(10.0f * m);
-    const float silB = std::round(sz.x * 0.44f);
-    const float silH = std::min(inhaltH - 8.0f * m, std::round(78.0f * m));
-    const char* sym = weaponIconName(weapon);
-    const float ver = icons().aspectRatio(sym);
-    const float drawH = std::min(silH, (silB - 12.0f * m) / std::max(ver, 0.1f));
-    const float silMitteX = pos.x + pad + 0.5f * silB;
-    const float silMitteY = inhaltOben + 0.5f * inhaltH;
-    menuIconCentered(dl, sym, silMitteX, silMitteY, drawH,
-                     lockedByPerk ? IM_COL32(165, 172, 182, 95) : IM_COL32(226, 232, 240, 245));
+    const float nameSize = menuTextSize(slot == 0 ? TextRole::Heading : TextRole::Body);
+    const float subSize = menuTextSize(TextRole::Small);
+    const float textY = end.y - pad - subSize - 5.0f * m - nameSize;
+    const char* icon = weaponIconName(weapon);
+    const float top = pos.y + 38.0f * m, room = textY - 12.0f * m - top;
+    const float iconH = std::min(room, (size.x - 4.0f * pad) / std::max(icons().aspectRatio(icon), 0.1f));
+    const ImVec2 mid(pos.x + 0.5f * size.x, top + 0.5f * room);
+    menuIconCentered(dl, icon, mid.x, mid.y, std::min(iconH, 150.0f * m), styleColor(s.text, needsGunsmith ? 0.25f : 0.95f));
+    if (needsGunsmith) menuIconCentered(dl, "lock", mid.x, mid.y, 26.0f * m, styleColor(s.accent));
 
-    if (lockedByPerk) {
-        const float lh = std::round(24.0f * m);
-        menuIconCentered(dl, "lock", silMitteX, silMitteY, lh, styleColor(s.accent, 0.85f));
+    const float swapW = std::round(92.0f * m), swapH = std::round(34.0f * m);
+    const float textW = needsGunsmith ? size.x - 2.0f * pad : size.x - 3.0f * pad - swapW;
+    std::string name = Tw(ctx.values.baseWeapon(weapon).name);
+    if (!needsGunsmith && ctx.progress && ctx.values.progress.loaded) {
+        name += " · LV " + std::to_string(weaponLevel(ctx.values.progress, ctx.progress->weapon(weapon).xp).level);
     }
-
-    // Rechte Hälfte: Waffenname + Level (+ NEU-Marke)
-    const float rechtsX = pos.x + pad + silB + std::round(14.0f * m);
-    const float rechtsB = std::max(80.0f * m, ende.x - pad - rechtsX);
-
-    const std::string name = Tw(ctx.values.baseWeapon(weapon).name);
-    std::string titel = name;
-    if (!lockedByPerk && ctx.progress && ctx.values.progress.loaded) {
-        const LevelInfo wl = weaponLevel(ctx.values.progress, ctx.progress->weapon(weapon).xp);
-        titel += " · LV " + std::to_string(wl.level);
-    }
-    float nameG = 1.16f * s.fontSize;
-    ImVec2 nameGr = fontBold()->CalcTextSizeA(nameG, 10000.0f, 0.0f, titel.c_str());
-    const bool hatNeu = !lockedByPerk && hasNewPartsForWeapon(ctx, weapon);
-    const float neuH = 0.68f * s.fontSize;
-    const float neuPlatz = hatNeu ? (newBadgeWidth(neuH) + 8.0f * m) : 0.0f;
-    if (nameGr.x + neuPlatz > rechtsB && nameGr.x > 1.0f) {
-        nameG *= std::clamp((rechtsB - neuPlatz) / nameGr.x, 0.72f, 1.0f);
-        nameGr = fontBold()->CalcTextSizeA(nameG, 10000.0f, 0.0f, titel.c_str());
-    }
-    const float nameY = inhaltOben + std::round(2.0f * m);
-    dl->PushClipRect(ImVec2(rechtsX, inhaltOben), ImVec2(ende.x - pad, ende.y), true);
-    dl->AddText(fontBold(), nameG, ImVec2(rechtsX, nameY),
-                lockedByPerk ? IM_COL32(150, 156, 166, 155) : BRIGHT_COL, titel.c_str());
-    if (hatNeu) {
-        drawNewBadge(dl, rechtsX + nameGr.x + 8.0f * m, nameY + 0.5f * (nameGr.y - neuH), neuH);
-    }
-
-    // Unterzeile: ausgerüstete Teile ODER Freischalt-Hinweis bei fehlendem Waffenmeister
-    const float subY = nameY + nameGr.y + std::round(4.0f * m);
-    const float subG = 0.76f * s.fontSize;
-    if (lockedByPerk) {
-        const char* hinweis = T("workbench.unlocked_with_the_gunsmith_perk", "Unlocked with the Gunsmith perk (slot 2)");
-        dl->AddText(fontRegular(), subG, ImVec2(rechtsX, subY), styleColor(s.accentLight, 0.85f), hinweis, nullptr, rechtsB);
-    } else {
-        const std::string teileTxt = shortPartsList(ctx.values, ctx.loadout.buildOf(weapon), weapon);
-        dl->AddText(fontRegular(), subG, ImVec2(rechtsX, subY), MUTED_COL, teileTxt.c_str());
+    const std::string sub = fitText(s.regular, subSize,
+                                    needsGunsmith ? std::string(T("workbench.needs_gunsmith", "Needs the Gunsmith perk"))
+                                                  : shortPartsList(ctx.values, ctx.loadout.buildOf(weapon), weapon),
+                                    textW, 1.3f * subSize);
+    dl->AddText(s.bold, nameSize, ImVec2(pos.x + pad, textY), styleColor(s.text, alpha), name.c_str());
+    dl->AddText(s.regular, subSize, ImVec2(pos.x + pad, textY + nameSize + 5.0f * m),
+                styleColor(needsGunsmith ? s.accentLight : s.muted), sub.c_str());
+    if (!needsGunsmith && hasNewPartsForWeapon(ctx, weapon)) {
+        const float w = s.bold->CalcTextSizeA(nameSize, 10000.0f, 0.0f, name.c_str()).x;
+        drawNewBadge(dl, pos.x + pad + w + 8.0f * m, textY + 3.0f * m, 0.62f * s.fontSize);
     }
     dl->PopClipRect();
 
-    // Knöpfe unten rechts: UMBAUEN (Gold) + WECHSELN (dunkel gerahmt)
-    const float knopfH = std::round(34.0f * m);
-    const float knopfY = ende.y - std::round(12.0f * m) - knopfH;
-    const float knopfGap = std::round(8.0f * m);
-    const float knopfB = std::floor(0.5f * (rechtsB - knopfGap));
-
-    ImGui::PushID(2000 + slot);
-    ImGui::SetCursorScreenPos(ImVec2(rechtsX, knopfY));
-    if (drawPillButton("##umbauen", T("workbench.modify", "MODIFY"), ImVec2(knopfB, knopfH),
-                         false, !lockedByPerk, lockedByPerk, nullptr, "slot_conversion", 0.80f)) {
-        ctx.weapon = weapon;
-        ctx.view.yaw = 0.0f;
-        ctx.view.tilt = 0.0f;
-        ctx.view.zoom = 1.0f;
-        ctx.page = WorkbenchPage::Modify;
-        ctx.popoverOpen = false;
+    if (!needsGunsmith) {
+        ImGui::SetCursorScreenPos(ImVec2(end.x - pad - swapW, end.y - pad - swapH));
+        if (styleButton(T("workbench.swap", "SWAP"), ImVec2(swapW, swapH))) {
+            ctx.switcherSlot = slot;
+            ctx.switcherSelectedWeapon = static_cast<int>(weapon);
+            ctx.switcherCategory = static_cast<int>(weaponCategory(weapon));
+            openWeaponPage(ctx, weapon, WorkbenchPage::WeaponSwitcher);
+        }
+        ctx.recordCoord(slot == 0 ? "primaer_wechseln" : (slot == 1 ? "sekundaer_wechseln" : "spezial_wechseln"));
     }
-    ctx.recordCoord(slot == 0 ? "primaer_umbauen" : (slot == 1 ? "pistole_umbauen" : "spezial_umbauen"));
-
-    ImGui::SetCursorScreenPos(ImVec2(rechtsX + knopfB + knopfGap, knopfY));
-    if (drawPillButton("##wechseln", T("workbench.swap", "SWAP"), ImVec2(rechtsB - knopfB - knopfGap, knopfH),
-                         false, false, lockedByPerk, nullptr, nullptr, 0.80f)) {
-        ctx.switcherSlot = slot;
-        ctx.switcherSelectedWeapon = static_cast<int>(weapon);
-        ctx.switcherCategory = static_cast<int>(weaponCategory(weapon));
-        ctx.weapon = weapon;
-        ctx.view.yaw = 0.0f;
-        ctx.view.tilt = 0.0f;
-        ctx.view.zoom = 1.0f;
-        ctx.page = WorkbenchPage::WeaponSwitcher;
-    }
-    ctx.recordCoord(slot == 0 ? "primaer_wechseln" : (slot == 1 ? "sekundaer_wechseln" : "spezial_wechseln"));
     ImGui::PopID();
 }
 
-void drawLoadoutKeyActions(WorkbenchContext& ctx, float W, float marginX, float topMargin) {
+// Footer: "Back" at the bottom left, other destinations at the bottom right.
+void drawLoadoutFooter(WorkbenchContext& ctx, float left, float right, float y) {
     const float m = ctx.m;
-    const float knopfH = std::round(42.0f * m);
-    const float knopfGap = std::round(10.0f * m);
-    const char* zurueckTxt = T("workbench.back_esc", "BACK [ESC]");
-    const float zurueckB = std::round(166.0f * m);
-    float rx = W - marginX - zurueckB;
-
-    ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));
-    if (drawPillButton("##loadout_zurueck", zurueckTxt, ImVec2(zurueckB, knopfH), false, true, false, nullptr, nullptr, 0.90f)) {
-        ctx.result.close = true;
-    }
+    if (menuBackButton(ImVec2(left, y))) ctx.result.close = true;
     ctx.recordCoord("weiter");
-
+    float x = right;
+    auto button = [&](const char* text, float width, const char* coord) {
+        x -= std::round(width * m);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        const bool clicked = styleButton(text, ImVec2(std::round(width * m), std::round(MENU_BUTTON_HEIGHT * m)));
+        ctx.recordCoord(coord);
+        x -= std::round(10.0f * m);
+        return clicked;
+    };
     if (ctx.data.testButton) {
-        const float testB = std::round(196.0f * m);
-        rx -= knopfGap + testB;
-        ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));
-        if (drawPillButton("##loadout_schiessstand_test", T("workbench.test_at_shooting_range", "Test at Shooting Range"),
-                             ImVec2(testB, knopfH), false, false, false, nullptr, nullptr, 0.88f)) {
-            ctx.result.rangeTest = true;
-        }
-        ctx.recordCoord("schiessstand_testen");
+        if (button(T("workbench.test_at_shooting_range", "Test at Shooting Range"), 240.0f, "schiessstand_testen")) ctx.result.rangeTest = true;
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s", T("workbench.apply_this_build_to_the", "Apply this build to the Shooting Range.\nEsc or B brings you right back here."));
         }
     } else if (!ctx.data.fromMainMenu) {
-        const float modusB = std::round(152.0f * m);
-        if (!ctx.data.inWaveMode) {
-            rx -= knopfGap + modusB;
-            ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));
-            if (drawPillButton("##loadout_wellen", T("workbench.wave_mode", "Wave Mode"),
-                                 ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
-                ctx.result.waves = true;
-            }
-            ctx.recordCoord("zum_wellen_modus");
-        }
+        if (!ctx.data.inWaveMode && button(T("workbench.wave_mode", "Wave Mode"), 170.0f, "zum_wellen_modus")) ctx.result.waves = true;
         if (!ctx.data.inRange) {
-            rx -= knopfGap + modusB;
-            ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));
-            if (drawPillButton("##loadout_schiessstand", T("workbench.shooting_range", "Shooting Range"),
-                                 ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
-                ctx.result.range = true;
-            }
-            ctx.recordCoord("zum_schiessstand");
-        } else {
-            rx -= knopfGap + modusB;
-            ImGui::SetCursorScreenPos(ImVec2(rx, topMargin));
-            if (drawPillButton("##loadout_testmap", T("workbench.test_map", "Test Map"),
-                                 ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
-                ctx.result.testmap = true;
-            }
-            ctx.recordCoord("zur_testmap");
+            if (button(T("workbench.shooting_range", "Shooting Range"), 170.0f, "zum_schiessstand")) ctx.result.range = true;
+        } else if (button(T("workbench.test_map", "Test Map"), 170.0f, "zur_testmap")) {
+            ctx.result.testmap = true;
         }
     }
+}
+
+// Loadout tab: tinted when selected, like tabs and segments in the other menus.
+bool drawPresetTab(const char* text, ImVec2 size, bool active) {
+    const Style& s = style();
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const bool clicked = menuSelectable("##loadout_tab", a, size, active);
+    const float g = menuTextSize(TextRole::Small);
+    const ImVec2 ts = s.bold->CalcTextSizeA(g, 10000.0f, 0.0f, text);
+    ImGui::GetWindowDrawList()->AddText(s.bold, g, ImVec2(std::round(a.x + 0.5f * (size.x - ts.x)), std::round(a.y + 0.5f * (size.y - ts.y))),
+                                        styleColor(active ? s.accentLight : s.text), text);
+    return clicked;
 }
 
 void drawLoadoutHeaderRow2(WorkbenchContext& ctx, ImDrawList* dl, float marginX, float subY, float subH) {
@@ -343,7 +657,7 @@ void drawLoadoutHeaderRow2(WorkbenchContext& ctx, ImDrawList* dl, float marginX,
         const std::string tabLabel = Tf("workbench.loadout_2", "LOADOUT {0}", {std::to_string(i + 1)});
         ImGui::SetCursorScreenPos(ImVec2(tx, subY));
         ImGui::PushID(3100 + i);
-        if (drawPillButton("##loadout_tab", tabLabel.c_str(), ImVec2(tabB, subH), aktiv, false, false, nullptr, nullptr, 0.82f)) {
+        if (drawPresetTab(tabLabel.c_str(), ImVec2(tabB, subH), aktiv)) {
             if (i != ctx.activeLoadoutTab) {
                 const std::size_t altIdx = static_cast<std::size_t>(std::clamp(ctx.activeLoadoutTab, 0, anzahl - 1));
                 ctx.store.slots[altIdx] = ctx.loadout;
@@ -382,7 +696,7 @@ void drawLoadoutHeaderRow2(WorkbenchContext& ctx, ImDrawList* dl, float marginX,
         const ImVec2 pa(tx, subY);
         const ImVec2 pb(tx + subH, subY + subH);
         ImGui::SetCursorScreenPos(pa);
-        const bool plusKlick = ImGui::InvisibleButton("##loadout_hinzufuegen", ImVec2(subH, subH));
+        const bool plusKlick = menuHotspot("##loadout_hinzufuegen", ImVec2(subH, subH));
         const bool plusUeber = ImGui::IsItemHovered();
         const float rundPlus = std::round(6.0f * m);
         dl->AddRectFilled(pa, pb, IM_COL32(24, 30, 39, 210), rundPlus);
@@ -456,713 +770,94 @@ void drawLoadoutHeaderRow2(WorkbenchContext& ctx, ImDrawList* dl, float marginX,
     }
 }
 
-void drawWeaponsColumn(WorkbenchContext& ctx, float col1X, float gridTop, float col1W, float colH) {
-    const float m = ctx.m;
-    const bool pvp = ctx.data.pvpMode;
-    const bool hasGunsmith = weaponSlotCount(ctx.loadout, ctx.values) >= 3;
-    const float cardGap = std::round(12.0f * m);
-    const float cardH = std::floor((colH - 2.0f * cardGap) / 3.0f);
-    const float card3H = colH - 2.0f * (cardH + cardGap);
-
-    const WeaponClass shownPrimary =
-        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.primary)) ? WeaponClass::AssaultRifle : ctx.loadout.primary;
-    const WeaponClass shownSecondary =
-        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.secondary)) ? WeaponClass::Pistol : ctx.loadout.secondary;
-    const WeaponClass shownSpecial =
-        (pvp && !Game::isPvpAllowedWeapon(ctx.loadout.special)) ? WeaponClass::Crossbow : ctx.loadout.special;
-
-    drawWeaponCard(ctx, ImVec2(col1X, gridTop), ImVec2(col1W, cardH),
-                   0, T("workbench.primary_weapon", "PRIMARY WEAPON"), shownPrimary, false, false);
-    drawWeaponCard(ctx, ImVec2(col1X, gridTop + cardH + cardGap), ImVec2(col1W, cardH),
-                   1, T("workbench.secondary_weapon", "SECONDARY WEAPON"), shownSecondary, false, false);
-    drawWeaponCard(ctx, ImVec2(col1X, gridTop + 2.0f * (cardH + cardGap)), ImVec2(col1W, card3H),
-                   2, T("workbench.special_weapon", "SPECIAL WEAPON"), shownSpecial, true, !hasGunsmith);
-}
-
-void drawEquipmentColumn(WorkbenchContext& ctx, ImDrawList* dl, float col2X, float gridTop, float col2W, float colH) {
+// Weapons on the left, gear on the right. The picker covers the gear column NEXT to the clicked slot, so the
+// slot itself and all weapons stay visible and nothing moves.
+void drawLoadoutGrid(WorkbenchContext& ctx, ImDrawList* dl, float left, float right, float top, float bottom) {
     const Style& s = ctx.st;
     const float m = ctx.m;
     const bool pvp = ctx.data.pvpMode;
-    const bool showField = !pvp || ctx.values.pvp.fieldEnabled;
-    const float boxGap = std::round(12.0f * m);
-    const float boxH = showField ? std::floor((colH - 2.0f * boxGap) / 3.0f)
-                                 : std::floor((colH - boxGap) / 2.0f);
-    const float box2H = showField ? boxH : (colH - boxH - boxGap);
-    const float box3H = showField ? (colH - 2.0f * (boxH + boxGap)) : 0.0f;
-    const float rund = std::round(10.0f * m);
-    const float pad = std::round(14.0f * m);
-    const float kachelGap = std::round(8.0f * m);
-    const float kopfG = 0.88f * s.fontSize;
-
-    auto drawHeader = [&](ImVec2 pos, const char* title, const char* key) {
-        dl->AddText(fontBold(), kopfG, ImVec2(pos.x + pad, pos.y + std::round(11.0f * m)), BRIGHT_COL, title);
-        const ImVec2 ts = fontBold()->CalcTextSizeA(kopfG, 10000.0f, 0.0f, title);
-        dl->AddText(fontRegular(), kopfG, ImVec2(pos.x + pad + ts.x + 8.0f * m, pos.y + std::round(11.0f * m)), MUTED_COL, key);
-    };
-
-    // 2a: Lethal [G] (4 tiles in PvE; 3 PvP-allowed tiles in 1v1 — no Claymore)
-    {
-        const ImVec2 p(col2X, gridTop);
-        drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + boxH), rund, 0.88f);
-        drawHeader(p, T("workbench.lethal", "LETHAL"), "[G]");
-
-        struct LethalEntry {
-            LethalKind kind;
-            const char* id;
-            const char* icon;
-            const char* shortKey;
-            const char* shortDef;
-            const char* longKey;
-            const char* longDef;
-            const char* infoKey;
-            const char* infoDef;
-        };
-        static const LethalEntry ENTRIES[LETHAL_COUNT] = {
-            {LethalKind::Frag, "splinter", "grenade_frag", "equipment.frag", "Frag",
-             "equipment.frag_grenade", "Frag Grenade", "equipment.classic_frag_grenade_with_a",
-             "Classic frag grenade with a strong blast radius."},
-            {LethalKind::Molotov, "molotov", "grenade_molotov", "equipment.molotov", "Molotov",
-             "equipment.molotov_cocktail", "Molotov Cocktail", "equipment.ignites_a_blazing_fire_zone",
-             "Ignites a blazing fire zone on impact for area damage."},
-            {LethalKind::C4, "c4", "grenade_c4", "equipment.c4", "C4",
-             "equipment.c4_explosive_charge", "C4 Explosive Charge", "equipment.sticks_to_walls_and_floors",
-             "Sticks to walls and floors - detonates manually on button press."},
-            {LethalKind::Claymore, "claymore", "grenade_claymore", "equipment.claymore", "Claymore",
-             "equipment.claymore_mine", "Claymore Mine", "equipment.directional_mine_with_laser_trigger",
-             "Directional mine with laser trigger for flank protection."},
-            {LethalKind::ThrowingKnife, "throwing_knife", "grenade_throwing_knife", "equipment.throwing_knife", "Knife",
-             "equipment.throwing_knife_long", "Throwing Knife", "equipment.throwing_knife_desc",
-             "Fast, silent lethal blade. 1-hit kills regular enemies and can be retrieved after impact."},
-        };
-        std::vector<const LethalEntry*> visible;
-        visible.reserve(LETHAL_COUNT);
-        for (int i = 0; i < LETHAL_COUNT; ++i) {
-            if (pvp && !Game::isPvpAllowedLethal(ENTRIES[i].kind)) continue;
-            visible.push_back(&ENTRIES[i]);
-        }
-        const LethalKind activeLethal =
-            (pvp && !Game::isPvpAllowedLethal(ctx.loadout.lethal)) ? LethalKind::Frag : ctx.loadout.lethal;
-        const int visCount = std::max(1, static_cast<int>(visible.size()));
-        const float ky = p.y + std::round(40.0f * m);
-        const float kh = boxH - std::round(52.0f * m);
-        const float kb = std::floor((col2W - 2.0f * pad - static_cast<float>(visCount - 1) * kachelGap) /
-                                    static_cast<float>(visCount));
-        const float iconH = pvp ? std::min(std::round(56.0f * m), kh * 0.44f) : std::round(44.0f * m);
-        for (int i = 0; i < static_cast<int>(visible.size()); ++i) {
-            const LethalEntry& e = *visible[static_cast<std::size_t>(i)];
-            const bool offen = !ctx.progress || isLethalUnlocked(ctx.values, *ctx.progress, e.kind);
-            const bool aktiv = activeLethal == e.kind;
-            const float kx = p.x + pad + static_cast<float>(i) * (kb + kachelGap);
-            ImGui::SetCursorScreenPos(ImVec2(kx, ky));
-            if (drawIconTile((std::string("##toedlich_") + e.id).c_str(), e.icon, ImVec2(kb, kh),
-                             !offen ? 2 : (aktiv ? 1 : 0), iconH, T(e.shortKey, e.shortDef))) {
-                if (ctx.loadout.lethal != e.kind) ctx.result.buildChanged = true;
-                ctx.loadout.lethal = e.kind;
-            }
-            ctx.recordCoord(std::string("toedlich_") + e.id);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                const char* lang = T(e.longKey, e.longDef);
-                const char* info = T(e.infoKey, e.infoDef);
-                if (offen) ImGui::SetTooltip("%s\n%s", lang, info);
-                else {
-                    const int abLvl = ctx.values.progress.lethalUnlockLevel[static_cast<std::size_t>(e.kind)];
-                    ImGui::SetTooltip("%s\n%s\n%s", lang, info,
-                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
-                }
-            }
-        }
-    }
-
-    // 2b: Tactical [Q] (3 tiles)
-    {
-        const ImVec2 p(col2X, gridTop + boxH + boxGap);
-        drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + box2H), rund, 0.88f);
-        drawHeader(p, T("workbench.tactical_2", "TACTICAL"), "[Q]");
-
-        struct TacticalEntry {
-            TacticalKind kind;
-            const char* id;
-            const char* icon;
-            const char* shortKey;
-            const char* shortDef;
-            const char* longKey;
-            const char* longDef;
-            const char* infoKey;
-            const char* infoDef;
-        };
-        static const TacticalEntry ENTRIES[TACTICAL_COUNT] = {
-            {TacticalKind::Flash, "flash", "grenade_flash", "equipment.flash", "Flash",
-             "equipment.flashbang", "Flashbang", "equipment.blinds_and_stuns_enemies_in",
-             "Blinds and stuns enemies in the blast radius."},
-            {TacticalKind::Smoke, "smoke", "grenade_smoke", "equipment.smoke", "Smoke",
-             "equipment.smoke_grenade", "Smoke Grenade", "equipment.creates_a_dense_smoke_wall",
-             "Creates a dense smoke wall for visual cover."},
-            {TacticalKind::Stim, "stim", "tactical_stim", "equipment.stim", "Stim",
-             "equipment.stim_shot", "Stim Shot", "equipment.heals_instantly_and_grants_a",
-             "Heals instantly and grants a brief speed boost."},
-            {TacticalKind::Emp, "emp", "grenade_emp", "equipment.emp", "EMP",
-             "equipment.emp_grenade", "EMP Grenade", "equipment.emp_grenade_desc",
-             "Electromagnetic pulse that stuns enemies, reveals stealth units, opens shields, and disables turrets & drones."},
-            {TacticalKind::Cryo, "cryo", "grenade_cryo", "equipment.cryo", "Cryo",
-             "equipment.cryo_grenade", "Cryo Grenade", "equipment.cryo_grenade_desc",
-             "Frost blast that heavily slows enemies and reduces their accuracy and fire rate."},
-        };
-        std::vector<const TacticalEntry*> visible;
-        visible.reserve(TACTICAL_COUNT);
-        for (int i = 0; i < TACTICAL_COUNT; ++i) {
-            if (pvp && !Game::isPvpAllowedTactical(ENTRIES[i].kind)) continue;
-            visible.push_back(&ENTRIES[i]);
-        }
-        const TacticalKind aktuell = ctx.loadout.effectiveTactical();
-        const int visCount = std::max(1, static_cast<int>(visible.size()));
-        const float ky = p.y + std::round(40.0f * m);
-        const float kh = box2H - std::round(52.0f * m);
-        const float kb = std::floor((col2W - 2.0f * pad - static_cast<float>(visCount - 1) * kachelGap) /
-                                    static_cast<float>(visCount));
-        const float iconH = pvp ? std::min(std::round(56.0f * m), kh * 0.44f) : std::round(44.0f * m);
-        for (int i = 0; i < static_cast<int>(visible.size()); ++i) {
-            const TacticalEntry& e = *visible[static_cast<std::size_t>(i)];
-            const bool offen = !ctx.progress || isTacticalUnlocked(ctx.values, *ctx.progress, e.kind);
-            const bool aktiv = aktuell == e.kind;
-            const float kx = p.x + pad + static_cast<float>(i) * (kb + kachelGap);
-            ImGui::SetCursorScreenPos(ImVec2(kx, ky));
-            if (drawIconTile((std::string("##taktik_") + e.id).c_str(), e.icon, ImVec2(kb, kh),
-                             !offen ? 2 : (aktiv ? 1 : 0), iconH, T(e.shortKey, e.shortDef))) {
-                if (aktuell != e.kind) ctx.result.buildChanged = true;
-                ctx.loadout.tactical = e.kind;
-                ctx.loadout.smoke = (e.kind == TacticalKind::Smoke);
-            }
-            ctx.recordCoord(e.id);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                const char* lang = T(e.longKey, e.longDef);
-                const char* info = T(e.infoKey, e.infoDef);
-                if (offen) ImGui::SetTooltip("%s\n%s", lang, info);
-                else {
-                    const int abLvl = ctx.values.progress.tacticalUnlockLevel[static_cast<std::size_t>(e.kind)];
-                    ImGui::SetTooltip("%s\n%s\n%s", lang, info,
-                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
-                }
-            }
-        }
-    }
-
-    // 2c: Field Upgrade [C] (hidden completely in 1v1 PvP when field upgrades are disabled)
-    if (showField) {
-        const ImVec2 p(col2X, gridTop + 2.0f * (boxH + boxGap));
-        drawPanelBorder(dl, p, ImVec2(p.x + col2W, p.y + box3H), rund, 0.88f);
-        drawHeader(p, T("workbench.field_upgrade", "FIELD UPGRADE"), "[C]");
-
-        struct FieldEntry {
-            FieldUpgradeKind kind;
-            const char* id;
-            const char* icon;
-            const char* shortKey;
-            const char* shortDef;
-            const char* longKey;
-            const char* longDef;
-            const char* infoKey;
-            const char* infoDef;
-        };
-        const float ky = p.y + std::round(40.0f * m);
-        const float kh = box3H - std::round(52.0f * m);
-        const float kb = std::floor((col2W - 2.0f * pad - static_cast<float>(FIELD_COUNT - 1) * kachelGap) /
-                                    static_cast<float>(FIELD_COUNT));
-        for (int i = 0; i < FIELD_COUNT; ++i) {
-            const FieldUpgradeInfo fi = fieldUpgradeInfo(static_cast<FieldUpgradeKind>(i));
-            const FieldEntry e{fi.kind, fi.id, fi.icon, fi.shortKey, fi.shortDefault,
-                               fi.longKey, fi.longDefault, fi.infoKey, fi.infoDefault};
-            const bool offen = !ctx.progress || isFieldUpgradeUnlocked(ctx.values, *ctx.progress, e.kind);
-            const bool aktiv = ctx.loadout.field == e.kind;
-            const float kx = p.x + pad + static_cast<float>(i) * (kb + kachelGap);
-            ImGui::SetCursorScreenPos(ImVec2(kx, ky));
-            if (drawIconTile((std::string("##feld_") + e.id).c_str(), e.icon, ImVec2(kb, kh),
-                             !offen ? 2 : (aktiv ? 1 : 0), std::round(40.0f * m), T(e.shortKey, e.shortDef))) {
-                if (ctx.loadout.field != e.kind) ctx.result.buildChanged = true;
-                ctx.loadout.field = e.kind;
-            }
-            ctx.recordCoord(std::string("field_") + e.id);
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                const char* lang = T(e.longKey, e.longDef);
-                const char* info = T(e.infoKey, e.infoDef);
-                const int cdSek = static_cast<int>(std::lround(fieldUpgradeCooldownSec(ctx.values.field, e.kind)));
-                char killBuf[16], hebBuf[16];
-                std::snprintf(killBuf, sizeof killBuf, "%.1f", static_cast<double>(ctx.values.field.killBonus));
-                std::snprintf(hebBuf, sizeof hebBuf, "%.0f", static_cast<double>(ctx.values.field.reviveBonus));
-                const std::string cdText =
-                    Tf("equipment.cooldown_s_kill_s_revive", "Cooldown: {0} s  (Kill -{1} s · Revive -{2} s)",
-                       {std::to_string(cdSek), killBuf, hebBuf});
-                if (offen) ImGui::SetTooltip("%s\n%s\n%s", lang, info, cdText.c_str());
-                else {
-                    const int abLvl = ctx.values.progress.fieldUnlockLevel[static_cast<std::size_t>(e.kind)];
-                    ImGui::SetTooltip("%s\n%s\n%s\n%s", lang, info, cdText.c_str(),
-                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
-                }
-            }
-        }
-    }
-}
-
-void drawPerksColumn(WorkbenchContext& ctx, ImDrawList* dl, float col3X, float gridTop, float col3W, float colH) {
-    const Style& s = ctx.st;
-    const float m = ctx.m;
-    const bool pvp = ctx.data.pvpMode;
-    std::vector<int> visibleSlots;
-    visibleSlots.reserve(PERK_SLOTS);
+    std::vector<GearSlot> equipment, perks, streaks;
+    equipment.push_back(lethalSlot(ctx));
+    equipment.push_back(tacticalSlot(ctx));
+    if (!pvp || ctx.values.pvp.fieldEnabled) equipment.push_back(fieldSlot(ctx));
     for (int i = 0; i < PERK_SLOTS; ++i) {
-        if (pvp && !Game::isPvpAllowedPerkSlot(ctx.values, i)) continue;
-        visibleSlots.push_back(i);
+        if (!pvp || Game::isPvpAllowedPerkSlot(ctx.values, i)) perks.push_back(perkSlot(ctx, i));
     }
-    if (visibleSlots.empty()) return;
-    if (std::find(visibleSlots.begin(), visibleSlots.end(), ctx.openPerkSlot) == visibleSlots.end()) {
-        ctx.openPerkSlot = -1;
+    if (!pvp || ctx.values.pvp.killstreaksEnabled) {
+        for (int i = 0; i < KILLSTREAK_SLOTS; ++i) streaks.push_back(killstreakSlot(ctx, i));
     }
 
-    const ImVec2 panelPos(col3X, gridTop);
-    const ImVec2 panelEnd(col3X + col3W, gridTop + colH);
-    const float rund = std::round(10.0f * m);
-    const float pad = std::round(16.0f * m);
-    drawPanelBorder(dl, panelPos, panelEnd, rund, 0.88f);
-    const std::string perksTitle =
-        visibleSlots.size() == PERK_SLOTS
-            ? std::string(T("workbench.perks_3_slots", "PERKS (3 SLOTS)"))
-            : Tf("workbench.perks_n_slots", "PERKS ({0} SLOTS)", {std::to_string(visibleSlots.size())});
-    dl->AddText(fontBold(), 0.90f * s.fontSize, ImVec2(panelPos.x + pad, panelPos.y + std::round(13.0f * m)),
-                BRIGHT_COL, perksTitle.c_str());
+    const float gap = std::round(10.0f * m), groupGap = std::round(18.0f * m), headH = std::round(28.0f * m);
+    const float rows = static_cast<float>(std::max(equipment.size(), perks.size()));
+    const float streakRows = streaks.empty() ? 0.0f : 1.0f;
+    const float fixed = headH + (rows - 1.0f) * gap + streakRows * (headH + groupGap);
+    const float cardH = std::floor(std::min(185.0f * m, (bottom - top - fixed) / (rows + streakRows)));
+    const float upperH = headH + rows * cardH + (rows - 1.0f) * gap;
+    const float totalH = fixed + (rows + streakRows) * cardH;
 
-    const float listeY = panelPos.y + std::round(44.0f * m);
-    const float listeH = colH - std::round(58.0f * m);
-    const float listeB = col3W - 2.0f * pad;
-    const float kartenGap = std::round(12.0f * m);
+    // --- Weapons ---
+    const float weaponsW = std::floor((right - left - groupGap) * 0.42f);
+    auto heading = [&](float x, float y, const char* text) {
+        dl->AddText(s.bold, menuTextSize(TextRole::Small), ImVec2(x, y), styleColor(s.accent), text);
+    };
+    auto shown = [&](WeaponClass w, WeaponClass fallback) { return pvp && !Game::isPvpAllowedWeapon(w) ? fallback : w; };
+    heading(left, top, T("workbench.weapons_heading", "WEAPONS"));
+    const float cardsTop = top + headH;
+    const float primaryH = std::floor((totalH - headH - gap) * 0.58f);
+    const float lowerY = cardsTop + primaryH + gap, lowerH = top + totalH - lowerY;
+    const float halfW = std::floor(0.5f * (weaponsW - gap));
+    // Slots clicked in this frame open in the next one, so the layout below stays consistent.
+    const int open = ctx.openGearSlot;
+    const int previous = ctx.data.displayOnly ? open : menuPrevious("loadout_picker", open);
+    const int justClosed = open < 0 ? previous : -1;
+    drawWeaponCard(ctx, dl, ImVec2(left, cardsTop), ImVec2(weaponsW, primaryH), 0, T("workbench.slot_primary", "PRIMARY"),
+                   shown(ctx.loadout.primary, WeaponClass::AssaultRifle), false);
+    drawWeaponCard(ctx, dl, ImVec2(left, lowerY), ImVec2(halfW, lowerH), 1, T("workbench.slot_secondary", "SECONDARY"),
+                   shown(ctx.loadout.secondary, WeaponClass::Pistol), false);
+    drawWeaponCard(ctx, dl, ImVec2(left + halfW + gap, lowerY), ImVec2(weaponsW - halfW - gap, lowerH), 2, T("workbench.slot_special", "SPECIAL"),
+                   shown(ctx.loadout.special, WeaponClass::Crossbow), weaponSlotCount(ctx.loadout, ctx.values) < 3);
 
-    ImGui::SetCursorScreenPos(ImVec2(panelPos.x + pad, listeY));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, kartenGap));
-    if (ImGui::BeginChild("##perks_spalte", ImVec2(listeB, listeH), false)) {
-        ImDrawList* pdl = ImGui::GetWindowDrawList();
-        const float availB = ImGui::GetContentRegionAvail().x;
-        const bool einerOffen = ctx.openPerkSlot >= 0 && ctx.openPerkSlot < PERK_SLOTS;
-        const int slotCount = static_cast<int>(visibleSlots.size());
-        const float karteHNormal =
-            std::floor((listeH - static_cast<float>(std::max(slotCount - 1, 0)) * kartenGap) /
-                       static_cast<float>(slotCount));
-        const float karteH = einerOffen ? std::round(76.0f * m) : karteHNormal;
-
-        for (int slotOrdinal = 0; slotOrdinal < slotCount; ++slotOrdinal) {
-            const int i = visibleSlots[static_cast<std::size_t>(slotOrdinal)];
-            const bool platzOffen = !ctx.progress || isPerkSlotUnlocked(ctx.values, *ctx.progress, i);
-            const bool ausgeklappt = ctx.openPerkSlot == i;
-            std::string& gewaehltId = ctx.loadout.perks[static_cast<std::size_t>(i)];
-
-            const PerkValues* aktivPerk = nullptr;
-            for (const PerkValues& p : ctx.values.perks) {
-                if (p.id == gewaehltId) {
-                    if (!pvp || Game::isPvpAllowedPerk(p, ctx.values.pvp)) {
-                        aktivPerk = &p;
-                    }
-                    break;
-                }
-            }
-
-            // Check whether a new perk is waiting in this slot.
-            bool platzNeu = false;
-            for (const PerkValues& p : ctx.values.perks) {
-                if (pvp && !Game::isPvpAllowedPerk(p, ctx.values.pvp)) continue;
-                if (perkFitsSlot(ctx.values, p.id, i) && ctx.isNewEntry(unseenKeyPerk(p.id))) {
-                    platzNeu = true;
-                    break;
-                }
-            }
-
-            const ImVec2 ka = ImGui::GetCursorScreenPos();
-            const ImVec2 kb(ka.x + availB, ka.y + karteH);
-            ImGui::PushID(4100 + i);
-            const bool klick = ImGui::InvisibleButton("##perk_slot_card", ImVec2(availB, karteH));
-            ImGui::PopID();
-            ctx.recordCoord("perk_" + std::to_string(i + 1));
-            const bool ueber = ImGui::IsItemHovered();
-            const float t = styleSmooth(ImGui::GetItemID(), (ausgeklappt || ueber) ? 1.0f : 0.0f);
-            if (klick) {
-                ctx.openPerkSlot = ausgeklappt ? -1 : i;
-                ctx.openKillstreakSlot = -1;
-            }
-
-            const float kRund = std::round(8.0f * m);
-            pdl->AddRectFilled(ka, kb,
-                               ausgeklappt ? IM_COL32(36, 33, 25, 238)
-                                           : IM_COL32(23, 30, 39, static_cast<int>((0.82f + 0.14f * t) * 255.0f)),
-                               kRund);
-            pdl->AddRect(ka, kb,
-                         ausgeklappt ? styleColor(s.accent, 0.95f)
-                                     : (ueber ? styleColor(s.accent, 0.65f) : CARD_BORDER),
-                         kRund, 0, ausgeklappt ? 1.6f : 1.0f);
-
-            // Large perk icon on the left
-            const float symFeld = std::round(64.0f * m);
-            const float symH = std::min(std::round(42.0f * m), karteH - 22.0f * m);
-            const float symMitteX = ka.x + 12.0f * m + 0.5f * symFeld;
-            const float symMitteY = ka.y + 0.5f * karteH;
-            if (aktivPerk) {
-                menuIconCentered(pdl, ("perk_" + aktivPerk->id).c_str(), symMitteX, symMitteY, symH,
-                                 platzOffen ? BRIGHT_COL : MUTED_COL);
-            } else {
-                menuIconCentered(pdl, platzOffen ? "challenge" : "lock", symMitteX, symMitteY, 0.78f * symH,
-                                 styleColor(s.muted, 0.65f));
-            }
-
-            // Title line + 1-line effect (slot name in uppercase as in mockup: "1 · TEMPO — Fast Hands")
-            const float textX = ka.x + symFeld + 22.0f * m;
-            const float rechtsRand = kb.x - 36.0f * m;
-            const float textB = std::max(60.0f * m, rechtsRand - textX);
-            static const char* const PLATZ_GROSS[PERK_SLOTS] = {"TEMPO", "EQUIPMENT", "SURVIVAL"};
-            std::string kopf = std::to_string(i + 1) + " · " + Tw(PLATZ_GROSS[i]);
-            if (aktivPerk) kopf += " — " + Tw(aktivPerk->name);
-            else kopf += std::string(" — ") + T("workbench.no_perk_selected", "No perk selected");
-
-            float tG = 0.96f * s.fontSize;
-            ImVec2 tGr = fontBold()->CalcTextSizeA(tG, 10000.0f, 0.0f, kopf.c_str());
-            if (tGr.x > textB && tGr.x > 1.0f) {
-                tG *= std::clamp(textB / tGr.x, 0.74f, 1.0f);
-                tGr = fontBold()->CalcTextSizeA(tG, 10000.0f, 0.0f, kopf.c_str());
-            }
-            const float effG = 0.78f * s.fontSize;
-            std::string effekt;
-            if (!platzOffen) {
-                effekt = Tf("workbench.slot_unlocks_at_player_level", "Slot „{0}“: unlocks at Player Level {1}",
-                            {Tw(perkSlotName(i)), std::to_string(ctx.values.progress.perkSlotUnlockLevel[static_cast<std::size_t>(i)])});
-            } else if (aktivPerk) {
-                effekt = Tw(aktivPerk->description);
-            } else {
-                effekt = T("workbench.click_to_swap", "Click to swap");
-            }
-            const ImVec2 eGr = fontRegular()->CalcTextSizeA(effG, 10000.0f, 0.0f, effekt.c_str());
-            const float blockH = tGr.y + 5.0f * m + eGr.y;
-            const float startY = ka.y + 0.5f * (karteH - blockH);
-
-            pdl->PushClipRect(ImVec2(textX, ka.y + 4.0f), ImVec2(rechtsRand, kb.y - 4.0f), true);
-            pdl->AddText(fontBold(), tG, ImVec2(textX, std::round(startY)),
-                         platzOffen ? (ausgeklappt ? styleColor(s.accentLight) : BRIGHT_COL) : MUTED_COL, kopf.c_str());
-            pdl->AddText(fontRegular(), effG, ImVec2(textX, std::round(startY + tGr.y + 5.0f * m)),
-                         platzOffen ? MUTED_COL : styleColor(s.muted, 0.75f), effekt.c_str());
-            pdl->PopClipRect();
-
-            if (platzNeu) {
-                drawNewBadge(pdl, ka.x + 8.0f * m, ka.y + 6.0f * m, 0.58f * s.fontSize);
-            }
-
-            // Right: switch arrows (or lock if slot is locked)
-            if (!platzOffen) {
-                menuIconCentered(pdl, "lock", kb.x - 20.0f * m, ka.y + 0.5f * karteH, 0.86f * s.fontSize, MUTED_COL);
-            } else {
-                drawSwitchArrows(pdl, ImVec2(kb.x - 20.0f * m, ka.y + 0.5f * karteH), 16.0f * m,
-                                 ausgeklappt ? styleColor(s.accentLight) : MUTED_COL);
-            }
-
-            if (ueber && aktivPerk) {
-                ImGui::SetTooltip("%s\n%s", Tw(aktivPerk->name).c_str(), Tw(aktivPerk->description).c_str());
-            }
-
-            // Inline perk selection for this slot when expanded
-            if (ausgeklappt) {
-                const float optH = std::round(50.0f * m);
-                const float optGap = std::round(5.0f * m);
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, optGap));
-                for (const PerkValues& p : ctx.values.perks) {
-                    if (pvp && !Game::isPvpAllowedPerk(p, ctx.values.pvp)) continue;
-                    if (!perkFitsSlot(ctx.values, p.id, i)) continue;
-                    if (p.slot == 0) {
-                        int ort = 0;
-                        for (int j = 0; j < PERK_SLOTS; ++j) {
-                            if (ctx.loadout.perks[static_cast<std::size_t>(j)] == p.id) ort = j;
-                        }
-                        if (ort != i) continue;
-                    }
-                    const bool offen = platzOffen && (!ctx.progress || isPerkUnlocked(ctx.values, *ctx.progress, p.id));
-                    const bool aktiv = gewaehltId == p.id;
-                    const ImVec2 oa = ImGui::GetCursorScreenPos();
-                    const ImVec2 ob(oa.x + availB, oa.y + optH);
-                    ImGui::PushID(p.id.c_str());
-                    const bool optKlick = ImGui::InvisibleButton("##perk_opt", ImVec2(availB, optH));
-                    ImGui::PopID();
-                    ctx.recordCoord("perkwahl_" + p.id);
-                    const bool optUeber = ImGui::IsItemHovered();
-                    if (optKlick && offen) {
-                        gewaehltId = aktiv ? std::string() : p.id;
-                        sanitize(ctx.loadout, ctx.values);
-                        ctx.result.buildChanged = true;
-                        ctx.openPerkSlot = -1;
-                    }
-                    const std::string neuKey = unseenKeyPerk(p.id);
-                    if (optUeber) ctx.markSeen(neuKey);
-
-                    const float oRund = std::round(6.0f * m);
-                    pdl->AddRectFilled(oa, ob,
-                                       aktiv ? IM_COL32(62, 47, 22, 236)
-                                             : (optUeber && offen ? IM_COL32(34, 42, 54, 235) : IM_COL32(16, 22, 30, 225)),
-                                       oRund);
-                    pdl->AddRect(oa, ob,
-                                 aktiv ? styleColor(s.accent, 0.95f) : (offen ? CARD_BORDER : IM_COL32(55, 62, 72, 110)),
-                                 oRund);
-
-                    const float oSymH = std::round(24.0f * m);
-                    menuIconCentered(pdl, ("perk_" + p.id).c_str(), oa.x + 22.0f * m, oa.y + 0.5f * optH, oSymH,
-                                     !offen ? styleColor(s.muted, 0.45f) : (aktiv ? styleColor(s.accentLight) : BRIGHT_COL));
-
-                    const float oTextX = oa.x + 44.0f * m;
-                    const float oRechts = ob.x - (offen ? 26.0f * m : 74.0f * m);
-                    pdl->PushClipRect(ImVec2(oTextX, oa.y), ImVec2(std::max(oTextX + 20.0f, oRechts), ob.y), true);
-                    pdl->AddText(fontBold(), 0.84f * s.fontSize, ImVec2(oTextX, oa.y + 6.0f * m),
-                                 !offen ? styleColor(s.muted, 0.65f) : (aktiv ? styleColor(s.accentLight) : BRIGHT_COL), Tw(p.name).c_str());
-                    pdl->AddText(fontRegular(), 0.72f * s.fontSize, ImVec2(oTextX, oa.y + 26.0f * m),
-                                 !offen ? styleColor(s.muted, 0.55f) : MUTED_COL, Tw(p.description).c_str());
-                    pdl->PopClipRect();
-
-                    if (ctx.isNewEntry(neuKey)) {
-                        drawNewBadge(pdl, ob.x - newBadgeWidth(0.55f * s.fontSize) - 8.0f * m, oa.y + 5.0f * m, 0.55f * s.fontSize);
-                    }
-                    if (!offen) {
-                        const std::string lvTxt = "LV " + std::to_string(!platzOffen
-                                                                              ? ctx.values.progress.perkSlotUnlockLevel[static_cast<std::size_t>(i)]
-                                                                              : p.unlockLevel);
-                        const ImVec2 lGr = fontBold()->CalcTextSizeA(0.72f * s.fontSize, 10000.0f, 0.0f, lvTxt.c_str());
-                        pdl->AddText(fontBold(), 0.72f * s.fontSize,
-                                     ImVec2(ob.x - lGr.x - 24.0f * m, oa.y + 0.5f * (optH - lGr.y)), MUTED_COL, lvTxt.c_str());
-                        menuIconCentered(pdl, "lock", ob.x - 14.0f * m, oa.y + 0.5f * optH, 0.72f * s.fontSize, MUTED_COL);
-                    } else if (aktiv) {
-                        menuIconCentered(pdl, "check", ob.x - 16.0f * m, oa.y + 0.5f * optH, 0.76f * s.fontSize, styleColor(s.accentLight));
-                    }
-                    if (optUeber) {
-                        if (!platzOffen) {
-                            ImGui::SetTooltip("%s", Tf("workbench.slot_unlocks_at_player_level_2", "{0}\n{1}\nSlot „{2}“: unlocks at Player Level {3}",
-                                                       {Tw(p.name), Tw(p.description), Tw(perkSlotName(i)),
-                                                        std::to_string(ctx.values.progress.perkSlotUnlockLevel[static_cast<std::size_t>(i)])})
-                                                        .c_str());
-                        } else if (!offen) {
-                            ImGui::SetTooltip("%s", Tf("workbench.unlocks_at_player_level", "{0}\n{1}\nUnlocks at Player Level {2}",
-                                                       {Tw(p.name), Tw(p.description), std::to_string(p.unlockLevel)})
-                                                        .c_str());
-                        } else {
-                            ImGui::SetTooltip("%s\n%s", Tw(p.name).c_str(), Tw(p.description).c_str());
-                        }
-                    }
-                }
-                ImGui::PopStyleVar();
-            }
+    // --- Gear ---
+    const float gearX = left + weaponsW + groupGap;
+    const float colW = std::floor(0.5f * (right - gearX - groupGap));
+    const float colX[2] = {gearX, gearX + colW + groupGap};
+    const GearSlot* openSlot = nullptr;
+    for (const std::vector<GearSlot>* group : {&equipment, &perks, &streaks}) {
+        for (const GearSlot& slot : *group) {
+            if (slot.id == open) openSlot = &slot;
         }
     }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-}
+    if (open >= 0 && !openSlot) ctx.openGearSlot = -1; // slot does not exist here (1v1 PvP)
+    const int covered = !openSlot ? -1 : (openSlot->id >= GEAR_PERK && openSlot->id < GEAR_KILLSTREAK ? 0 : 1);
 
-struct KillstreakPickerAnchor {
-    ImVec2 panelA{};
-    float pad = 0.0f;
-    float slotY = 0.0f;
-    float slotB = 0.0f;
-    float slotGap = 0.0f;
-    bool slotClicked = false;
-};
-
-void drawKillstreakPoolPicker(WorkbenchContext& ctx, const KillstreakPickerAnchor& anchor) {
-    const Style& s = ctx.st;
-    const float m = ctx.m;
-    const int pIdx = ctx.openKillstreakSlot;
-    const float popB = anchor.slotB;
-    const float zeilenH = std::round(48.0f * m);
-    const float rawPopH =
-        std::round(36.0f * m) + static_cast<float>(KILLSTREAK_COUNT) * (zeilenH + 6.0f * m) + 12.0f * m;
-    const float popH = std::min(rawPopH, std::max(160.0f * m, ctx.windowSize.y - 24.0f * m));
-    const float popX = anchor.panelA.x + anchor.pad + static_cast<float>(pIdx) * (anchor.slotB + anchor.slotGap);
-    const float popY = std::max(12.0f * m, anchor.slotY - popH - 8.0f * m);
-
-    ImGui::SetNextWindowPos(ImVec2(popX, popY));
-    ImGui::SetNextWindowSize(ImVec2(popB, popH));
-    // Always keep the killstreak picker above the fullscreen loadout dashboard and all weapon/perk cards.
-    if (!ctx.data.displayOnly) ImGui::SetNextWindowFocus();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * m, 10.0f * m));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    const ImGuiWindowFlags popFlags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground;
-    bool pickerHovered = false;
-    if (ImGui::Begin("##killstreak_picker", nullptr, popFlags)) {
-        pickerHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup | ImGuiHoveredFlags_ChildWindows);
-        ImDrawList* pdl = ImGui::GetWindowDrawList();
-        const ImVec2 wa = ImGui::GetWindowPos();
-        const ImVec2 wb(wa.x + popB, wa.y + popH);
-        drawPanelBorder(pdl, wa, wb, std::round(8.0f * m), 0.96f, true, 1.4f);
-
-        const std::string popTitel = Tf("workbench.choose_killstreak_for_slot", "Choose killstreak for slot {0}",
-                                        {std::to_string(pIdx + 1)});
-        pdl->AddText(fontBold(), 0.82f * s.fontSize, ImVec2(wa.x + 12.0f * m, wa.y + 9.0f * m),
-                     styleColor(s.accentLight), popTitel.c_str());
-
-        const int aktuellKs = readKillstreakSlot(ctx.loadout, pIdx);
-        float oy = wa.y + std::round(34.0f * m);
-        const float optB = popB - 20.0f * m;
-        // Sort killstreaks by required kills ascending (uses live config kill costs).
-        std::array<int, KILLSTREAK_COUNT> sortedKs{};
-        for (int k = 0; k < KILLSTREAK_COUNT; ++k) sortedKs[static_cast<std::size_t>(k)] = k;
-        std::stable_sort(sortedKs.begin(), sortedKs.end(), [&](int a, int b) {
-            return killstreakKills(ctx.values.killstreaks, static_cast<KillstreakKind>(a)) <
-                   killstreakKills(ctx.values.killstreaks, static_cast<KillstreakKind>(b));
-        });
-        for (int k : sortedKs) {
-            const KsDisplay ki = ksDisplay(k);
-            const KillstreakKind kArt = static_cast<KillstreakKind>(k);
-            const bool frei = !ctx.progress || isKillstreakUnlocked(ctx.values, *ctx.progress, kArt);
-            const bool aktiv = aktuellKs == k;
-            const ImVec2 oa(wa.x + 10.0f * m, oy);
-            const ImVec2 ob(oa.x + optB, oa.y + zeilenH);
-            ImGui::SetCursorScreenPos(oa);
-            ImGui::PushID(4700 + k);
-            const bool ok = ImGui::InvisibleButton("##ks_opt", ImVec2(optB, zeilenH));
-            ImGui::PopID();
-            const bool oUeber = ImGui::IsItemHovered();
-            ctx.recordCoord(std::string("killstreak_wahl_") + killstreakId(kArt));
-            if (ok && frei) {
-                writeKillstreakSlot(ctx.loadout, pIdx, k);
-                ctx.result.buildChanged = true;
-                ctx.openKillstreakSlot = -1;
-            }
-            if (oUeber && !frei) {
-                const int abLvl = ctx.values.progress.killstreakUnlockLevel[static_cast<std::size_t>(k)];
-                ImGui::SetTooltip("%s", Tf("equipment.from_player_level", "{0}: from Player Level {1}",
-                                           {ki.title, std::to_string(abLvl)})
-                                            .c_str());
-            }
-            pdl->AddRectFilled(oa, ob,
-                               aktiv ? IM_COL32(62, 47, 22, 236)
-                                     : (oUeber && frei ? IM_COL32(34, 42, 54, 235) : IM_COL32(18, 24, 32, 225)),
-                               6.0f * m);
-            pdl->AddRect(oa, ob, aktiv ? styleColor(s.accent) : CARD_BORDER, 6.0f * m);
-            menuIconCentered(pdl, frei ? ki.symbol : "lock", oa.x + 22.0f * m, oa.y + 0.5f * zeilenH, 24.0f * m,
-                             aktiv ? styleColor(s.accentLight) : (frei ? BRIGHT_COL : MUTED_COL));
-            const char* kt = ki.title;
-            const std::string kdGesperrt =
-                frei ? std::string()
-                     : Tf("equipment.from_player_level", "{0}: from Player Level {1}",
-                          {ki.title, std::to_string(ctx.values.progress.killstreakUnlockLevel[static_cast<std::size_t>(k)])});
-            const char* kd = frei ? ki.info : kdGesperrt.c_str();
-            pdl->PushClipRect(ImVec2(oa.x + 42.0f * m, oa.y), ImVec2(ob.x - 66.0f * m, ob.y), true);
-            pdl->AddText(fontBold(), 0.84f * s.fontSize, ImVec2(oa.x + 44.0f * m, oa.y + 5.0f * m),
-                         aktiv ? styleColor(s.accentLight) : (frei ? BRIGHT_COL : MUTED_COL), kt);
-            pdl->AddText(fontRegular(), 0.72f * s.fontSize, ImVec2(oa.x + 44.0f * m, oa.y + 25.0f * m), MUTED_COL, kd);
-            pdl->PopClipRect();
-            const std::string kn = std::to_string(killstreakKills(ctx.values.killstreaks, kArt)) + " K";
-            const ImVec2 kgr = fontBold()->CalcTextSizeA(0.76f * s.fontSize, 10000.0f, 0.0f, kn.c_str());
-            pdl->AddText(fontBold(), 0.76f * s.fontSize,
-                         ImVec2(ob.x - kgr.x - 10.0f * m, oa.y + 0.5f * (zeilenH - kgr.y)),
-                         styleColor(s.accentLight), kn.c_str());
-            oy += zeilenH + 6.0f * m;
+    const std::vector<GearSlot>* columns[2] = {&equipment, &perks};
+    const char* titles[2] = {T("workbench.equipment_heading", "EQUIPMENT"), T("workbench.perks_heading", "PERKS")};
+    for (int c = 0; c < 2; ++c) {
+        if (c == covered || columns[c]->empty()) continue;
+        heading(colX[c], top, titles[c]);
+        float y = cardsTop;
+        for (const GearSlot& slot : *columns[c]) {
+            drawGearCard(ctx, dl, slot, ImVec2(colX[c], y), ImVec2(colW, cardH), slot.id == open, justClosed);
+            y += cardH + gap;
         }
     }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
-
-    // Close picker when clicking outside of it (except when clicking a killstreak slot button, which toggles/switches it).
-    if (!ctx.data.displayOnly && !anchor.slotClicked && !pickerHovered &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        ctx.openKillstreakSlot = -1;
-    }
-}
-
-KillstreakPickerAnchor drawKillstreaksBar(WorkbenchContext& ctx, ImDrawList* dl, float marginX, float killY,
-                                          float contentW, float killH) {
-    const Style& s = ctx.st;
-    const float m = ctx.m;
-    const ImVec2 panelA(marginX, killY);
-    const ImVec2 panelB(marginX + contentW, killY + killH);
-    const float rund = std::round(10.0f * m);
-    const float pad = std::round(16.0f * m);
-    drawPanelBorder(dl, panelA, panelB, rund, 0.88f);
-    dl->AddText(fontBold(), 0.90f * s.fontSize, ImVec2(panelA.x + pad, panelA.y + std::round(12.0f * m)),
-                BRIGHT_COL, T("workbench.killstreaks_3_slots", "KILLSTREAKS (3 SLOTS)"));
-
-    const float slotY = panelA.y + std::round(42.0f * m);
-    const float slotH = killH - std::round(56.0f * m);
-    const float slotGap = std::round(14.0f * m);
-    const float slotB = std::floor((contentW - 2.0f * pad - 2.0f * slotGap) / 3.0f);
-    bool slotClicked = false;
-
-    for (int i = 0; i < 3; ++i) {
-        const float sx = panelA.x + pad + static_cast<float>(i) * (slotB + slotGap);
-        const ImVec2 sa(sx, slotY);
-        const ImVec2 sb(sx + slotB, slotY + slotH);
-        const int ksId = readKillstreakSlot(ctx.loadout, i);
-        const KsDisplay info = ksDisplay(ksId);
-        const bool offen = ctx.openKillstreakSlot == i;
-
-        ImGui::SetCursorScreenPos(sa);
-        ImGui::PushID(4500 + i);
-        const bool klick = ImGui::InvisibleButton("##killstreak_slot", ImVec2(slotB, slotH));
-        ImGui::PopID();
-        ctx.recordCoord("killstreak_" + std::to_string(i + 1));
-        const bool ueber = ImGui::IsItemHovered();
-        const float t = styleSmooth(ImGui::GetItemID(), (offen || ueber) ? 1.0f : 0.0f);
-        if (klick) {
-            slotClicked = true;
-            ctx.openKillstreakSlot = offen ? -1 : i;
-            ctx.openPerkSlot = -1;
-        }
-
-        const float sRund = std::round(8.0f * m);
-        dl->AddRectFilled(sa, sb,
-                          offen ? IM_COL32(36, 33, 25, 238)
-                                : IM_COL32(22, 28, 37, static_cast<int>((0.82f + 0.14f * t) * 255.0f)),
-                          sRund);
-        dl->AddRect(sa, sb, offen ? styleColor(s.accent, 0.95f) : (ueber ? styleColor(s.accent, 0.65f) : CARD_BORDER),
-                    sRund, 0, offen ? 1.6f : 1.0f);
-
-        // Top-left: actual key of the slot (default [5] / [6] / [7])
-        const std::string hotkey = killstreakKey(ctx.data, i);
-        dl->AddText(fontRegular(), 0.84f * s.fontSize, ImVec2(sa.x + 12.0f * m, sa.y + 8.0f * m), MUTED_COL, hotkey.c_str());
-
-        // Top-right: gold pill "5 KILLS" / "9 KILLS" / "13 KILLS" (dynamic from config/waves.toml)
-        const int benoetigteKills = killstreakKills(ctx.values.killstreaks, static_cast<KillstreakKind>(ksId));
-        const std::string killsTxt = Tf("workbench.kills", "{0} KILLS", {std::to_string(benoetigteKills)});
-        const float pillG = 0.74f * s.fontSize;
-        const ImVec2 kts = fontBold()->CalcTextSizeA(pillG, 10000.0f, 0.0f, killsTxt.c_str());
-        const float pillH = std::round(22.0f * m);
-        const float pillB = kts.x + 18.0f * m;
-        const ImVec2 pa(sb.x - 10.0f * m - pillB, sa.y + 8.0f * m);
-        const ImVec2 pb(pa.x + pillB, pa.y + pillH);
-        dl->AddRectFilled(pa, pb, styleColor(s.accent), 0.5f * pillH);
-        dl->AddText(fontBold(), pillG, ImVec2(std::round(pa.x + 9.0f * m), std::round(pa.y + 0.5f * (pillH - kts.y))),
-                    TEXT_DARK, killsTxt.c_str());
-
-        // Center-bottom: icon left, title + 1-line description right
-        const float inhaltY = sa.y + std::round(34.0f * m);
-        const float inhaltH = sb.y - inhaltY - 8.0f * m;
-        const float iconH = std::min(std::round(40.0f * m), inhaltH - 4.0f * m);
-        const float iconMitteX = sa.x + 38.0f * m;
-        const float iconMitteY = inhaltY + 0.5f * inhaltH;
-        menuIconCentered(dl, info.symbol, iconMitteX, iconMitteY, iconH, BRIGHT_COL);
-
-        const float tx = sa.x + 74.0f * m;
-        const float tb = sb.x - 12.0f * m - tx;
-        const char* titelTxt = info.title;
-        const char* infoTxt = info.info;
-        float tG = 0.98f * s.fontSize;
-        ImVec2 tGr = fontBold()->CalcTextSizeA(tG, 10000.0f, 0.0f, titelTxt);
-        if (tGr.x > tb && tGr.x > 1.0f) {
-            tG *= std::clamp(tb / tGr.x, 0.74f, 1.0f);
-            tGr = fontBold()->CalcTextSizeA(tG, 10000.0f, 0.0f, titelTxt);
-        }
-        const float iG = 0.78f * s.fontSize;
-        const ImVec2 iGr = fontRegular()->CalcTextSizeA(iG, 10000.0f, 0.0f, infoTxt);
-        const float bh = tGr.y + 3.0f * m + iGr.y;
-        const float ty = inhaltY + 0.5f * (inhaltH - bh);
-        dl->PushClipRect(ImVec2(tx, inhaltY), ImVec2(sb.x - 10.0f * m, sb.y - 4.0f), true);
-        dl->AddText(fontBold(), tG, ImVec2(tx, std::round(ty)), BRIGHT_COL, titelTxt);
-        dl->AddText(fontRegular(), iG, ImVec2(tx, std::round(ty + tGr.y + 3.0f * m)), MUTED_COL, infoTxt);
-        dl->PopClipRect();
-
-        if (ueber) {
-            ImGui::SetTooltip("%s %s (%d Kills)\n%s", hotkey.c_str(), titelTxt, benoetigteKills, infoTxt);
+    if (!streaks.empty()) {
+        const float y = top + upperH + groupGap;
+        heading(gearX, y, T("workbench.killstreaks_heading", "KILLSTREAKS"));
+        const float w = std::floor((right - gearX - 2.0f * gap) / 3.0f);
+        for (std::size_t i = 0; i < streaks.size(); ++i) {
+            drawGearCard(ctx, dl, streaks[i], ImVec2(gearX + static_cast<float>(i) * (w + gap), y + headH), ImVec2(w, cardH), streaks[i].id == open, justClosed);
         }
     }
-
-    return KillstreakPickerAnchor{panelA, pad, slotY, slotB, slotGap, slotClicked};
+    if (openSlot) {
+        drawGearPicker(ctx, dl, *openSlot, ImVec2(colX[covered], top), ImVec2(colX[covered] + colW, top + upperH), previous != open);
+        // A click on empty space closes the picker.
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const bool inside = mouse.x >= colX[covered] && mouse.x <= colX[covered] + colW && mouse.y >= top && mouse.y <= top + upperH;
+        if (!ctx.data.displayOnly && !inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) {
+            ctx.openGearSlot = -1;
+        }
+    }
 }
 
 } // namespace
@@ -1182,8 +877,7 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar |
                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                   ImGuiWindowFlags_NoFocusOnAppearing;
+                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (!ImGui::Begin("##werkbank_loadout_dashboard", nullptr, flags)) {
         ImGui::End();
         ImGui::PopStyleVar(2);
@@ -1199,14 +893,12 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
     const float marginX = std::round(32.0f * m);
     const float topMargin = std::round(22.0f * m);
     const float bottomMargin = std::round(22.0f * m);
-    const float gap = std::round(16.0f * m);
-    const float contentW = W - 2.0f * marginX;
 
-    // 1. Header: Title + key action buttons + Level/XP + 5 Loadout tabs
-    const float titleSize = 1.92f * s.fontSize;
+    // 1. Header: title, level/XP and loadout presets
+    const float titleSize = menuTextSize(TextRole::Title);
     const float titleH = std::round(44.0f * m);
     const char* titleTxt = T("workbench.workbench_loadout", "WORKBENCH · LOADOUT");
-    dl->AddText(fontBold(), titleSize, ImVec2(marginX, topMargin), BRIGHT_COL, titleTxt);
+    menuTitle(dl, ImVec2(marginX, topMargin), titleSize, titleTxt);
     if (ctx.data.pvpMode) {
         const ImVec2 titleGr = fontBold()->CalcTextSizeA(titleSize, 10000.0f, 0.0f, titleTxt);
         const char* pvpTag = T("pvp.workbench_badge", "1V1 PVP LOADOUT");
@@ -1227,45 +919,17 @@ void drawWorkbenchLoadout(WorkbenchContext& ctx) {
                                       "Only weapons, attachments, equipment, and perks active in 1v1 PvP are shown."));
         }
     }
-    drawLoadoutKeyActions(ctx, W, marginX, topMargin);
-
     const float subY = topMargin + titleH + std::round(12.0f * m);
     const float subH = std::round(38.0f * m);
     drawLoadoutHeaderRow2(ctx, dl, marginX, subY, subH);
 
-    // 2. Bento area: 3 columns on top + killstreaks below (hidden in 1v1 PvP so columns expand cleanly)
-    const float gridTop = subY + subH + std::round(18.0f * m);
-    const float totalH = std::max(260.0f * m, H - gridTop - bottomMargin);
-    const bool showKillstreaks = !ctx.data.pvpMode || ctx.values.pvp.killstreaksEnabled;
-    const float killH = showKillstreaks
-                            ? std::clamp(std::round(totalH * 0.22f), std::round(146.0f * m), std::round(184.0f * m))
-                            : 0.0f;
-    const float colH = showKillstreaks ? (totalH - killH - gap) : totalH;
-
-    const float col1W = std::floor((contentW - 2.0f * gap) * 0.355f);
-    const float col2W = std::floor((contentW - 2.0f * gap) * 0.320f);
-    const float col3W = contentW - 2.0f * gap - col1W - col2W;
-    const float col1X = marginX;
-    const float col2X = col1X + col1W + gap;
-    const float col3X = col2X + col2W + gap;
-
-    drawWeaponsColumn(ctx, col1X, gridTop, col1W, colH);
-    drawEquipmentColumn(ctx, dl, col2X, gridTop, col2W, colH);
-    drawPerksColumn(ctx, dl, col3X, gridTop, col3W, colH);
-    KillstreakPickerAnchor ksAnchor{};
-    if (showKillstreaks) {
-        ksAnchor = drawKillstreaksBar(ctx, dl, marginX, gridTop + colH + gap, contentW, killH);
-    } else {
-        ctx.openKillstreakSlot = -1;
-    }
+    // 2. Slots, 3. footer
+    const float footerY = H - bottomMargin - std::round(MENU_BUTTON_HEIGHT * m);
+    drawLoadoutGrid(ctx, dl, marginX, W - marginX, subY + subH + std::round(18.0f * m), footerY - std::round(16.0f * m));
+    drawLoadoutFooter(ctx, marginX, W - marginX, footerY);
 
     ImGui::End();
     ImGui::PopStyleVar(2);
-
-    // Render killstreak pool picker as a separate top-level window after the dashboard ends so it always stays on top.
-    if (showKillstreaks && ctx.openKillstreakSlot >= 0 && ctx.openKillstreakSlot < 3) {
-        drawKillstreakPoolPicker(ctx, ksAnchor);
-    }
 }
 
 } // namespace milly::workbench

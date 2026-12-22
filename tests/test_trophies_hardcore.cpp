@@ -49,10 +49,10 @@ Map emptyWavesMap() {
 
 } // namespace
 
-TEST_CASE("Trophies: all 6 trophy charms unlock specifically and persist when saved") {
+TEST_CASE("Trophies: all 7 trophy charms unlock specifically and persist when saved") {
     const auto valuesPtr = loadTestValues();
     const Values& v = *valuesPtr;
-    REQUIRE(v.progress.trophyChallenges.size() == 6);
+    REQUIRE(v.progress.trophyChallenges.size() == 7);
 
     Progress prog;
     const char* allIds[5] = {

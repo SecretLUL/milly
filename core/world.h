@@ -26,13 +26,20 @@ enum class Scene {
     Stress,    // 50 walking figures (stress test, PLAN.md section 11)
     Game,      // the feel prototype: test map, movement, weapon, soldiers (M1)
     Range,     // firing range to try out attachments (M2); same rules as Game
-    Waves,     // wave mode on the industrial site (M3); same rules as Game
+    Waves,     // classic wave survival on the industrial site (M3); killstreaks + Overdrive
+    Fortress,  // Operation Fortress base-defense & economy mode on expanded industrial site (v4.0)
     Pvp1v1,    // 1v1 PvP duel in the indoor Killhouse training hall (Phase 3)
 };
 
+// Industrial-site wave survival scenes (Classic Waves and Operation Fortress).
+inline bool isWaveScene(Scene scene) {
+    return scene == Scene::Waves || scene == Scene::Fortress;
+}
+
 // Scenes with game rules (movement, weapon, enemies, or dummies).
 inline bool hasGameRules(Scene scene) {
-    return scene == Scene::Game || scene == Scene::Range || scene == Scene::Waves || scene == Scene::Pvp1v1;
+    return scene == Scene::Game || scene == Scene::Range || scene == Scene::Waves || scene == Scene::Fortress ||
+           scene == Scene::Pvp1v1;
 }
 
 std::optional<Scene> sceneFromName(const std::string& name);

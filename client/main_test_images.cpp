@@ -26,7 +26,7 @@ namespace milly::main_internal {
 // place enemies, bosses, and VEX deterministically before the first frame loop runs.
 void setupTestEnemies(AppState& a) {
     const Options& o = a.o;
-    if (a.world->game() && *a.scene == Scene::Waves &&
+    if (a.world->game() && isWaveScene(*a.scene) &&
         (o.testEnemies || o.testEnemiesNew || o.testBosses || o.testK9 || !o.testBossEffect.empty() || o.testVex || o.testLastEnemies || o.testSmokeSet)) {
         // Test screenshots in wave mode: inspect enemy types, place smoke.
         Game& game = *a.world->game();
@@ -279,7 +279,14 @@ void setupTestEnemies(AppState& a) {
 void setupMenuTest(AppState& a) {
     const Options& o = a.o;
     Menu& menu = *a.menu;
-    if (o.testImage == "play") menu.showMainMenuPage(1);
+    if (o.testImage == "play" || o.testImage == "play_fortress" || o.testImage == "play_pvp" || o.testImage == "play_range") {
+        menu.showMainMenuPage(1);
+        a.settings.playMode = o.testImage == "play_fortress" ? PLAY_MODE_FORTRESS
+                              : o.testImage == "play_pvp"    ? PLAY_MODE_PVP
+                              : o.testImage == "play_range"  ? PLAY_MODE_RANGE
+                                                             : PLAY_MODE_WAVES;
+        a.settings.playParty = o.testImage == "play_fortress" ? PLAY_PARTY_COOP : PLAY_PARTY_SOLO;
+    }
     if (o.testImage == "settings" || o.testImage == "settings_controls") {
         a.ui.settingsOpen = true;
         menu.setSettingsTab(0);
@@ -345,7 +352,7 @@ void setupMenuTest(AppState& a) {
         }
         if (o.testWorkbenchDetails) menu.setWorkbenchAllStats(true);
         if (o.testWorkbenchUiOff) menu.setWorkbenchUiHidden(true);
-        if (o.testKillstreakSelect >= 0) menu.setWorkbenchKillstreakSelect(o.testKillstreakSelect);
+        if (o.testGearSelect >= 0) menu.setWorkbenchGearSelect(o.testGearSelect);
         if (o.testWorkbenchRandom) {
             Random rng(o.testWorkbenchRandomSeed);
             a.wb.loadout.buildOf(a.wb.weapon) = generateRandomBuild(*a.values, a.wb.weapon, a.lock, rng, true, 0.22f);

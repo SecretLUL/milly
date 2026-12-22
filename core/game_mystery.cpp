@@ -877,7 +877,7 @@ void Game::updateMysteryCrateWorldTick() {
 }
 
 void Game::sandboxSpawnMysteryCrate(int forcedGroup, MysteryOutcome forcedOutcome) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = true;
     crateForcedGroup_ = std::clamp(forcedGroup, 0, 2);
     crateForcedOutcome_ = forcedOutcome;
@@ -896,7 +896,7 @@ void Game::sandboxSpawnMysteryCrate(int forcedGroup, MysteryOutcome forcedOutcom
 }
 
 void Game::sandboxEquipTempWeapon(OverdriveTempWeapon w) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = true;
     const float dur = (w == OverdriveTempWeapon::PeaShooter) ? std::max(values_->overdrive.peaShooterDuration, 1.0f)
                                                             : 0.0f;

@@ -33,6 +33,16 @@ unsigned int pingColorHex(const GameState& s, const WorldPing& ping) {
     case PingKind::Barrel: return 0xFF8A22;
     case PingKind::Crate: return 0x3CE078;
     case PingKind::LootDrop: return 0xFFD24A;
+    case PingKind::FortressGate:
+        return (ping.targetIndex >= 2) ? 0xFF8448 : 0x48E894;
+    case PingKind::FortressPad:
+        if (ping.targetIndex >= 0 && ping.targetIndex < FORTRESS_PAD_COUNT) {
+            const FortressPadState& pad = s.fortress.pads[static_cast<std::size_t>(ping.targetIndex)];
+            if (pad.active() && pad.hpMax > 0.1f && pad.hp < pad.hpMax * 0.99f) {
+                return (pad.hp < pad.hpMax * 0.45f) ? 0xFF5644 : 0xFFC644;
+            }
+        }
+        return 0x52DAFF;
     case PingKind::Location: return 0x4CE4FF;
     }
     return 0x4CE4FF;
@@ -159,7 +169,11 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
         pose.shell = (r >= 0.32f && r <= 0.68f) ? std::clamp((r - 0.32f) / 0.36f, 0.0f, 1.0f) : -1.0f;
         return;
     }
-    if (wc == WeaponClass::Revolver || wc == WeaponClass::GrenadeLauncher) {
+    if (wc == WeaponClass::Revolver) {
+        pose.breakOpen = 1.0f; // stays open: the ratio restarts with every single round
+        return;
+    }
+    if (wc == WeaponClass::GrenadeLauncher) {
         pose.shell = r;
         return;
     }

@@ -111,6 +111,7 @@ Vec3 Game::computeEvacZonePos() const {
 }
 
 void Game::startOverdriveVote() {
+    if (map_.fortress) return;
     s_.overdrive.evacVoteActive = true;
     s_.overdrive.evacVoteRemaining = std::max(values_->overdrive.voteDuration, 1.0f);
     s_.overdrive.voteEvacMask = 0;
@@ -123,7 +124,7 @@ void Game::startOverdriveVote() {
 }
 
 void Game::handleOverdriveInput(const Input& in, int playerSlot) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     if (playerSlot < 0 || playerSlot >= MAX_COOP_PLAYERS) return;
     const int choice = inputChoice(in.buttons);
     const int prevChoice = inputChoice(p_.prevButtons);
@@ -415,7 +416,7 @@ void Game::updateOverdriveEvac() {
 }
 
 void Game::sandboxSetOverdriveActive(bool on) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = on;
     if (!on) {
         s_.overdrive.evacVoteActive = false;
@@ -430,7 +431,7 @@ void Game::sandboxSetOverdriveActive(bool on) {
 }
 
 void Game::sandboxSetMutator(int slot, ChaosMutator mutator) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     const int idx = std::clamp(slot, 0, 1);
     const int other = 1 - idx;
     if (mutator != ChaosMutator::None) {
@@ -473,7 +474,7 @@ void Game::sandboxSetMutator(int slot, ChaosMutator mutator) {
 }
 
 void Game::sandboxSetMidWaveEvent(MidWaveEvent ev) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     if (ev == MidWaveEvent::None) {
         endMidWaveEvent();
     } else {
@@ -484,7 +485,7 @@ void Game::sandboxSetMidWaveEvent(MidWaveEvent ev) {
 }
 
 void Game::sandboxGrantUpgrade(RunUpgrade upg, int slot) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     const std::size_t idx = static_cast<std::size_t>(upg);
     if (idx >= static_cast<std::size_t>(RUN_UPGRADE_COUNT)) return;
     s_.overdrive.active = true;
@@ -507,7 +508,7 @@ void Game::sandboxGrantUpgrade(RunUpgrade upg, int slot) {
 }
 
 void Game::sandboxTriggerUpgradeDraft() {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = true;
     offerRunUpgradeDraftToAll();
     if (s_.waves.phase == WavePhase::Break && anyPlayerHasUpgradePrompt()) {
@@ -516,7 +517,7 @@ void Game::sandboxTriggerUpgradeDraft() {
 }
 
 void Game::sandboxTriggerEvacVote() {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     removeAllEnemies();
     setWavesPaused(false);
     s_.overdrive.evacActive = false;
@@ -530,7 +531,7 @@ void Game::sandboxTriggerEvacVote() {
 }
 
 void Game::sandboxStartEvac() {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     removeAllEnemies();
     setWavesPaused(false);
     s_.waves.wave = std::max(s_.waves.wave, values_->overdrive.fromWave);
@@ -1148,6 +1149,7 @@ void Game::restoreAllWeaponRoulettes() {
 }
 
 void Game::startOverdriveWave(int waveNumber) {
+    if (map_.fortress) return;
     endOverdriveWave(false);
     if (!s_.overdrive.active) return;
 
@@ -1411,6 +1413,7 @@ void Game::endMidWaveEvent() {
 }
 
 void Game::updateOverdrivePlayerTick() {
+    if (map_.fortress) return;
     p_.bloodlustSpeedRem = std::max(p_.bloodlustSpeedRem - DT, 0.0f);
     p_.oneShotGraceRem = std::max(p_.oneShotGraceRem - DT, 0.0f);
     p_.chainLightningArcsTick = 0;
@@ -1568,7 +1571,7 @@ void Game::updateOverdrivePlayerTick() {
 }
 
 void Game::updateOverdriveWorldTick() {
-    if (!map_.waves || s_.waves.phase != WavePhase::Combat || s_.overdrive.evacActive || wavesPaused_) return;
+    if (!map_.waves || map_.fortress || s_.waves.phase != WavePhase::Combat || s_.overdrive.evacActive || wavesPaused_) return;
     const OverdriveValues& od = values_->overdrive;
     updateMysteryCrateWorldTick();
     updateDuelWorldTick();

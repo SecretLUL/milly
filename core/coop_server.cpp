@@ -311,13 +311,16 @@ CoopServer::Room* CoopServer::findRoomByCode(const std::string& code) {
     return nullptr;
 }
 
-CoopServer::Room* CoopServer::findOpenCoopRoom() {
+CoopServer::Room* CoopServer::findOpenCoopRoom(bool fortress) {
     // Prefer open co-op rooms in the lobby first, then running (non-ended) rounds for late-joining.
     for (auto& r : rooms_) {
-        if (!r->isSolo && !r->isPvp1v1 && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) return r.get();
+        if (!r->isSolo && !r->isPvp1v1 && r->fortress == fortress && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) {
+            return r.get();
+        }
     }
     for (auto& r : rooms_) {
-        if (!r->isSolo && !r->isPvp1v1 && !r->isPrivate && r->inGame && !r->isRoundEnded() && r->freeSlot() >= 0) {
+        if (!r->isSolo && !r->isPvp1v1 && r->fortress == fortress && !r->isPrivate && r->inGame &&
+            !r->isRoundEnded() && r->freeSlot() >= 0) {
             return r.get();
         }
     }
@@ -352,11 +355,12 @@ std::string CoopServer::generateRoomCode() const {
     return "R" + std::to_string(rooms_.size() + 1);
 }
 
-CoopServer::Room* CoopServer::createRoom(bool isSolo, bool isPrivate, bool isPvp1v1) {
+CoopServer::Room* CoopServer::createRoom(bool isSolo, bool isPrivate, bool isPvp1v1, bool fortress) {
     if (static_cast<int>(rooms_.size()) >= MAX_COOP_ROOMS) return nullptr;
     auto r = std::make_unique<Room>();
     r->isSolo = isSolo;
     r->isPvp1v1 = isPvp1v1;
+    r->fortress = isPvp1v1 ? false : fortress;
     r->isPrivate = isSolo ? true : isPrivate;
     r->code = isSolo ? "SOLO" : generateRoomCode();
     Room* ptr = r.get();
@@ -413,6 +417,7 @@ void CoopServer::updateRoomList() {
         info.hardcore = r->hardcore;
         info.isPvp1v1 = r->isPvp1v1;
         info.mirrorRandom = r->mirrorRandom;
+        info.fortress = r->fortress;
         for (int p = 0; p < r->maxPlayers(); ++p) {
             if (r->clients[static_cast<std::size_t>(p)].occupied) {
                 info.hostName = r->clients[static_cast<std::size_t>(p)].name;
@@ -452,6 +457,7 @@ void CoopServer::sendLobbyState(const Room& room) {
     ls.hardcore = room.hardcore;
     ls.isPvp1v1 = room.isPvp1v1;
     ls.mirrorRandom = room.mirrorRandom;
+    ls.fortress = room.fortress;
     ls.rematchVotesMask = room.rematchVotesMask;
     ls.roomCode = room.code;
     for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
@@ -543,7 +549,7 @@ void CoopServer::startNewRound(Room& room) {
         room.game = std::make_unique<Game>(buildKillhouseMap(), values_, seed, dummy);
         room.game->enablePvp1v1(room.mirrorRandom);
     } else {
-        room.game = std::make_unique<Game>(buildIndustrialMap(), values_, seed, dummy);
+        room.game = std::make_unique<Game>(buildIndustrialMap(room.fortress), values_, seed, dummy);
         room.game->enableCoop(true);
         room.game->setHardcore(room.hardcore);
     }
@@ -602,6 +608,7 @@ void CoopServer::startNewRound(Room& room) {
         rs.hardcore = room.hardcore;
         rs.isPvp1v1 = room.isPvp1v1;
         rs.mirrorRandom = room.mirrorRandom;
+        rs.fortress = room.fortress;
         net_.sendTo(c.clientId, packRoundStart(rs), true);
         if (room.isPvp1v1) sendImmediateSnapshot(room, p);
     }
@@ -756,21 +763,24 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 }
             } else {
                 for (auto& r : rooms_) {
-                    if (!r->isPvp1v1) {
+                    if (!r->isPvp1v1 && r->fortress == h.wantFortress) {
                         room = r.get();
                         break;
                     }
                 }
-                if (!room) room = createRoom(false, false, false);
+                if (!room) {
+                    room = createRoom(false, false, false, h.wantFortress);
+                    if (room && h.wantFortress) room->code = "FORT";
+                }
             }
         } else if (ticketData.mode == GameModeRequest::Solo) {
-            room = createRoom(true, true, false);
+            room = createRoom(true, true, false, ticketData.fortress);
             if (room) room->hardcore = ticketData.hardcore;
         } else if (ticketData.mode == GameModeRequest::CoopCreate) {
-            room = createRoom(false, ticketData.isPrivate, false);
+            room = createRoom(false, ticketData.isPrivate, false, ticketData.fortress);
             if (room) room->hardcore = ticketData.hardcore;
         } else if (ticketData.mode == GameModeRequest::Pvp1v1Create) {
-            room = createRoom(false, ticketData.isPrivate, true);
+            room = createRoom(false, ticketData.isPrivate, true, false);
             if (room) room->mirrorRandom = ticketData.mirrorRandom;
         } else if (ticketData.mode == GameModeRequest::Pvp1v1Join) {
             if (!ticketData.roomCode.empty()) {
@@ -784,7 +794,7 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                 }
             } else {
                 room = findOpenPvp1v1Room();
-                if (!room) room = createRoom(false, false, true);
+                if (!room) room = createRoom(false, false, true, false);
             }
         } else {
             if (!ticketData.roomCode.empty()) {
@@ -797,8 +807,8 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                     return;
                 }
             } else {
-                room = findOpenCoopRoom();
-                if (!room) room = createRoom(false, false, false);
+                room = findOpenCoopRoom(ticketData.fortress);
+                if (!room) room = createRoom(false, false, false, ticketData.fortress);
             }
         }
 
@@ -863,6 +873,7 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
         w.roomCode = room->code;
         w.isPvp1v1 = room->isPvp1v1;
         w.mirrorRandom = room->mirrorRandom;
+        w.fortress = room->fortress;
         net_.sendTo(msg.clientId, packWelcome(w), true);
         if (hasAccount) sendProgressSync(c, {}, false);
 
@@ -893,6 +904,7 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             rs.ownSlot = static_cast<std::int8_t>(slot);
             rs.isSolo = false;
             rs.hardcore = room->hardcore;
+            rs.fortress = room->fortress;
             net_.sendTo(msg.clientId, packRoundStart(rs), true);
             sendImmediateSnapshot(*room, slot);
             updateRoomList();
@@ -954,6 +966,9 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             const WavePhase ph = room.game->state().waves.phase;
             if (ph == WavePhase::Prep || ph == WavePhase::End) {
                 room.game->setCoopLoadout(slot, c.loadout);
+            } else if (room.game->consumePendingLoadoutDrop(slot)) {
+                // v4.0 Warzone Loadout Drop: swap weapons/perks mid-round while preserving overclock, cash, K9 & streak.
+                room.game->applyLoadoutDrop(slot, c.loadout);
             }
         }
         sendLobbyState(room);
@@ -1012,6 +1027,21 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
             }
             if (slot == host) {
                 room.hardcore = a.hardcore;
+                sendLobbyState(room);
+                updateRoomList();
+            }
+            return;
+        }
+        if (a.setFortress && !room.isPvp1v1) {
+            int host = -1;
+            for (int p = 0; p < room.maxPlayers(); ++p) {
+                if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                    host = p;
+                    break;
+                }
+            }
+            if (slot == host) {
+                room.fortress = a.fortress;
                 sendLobbyState(room);
                 updateRoomList();
             }
@@ -1086,13 +1116,20 @@ void CoopServer::handleMessage(const NetServer::Message& msg) {
                     c.inputQueue.front().input.napalmZ = old.input.napalmZ;
                     c.inputQueue.front().input.napalmDir = old.input.napalmDir;
                 }
+                if (old.input.hasFortressCmd && !c.inputQueue.front().input.hasFortressCmd) {
+                    c.inputQueue.front().input.hasFortressCmd = true;
+                    c.inputQueue.front().input.fortressCmd = old.input.fortressCmd;
+                    c.inputQueue.front().input.fortressArg0 = old.input.fortressArg0;
+                    c.inputQueue.front().input.fortressArg1 = old.input.fortressArg1;
+                }
             }
         }
     }
 }
 
 void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick, std::uint32_t barrelMask,
-                                      const std::vector<PacketSnapshot::EnemyEntry>& livingEnemies, bool reliable) {
+                                      const std::vector<PacketSnapshot::EnemyEntry>& inlineEnemies, bool hasEnemyBatch,
+                                      bool reliable) {
     if (!room.game || slot < 0 || slot >= room.maxPlayers()) return;
     const ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
     if (!c.occupied) return;
@@ -1129,7 +1166,8 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
     snap.flashbang = hud.flashblind;
     snap.earRinging = hud.tinnitus;
     room.game->buildTeammateList(slot, snap.teammates);
-    snap.enemies = livingEnemies;
+    snap.enemies = inlineEnemies;
+    snap.hasEnemyBatch = hasEnemyBatch;
     snap.grenades = base.grenades;
     snap.smoke = base.smoke;
     snap.barrelsStandingMask = barrelMask;
@@ -1143,6 +1181,7 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
     snap.vex = base.vex;
     snap.hasFieldKs = !base.fieldKs.empty(); // v14: data itself comes in PacketFieldKsWorld
     snap.hasOverdrive = !base.overdrive.empty() || hasOverdrivePlayer(sd.player->overdrive); // v18: OverdriveWorld
+    snap.hasBaseWorld = !base.fortress.empty(); // v27: Operation Fortress world comes in PacketBaseWorld
     if (room.isPvp1v1) {
         snap.pvp = room.game->pvpStateForPlayer(slot);
     }
@@ -1158,9 +1197,8 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
             }
         }
     }
-    const auto snapData = packSnapshot(snap);
-    lastSnapBytes_ = std::max(lastSnapBytes_, snapData.size());
-    net_.sendTo(c.clientId, snapData, reliable);
+    // Send OverdriveWorld before Snapshot so reliable transitions (e.g. Evacuation victory -> WavePhase::End)
+    // already have the matching Overdrive state buffered when applySnapshot() runs.
     if (snap.hasOverdrive) {
         PacketOverdriveWorld ow;
         ow.serverTick = sTick;
@@ -1170,23 +1208,58 @@ void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick,
         lastSnapBytes_ = std::max(lastSnapBytes_, owData.size());
         net_.sendTo(c.clientId, owData, reliable);
     }
+    const auto snapData = packSnapshot(snap);
+    lastSnapBytes_ = std::max(lastSnapBytes_, snapData.size());
+    net_.sendTo(c.clientId, snapData, reliable);
 }
 
 void CoopServer::sendImmediateSnapshot(Room& room, int slot) {
-    if (!room.game) return;
+    if (!room.game || slot < 0 || slot >= room.maxPlayers()) return;
+    const ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
+    if (!c.occupied) return;
     const GameState& base = room.game->state();
+    const std::uint32_t sTick = room.game->coopTick();
     std::uint32_t barrelMask = 0;
     for (std::size_t i = 0; i < base.barrels.size() && i < 32; ++i) {
         if (base.barrels[i].standing) barrelMask |= (1u << i);
     }
-    std::vector<PacketSnapshot::EnemyEntry> livingEnemies;
-    livingEnemies.reserve(32);
+    std::vector<PacketSnapshot::EnemyEntry> inlineEnemies;
+    std::vector<PacketSnapshot::EnemyEntry> overflowEnemies;
+    inlineEnemies.reserve(SNAPSHOT_INLINE_ENEMY_CAP);
     for (std::size_t i = 0; i < base.soldiers.size(); ++i) {
         if (!base.soldiers[i].alive) continue;
-        livingEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+        if (inlineEnemies.size() < SNAPSHOT_INLINE_ENEMY_CAP) {
+            inlineEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+        } else {
+            overflowEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+        }
     }
     // Reliable on channel 0 right after PacketRoundStart, so the late-joiner immediately receives the exact world state.
-    sendSnapshotToPlayer(room, slot, room.game->coopTick(), barrelMask, livingEnemies, true);
+    if (!base.fieldKs.empty()) {
+        PacketFieldKsWorld fk;
+        fk.serverTick = sTick;
+        fk.world = base.fieldKs;
+        const auto fkData = packFieldKsWorld(fk);
+        lastSnapBytes_ = std::max(lastSnapBytes_, fkData.size());
+        net_.sendTo(c.clientId, fkData, true);
+    }
+    if (!base.fortress.empty()) {
+        PacketBaseWorld bw;
+        bw.serverTick = sTick;
+        bw.world = base.fortress;
+        const auto bwData = packBaseWorld(bw);
+        lastSnapBytes_ = std::max(lastSnapBytes_, bwData.size());
+        net_.sendTo(c.clientId, bwData, true);
+    }
+    if (!overflowEnemies.empty()) {
+        PacketEnemyBatch eb;
+        eb.serverTick = sTick;
+        eb.enemies = overflowEnemies;
+        const auto ebData = packEnemyBatch(eb);
+        lastSnapBytes_ = std::max(lastSnapBytes_, ebData.size());
+        net_.sendTo(c.clientId, ebData, true);
+    }
+    sendSnapshotToPlayer(room, slot, sTick, barrelMask, inlineEnemies, !overflowEnemies.empty(), true);
 }
 
 void CoopServer::sendRoundData(Room& room) {
@@ -1219,12 +1292,37 @@ void CoopServer::sendRoundData(Room& room) {
         lastSnapBytes_ = std::max(lastSnapBytes_, fieldKsData.size());
     }
 
-    std::vector<PacketSnapshot::EnemyEntry> livingEnemies;
+    // v27: Operation Fortress world (sectors, pads, break readiness), packed once per room.
+    std::vector<std::uint8_t> baseWorldData;
+    if (sendSnapshotNow && !base.fortress.empty()) {
+        PacketBaseWorld bw;
+        bw.serverTick = sTick;
+        bw.world = base.fortress;
+        baseWorldData = packBaseWorld(bw);
+        lastSnapBytes_ = std::max(lastSnapBytes_, baseWorldData.size());
+    }
+
+    // v27 MTU split: at most SNAPSHOT_INLINE_ENEMY_CAP (20) enemies inline in Snapshot;
+    // overflow enemies (21..64) ride in a single room-shared PacketEnemyBatch (< 1,350 B MTU).
+    std::vector<PacketSnapshot::EnemyEntry> inlineEnemies;
+    std::vector<std::uint8_t> enemyBatchData;
     if (sendSnapshotNow) {
-        livingEnemies.reserve(32);
+        inlineEnemies.reserve(SNAPSHOT_INLINE_ENEMY_CAP);
+        std::vector<PacketSnapshot::EnemyEntry> overflowEnemies;
         for (std::size_t i = 0; i < base.soldiers.size(); ++i) {
             if (!base.soldiers[i].alive) continue;
-            livingEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+            if (inlineEnemies.size() < SNAPSHOT_INLINE_ENEMY_CAP) {
+                inlineEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+            } else {
+                overflowEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
+            }
+        }
+        if (!overflowEnemies.empty()) {
+            PacketEnemyBatch eb;
+            eb.serverTick = sTick;
+            eb.enemies = std::move(overflowEnemies);
+            enemyBatchData = packEnemyBatch(eb);
+            lastSnapBytes_ = std::max(lastSnapBytes_, enemyBatchData.size());
         }
     }
 
@@ -1275,7 +1373,9 @@ void CoopServer::sendRoundData(Room& room) {
 
         if (sendSnapshotNow) {
             if (!fieldKsData.empty()) net_.sendTo(c.clientId, fieldKsData, false);
-            sendSnapshotToPlayer(room, p, sTick, barrelMask, livingEnemies, false);
+            if (!baseWorldData.empty()) net_.sendTo(c.clientId, baseWorldData, false);
+            if (!enemyBatchData.empty()) net_.sendTo(c.clientId, enemyBatchData, false);
+            sendSnapshotToPlayer(room, p, sTick, barrelMask, inlineEnemies, !enemyBatchData.empty(), false);
         }
     }
 }
@@ -1306,10 +1406,10 @@ void CoopServer::stepRoom(Room& room) {
         return;
     }
 
-    // Manually ended solo round: the world keeps running for half a second (long enough for round-end to
-    // reach the player), then stands still until "Play Again" or the player leaves.
+    // Ended solo round: keep ticking/flushing snapshots for half a second (long enough for round-end
+    // and final events/base state to reach the player), then stand still until "Play Again" or disconnect.
     constexpr int TICKS_TO_STANDSTILL = 30;
-    if (room.isSolo && room.endedManually && room.game->state().waves.phase == WavePhase::End) {
+    if (room.isSolo && room.game->state().waves.phase == WavePhase::End) {
         if (room.ticksAfterEnd >= TICKS_TO_STANDSTILL) return;
         ++room.ticksAfterEnd;
     }
@@ -1336,9 +1436,11 @@ void CoopServer::stepRoom(Room& room) {
         if (!c.inputQueue.empty()) {
             ClientInputEntry e = c.inputQueue.front();
             c.inputQueue.pop_front();
-            // Catch up only if neither the skipped nor the next tick fires (never mix KEY_FIRE onto foreign angles/lag ticks).
+            // Catch up only if neither the skipped nor the next tick fires or carries an authoritative one-shot order.
             if (c.inputQueue.size() > 1 && (e.input.buttons & BTN_FIRE) == 0 &&
-                (c.inputQueue.front().input.buttons & BTN_FIRE) == 0) {
+                (c.inputQueue.front().input.buttons & BTN_FIRE) == 0 &&
+                !e.input.hasFortressCmd && !c.inputQueue.front().input.hasFortressCmd &&
+                !e.input.hasNapalmOrder && !c.inputQueue.front().input.hasNapalmOrder) {
                 const std::uint32_t saved = e.input.buttons & ACTION_KEYS;
                 e = c.inputQueue.front();
                 c.inputQueue.pop_front();
@@ -1367,6 +1469,8 @@ void CoopServer::stepRoom(Room& room) {
         } else if (c.hasInput) {
             ++c.emptyTicks;
             Input cont = c.input;
+            cont.hasFortressCmd = false;
+            cont.hasNapalmOrder = false;
             // On 1-2 ticks of UDP jitter, do not interrupt ongoing full-auto fire (only holds already-pressed KEY_FIRE,
             // never creates a new edge for semi-auto). Release safely after 2 empty ticks.
             const std::uint32_t holdMask =

@@ -17,6 +17,7 @@
 #include "client/hud.h"
 #include "client/icons.h"
 #include "client/keys.h"
+#include "client/menu_nav.h"
 #include "client/loading_screen.h"
 #include "client/main_internal.h"
 #include "client/menu.h"
@@ -144,10 +145,12 @@ void AppState::applyTargetFps() {
                            ? (settings.fpsLimit > 0 ? std::min(settings.fpsLimit, BACKGROUND_FPS_LIMIT)
                                                     : BACKGROUND_FPS_LIMIT)
                            : settings.fpsLimit;
-    if (target != appliedTargetFps) {
-        SetTargetFPS(target);
-        appliedTargetFps = target;
+    if (appliedTargetFps < 0) {
+        // Disable raylib's internal post-swap Sleep() pacer; PrecisionFramePacer handles exact
+        // pre-swap monotonic deadlines directly before EndDrawing().
+        SetTargetFPS(0);
     }
+    appliedTargetFps = target;
 }
 
 int AppState::today() const {
@@ -206,7 +209,7 @@ void AppState::saveProgressNow(const char* reason) {
 }
 
 void AppState::finishRound(const char* reason) {
-    if (!progressOn || online.active || roundCommitted || !world->game() || world->scene() != Scene::Waves) return;
+    if (!progressOn || online.active || roundCommitted || !world->game() || !isWaveScene(world->scene())) return;
     const WaveState& ws = world->state().game.waves;
     if (ws.wave < 1) return; // nothing earned before wave 1
     recordRoundEnd(progress, *values, ws.wave, ws.time, world->state().game.hud);
@@ -238,28 +241,32 @@ void AppState::setSandbox(bool on) {
     }
 }
 
-bool AppState::isOverlayOpen() const {
+bool AppState::isMenuOverlayOpen() const {
     return ui.settingsOpen || ui.soundTestOpen || ui.progressOpen || wb.open || ui.resultsOpen ||
-           ui.inMainMenu || ui.pauseOpen || ui.sandboxMenuOpen || ui.coopConnectOpen || online.accountOpen ||
-           online.soloStarting || coop->phase() == CoopClient::Phase::Connecting ||
-           coop->phase() == CoopClient::Phase::Lobby;
+           ui.inMainMenu || ui.pauseOpen || ui.coopConnectOpen || online.accountOpen || online.soloStarting ||
+           coop->phase() == CoopClient::Phase::Connecting || coop->phase() == CoopClient::Phase::Lobby;
+}
+
+bool AppState::isOverlayOpen() const {
+    const bool victoryModal = isGame && world && world->state().game.fortress.victoryChoiceActive;
+    return isMenuOverlayOpen() || ui.sandboxMenuOpen || ui.shopOpen || ui.loadoutDropPickerOpen || victoryModal;
 }
 
 bool AppState::isNapalmTabletOpen() const {
     if (!isGame || isOverlayOpen() || !world) return false;
     const PlayerState& ps = world->state().game.player;
-    return !ps.dead && !ps.downed && !ps.bledOut && ps.ksAirstrike.napalmAiming;
+    return !ps.dead && !ps.downed && !ps.bledOut && (ps.ksAirstrike.napalmAiming || ps.ksAirstrike.a10Aiming);
 }
 
 bool AppState::isPaused() const {
     const bool coopOverlay =
         ui.coopConnectOpen || coop->phase() == CoopClient::Phase::Connecting || coop->phase() == CoopClient::Phase::Lobby;
     const bool coopInGame = coop->isInGame();
-    const bool evacWon = world && world->state().game.overdrive.evacSucceeded;
+    const bool roundEnded = world && world->state().game.waves.phase == WavePhase::End;
     return coopOverlay || (coopInGame && coop->isSolo() && online.soloPauseSent) ||
            (!coopInGame && (ui.settingsOpen || ui.soundTestOpen || ui.progressOpen || wb.open ||
                             ui.inMainMenu || ui.pauseOpen || ui.sandboxMenuOpen || online.accountOpen ||
-                            (ui.resultsOpen && (ui.roundManuallyEnded || evacWon))));
+                            (ui.resultsOpen && (ui.roundManuallyEnded || roundEnded))));
 }
 
 } // namespace milly::main_internal
@@ -720,11 +727,11 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         a.world->game()->teleportPlayer({o.testPos[0], o.testPos[1], o.testPos[2]},
                                     o.testLook ? degToRad(o.testLookYaw) : a.world->state().game.player.yaw);
     }
-    if (a.world->game() && *a.scene == Scene::Waves && o.testArmor >= 0.0f) {
+    if (a.world->game() && isWaveScene(*a.scene) && o.testArmor >= 0.0f) {
         a.world->game()->setArmor(o.testArmor);
         a.world->refreshState();
     }
-    if (a.world->game() && *a.scene == Scene::Waves && o.testWaveRisk > 0) {
+    if (a.world->game() && isWaveScene(*a.scene) && o.testWaveRisk > 0) {
         a.world->game()->testSetWaveBreakWithRisk(2, WaveRisk::MoreSpecialists, o.testWaveRisk >= 2,
                                                          o.testWaveRisk >= 2 ? 2.4f : 0.0f);
         a.world->refreshState();
@@ -777,7 +784,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         }
     }
     setupTestEnemies(a);
-    if (a.world->game() && *a.scene == Scene::Waves && o.testBlackout) {
+    if (a.world->game() && isWaveScene(*a.scene) && o.testBlackout) {
         a.world->game()->testSetSpecialWave(SpecialWave::None, SpecialWave::Blackout);
         a.world->game()->mutableState().waves.sinceWaveStart = 10.0f;
         a.world->refreshState();
@@ -868,7 +875,7 @@ bool startWorldAndState(AppState& a, bool noSettingsFile) {
         }
         if (o.testWorkbenchDetails) a.menu->setWorkbenchAllStats(true);
         if (o.testWorkbenchUiOff) a.menu->setWorkbenchUiHidden(true);
-        if (o.testKillstreakSelect >= 0) a.menu->setWorkbenchKillstreakSelect(o.testKillstreakSelect);
+        if (o.testGearSelect >= 0) a.menu->setWorkbenchGearSelect(o.testGearSelect);
         if (o.testWorkbenchRandom) {
             Random rng(o.testWorkbenchRandomSeed);
             a.wb.loadout.buildOf(a.wb.weapon) = generateRandomBuild(*a.values, a.wb.weapon, a.lock, rng, true, 0.22f);
@@ -1022,7 +1029,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         }
         a.focusPrev = focus;
     }
-    if (IsKeyPressed(KEY_ESCAPE)) {
+    if (menuBackPressed()) {
         const bool escMenus = a.live && a.isGame && !o.escQuits;
         if (a.ui.soundTestOpen) {
             a.ui.soundTestOpen = false;
@@ -1046,6 +1053,13 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         } else if (a.ui.sandboxMenuOpen) {
             a.ui.sandboxMenuOpen = false;
             if (a.audioOn) a.audio->play(SoundId::MenuClick);
+        } else if (a.ui.loadoutDropPickerOpen) {
+            a.ui.loadoutDropPickerOpen = false;
+            a.ui.loadoutDropPickerDismissed = true;
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
+        } else if (a.ui.shopOpen) {
+            a.ui.shopOpen = false;
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
         } else if (f.coopOverlay || a.ui.inMainMenu || a.ui.resultsOpen) {
             // Co-op windows and results have their own buttons; main menu prompts itself.
         } else if (!a.ui.pauseOpen && *a.scene == Scene::Range &&
@@ -1065,7 +1079,7 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     if (o.duration > 0.0 && f.runtime >= o.duration) a.done = true;
     if (IsKeyPressed(KEY_F3)) a.ui.debugOn = !a.ui.debugOn;
     // Sandbox menu (key F4)
-    if (a.live && a.sandbox && a.isGame && *a.scene == Scene::Waves && !f.coopInGame &&
+    if (a.live && a.sandbox && a.isGame && isWaveScene(*a.scene) && !f.coopInGame &&
         !a.ui.inMainMenu && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.pauseOpen && !a.ui.progressOpen &&
         !a.wb.open && !a.ui.resultsOpen && !f.coopOverlay && !a.online.accountOpen &&
         IsKeyPressed(KEY_F4)) {
@@ -1074,16 +1088,74 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
     }
     const WavePhase phase = a.isGame ? a.world->state().game.waves.phase : WavePhase::Off;
     const bool pvpInGame = f.coopInGame && (a.coop->isPvp1v1() || (a.isGame && a.world->state().game.pvp.active));
+    const PlayerState* curPs = a.isGame ? &a.world->state().game.player : nullptr;
+    const bool playerAliveForFortress = curPs && !curPs->dead && !curPs->downed && !curPs->bledOut;
+    const bool inWavesFortress =
+        a.isGame && *a.scene == Scene::Fortress && !pvpInGame && !a.ui.inMainMenu && !f.coopOverlay;
+
+    // Auto-close Pause-Only Shop when combat resumes or round ends (Prep, Break, Quick-Pad & Sandbox stay allowed).
+    if (a.ui.shopOpen) {
+        const bool victoryModal = a.isGame && a.world && a.world->state().game.fortress.victoryChoiceActive;
+        const bool allowedNow = inWavesFortress && playerAliveForFortress && phase != WavePhase::End && !victoryModal &&
+                                (a.sandbox || phase == WavePhase::Break || phase == WavePhase::Prep ||
+                                 a.ui.shopState.quickPadId >= 0) &&
+                                !a.wb.open && !a.ui.pauseOpen && !a.ui.settingsOpen && !a.ui.resultsOpen;
+        if (!allowedNow) {
+            a.ui.shopOpen = false;
+            a.ui.shopState.quickPadId = -1;
+        }
+    }
+
+    // Auto-open/close Warzone Loadout Drop Preset Picker synced with player.fortress.loadoutDropPending.
+    {
+        const bool pendingNow = inWavesFortress && playerAliveForFortress && curPs->fortress.loadoutDropPending &&
+                                phase != WavePhase::Off && phase != WavePhase::End;
+        if (pendingNow && !a.ui.prevLoadoutDropPending && a.live && !a.wb.open && !a.ui.pauseOpen &&
+            !a.ui.settingsOpen && !a.ui.resultsOpen) {
+            a.ui.shopOpen = false;
+            a.ui.loadoutDropPickerOpen = true;
+            a.ui.loadoutDropPickerDismissed = false;
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
+        } else if (!pendingNow) {
+            a.ui.loadoutDropPickerOpen = false;
+            a.ui.loadoutDropPickerDismissed = false;
+        }
+        a.ui.prevLoadoutDropPending = pendingNow;
+    }
+
+    // Sandbox Tactical Shop toggle ([N] in Sandbox Waves; [B] stays Workbench in Sandbox).
+    if (a.live && a.sandbox && inWavesFortress && playerAliveForFortress && phase != WavePhase::End &&
+        !a.wb.open && !a.ui.settingsOpen &&
+        !a.ui.soundTestOpen && !a.ui.pauseOpen && !a.ui.progressOpen && !a.ui.sandboxMenuOpen && !a.ui.resultsOpen &&
+        !a.ui.loadoutDropPickerOpen && IsKeyPressed(KEY_N)) {
+        a.ui.shopOpen = !a.ui.shopOpen;
+        if (a.audioOn) a.audio->play(SoundId::MenuClick);
+    }
+
+    // Tactical Wave Prep/Break Ready toggle ([F8] in-world or while Shop is open -> triggers 3s skip when ready).
+    if (a.live && inWavesFortress && (phase == WavePhase::Break || phase == WavePhase::Prep) && curPs && !curPs->bledOut &&
+        !(a.isGame && a.world && a.world->state().game.fortress.victoryChoiceActive) && !a.wb.open &&
+        !a.ui.pauseOpen && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen && !a.ui.resultsOpen &&
+        IsKeyPressed(KEY_F8)) {
+        a.fortressCmdQueue.push_back({FortressCmd::ReadyBreak, 0, 0});
+        if (a.audioOn) a.audio->play(SoundId::MenuClick);
+    }
+
     const bool workbenchAllowed =
         a.sandbox || a.coop->phase() == CoopClient::Phase::Lobby ||
         (!pvpInGame && (phase == WavePhase::Off || phase == WavePhase::Prep || phase == WavePhase::End));
-    // Workbench key (default B) — opens Workbench (closing/going back uses Esc).
+    // Workbench key (default B) — in non-Sandbox Fortress Prep/Break toggles Tactical Shop; otherwise opens Workbench.
     if (a.live && a.isGame && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.pauseOpen &&
-        !a.ui.progressOpen && a.ui.workbenchAfterGlide < 0 &&
+        !a.ui.progressOpen && !a.ui.loadoutDropPickerOpen && a.ui.workbenchAfterGlide < 0 &&
+        !(a.world && a.world->state().game.fortress.victoryChoiceActive) &&
         (lobbyNow || (!a.ui.coopConnectOpen && !a.ui.inMainMenu)) &&
         a.coop->phase() != CoopClient::Phase::Connecting &&
         isKeyCodePressed(a.settings.keys[static_cast<std::size_t>(KeyAction::Workbench)])) {
-        if (a.wb.rangeTest.active && *a.scene == Scene::Range && !a.ui.inMainMenu) {
+        if (!a.sandbox && inWavesFortress && (phase == WavePhase::Break || phase == WavePhase::Prep) &&
+            playerAliveForFortress) {
+            a.ui.shopOpen = !a.ui.shopOpen;
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
+        } else if (a.wb.rangeTest.active && *a.scene == Scene::Range && !a.ui.inMainMenu) {
             a.wb.rangeTest.back = true;
             a.sceneSwitch = 4;
         } else if (!workbenchAllowed) {
@@ -1141,6 +1213,11 @@ void processWindowAndHotkeys(AppState& a, FrameContext& f, bool lobbyNow) {
         !a.ui.resultsOpen && !a.wb.open && !a.ui.settingsOpen &&
         (f.coopInGame || pvpMatchEnded || a.world->state().game.player.restartRemaining <= 0.0f)) {
         a.ui.resultsOpen = true;
+        a.ui.shopOpen = false;
+        a.ui.shopState.quickPadId = -1;
+        a.ui.loadoutDropPickerOpen = false;
+        a.ui.sandboxMenuOpen = false;
+        a.fortressCmdQueue.clear();
         if (pvpMatchEnded) {
             a.log.line("1v1 PvP match over: %d-%d, %d Kills (tick %llu)",
                        static_cast<int>(a.world->state().game.pvp.score[0]),
@@ -1258,6 +1335,16 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
     hudExtras.streakClutchSince = sinceEvent(a.banner.streakClutchSaveTime);
     hudExtras.streakNewRecordSince = sinceEvent(a.banner.streakNewRecordTime);
     hudExtras.streakNewRecordKills = a.banner.streakNewRecordKills;
+    hudExtras.fortressOnlineSince = sinceEvent(a.banner.lastFortressOnlineTime);
+    hudExtras.fortressSectorUnlockSince = sinceEvent(a.banner.lastFortressSectorUnlockTime);
+    hudExtras.fortressSectorUnlockId = a.banner.lastFortressSectorUnlockId;
+    hudExtras.cashPopups.clear();
+    for (const auto& cp : a.banner.cashPopups) {
+        const float age = sinceEvent(cp.time);
+        if (age >= 0.0f && age < 1.70f && cp.amount != 0) {
+            hudExtras.cashPopups.push_back(HudCashPopup{cp.amount, age});
+        }
+    }
     hudExtras.teamStreakSince = sinceEvent(a.banner.lastTeamStreakTime);
     hudExtras.teamStreakKind = a.banner.lastTeamStreakKind;
     hudExtras.teamStreakName = a.banner.lastTeamStreakName;
@@ -1306,7 +1393,7 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
         (controlsActive && isKeyCodeDown(a.settings.keys[static_cast<std::size_t>(KeyAction::Scoreboard)]));
     hudExtras.ownName = a.settings.playerName;
     hudExtras.hints = !a.progressOn || a.progress.stats.rounds < 3;
-    hudExtras.sandbox = a.sandbox && *a.scene == Scene::Waves && !a.ui.sandboxMenuOpen && !a.ui.pauseOpen;
+    hudExtras.sandbox = a.sandbox && isWaveScene(*a.scene) && !a.ui.sandboxMenuOpen && !a.ui.pauseOpen;
     hudExtras.wavesPaused = a.isGame && a.world->game() && a.world->game()->wavesPaused();
     hudExtras.invulnerable = a.isGame && a.world->game() && a.world->game()->isInvulnerable();
     hudExtras.rangeBack =
@@ -1530,12 +1617,12 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
 
 void updateMoodAndSkinEffects(AppState& a, const FrameContext& f, Mood& activeMood) {
     const WorldState& state = a.frameState;
-    activeMood = (*a.scene == Scene::Waves && !a.wb.open) ? moodAfternoon() : moodDefault();
+    activeMood = (isWaveScene(*a.scene) && !a.wb.open) ? moodAfternoon() : moodDefault();
     if (a.o.mood == "default") activeMood = moodDefault();
     else if (a.o.mood == "afternoon") activeMood = moodAfternoon();
     else if (a.o.mood == "overcast") activeMood = moodOvercast();
     else if (a.o.mood == "dusk") activeMood = moodDusk();
-    if (a.o.mood == "dusk" && *a.scene == Scene::Waves && !a.wb.open) {
+    if (a.o.mood == "dusk" && isWaveScene(*a.scene) && !a.wb.open) {
         const Vec3 lampPositions[] = {
             {-6.0f, 5.6f, -14.2f},  // Hall gate outside
             {8.7f, 3.0f, -14.2f},   // Side door hall
@@ -1574,7 +1661,7 @@ void updateMoodAndSkinEffects(AppState& a, const FrameContext& f, Mood& activeMo
     }
     if (a.isGame && !a.wb.open && !f.menuScene) {
         if (!state.game.fireZones.empty()) a.frame.effects.forceLights = true;
-        if (*a.scene == Scene::Waves && isBlackoutActive(state.game)) {
+        if (isWaveScene(*a.scene) && isBlackoutActive(state.game)) {
             const bool bossHack = state.game.waves.bossBlackoutRemaining > 0.0f;
             const float u = bossHack ? 1.0f : std::clamp(state.game.waves.sinceWaveStart / 1.2f, 0.0f, 1.0f);
             const float powerT = u * u * (3.0f - 2.0f * u);
@@ -1649,8 +1736,49 @@ void updateMoodAndSkinEffects(AppState& a, const FrameContext& f, Mood& activeMo
     }
 }
 
+// Drift-free pre-swap monotonic frame pacer.
+// Replaces raylib's SetTargetFPS(), which sleeps *after* SwapScreenBuffer() using a coarse
+// 95%-sleep WaitTime() that overshoots on Windows and produces 60 Hz swap-interval jitter.
+struct PrecisionFramePacer {
+    Clock::time_point nextPresent{};
+    int lastFps = 0;
+
+    void waitBeforeSwap(int targetFps, bool bypass) {
+        if (bypass || targetFps <= 0) {
+            lastFps = 0;
+            return;
+        }
+        const auto period = std::chrono::duration_cast<Clock::duration>(
+            std::chrono::duration<double>(1.0 / static_cast<double>(targetFps)));
+        const Clock::time_point now = Clock::now();
+        if (lastFps != targetFps || nextPresent.time_since_epoch().count() == 0 || now > nextPresent + period) {
+            nextPresent = now + period;
+            lastFps = targetFps;
+            return;
+        }
+        for (;;) {
+            const Clock::time_point t = Clock::now();
+            if (t >= nextPresent) break;
+            const auto remUs = std::chrono::duration_cast<std::chrono::microseconds>(nextPresent - t).count();
+            if (remUs > 2000) {
+                sleepPreciseMicroseconds(remUs - 1600);
+            } else {
+                std::this_thread::yield();
+            }
+        }
+        const Clock::time_point done = Clock::now();
+        // If this frame ran late by more than half a frame period, re-anchor from `done`
+        // so the next frame never fires a 0.4 ms catch-up burst.
+        if (done > nextPresent + period / 2) {
+            nextPresent = done + period;
+        } else {
+            nextPresent += period;
+        }
+    }
+};
+
 void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtras, Mood activeMood,
-                         GpuFrameFence& gpuPacer) {
+                         GpuFrameFence& gpuPacer, PrecisionFramePacer& framePacer) {
     f.staticOnly = (f.screenshotNow && (a.playback || a.o.fast)) || a.o.testWeaponBench;
     if (f.menuScene) activeMood = a.ui.menuLight;
     else if (f.hasWorkbenchLight) activeMood = f.workbenchLight;
@@ -1785,8 +1913,13 @@ void renderFrameAndMenus(AppState& a, FrameContext& f, const HudExtras& hudExtra
     rlDrawRenderBatchActive();
     watchdogPhase("frame_gpu_sync");
     markAndLimitGpuFrame(gpuPacer);
+    flushGpuCommands();
+    framePacer.waitBeforeSwap(a.appliedTargetFps, a.settings.vsync || a.o.fast || f.screenshotNow);
     watchdogPhase("frame_swap_end");
     EndDrawing();
+    if (a.settings.vsync && a.settings.windowMode != WINDOW_FULLSCREEN && !a.o.hidden && !a.o.fast && !f.screenshotNow) {
+        waitForDwmVblank();
+    }
     ++a.stats.frames;
 }
 
@@ -1865,6 +1998,7 @@ int play(const Options& o) {
     watchdogPhase("main_loop_start");
     if (a.realPlay || o.testFreeze) startFreezeWatchdog();
     GpuFrameFence gpuPacer;
+    PrecisionFramePacer framePacer;
 
     while (!a.done) {
         FrameContext f;
@@ -2028,7 +2162,7 @@ int play(const Options& o) {
             WaitTime(0.015);
         } else {
             a.applyTargetFps();
-            renderFrameAndMenus(a, f, hudExtras, activeMood, gpuPacer);
+            renderFrameAndMenus(a, f, hudExtras, activeMood, gpuPacer, framePacer);
         }
 
         closeOverlaysAndSwitchScene(a, f);

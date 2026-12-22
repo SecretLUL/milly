@@ -67,6 +67,8 @@ struct PlayerStats {
     int bestOverdriveWave = 0;
     int duelWins = 0;
     int mysteryCrates = 0;
+    // --- v4.0 Operation Fortress stats ---
+    int fortressKills = 0;
 };
 
 struct Progress {

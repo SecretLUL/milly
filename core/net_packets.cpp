@@ -1,4 +1,4 @@
-// Binary packet serialization (Protocol v24, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
+// Binary packet serialization (Protocol v27, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
 #include "core/net.h"
 
 #include "core/net_bytes.h"
@@ -171,16 +171,27 @@ void writePlayerCompact(Writer& w, const PlayerState& p) {
                                        ((std::min<int>(p.vexBuffWaves, 15) & 0x0Fu) << 4)));
     }
     // v14 (Skeleton 29.11.2026): fieldKind (3 bits) + one block per feature group, only if active.
+    // v27: bit 7 (128u) flags conditional FortressPlayerState (0 extra bytes in PvP / Range / default).
     const bool hasField = hasFieldExtraPlayer(p.fieldExtra);
     const bool hasAir = hasKsAirstrikePlayer(p.ksAirstrike);
     const bool hasTur = hasKsTurretPlayer(p.ksTurret);
     const bool hasJugg = hasKsJuggernautPlayer(p.ksJuggernaut);
+    const bool hasFortress = hasFortressPlayer(p.fortress);
     w.u8(static_cast<std::uint8_t>((p.fieldKind & 0x07u) | (hasField ? 8u : 0u) | (hasAir ? 16u : 0u) |
-                                   (hasTur ? 32u : 0u) | (hasJugg ? 64u : 0u)));
+                                   (hasTur ? 32u : 0u) | (hasJugg ? 64u : 0u) | (hasFortress ? 128u : 0u)));
     if (hasField) writeFieldExtraPlayer(w, p.fieldExtra);
     if (hasAir) writeKsAirstrikePlayer(w, p.ksAirstrike);
     if (hasTur) writeKsTurretPlayer(w, p.ksTurret);
     if (hasJugg) writeKsJuggernautPlayer(w, p.ksJuggernaut);
+    if (hasFortress) {
+        w.uvar(static_cast<std::uint32_t>(std::max(p.fortress.cash, 0)));
+        const std::uint8_t ocBits = static_cast<std::uint8_t>(
+            (p.fortress.overclock[0] & 0x03u) | ((p.fortress.overclock[1] & 0x03u) << 2) |
+            ((p.fortress.overclock[2] & 0x03u) << 4) | (p.fortress.loadoutDropPending ? 64u : 0u) |
+            (p.fortress.breakReady ? 128u : 0u));
+        w.u8(ocBits);
+        w.u8(p.fortress.k9PackLevel);
+    }
 }
 
 bool readPlayerCompact(Reader& r, PlayerState& p) {
@@ -245,10 +256,23 @@ bool readPlayerCompact(Reader& r, PlayerState& p) {
     p.ksAirstrike = KsAirstrikePlayer{};
     p.ksTurret = KsTurretPlayer{};
     p.ksJuggernaut = KsJuggernautPlayer{};
+    p.fortress = FortressPlayerState{};
     if ((flags3 & 8u) != 0u && !readFieldExtraPlayer(r, p.fieldExtra)) return false;
     if ((flags3 & 16u) != 0u && !readKsAirstrikePlayer(r, p.ksAirstrike)) return false;
     if ((flags3 & 32u) != 0u && !readKsTurretPlayer(r, p.ksTurret)) return false;
     if ((flags3 & 64u) != 0u && !readKsJuggernautPlayer(r, p.ksJuggernaut)) return false;
+    if ((flags3 & 128u) != 0u) {
+        std::uint32_t cash = 0;
+        std::uint8_t ocBits = 0, k9Lv = 0;
+        if (!r.uvar(cash) || !r.u8(ocBits) || !r.u8(k9Lv)) return false;
+        p.fortress.cash = static_cast<int>(std::min<std::uint32_t>(cash, 2000000000u));
+        p.fortress.overclock[0] = static_cast<std::uint8_t>(ocBits & 0x03u);
+        p.fortress.overclock[1] = static_cast<std::uint8_t>((ocBits >> 2) & 0x03u);
+        p.fortress.overclock[2] = static_cast<std::uint8_t>((ocBits >> 4) & 0x03u);
+        p.fortress.loadoutDropPending = (ocBits & 64u) != 0u;
+        p.fortress.breakReady = (ocBits & 128u) != 0u;
+        p.fortress.k9PackLevel = static_cast<std::uint8_t>(std::min<int>(k9Lv, FORTRESS_K9_PACK_MAX));
+    }
     p.recoilYaw = unpackAngle16(recY16);
     p.recoilPitch = unpackAngle16(recP16);
     p.crouchRatio = unpackNorm8(crouch8);
@@ -331,11 +355,12 @@ std::vector<std::uint8_t> packHello(const PacketHello& p) {
     w.text(p.name, 32);
     w.text(p.loadoutText, 1024);
     w.text(p.ticket, 128);
-    if (p.hasAppearance || p.wantPvp1v1) {
+    if (p.hasAppearance || p.wantPvp1v1 || p.wantFortress) {
         writeAppearance(w, p.appearance); // v15 (+7 B)
-        if (p.wantPvp1v1) {
-            w.b(p.hasAppearance); // v17 (only when requesting self-hosted 1v1 PvP)
+        if (p.wantPvp1v1 || p.wantFortress) {
+            w.b(p.hasAppearance); // v17
             w.b(p.wantPvp1v1);
+            if (p.wantFortress) w.b(p.wantFortress); // v27
         }
     }
     return w.buf;
@@ -347,6 +372,7 @@ bool unpackHello(const std::uint8_t* data, std::size_t size, PacketHello& p) {
     p.hasAppearance = false;
     p.appearance = NetAppearance{};
     p.wantPvp1v1 = false;
+    p.wantFortress = false;
     if (!r.u32(p.version) || !r.text(p.name, 32) || !r.text(p.loadoutText, 1024)) return false;
     if (r.pos < r.end && !r.text(p.ticket, 128)) return false;
     if (r.pos < r.end) {
@@ -355,6 +381,9 @@ bool unpackHello(const std::uint8_t* data, std::size_t size, PacketHello& p) {
     }
     if (r.pos < r.end) {
         if (!r.b(p.hasAppearance) || !r.b(p.wantPvp1v1)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.wantFortress)) return false;
     }
     return true;
 }
@@ -394,6 +423,8 @@ std::vector<std::uint8_t> packLobbyAction(const PacketLobbyAction& p) {
     w.b(p.setMirrorRandom);
     w.b(p.mirrorRandom);
     w.b(p.rematchVote);
+    w.b(p.setFortress);
+    w.b(p.fortress);
     return w.buf;
 }
 
@@ -407,6 +438,8 @@ bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAc
     p.setMirrorRandom = false;
     p.mirrorRandom = false;
     p.rematchVote = false;
+    p.setFortress = false;
+    p.fortress = false;
     if (!r.b(p.ready) || !r.b(p.start) || !r.b(p.backToLobby)) return false;
     if (r.pos < r.end) {
         if (!r.b(p.setPaused) || !r.b(p.paused) || !r.b(p.endRound)) return false;
@@ -416,6 +449,9 @@ bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAc
     }
     if (r.pos < r.end) {
         if (!r.b(p.setMirrorRandom) || !r.b(p.mirrorRandom) || !r.b(p.rematchVote)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.setFortress) || !r.b(p.fortress)) return false;
     }
     return true;
 }
@@ -438,9 +474,12 @@ std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
     const std::uint8_t nHist = static_cast<std::uint8_t>(std::min<std::size_t>(p.history.size(), 3));
     std::uint8_t header = nHist & 0x03u;
     if (p.input.hasNapalmOrder) header |= 0x04u;
+    std::uint8_t fortressMask = p.input.hasFortressCmd ? 0x01u : 0x00u;
     for (std::size_t i = 0; i < nHist; ++i) {
         if (p.history[i].input.hasNapalmOrder) header |= static_cast<std::uint8_t>(0x08u << i);
+        if (p.history[i].input.hasFortressCmd) fortressMask |= static_cast<std::uint8_t>(0x02u << i);
     }
+    if (fortressMask != 0u) header |= 0x40u; // v27: conditional Fortress command block
     w.u8(header);
     w.u32(p.seq);
     w.u32(p.targetTick);
@@ -467,6 +506,21 @@ std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
             w.i16(packAngle16(e.input.napalmDir));
         }
     }
+    if (fortressMask != 0u) {
+        w.u8(fortressMask);
+        if (p.input.hasFortressCmd) {
+            w.u8(p.input.fortressCmd);
+            w.u8(p.input.fortressArg0);
+            w.u8(p.input.fortressArg1);
+        }
+        for (std::size_t i = 0; i < nHist; ++i) {
+            if (p.history[i].input.hasFortressCmd) {
+                w.u8(p.history[i].input.fortressCmd);
+                w.u8(p.history[i].input.fortressArg0);
+                w.u8(p.history[i].input.fortressArg1);
+            }
+        }
+    }
     if (p.spectatorSlot >= 0) w.i8(p.spectatorSlot);
     return w.buf;
 }
@@ -478,7 +532,7 @@ bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientI
     std::uint8_t header = 0;
     if (!r.u8(header)) return false;
     const std::uint8_t nHist = header & 0x03u;
-    if (nHist > 3 || (header & 0xC0u) != 0u) return false;
+    if (nHist > 3 || (header & 0x80u) != 0u) return false;
     if (!r.u32(p.seq) || !r.u32(p.targetTick) || !r.u8(p.targetTickFrac) || !r.u32(p.input.buttons) ||
         !r.f(p.input.yaw) || !r.f(p.input.pitch) ||
         !std::isfinite(p.input.yaw) || !std::isfinite(p.input.pitch)) {
@@ -510,6 +564,25 @@ bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientI
             e.input.napalmDir = unpackAngle16(nd);
         }
     }
+    if ((header & 0x40u) != 0u) {
+        std::uint8_t fortressMask = 0;
+        if (!r.u8(fortressMask) || (fortressMask & 0xF0u) != 0u) return false;
+        if ((fortressMask & 0x01u) != 0u) {
+            p.input.hasFortressCmd = true;
+            if (!r.u8(p.input.fortressCmd) || !r.u8(p.input.fortressArg0) || !r.u8(p.input.fortressArg1)) {
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < nHist; ++i) {
+            if ((fortressMask & static_cast<std::uint8_t>(0x02u << i)) != 0u) {
+                Input& hi = p.history[i].input;
+                hi.hasFortressCmd = true;
+                if (!r.u8(hi.fortressCmd) || !r.u8(hi.fortressArg0) || !r.u8(hi.fortressArg1)) {
+                    return false;
+                }
+            }
+        }
+    }
     if (r.pos < r.end && !r.i8(p.spectatorSlot)) return false;
     return true;
 }
@@ -526,6 +599,7 @@ std::vector<std::uint8_t> packWelcome(const PacketWelcome& p) {
     w.text(p.roomCode, 16);
     w.b(p.isPvp1v1);
     w.b(p.mirrorRandom);
+    w.b(p.fortress);
     return w.buf;
 }
 
@@ -537,12 +611,16 @@ bool unpackWelcome(const std::uint8_t* data, std::size_t size, PacketWelcome& p)
     p.roomCode.clear();
     p.isPvp1v1 = false;
     p.mirrorRandom = false;
+    p.fortress = false;
     if (!r.b(p.accepted) || !r.i8(p.ownSlot) || !r.b(p.openMode) || !r.text(p.reason, 256)) return false;
     if (r.pos < r.end) {
         if (!r.b(p.isSolo) || !r.b(p.withAccount) || !r.b(p.roomPrivate) || !r.text(p.roomCode, 16)) return false;
     }
     if (r.pos < r.end) {
         if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.fortress)) return false;
     }
     return true;
 }
@@ -568,6 +646,7 @@ std::vector<std::uint8_t> packLobbyState(const PacketLobbyState& p) {
     w.b(p.isPvp1v1);
     w.b(p.mirrorRandom);
     w.u8(p.rematchVotesMask);
+    w.b(p.fortress);
     return w.buf;
 }
 
@@ -579,6 +658,7 @@ bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbySta
     p.isPvp1v1 = false;
     p.mirrorRandom = false;
     p.rematchVotesMask = 0;
+    p.fortress = false;
     if (!r.b(p.inGame) || !r.b(p.openMode)) return false;
     for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
         LobbyPlayerInfo& s = p.players[static_cast<std::size_t>(i)];
@@ -598,6 +678,9 @@ bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbySta
     }
     if (r.pos < r.end) {
         if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom) || !r.u8(p.rematchVotesMask)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.fortress)) return false;
     }
     return true;
 }
@@ -647,6 +730,7 @@ std::vector<std::uint8_t> packRoundStart(const PacketRoundStart& p) {
     w.b(p.hardcore);
     w.b(p.isPvp1v1);
     w.b(p.mirrorRandom);
+    w.b(p.fortress);
     return w.buf;
 }
 
@@ -656,11 +740,15 @@ bool unpackRoundStart(const std::uint8_t* data, std::size_t size, PacketRoundSta
     p.hardcore = false;
     p.isPvp1v1 = false;
     p.mirrorRandom = false;
+    p.fortress = false;
     if (!r.u64(p.seed) || !r.b(p.openMode) || !r.i8(p.ownSlot)) return false;
     if (r.pos < r.end && !r.b(p.isSolo)) return false;
     if (r.pos < r.end && !r.b(p.hardcore)) return false;
     if (r.pos < r.end) {
         if (!r.b(p.isPvp1v1) || !r.b(p.mirrorRandom)) return false;
+    }
+    if (r.pos < r.end) {
+        if (!r.b(p.fortress)) return false;
     }
     return true;
 }
@@ -716,11 +804,12 @@ void writeSnapshotWaves(Writer& w, const PacketSnapshot& p, const SnapshotFlags&
     w.f(p.waves.sinceGate);
     // For each gate, time since last enemy, in tenths of a second (255 = long ago).
     for (float since : p.waves.gateSince) w.u8(static_cast<std::uint8_t>(std::clamp(static_cast<int>(since * 10.0f), 0, 255)));
-    // v12: Wave risk (3 bytes: 10-bit vote mask + accepted + 4-bit required for up to 10 players)
+    // v12/v27: Wave risk (3 bytes: 10-bit vote mask + accepted + 4-bit required + bit 15 hasBaseWorld -> 0 extra bytes!)
     w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.riskOffer) & 0x0Fu) |
                                    ((static_cast<std::uint8_t>(p.waves.riskActive) & 0x0Fu) << 4)));
     w.u16(static_cast<std::uint16_t>((p.waves.riskVotesMask & 0x03FFu) | (p.waves.riskAccepted ? 1024u : 0u) |
-                                     ((static_cast<std::uint16_t>(p.waves.riskRequired) & 0x0Fu) << 11)));
+                                     ((static_cast<std::uint16_t>(p.waves.riskRequired) & 0x0Fu) << 11) |
+                                     (p.hasBaseWorld ? 0x8000u : 0u)));
     // v9: Special wave, Hardcore, mini-objective, UAV (2 bytes base, rest conditional)
     w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.specialPreview) & 0x0Fu) |
                                    ((static_cast<std::uint8_t>(p.waves.specialActive) & 0x0Fu) << 4)));
@@ -768,6 +857,7 @@ bool readSnapshotWaves(Reader& r, PacketSnapshot& p, SnapshotFlags& f) {
     p.waves.riskVotesMask = static_cast<std::uint16_t>(ris2 & 0x03FFu);
     p.waves.riskAccepted = (ris2 & 1024u) != 0u;
     p.waves.riskRequired = static_cast<std::uint8_t>(std::max<int>((ris2 >> 11) & 0x0Fu, 1));
+    p.hasBaseWorld = (ris2 & 0x8000u) != 0u; // v27
     std::uint8_t specByte = 0, wFlags = 0;
     if (!r.u8(specByte) || !r.u8(wFlags)) return false;
     p.waves.specialPreview = static_cast<SpecialWave>(specByte & 0x0Fu);
@@ -1070,11 +1160,8 @@ bool readSnapshotTeammates(Reader& r, std::vector<TeammateState>& teammates) {
     return true;
 }
 
-void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntry>& enemies) {
-    // Living enemies (compact: 23 bytes per enemy instead of 81, so snapshots always stay under MTU ~1350 B!)
-    // v8: index (12 bits, up to 4095) + EnemyType (4 bits, up to 16 types) in u16; flags also includes shieldWindow + shieldOpen (2 bits).
-    const std::uint16_t nEn = static_cast<std::uint16_t>(std::min<std::size_t>(enemies.size(), 96));
-    w.u16(nEn);
+void writeEnemyEntries(Writer& w, const std::vector<PacketSnapshot::EnemyEntry>& enemies, std::uint16_t nEn) {
+    // v27: quantized pos16 (6 B, 1 cm precision +/-327 m) -> 17 B/regular enemy, 20 B/mini-boss (saves 6 B/enemy).
     for (std::size_t i = 0; i < nEn; ++i) {
         const auto& e = enemies[i];
         const SoldierState& g = e.state;
@@ -1090,7 +1177,7 @@ void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntr
                                     (g.burning > 0.01f ? 8u : 0u) | (g.blinded > 0.01f ? 16u : 0u) |
                                     (bit5Flag ? 32u : 0u) | static_cast<std::uint8_t>(hi2 << 6);
         w.u8(gFlags);
-        w.vec3(g.figure.pos);
+        w.pos16(g.figure.pos);
         w.i16(packAngle16(g.figure.yaw));
         w.u8(packPhase8(g.figure.walkPhase));
         w.u8(packNorm8(g.figure.stride));
@@ -1136,9 +1223,14 @@ void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntr
     }
 }
 
-bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& enemies) {
-    std::uint16_t nEn = 0;
-    if (!r.u16(nEn) || nEn > 96) return false;
+void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntry>& enemies, bool hasEnemyBatch) {
+    const std::uint16_t nEn = static_cast<std::uint16_t>(std::min<std::size_t>(enemies.size(), 96));
+    // v27: bit 15 (0x8000u) of nEn flags an accompanying PacketEnemyBatch (0 extra bytes!).
+    w.u16(static_cast<std::uint16_t>(nEn | (hasEnemyBatch ? 0x8000u : 0u)));
+    writeEnemyEntries(w, enemies, nEn);
+}
+
+bool readEnemyEntries(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& enemies, std::uint16_t nEn) {
     enemies.resize(nEn);
     for (std::size_t i = 0; i < nEn; ++i) {
         auto& e = enemies[i];
@@ -1149,7 +1241,7 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         std::uint8_t gFlags = 0, walk = 0, stride = 0, stance = 0, eff = 0;
         std::int16_t facing = 0;
         std::uint16_t hp10 = 0;
-        if (!r.u16(idxType) || !r.u8(gFlags) || !r.vec3(g.figure.pos) || !r.i16(facing) || !r.u8(walk) ||
+        if (!r.u16(idxType) || !r.u8(gFlags) || !r.pos16(g.figure.pos) || !r.i16(facing) || !r.u8(walk) ||
             !r.u8(stride) || !r.u8(stance) || !r.u16(hp10) || !r.u8(eff)) {
             return false;
         }
@@ -1211,6 +1303,15 @@ bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& ene
         }
     }
     return true;
+}
+
+bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& enemies, bool& hasEnemyBatch) {
+    std::uint16_t nEnRaw = 0;
+    if (!r.u16(nEnRaw)) return false;
+    hasEnemyBatch = (nEnRaw & 0x8000u) != 0u;
+    const std::uint16_t nEn = static_cast<std::uint16_t>(nEnRaw & 0x7FFFu);
+    if (nEn > 96) return false;
+    return readEnemyEntries(r, enemies, nEn);
 }
 
 void writeSnapshotWorldObjects(Writer& w, const PacketSnapshot& p) {
@@ -1757,7 +1858,7 @@ std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p) {
     writePlayerCompact(w, p.player);
     writeSnapshotWeaponsAndStats(w, p);
     writeSnapshotTeammates(w, p.teammates);
-    writeSnapshotEnemies(w, p.enemies);
+    writeSnapshotEnemies(w, p.enemies, p.hasEnemyBatch);
     writeSnapshotWorldObjects(w, p);
     writeSnapshotBosses(w, p, f);
     if (f.hasPvp) writeSnapshotPvp(w, p.pvp);
@@ -1774,7 +1875,7 @@ bool unpackSnapshot(const std::uint8_t* data, std::size_t size, PacketSnapshot& 
     if (!readPlayerCompact(r, p.player)) return false;
     if (!readSnapshotWeaponsAndStats(r, p)) return false;
     if (!readSnapshotTeammates(r, p.teammates)) return false;
-    if (!readSnapshotEnemies(r, p.enemies)) return false;
+    if (!readSnapshotEnemies(r, p.enemies, p.hasEnemyBatch)) return false;
     if (!readSnapshotWorldObjects(r, p)) return false;
     if (!readSnapshotBosses(r, p, f)) return false;
     if (!readSnapshotPvp(r, p.pvp, f.hasPvp)) return false;
@@ -2063,6 +2164,210 @@ bool unpackOverdriveWorld(const std::uint8_t* data, std::size_t size, PacketOver
         }
     }
     return r.ok;
+}
+
+namespace {
+
+std::int8_t packAngle8(float radians, float halfRange) {
+    if (!std::isfinite(radians) || halfRange <= 0.0f) return 0;
+    float a = std::remainder(radians, 2.0f * PI);
+    a = std::clamp(a, -halfRange, halfRange);
+    return static_cast<std::int8_t>(std::clamp(std::lround((a / halfRange) * 127.0f), -127l, 127l));
+}
+
+float unpackAngle8(std::int8_t v, float halfRange) {
+    return (static_cast<float>(v) / 127.0f) * halfRange;
+}
+
+} // namespace
+
+std::vector<std::uint8_t> packBaseWorld(const PacketBaseWorld& p) {
+    Writer w(PacketKind::BaseWorld);
+    w.u32(p.serverTick);
+    const FortressWorldState& fw = p.world;
+    w.u8(fw.sectorUnlockedMask);
+    w.u8(static_cast<std::uint8_t>((fw.sectorLostMask & 0x0Fu) | ((fw.sectorUnlockTokens & 0x0Fu) << 4)));
+    w.u16(static_cast<std::uint16_t>(
+        std::clamp(std::lround(std::clamp(fw.mainBaseHp, 0.0f, 65535.0f)), 0l, 65535l)));
+    w.u16(static_cast<std::uint16_t>(
+        std::clamp(std::lround(std::clamp(fw.mainBaseHpMax, 0.0f, 65535.0f)), 0l, 65535l)));
+    for (int i = 0; i < FORTRESS_SECTOR_COUNT; ++i) {
+        const std::uint16_t hp1 = static_cast<std::uint16_t>(
+            std::clamp(std::lround(std::clamp(fw.baseHp[static_cast<std::size_t>(i)], 0.0f, 65535.0f)), 0l, 65535l));
+        w.u16(hp1);
+    }
+    const std::uint8_t baseMeta = static_cast<std::uint8_t>(
+        (fw.baseDamagedWaveMask & 0x0Fu) | (fw.baseDestroyed ? 16u : 0u) |
+        (fw.mainBaseDamagedWave ? 32u : 0u) | (fw.mainBaseHitFlash ? 64u : 0u));
+    w.u8(baseMeta);
+    w.u8(static_cast<std::uint8_t>((fw.baseHitFlashMask & 0x0Fu) | ((fw.activeRouteMask & 0x0Fu) << 4)));
+    const std::uint8_t forecastMeta = static_cast<std::uint8_t>(
+        (fw.nextWaveRouteMask & 0x0Fu) | (fw.nextWaveVex ? 16u : 0u) | (fw.victoryReached ? 32u : 0u) |
+        (fw.victoryChoiceActive ? 64u : 0u) | (fw.endlessMode ? 128u : 0u));
+    w.u8(forecastMeta);
+    w.u16(fw.nextWaveEnemyCount);
+    w.u8(fw.nextWaveBomberCount);
+    w.u8(fw.nextWaveBossCount);
+    if (fw.victoryChoiceActive) {
+        w.u16(fw.victoryVoteClaimMask);
+        w.u16(fw.victoryVoteEndlessMask);
+    }
+    w.u16(fw.breakReadyMask);
+    const std::uint8_t worldFlags = static_cast<std::uint8_t>(
+        (fw.fortificationOnline ? 1u : 0u) | (fw.overchargeActive ? 2u : 0u) | (fw.overchargeNextWave ? 4u : 0u));
+    w.u8(worldFlags);
+
+    std::uint8_t nPads = 0;
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        const FortressPadState& pad = fw.pads[static_cast<std::size_t>(i)];
+        if (pad.active() || pad.rebuildCooldown > 0.01f) ++nPads;
+    }
+    w.u8(nPads);
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        const FortressPadState& pad = fw.pads[static_cast<std::size_t>(i)];
+        const bool rebuilding = !pad.active() && pad.rebuildCooldown > 0.01f;
+        if (!pad.active() && !rebuilding) continue;
+        // 11 bytes per active/rebuilding pad -> <= 271 B worst case for all 23 Tier-6 pads!
+        // Byte 0: padId (bits 0..4) | tierWire (bits 5..7: 0=empty, 1..6=tier 1..6, 7=rebuilding).
+        const std::uint8_t tierWire =
+            rebuilding ? 7u : static_cast<std::uint8_t>(std::min<int>(pad.tier, FORTRESS_MAX_TIER));
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(i) & 0x1Fu) | ((tierWire & 0x07u) << 5)));
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(pad.kind) & 0x0Fu) |
+                                       ((static_cast<std::uint8_t>(pad.branch) & 0x03u) << 4) |
+                                       ((static_cast<std::uint8_t>(pad.priority) & 0x03u) << 6)));
+        const std::uint8_t owner4 = (pad.owner < 0 || pad.owner > 14) ? 15u : static_cast<std::uint8_t>(pad.owner);
+        w.u8(static_cast<std::uint8_t>(owner4 | ((pad.fxBits & 0x0Fu) << 4)));
+        if (rebuilding) {
+            const std::uint16_t cd100 = static_cast<std::uint16_t>(
+                std::clamp(std::lround(std::clamp(pad.rebuildCooldown, 0.0f, 600.0f) * 100.0f), 0l, 60000l));
+            w.u16(cd100);
+            w.u16(0u);
+        } else {
+            const std::uint16_t hp1 = static_cast<std::uint16_t>(
+                std::clamp(std::lround(std::clamp(pad.hp, 0.0f, 65535.0f)), 0l, 65535l));
+            const std::uint16_t hpMax1 = static_cast<std::uint16_t>(
+                std::clamp(std::lround(std::clamp(pad.hpMax, 0.0f, 65535.0f)), 0l, 65535l));
+            w.u16(hp1);
+            w.u16(hpMax1);
+        }
+        w.i8(packAngle8(pad.yaw, PI));
+        w.i8(packAngle8(pad.pitch, 0.5f * PI));
+        w.u16(pad.kills);
+    }
+    return w.buf;
+}
+
+bool unpackBaseWorld(const std::uint8_t* data, std::size_t size, PacketBaseWorld& p) {
+    Reader r(data, size, PacketKind::BaseWorld);
+    p = PacketBaseWorld{};
+    for (int i = 0; i < FORTRESS_PAD_COUNT; ++i) {
+        p.world.pads[static_cast<std::size_t>(i)].padId = static_cast<std::uint8_t>(i);
+    }
+    std::uint8_t worldFlags = 0, nPads = 0, baseMeta = 0, flashRoute = 0, secLostTokens = 0, forecastMeta = 0;
+    std::uint16_t mainHp1 = 0, mainHpMax1 = 0;
+    if (!r.u32(p.serverTick) || !r.u8(p.world.sectorUnlockedMask) || !r.u8(secLostTokens) ||
+        !r.u16(mainHp1) || !r.u16(mainHpMax1)) {
+        return false;
+    }
+    p.world.sectorLostMask = static_cast<std::uint8_t>(secLostTokens & 0x0Fu);
+    p.world.sectorUnlockTokens = static_cast<std::uint8_t>((secLostTokens >> 4) & 0x0Fu);
+    p.world.mainBaseHp = static_cast<float>(mainHp1);
+    p.world.mainBaseHpMax = static_cast<float>(mainHpMax1);
+    for (int i = 0; i < FORTRESS_SECTOR_COUNT; ++i) {
+        std::uint16_t hp1 = 0;
+        if (!r.u16(hp1)) return false;
+        const std::size_t idx = static_cast<std::size_t>(i);
+        p.world.baseHp[idx] = static_cast<float>(hp1);
+        const bool unlocked = (p.world.sectorUnlockedMask & static_cast<std::uint8_t>(1u << i)) != 0u;
+        p.world.baseHpMax[idx] = unlocked ? std::max(4000.0f, static_cast<float>(hp1)) : 0.0f;
+    }
+    if (!r.u8(baseMeta) || !r.u8(flashRoute) || !r.u8(forecastMeta) ||
+        !r.u16(p.world.nextWaveEnemyCount) || !r.u8(p.world.nextWaveBomberCount) || !r.u8(p.world.nextWaveBossCount)) {
+        return false;
+    }
+    p.world.nextWaveRouteMask = static_cast<std::uint8_t>(forecastMeta & 0x0Fu);
+    p.world.nextWaveVex = (forecastMeta & 16u) != 0u;
+    p.world.victoryReached = (forecastMeta & 32u) != 0u;
+    p.world.victoryChoiceActive = (forecastMeta & 64u) != 0u;
+    p.world.endlessMode = (forecastMeta & 128u) != 0u;
+    if (p.world.victoryChoiceActive) {
+        if (!r.u16(p.world.victoryVoteClaimMask) || !r.u16(p.world.victoryVoteEndlessMask)) return false;
+    }
+    if (!r.u16(p.world.breakReadyMask) || !r.u8(worldFlags) || !r.u8(nPads) || nPads > FORTRESS_PAD_COUNT) {
+        return false;
+    }
+    p.world.baseDamagedWaveMask = static_cast<std::uint8_t>(baseMeta & 0x0Fu);
+    p.world.baseDestroyed = (baseMeta & 16u) != 0u;
+    p.world.destroyedBaseSector = p.world.baseDestroyed ? static_cast<std::int8_t>(FORTRESS_MAIN_BASE_ID)
+                                                        : static_cast<std::int8_t>(-1);
+    p.world.mainBaseDamagedWave = (baseMeta & 32u) != 0u;
+    p.world.mainBaseHitFlash = (baseMeta & 64u) != 0u;
+    p.world.baseHitFlashMask = static_cast<std::uint8_t>(flashRoute & 0x0Fu);
+    p.world.activeRouteMask = static_cast<std::uint8_t>((flashRoute >> 4) & 0x0Fu);
+    p.world.fortificationOnline = (worldFlags & 1u) != 0u;
+    p.world.overchargeActive = (worldFlags & 2u) != 0u;
+    p.world.overchargeNextWave = (worldFlags & 4u) != 0u;
+
+    for (std::uint8_t k = 0; k < nPads; ++k) {
+        std::uint8_t b0 = 0, b1 = 0, b2 = 0;
+        std::uint16_t hpField = 0, hpMaxField = 0, kills = 0;
+        std::int8_t yaw8 = 0, pitch8 = 0;
+        if (!r.u8(b0) || !r.u8(b1) || !r.u8(b2) || !r.u16(hpField) || !r.u16(hpMaxField) || !r.i8(yaw8) ||
+            !r.i8(pitch8) || !r.u16(kills)) {
+            return false;
+        }
+        const std::uint8_t padId = b0 & 0x1Fu;
+        if (padId >= FORTRESS_PAD_COUNT) return false;
+        const std::uint8_t tierWire = (b0 >> 5) & 0x07u;
+        const bool rebuilding = (tierWire == 7u);
+        const std::uint8_t tier = rebuilding ? 0u : tierWire;
+        if (!rebuilding && tier > FORTRESS_MAX_TIER) return false;
+        const std::uint8_t kindRaw = b1 & 0x0Fu;
+        const std::uint8_t branchRaw = (b1 >> 4) & 0x03u;
+        const std::uint8_t prioRaw = (b1 >> 6) & 0x03u;
+        if (kindRaw > STRUCTURE_KIND_COUNT || branchRaw > static_cast<std::uint8_t>(Tier3Branch::PathB)) {
+            return false;
+        }
+        FortressPadState& pad = p.world.pads[static_cast<std::size_t>(padId)];
+        pad.padId = padId;
+        pad.kind = static_cast<StructureKind>(kindRaw);
+        pad.tier = tier;
+        pad.branch = static_cast<Tier3Branch>(branchRaw);
+        pad.priority = static_cast<TargetPriority>(prioRaw);
+        const std::uint8_t owner4 = b2 & 0x0Fu;
+        pad.owner = (owner4 == 15u) ? static_cast<std::int8_t>(-1) : static_cast<std::int8_t>(owner4);
+        pad.fxBits = static_cast<std::uint8_t>((b2 >> 4) & 0x0Fu);
+        if (rebuilding) {
+            pad.rebuildCooldown = static_cast<float>(hpField) * 0.01f;
+            pad.hp = 0.0f;
+            pad.hpMax = 0.0f;
+        } else {
+            pad.rebuildCooldown = 0.0f;
+            pad.hp = static_cast<float>(hpField);
+            pad.hpMax = static_cast<float>(hpMaxField);
+        }
+        pad.yaw = unpackAngle8(yaw8, PI);
+        pad.pitch = unpackAngle8(pitch8, 0.5f * PI);
+        pad.kills = kills;
+    }
+    return r.ok;
+}
+
+std::vector<std::uint8_t> packEnemyBatch(const PacketEnemyBatch& p) {
+    Writer w(PacketKind::EnemyBatch);
+    w.u32(p.serverTick);
+    const std::uint16_t nEn = static_cast<std::uint16_t>(std::min<std::size_t>(p.enemies.size(), 96));
+    w.u16(nEn);
+    writeEnemyEntries(w, p.enemies, nEn);
+    return w.buf;
+}
+
+bool unpackEnemyBatch(const std::uint8_t* data, std::size_t size, PacketEnemyBatch& p) {
+    Reader r(data, size, PacketKind::EnemyBatch);
+    p = PacketEnemyBatch{};
+    std::uint16_t nEn = 0;
+    if (!r.u32(p.serverTick) || !r.u16(nEn) || nEn > 96) return false;
+    return readEnemyEntries(r, p.enemies, nEn);
 }
 
 std::vector<std::uint8_t> packEvent(const PacketEvents& p) {

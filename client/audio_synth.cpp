@@ -832,6 +832,532 @@ SoundBuffer generateSound(SoundId sound) {
         }
         return buf;
     }
+    case SoundId::A10JetPass: {
+        // Twin-engine TF34 high-bypass turbofan whistle + heavy low-pass dive roar with Doppler shift.
+        SoundBuffer buf;
+        constexpr double DURATION = 2.65;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen aRng{0xA10F17E5u};
+        Bandpass bpTurbine(1180.0, 2.2);
+        double pFan = 0.0, pLow = 0.0, lp1 = 0.0, lp2 = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double x = (t - 1.25) / 0.52;
+            const double near = 1.0 / (1.0 + x * x);
+            const double doppler = 1.0 + 0.19 * std::tanh(-(t - 1.25) * 3.1);
+            // Characteristic twin TF34 turbofan whine (~980 Hz + detuned twin engine ~1004 Hz)
+            pFan += (980.0 * doppler) / RATE;
+            pLow += (78.0 * doppler) / RATE;
+            const double r = aRng.next();
+            const double alpha = 0.045 + 0.28 * near;
+            lp1 += alpha * (r - lp1);
+            lp2 += 0.018 * (lp1 - lp2);
+            const double fan = (0.34 * std::sin(TWO_PI * pFan) + 0.18 * std::sin(TWO_PI * pFan * 1.024) +
+                                0.14 * bpTurbine.process(r)) * near;
+            const double exhaust = (0.95 * lp1 + 1.85 * lp2) * (0.20 + 0.80 * near);
+            const double sub = (0.52 * std::sin(TWO_PI * pLow) + 0.25 * std::sin(TWO_PI * 0.5 * pLow)) *
+                               (0.28 + 0.72 * near);
+            const double fadeIn = t < 0.18 ? t / 0.18 : 1.0;
+            const double fadeOut = (DURATION - t) < 0.45 ? (DURATION - t) / 0.45 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.55 * (fan + exhaust + sub)) * fadeIn * fadeOut);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& w : buf.data) w *= 0.93f / peak;
+        }
+        return buf;
+    }
+    case SoundId::A10Impacts: {
+        // Supersonic 30mm high-explosive cannon impact burst: sharp crack + heavy ground thump + metallic shrapnel.
+        SoundBuffer buf;
+        constexpr double DURATION = 0.48;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen impRng{0x30A10B00u};
+        Bandpass bpCrack(2400.0, 1.3);
+        Bandpass bpDebris(900.0, 1.1);
+        double lp = 0.0, subPhase = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = impRng.next();
+            lp += 0.055 * (r - lp);
+            const double subHz = 44.0 + 68.0 * std::exp(-t * 16.0);
+            subPhase += subHz / RATE;
+            // Rapid triplet micro-impacts (30mm rounds hitting ~16 ms apart)
+            double burst = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                const double tk = t - static_cast<double>(k) * 0.017;
+                if (tk < 0.0) continue;
+                const double w = 1.0 - 0.14 * static_cast<double>(k);
+                burst += w * (0.95 * std::exp(-tk * 85.0) * bpCrack.process(r) +
+                              0.65 * std::exp(-tk * 26.0) * bpDebris.process(r));
+            }
+            const double thump = 1.25 * std::exp(-t * 9.0) * std::sin(TWO_PI * subPhase);
+            const double rumble = 2.4 * std::exp(-t * 6.5) * lp;
+            const double attack = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double release = (DURATION - t) < 0.06 ? (DURATION - t) / 0.06 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.6 * (burst + thump + rumble)) * attack * release);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& w : buf.data) w *= 0.95f / peak;
+        }
+        return buf;
+    }
+    case SoundId::A10Brrrt: {
+        // Iconic delayed GAU-8/A Avenger "BRRRRRRRT!" (3,900 RPM = 65 Hz rotary cannon sawtooth buzz
+        // + resonant brassy rasp + chest-rattling sub-bass rumble + valley echo tail).
+        SoundBuffer buf;
+        constexpr double BURST_DUR = 0.72;
+        constexpr double DURATION = 1.38;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen bRng{0xB2227A10u};
+        Bandpass bpRasp1(195.0, 2.4);
+        Bandpass bpRasp2(520.0, 2.1);
+        Bandpass bpAir(1350.0, 1.4);
+        double sawPhase = 0.0, subPhase = 0.0, lpEcho = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = bRng.next();
+            // Slight 67 -> 62 Hz spin/Doppler pitch drop over the burst
+            const double fGun = 66.5 - 4.5 * std::min(t / BURST_DUR, 1.0);
+            sawPhase += fGun / RATE;
+            if (sawPhase >= 1.0) sawPhase -= 1.0;
+            subPhase += (0.5 * fGun) / RATE;
+            if (subPhase >= 1.0) subPhase -= 1.0;
+
+            // Core burst envelope: brutal crisp onset (14 ms), full sustain, sharp mechanical cutoff + echo tail
+            const double burstEnv =
+                (t < 0.014 ? t / 0.014 : 1.0) * (t <= BURST_DUR ? 1.0 : std::exp(-(t - BURST_DUR) * 18.0));
+            const double echoEnv = t > 0.08 ? std::exp(-std::max(0.0, t - BURST_DUR) * 3.8) : (t / 0.08);
+
+            // Rich ~65 Hz sawtooth + pulse buzz (sounds like 65 cannon blasts/sec fusing into a ripping horn)
+            const double saw = 2.0 * sawPhase - 1.0;
+            const double pulse = sawPhase < 0.22 ? 1.0 : -0.45;
+            const double harmonics = 0.62 * saw + 0.45 * pulse +
+                                     0.34 * std::sin(TWO_PI * 2.0 * sawPhase) +
+                                     0.26 * std::sin(TWO_PI * 3.0 * sawPhase) +
+                                     0.18 * std::sin(TWO_PI * 5.0 * sawPhase);
+            // Resonant brassy rasp + gunpowder roar modulated at the 65 Hz firing rate
+            const double mod65 = 0.60 + 0.40 * (sawPhase < 0.35 ? 1.0 : 0.25);
+            const double rasp = 1.45 * bpRasp1.process(harmonics + 0.55 * r) +
+                                0.95 * bpRasp2.process(harmonics + 0.85 * r) +
+                                0.48 * bpAir.process(r) * mod65;
+            // Deep sub-bass chest rumble
+            const double sub = 0.92 * std::sin(TWO_PI * subPhase) + 0.55 * std::sin(TWO_PI * sawPhase);
+
+            // Distant canyon/industrial low-frequency reverberant tail
+            lpEcho += 0.032 * ((burstEnv * (harmonics + 0.9 * r)) - lpEcho);
+            const double tail = 1.85 * lpEcho * echoEnv;
+
+            const double release = (DURATION - t) < 0.14 ? (DURATION - t) / 0.14 : 1.0;
+            const float val = static_cast<float>(
+                std::tanh(1.85 * (burstEnv * (0.85 * harmonics + rasp + sub) + tail)) * release);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& w : buf.data) w *= 0.97f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressRailgun: {
+        // Heavy Railgun: rising electromagnetic charge whine (0..0.14 s) + thunderous hyper-velocity plasma crack & sub-drop!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.86;
+        constexpr double FIRE_T = 0.13;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen rRng{0x5A11600Du};
+        Bandpass bpCrack(3100.0, 1.3);
+        Bandpass bpSpark(6200.0, 1.8);
+        double pCharge = 0.0, pSub = 0.0, lp = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = rRng.next();
+            lp += 0.055 * (r - lp);
+            double w = 0.0;
+            if (t < FIRE_T) {
+                const double u = t / FIRE_T;
+                const double hz = 320.0 * std::pow(7.5, u * u);
+                pCharge += hz / RATE;
+                const double env = std::min(t / 0.015, 1.0) * (0.35 + 0.65 * u);
+                w = env * (0.48 * std::sin(TWO_PI * pCharge) + 0.24 * std::sin(TWO_PI * 2.0 * pCharge));
+            } else {
+                const double ts = t - FIRE_T;
+                const double subHz = 36.0 + 115.0 * std::exp(-ts * 19.0);
+                pSub += subHz / RATE;
+                const double boom = 1.35 * std::exp(-ts * 7.2) * std::sin(TWO_PI * pSub);
+                const double crack = 1.25 * std::exp(-ts * 46.0) * bpCrack.process(r) +
+                                     0.70 * std::exp(-ts * 22.0) * bpSpark.process(r);
+                const double ring = 0.44 * std::exp(-ts * 9.5) *
+                                    (std::sin(TWO_PI * 1680.0 * ts) + 0.55 * std::sin(TWO_PI * 2520.0 * ts));
+                const double tail = 1.95 * std::exp(-ts * 4.8) * lp;
+                w = boom + crack + ring + tail;
+            }
+            const double rel = (DURATION - t) < 0.08 ? (DURATION - t) / 0.08 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.65 * w) * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.96f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressHowitzer: {
+        // Siege Howitzer: massive 155mm artillery deep chest-thump + metallic breech clank + rolling thunder tail!
+        SoundBuffer buf;
+        constexpr double DURATION = 1.25;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen hRng{0x155A2711u};
+        Bandpass bpBlast(480.0, 0.9);
+        Bandpass bpSnap(1950.0, 1.3);
+        double pSub = 0.0, lp = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = hRng.next();
+            lp += 0.028 * (r - lp);
+            const double subHz = 26.0 + 74.0 * std::exp(-t * 14.0);
+            pSub += subHz / RATE;
+            const double thump = 1.55 * std::exp(-t * 4.5) * std::sin(TWO_PI * pSub);
+            const double blast = 1.15 * std::exp(-t * 15.0) * bpBlast.process(r) +
+                                 0.85 * std::exp(-t * 42.0) * bpSnap.process(r);
+            const double breech = 0.34 * std::exp(-t * 18.0) *
+                                  (std::sin(TWO_PI * 340.0 * t) + 0.55 * std::sin(TWO_PI * 695.0 * t));
+            const double rumble = 2.85 * std::exp(-t * 2.8) * lp;
+            const double att = t < 0.002 ? t / 0.002 : 1.0;
+            const double rel = (DURATION - t) < 0.14 ? (DURATION - t) / 0.14 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.70 * (thump + blast + breech + rumble)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.96f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressCiws: {
+        // CIWS Phalanx: fierce 2,400 RPM (40 Hz) rotary Gatling buzz burst + brassy mechanical rasp!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.24;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen cRng{0xC1052400u};
+        Bandpass bpRasp(460.0, 1.8);
+        Bandpass bpCrack(2200.0, 1.2);
+        double pRot = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = cRng.next();
+            pRot += 42.0 / RATE;
+            if (pRot >= 1.0) pRot -= 1.0;
+            const double saw = 2.0 * pRot - 1.0;
+            const double pulse = pRot < 0.25 ? 1.0 : -0.35;
+            const double env = (t < 0.006 ? t / 0.006 : 1.0) * (t < 0.17 ? 1.0 : std::exp(-(t - 0.17) * 28.0));
+            const double buzz = 0.72 * saw + 0.46 * pulse + 0.30 * std::sin(TWO_PI * 2.0 * pRot);
+            const double rasp = 1.25 * bpRasp.process(buzz + 0.65 * r) +
+                                0.65 * bpCrack.process(r) * (pRot < 0.32 ? 1.0 : 0.30);
+            const double rel = (DURATION - t) < 0.025 ? (DURATION - t) / 0.025 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.65 * env * (0.65 * buzz + rasp)) * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.92f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressMlrs: {
+        // MLRS Rocket Launcher: heavy tube ignition thump + pressurized soaring exhaust whoosh + whistle!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.76;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen mRng{0x11157007u};
+        Bandpass bpWhoosh(980.0, 1.1);
+        Bandpass bpTail(2100.0, 0.9);
+        double lp = 0.0, pSub = 0.0, pWh = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = mRng.next();
+            lp += 0.085 * (r - lp);
+            pSub += (115.0 * std::exp(-t * 9.0) + 42.0) / RATE;
+            pWh += (620.0 + 420.0 * std::min(t / 0.25, 1.0) - 380.0 * std::max(0.0, t - 0.25)) / RATE;
+            const double ign = 1.10 * std::exp(-t * 16.0) * std::sin(TWO_PI * pSub);
+            const double whooshEnv = std::min(t / 0.035, 1.0) * std::exp(-t * 3.1);
+            const double exhaust = whooshEnv * (1.25 * lp + 0.95 * bpWhoosh.process(r) + 0.45 * bpTail.process(r));
+            const double whistle = 0.18 * whooshEnv * std::sin(TWO_PI * pWh);
+            const double rel = (DURATION - t) < 0.09 ? (DURATION - t) / 0.09 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.45 * (ign + exhaust + whistle)) * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.94f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressHelios: {
+        // Helios Laser Tower: resonant solar-energy beam hum + shimmering harmonic core + high-voltage sizzle!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.42;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen lRng{0x4E110500u};
+        Bandpass bpSizzle(4400.0, 1.6);
+        double p1 = 0.0, p2 = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = lRng.next();
+            const double vib = 1.0 + 0.014 * std::sin(TWO_PI * 19.0 * t);
+            p1 += (182.0 * vib) / RATE;
+            p2 += (546.0 * vib) / RATE;
+            const double env = (t < 0.025 ? t / 0.025 : 1.0) * (t < 0.30 ? 1.0 : std::exp(-(t - 0.30) * 18.0));
+            const double hum = 0.62 * std::sin(TWO_PI * p1) + 0.36 * std::sin(TWO_PI * 2.0 * p1) +
+                               0.28 * std::sin(TWO_PI * p2) + 0.18 * std::sin(TWO_PI * 1.5 * p2);
+            const double sizzle = 0.36 * bpSizzle.process(r) * (0.72 + 0.28 * std::sin(TWO_PI * 34.0 * t));
+            const double rel = (DURATION - t) < 0.04 ? (DURATION - t) / 0.04 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.30 * env * (hum + sizzle)) * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.88f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressTesla: {
+        // Tesla Coil: sharp high-voltage electrical arc snap + crackling bursts + 120 Hz transformer buzz!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.38;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen tRng{0x7E51A001u};
+        Bandpass bpArc1(3600.0, 1.5);
+        Bandpass bpArc2(7200.0, 1.8);
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = tRng.next();
+            const double crack = (std::fabs(r) > 0.86 ? 1.85 : 0.45) * std::exp(-t * 11.0);
+            const double snap = 1.15 * std::exp(-t * 48.0) * bpArc1.process(r) +
+                                0.82 * crack * bpArc2.process(r);
+            const double buzz = 0.48 * std::exp(-t * 8.5) *
+                                (std::sin(TWO_PI * 120.0 * t) + 0.65 * std::sin(TWO_PI * 240.0 * t) +
+                                 0.35 * std::sin(TWO_PI * 360.0 * t));
+            const double att = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double rel = (DURATION - t) < 0.04 ? (DURATION - t) / 0.04 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.55 * (snap + buzz)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.92f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressAutocannon: {
+        // Twin Autocannon: punchy 20mm dual-barrel turret bark + crisp steel bolt clack!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.22;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen aRng{0xA0702000u};
+        Bandpass bpCrack(1750.0, 1.2);
+        double lp = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = aRng.next();
+            lp += 0.14 * (r - lp);
+            const double thump = 1.05 * std::exp(-t * 26.0) * std::sin(TWO_PI * (122.0 - 55.0 * t) * t);
+            const double bark = 0.95 * std::exp(-t * 58.0) * bpCrack.process(r) + 0.85 * std::exp(-t * 22.0) * lp;
+            const double bolt = 0.28 * std::exp(-t * 140.0) * std::sin(TWO_PI * 2250.0 * t);
+            const double att = t < 0.0012 ? t / 0.0012 : 1.0;
+            const double rel = (DURATION - t) < 0.025 ? (DURATION - t) / 0.025 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.45 * (thump + bark + bolt)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.90f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressSniper: {
+        // Sniper Turret: razor-sharp high-velocity precision rifle crack + resonant metallic ring!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.46;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen sRng{0x5111E200u};
+        Bandpass bpCrack(2850.0, 1.4);
+        Bandpass bpBody(780.0, 1.1);
+        double lp = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = sRng.next();
+            lp += 0.075 * (r - lp);
+            const double crack = 1.35 * std::exp(-t * 72.0) * bpCrack.process(r);
+            const double punch = 1.05 * std::exp(-t * 18.0) * std::sin(TWO_PI * (96.0 - 42.0 * t) * t) +
+                                 0.80 * std::exp(-t * 24.0) * bpBody.process(r);
+            const double ring = 0.26 * std::exp(-t * 14.0) * std::sin(TWO_PI * 1940.0 * t);
+            const double tail = 1.35 * std::exp(-t * 7.5) * lp;
+            const double att = t < 0.001 ? t / 0.001 : 1.0;
+            const double rel = (DURATION - t) < 0.05 ? (DURATION - t) / 0.05 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.50 * (crack + punch + ring + tail)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.94f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressFlak: {
+        // Flak Shotgun Turret: brutal wide-bore scatter cannon boom + heavy pneumatic air-punch!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.44;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen fRng{0xF1AC5407u};
+        Bandpass bpScatter(1350.0, 0.9);
+        double lp = 0.0, pSub = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = fRng.next();
+            lp += 0.065 * (r - lp);
+            pSub += (42.0 + 78.0 * std::exp(-t * 18.0)) / RATE;
+            const double boom = 1.35 * std::exp(-t * 11.5) * std::sin(TWO_PI * pSub);
+            const double blast = 1.15 * std::exp(-t * 26.0) * bpScatter.process(r) + 1.85 * std::exp(-t * 8.5) * lp;
+            const double att = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double rel = (DURATION - t) < 0.05 ? (DURATION - t) / 0.05 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.55 * (boom + blast)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.94f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressCollapse: {
+        // Structure collapse explosion: heavy sub-bass detonation + shearing steel girders + falling debris clatter!
+        SoundBuffer buf;
+        constexpr double DURATION = 1.45;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen colRng{0xC011A95Eu};
+        Bandpass bpSteel(920.0, 1.5);
+        Bandpass bpCrack(2500.0, 1.1);
+        double lp = 0.0, pSub = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = colRng.next();
+            lp += 0.032 * (r - lp);
+            pSub += (24.0 + 62.0 * std::exp(-t * 9.0)) / RATE;
+            const double boom = 1.45 * std::exp(-t * 3.8) * std::sin(TWO_PI * pSub) + 2.95 * std::exp(-t * 2.5) * lp;
+            const double burst = 1.05 * std::exp(-t * 28.0) * bpCrack.process(r) +
+                                 0.85 * std::exp(-t * 10.0) * bpSteel.process(r);
+            // Shearing steel groan & secondary debris clangs at 0.22 s, 0.48 s, 0.74 s
+            double metal = 0.42 * std::exp(-t * 6.5) *
+                           (std::sin(TWO_PI * 310.0 * t) + 0.60 * std::sin(TWO_PI * 585.0 * t) +
+                            0.35 * std::sin(TWO_PI * 1080.0 * t));
+            constexpr double CLANGS[3] = {0.22, 0.48, 0.74};
+            for (int c = 0; c < 3; ++c) {
+                const double tc = t - CLANGS[c];
+                if (tc < 0.0) continue;
+                metal += 0.36 * std::exp(-tc * 14.0) *
+                         (std::sin(TWO_PI * (420.0 + 135.0 * c) * tc) +
+                          0.55 * std::sin(TWO_PI * (960.0 + 210.0 * c) * tc));
+            }
+            const double att = t < 0.002 ? t / 0.002 : 1.0;
+            const double rel = (DURATION - t) < 0.16 ? (DURATION - t) / 0.16 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.65 * (boom + burst + metal)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.96f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressEmpZap: {
+        // EMP overload zap: sharp electric arc + descending electronic power-down whine!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.68;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        NoiseGen eRng{0xE1192A90u};
+        Bandpass bpZap(4200.0, 1.5);
+        double pDrop = 0.0;
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            const double r = eRng.next();
+            const double hz = 1280.0 * std::exp(-t * 5.2) + 85.0;
+            pDrop += hz / RATE;
+            const double zap = 1.15 * std::exp(-t * 36.0) * bpZap.process(r);
+            const double whine = 0.72 * std::exp(-t * 3.8) *
+                                 (std::sin(TWO_PI * pDrop) + 0.42 * std::sin(TWO_PI * 2.0 * pDrop));
+            const double pulse = 0.30 * std::exp(-t * 6.5) * std::sin(TWO_PI * 64.0 * t);
+            const double att = t < 0.0015 ? t / 0.0015 : 1.0;
+            const double rel = (DURATION - t) < 0.08 ? (DURATION - t) / 0.08 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.40 * (zap + whine + pulse)) * att * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.92f / peak;
+        }
+        return buf;
+    }
+    case SoundId::FortressUnderAttack: {
+        // Urgent tactical double-chime under-attack warning ping (clean radio alert, non-fatiguing)!
+        SoundBuffer buf;
+        constexpr double DURATION = 0.46;
+        const int len = static_cast<int>(DURATION * RATE);
+        buf.data.resize(static_cast<std::size_t>(len));
+        constexpr double NOTES[2] = {987.77, 783.99}; // B5 -> G5 urgent tactical descent
+        constexpr double STARTS[2] = {0.0, 0.14};
+        float peak = 0.0f;
+        for (int i = 0; i < len; ++i) {
+            const double t = static_cast<double>(i) / RATE;
+            double sum = 0.0;
+            for (int k = 0; k < 2; ++k) {
+                const double tn = t - STARTS[k];
+                if (tn < 0.0 || tn > 0.24) continue;
+                const double env = std::min(tn / 0.004, 1.0) * std::exp(-tn * 14.0);
+                sum += env * (0.68 * std::sin(TWO_PI * NOTES[k] * tn) +
+                              0.26 * std::sin(TWO_PI * 2.0 * NOTES[k] * tn));
+            }
+            const double rel = (DURATION - t) < 0.04 ? (DURATION - t) / 0.04 : 1.0;
+            const float val = static_cast<float>(std::tanh(1.15 * sum) * rel);
+            buf.data[static_cast<std::size_t>(i)] = val;
+            peak = std::max(peak, std::fabs(val));
+        }
+        if (peak > 0.0f) {
+            for (float& s : buf.data) s *= 0.85f / peak;
+        }
+        return buf;
+    }
     default: {
         SoundPcm pcm;
         if (generateTrackSoundEquipment(sound, pcm) || generateTrackSoundEvents(sound, pcm) ||

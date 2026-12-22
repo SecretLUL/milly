@@ -201,6 +201,16 @@ enum class EventKind : std::uint8_t {
     K9Bark,               // K9 dog bark/growl warning (value: 0=enemy bark, 1=friendly deploy whistle+bark, 2=friendly bark, 3=enemy growl)
     K9Bite,               // K9 lunge/bite impact (value: 0=enemy bite, 1=friendly bite)
     K9Whine,              // K9 defeated/expired yelp (value: 0=enemy, 1=friendly)
+    // --- v4.0 Operation Fortress (9 compact events using Event::value subtypes) ---
+    A10Call,              // A-10 "BRRRT" strafing run confirmed (pos = center, direction = corridor dir)
+    A10Impact,            // A-10 30mm cannon burst impact along corridor (pos = impact, strength = radius)
+    A10Brrrt,             // A-10 delayed GAU-8 "BRRRRRRT!" sonic roar (pos = center, direction = corridor dir)
+    FortressCash,         // Cash delta (value = signed $ amount, player = slot)
+    FortressShop,         // Shop action (value = FORTRESS_SHOP_EV_*, player = slot)
+    FortressSector,       // Sector contribution/unlock (value = (sectorId & 0x0F) | (unlocked ? 16 : 0), pos = gate)
+    FortressOnline,       // Wave 3 "FORTIFICATION ONLINE" transition (pos = arena center / player)
+    FortressPad,          // Structure lifecycle (value = (padId & 0x1F) | (FORTRESS_PAD_EV_* << 5), pos = pad)
+    FortressTurretFire,   // Base turret fire (value = (padId & 0x1F) | ((kind & 0x0F) << 5) | ((branch & 0x03) << 9))
 };
 
 // Explosion source IDs (strength = radius in meters, value = source).
@@ -209,7 +219,8 @@ inline constexpr int EXPLOSION_GRENADE = 0, EXPLOSION_BARREL = 1, EXPLOSION_LAUN
                      EXPLOSION_PYRO_TANK = 7, EXPLOSION_DRONE = 8,
                      EXPLOSION_HUNTER_DRONE = 9, EXPLOSION_CHAIN_REACTION = 10, EXPLOSION_ARTILLERY_PANIC = 11,
                      EXPLOSION_FOCUS_FIRE = 12, EXPLOSION_FORBIDDEN_MINIGUN = 13,
-                     EXPLOSION_TACTICAL_NUKE = 14, EXPLOSION_VEX_CANNON = 15;
+                     EXPLOSION_TACTICAL_NUKE = 14, EXPLOSION_VEX_CANNON = 15,
+                     EXPLOSION_A10 = 16, EXPLOSION_FORTRESS = 17;
 
 struct Event {
     EventKind kind = EventKind::TestSound;

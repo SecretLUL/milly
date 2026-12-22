@@ -100,13 +100,13 @@ TEST_CASE("KS Turret: IDs, values, and net block of Sentry and Hunter Drones") {
     CHECK(killstreakFromId(killstreakId(KillstreakKind::PlayerSentry)) == KillstreakKind::PlayerSentry);
     CHECK(killstreakFromId(killstreakId(KillstreakKind::HunterDrones)) == KillstreakKind::HunterDrones);
     const auto values = loadTestValues();
-    CHECK(values->killstreaks.sentry.kills == 10);
+    CHECK(values->killstreaks.sentry.kills == 18);
     CHECK(values->killstreaks.sentry.ammo == 120);
     CHECK(values->killstreaks.sentry.duration == doctest::Approx(45.0f));
     CHECK(values->killstreaks.sentry.hp == doctest::Approx(450.0f));
     CHECK(values->killstreaks.sentry.enemyHitClose == doctest::Approx(0.55f));
     CHECK(values->killstreaks.sentry.enemyHitDistant == doctest::Approx(0.25f));
-    CHECK(values->killstreaks.drones.kills == 14);
+    CHECK(values->killstreaks.drones.kills == 24);
     CHECK(values->killstreaks.drones.count == 5);
     CHECK(values->killstreaks.drones.flightHeight > 0.6f);
     CHECK(values->killstreaks.drones.flightHeight < 2.0f); // Doors are 2.3 m tall

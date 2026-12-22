@@ -4,6 +4,7 @@
 //   Right:  Free 3D preview in spotlight + compact comparison card (6 overview bars + TTK/hits/magazine)
 //           + EQUIP / EQUIP & MODIFY (no Modify button for locked weapons)
 #include "client/workbench_internal.h"
+#include "client/menu_nav.h"
 #include "core/game.h"
 
 #include <imgui.h>
@@ -102,7 +103,7 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
     const ImGuiWindowFlags festFlags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar |
                                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                       ImGuiWindowFlags_NoBackground;
+                                       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("##werkbank_wechsler_header", nullptr, festFlags)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(B, headerH),
@@ -177,7 +178,7 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
             const ImVec2 pc(px + pb, pa.y + pillH);
             ImGui::SetCursorScreenPos(pa);
             ImGui::PushID(5100 + static_cast<int>(i));
-            const bool klick = ImGui::InvisibleButton("##wechsler_kat", ImVec2(pb, pillH));
+            const bool klick = menuHotspot("##wechsler_kat", ImVec2(pb, pillH));
             ImGui::PopID();
             ctx.recordCoord(std::string("category_") + categoryShortText(kat));
             const bool ueber = ImGui::IsItemHovered();
@@ -280,10 +281,11 @@ void drawWorkbenchSwitcher(WorkbenchContext& ctx) {
 
             ImGui::SetCursorScreenPos(ka);
             ImGui::SetNextItemAllowOverlap();
-            const bool karteKlick = ImGui::InvisibleButton("##waffe_karte", ImVec2(kartenB, kartenH));
+            const bool karteKlick = menuHotspot("##waffe_karte", ImVec2(kartenB, kartenH));
             ctx.recordCoord(std::string("weapon_") + weaponId(w));
 
-            const bool karteUeber = ImGui::IsMouseHoveringRect(ka, kb) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+            const bool karteUeber = menuNavVisible() ? ImGui::IsItemFocused()
+                                                    : ImGui::IsMouseHoveringRect(ka, kb) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
             if (karteUeber) {
                 hoverWaffe = wInt;
                 if (istFrisch) ctx.markSeen(unseenKeyWeapon(w));

@@ -362,14 +362,14 @@ TEST_CASE("KS Airstrike: Napalm tactical tablet - cancel consumes nothing, map o
 
 TEST_CASE("KS Airstrike: Napalm map bounds clamping (Industrial Compound and test map) and Recording round-trip") {
     const auto values = loadTestValues();
-    // Industrial map clamps out-of-bounds orders cleanly to [-FENCE_X, +FENCE_X] x [-FENCE_Z, +FENCE_Z].
+    // Industrial map (with Operation Fortress M2 outer sectors) clamps out-of-bounds orders to [-90, 92] x [-72, 77].
     {
         Map ind = buildIndustrialMap();
         const NapalmMapBounds b = napalmMapBounds(ind);
-        CHECK(b.minX == doctest::Approx(-industrial::FENCE_X));
-        CHECK(b.maxX == doctest::Approx(industrial::FENCE_X));
-        CHECK(b.minZ == doctest::Approx(-industrial::FENCE_Z));
-        CHECK(b.maxZ == doctest::Approx(industrial::FENCE_Z));
+        CHECK(b.minX == doctest::Approx(-90.0f));
+        CHECK(b.maxX == doctest::Approx(92.0f));
+        CHECK(b.minZ == doctest::Approx(-72.0f));
+        CHECK(b.maxZ == doctest::Approx(77.0f));
 
         Game game(ind, values, 44, airLoadout());
         game.setInvulnerable(true);
@@ -380,8 +380,8 @@ TEST_CASE("KS Airstrike: Napalm map bounds clamping (Industrial Compound and tes
         game.step(nb.confirm());
         REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
         const NapalmZone& z = game.state().fieldKs.airstrike.napalm[0];
-        CHECK(z.center.x == doctest::Approx(industrial::FENCE_X));
-        CHECK(z.center.z == doctest::Approx(-industrial::FENCE_Z));
+        CHECK(z.center.x == doctest::Approx(92.0f));
+        CHECK(z.center.z == doctest::Approx(-72.0f));
         CHECK(z.dir == doctest::Approx(-0.75f).epsilon(0.001));
     }
     // Recording text round-trip preserves hasNapalmOrder cleanly and stays backward compatible.

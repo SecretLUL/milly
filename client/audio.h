@@ -313,6 +313,23 @@ enum class SoundId {
     ShotPkpPechenegSuppressed, // derived from ShotPkpPecheneg
     ShotMg4,              // MG4: high-tempo crisp 5.56mm NATO belt-fed LMG bark
     ShotMg4Suppressed,    // derived from ShotMg4
+    // --- v4.0 Operation Fortress: A-10 "BRRRT" Strafing Run ---
+    A10JetPass,           // Twin-TF34 low-pass dive & climbout jet roar
+    A10Impacts,           // Supersonic 30mm cannon ground impact burst
+    A10Brrrt,             // Iconic delayed deep GAU-8 Avenger "BRRRRRRRT!" (~65 Hz sawtooth buzz + rasp + sub-bass)
+    // --- v4.0 Operation Fortress: Turrets, Heavy Giant Cannons & Siege Alerts ---
+    FortressRailgun,      // Heavy Railgun electromagnetic charge whine + supersonic plasma crack
+    FortressHowitzer,     // Siege Howitzer deep 155mm artillery thump + breech ring
+    FortressCiws,         // CIWS Phalanx rapid rotary Vulcan buzz burst
+    FortressMlrs,         // MLRS rocket salvo ignition thump + soaring whoosh
+    FortressHelios,       // Helios high-energy solar focusing laser beam hum
+    FortressTesla,        // Tesla Coil high-voltage arc crackle + snap
+    FortressAutocannon,   // Twin Autocannon punchy 20mm mechanical bark
+    FortressSniper,       // Sniper Turret sharp precision rifle crack
+    FortressFlak,         // Flak Shotgun Turret brutal heavy scatter boom
+    FortressCollapse,     // Structure collapse explosion (shearing steel + heavy detonation)
+    FortressEmpZap,       // EMP overload zap + descending power-down whine
+    FortressUnderAttack,  // Urgent tactical double-chime under-attack alert
     COUNT,
 };
 

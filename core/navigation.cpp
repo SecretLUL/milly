@@ -16,7 +16,7 @@ namespace milly {
 
 namespace {
 
-constexpr int MAX_AGENTS = 96;
+constexpr int MAX_AGENTS = 128;
 constexpr int MAX_PATH = 512;
 constexpr float SEARCH_HEIGHT = 2.0f;
 constexpr unsigned short FLAG_WALKABLE = 1;
@@ -26,6 +26,12 @@ constexpr unsigned short FLAG_BUILDING = 2;
 // Climb connections (off-mesh links) and elevated surfaces (e.g. container roofs) reachable only
 // by mantling. Only mantling-capable enemies (Rusher, Soldier, Infiltrator, Bomber) use this flag.
 constexpr unsigned short FLAG_CLIMB = 4;
+// Outer sector polygon flags (Operation Fortress, v4.0): locked by default via query/crowd excludeFlags.
+constexpr unsigned short FLAG_SECTOR_0 = Navigation::FLAG_SECTOR_0;
+constexpr unsigned short FLAG_SECTOR_1 = Navigation::FLAG_SECTOR_1;
+constexpr unsigned short FLAG_SECTOR_2 = Navigation::FLAG_SECTOR_2;
+constexpr unsigned short FLAG_SECTOR_3 = Navigation::FLAG_SECTOR_3;
+constexpr unsigned short FLAG_ALL_SECTORS = FLAG_SECTOR_0 | FLAG_SECTOR_1 | FLAG_SECTOR_2 | FLAG_SECTOR_3;
 // Area types for stairways that have a twin (Map::stairways): side 1 and side 2.
 constexpr unsigned char AREA_SIDE_1 = 1;
 constexpr unsigned char AREA_SIDE_2 = 2;
@@ -285,6 +291,39 @@ struct Navigation::Impl {
     float planTarget[MAX_AGENTS][3] = {}; // target at last full path search
     ClimbState climbs[MAX_AGENTS] = {};
     int nextSide = 0;                     // alternates when both sides are avoided equally
+    std::uint8_t unlockedSectorMask = 0;  // bit 0..3: unlocked Operation Fortress outer sectors
+
+    unsigned short lockedSectorFlags() const {
+        unsigned short flags = 0;
+        for (int s = 0; s < 4; ++s) {
+            if ((unlockedSectorMask & static_cast<std::uint8_t>(1u << s)) == 0u) {
+                flags = static_cast<unsigned short>(flags | static_cast<unsigned short>(FLAG_SECTOR_0 << s));
+            }
+        }
+        return flags;
+    }
+
+    void applySectorFilters() {
+        const unsigned short locked = lockedSectorFlags();
+        filter.setIncludeFlags(FLAG_WALKABLE);
+        filter.setExcludeFlags(static_cast<unsigned short>(FLAG_CLIMB | locked));
+        filterOutdoors.setIncludeFlags(FLAG_WALKABLE);
+        filterOutdoors.setExcludeFlags(static_cast<unsigned short>(FLAG_BUILDING | FLAG_CLIMB | locked));
+        filterClimb.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
+        filterClimb.setExcludeFlags(locked);
+        filterClimbOutdoors.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
+        filterClimbOutdoors.setExcludeFlags(static_cast<unsigned short>(FLAG_BUILDING | locked));
+        if (crowd) {
+            for (int kind = 0; kind < 6; ++kind) {
+                dtQueryFilter* f = crowd->getEditableFilter(kind);
+                const bool climber = kind >= 4;
+                const bool outdoors = kind == 2 || kind == 3;
+                f->setIncludeFlags(climber ? (FLAG_WALKABLE | FLAG_CLIMB) : FLAG_WALKABLE);
+                f->setExcludeFlags(static_cast<unsigned short>(
+                    (outdoors ? FLAG_BUILDING : 0u) | (climber ? 0u : FLAG_CLIMB) | locked));
+            }
+        }
+    }
 
     bool isObstacle(int id) const {
         for (int o : obstacles) {
@@ -422,24 +461,26 @@ struct Navigation::Impl {
 };
 
 Navigation::Navigation() : impl_(std::make_unique<Impl>()) {
-    impl_->filter.setIncludeFlags(FLAG_WALKABLE);
-    impl_->filter.setExcludeFlags(FLAG_CLIMB);
-    impl_->filterOutdoors.setIncludeFlags(FLAG_WALKABLE);
-    impl_->filterOutdoors.setExcludeFlags(FLAG_BUILDING | FLAG_CLIMB);
-    impl_->filterClimb.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
-    impl_->filterClimb.setExcludeFlags(0);
     impl_->filterClimb.setAreaCost(AREA_CLIMB, COST_CLIMB);
     impl_->filterClimb.setAreaCost(AREA_VAULT, COST_VAULT);
-    impl_->filterClimbOutdoors.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
-    impl_->filterClimbOutdoors.setExcludeFlags(FLAG_BUILDING);
     impl_->filterClimbOutdoors.setAreaCost(AREA_CLIMB, COST_CLIMB);
     impl_->filterClimbOutdoors.setAreaCost(AREA_VAULT, COST_VAULT);
+    impl_->applySectorFilters();
 }
 
 Navigation::~Navigation() = default;
 
 bool Navigation::ready() const {
     return impl_->mesh != nullptr;
+}
+
+void Navigation::setUnlockedSectors(std::uint8_t unlockedMask) {
+    impl_->unlockedSectorMask = static_cast<std::uint8_t>(unlockedMask & 0x0Fu);
+    impl_->applySectorFilters();
+}
+
+std::uint8_t Navigation::unlockedSectors() const {
+    return impl_->unlockedSectorMask;
 }
 
 int Navigation::polyCount() const {
@@ -450,8 +491,13 @@ int Navigation::climbLinkCount() const {
     return static_cast<int>(impl_->climbLinks.size());
 }
 
+bool Navigation::build(const Map& map, const NavParams& params, std::string* error) {
+    return build(map.blocks, params, error, map.climbLinks, map.buildings, map.sectors);
+}
+
 bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params, std::string* error,
-                       const std::vector<ClimbLink>& stairways, const std::vector<Building>& buildings) {
+                       const std::vector<ClimbLink>& stairways, const std::vector<Building>& buildings,
+                       const std::vector<SectorDef>& sectors) {
     Impl& i = *impl_;
     i.crowd.reset();
     i.query.reset();
@@ -463,6 +509,7 @@ bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params
     std::fill(std::begin(i.jam), std::end(i.jam), 0.0f);
     for (ClimbState& cl : i.climbs) cl = ClimbState{};
     i.nextSide = 0;
+    i.unlockedSectorMask = 0;
     i.params = params;
     auto fail = [&](const char* text) {
         if (error) *error = text;
@@ -575,7 +622,7 @@ bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params
     }
     for (int p = 0; p < pmesh->npolys; ++p) {
         pmesh->flags[p] = pmesh->areas[p] != RC_NULL_AREA ? FLAG_WALKABLE : 0;
-        if (pmesh->flags[p] == 0 || buildings.empty()) continue;
+        if (pmesh->flags[p] == 0 || (buildings.empty() && sectors.empty())) continue;
         const unsigned short* polyVerts = &pmesh->polys[static_cast<std::size_t>(p) * pmesh->nvp * 2];
         Vec3 center{};
         int count = 0;
@@ -592,7 +639,13 @@ bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params
         for (const Building& bldg : buildings) {
             if (center.x >= bldg.x0 - bldgMargin && center.x <= bldg.x1 + bldgMargin &&
                 center.z >= bldg.z0 - bldgMargin && center.z <= bldg.z1 + bldgMargin) {
-                pmesh->flags[p] = FLAG_WALKABLE | FLAG_BUILDING;
+                pmesh->flags[p] = static_cast<unsigned short>(pmesh->flags[p] | FLAG_BUILDING);
+            }
+        }
+        for (const SectorDef& sec : sectors) {
+            if (sec.id >= 0 && sec.id < 4 && sec.containsXZ(center)) {
+                pmesh->flags[p] =
+                    static_cast<unsigned short>(pmesh->flags[p] | static_cast<unsigned short>(FLAG_SECTOR_0 << sec.id));
             }
         }
     }
@@ -620,7 +673,13 @@ bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params
         offVerts.push_back(link.b.y);
         offVerts.push_back(link.b.z);
         offRad.push_back(0.60f);
-        offFlags.push_back(FLAG_CLIMB);
+        unsigned short linkFlags = FLAG_CLIMB;
+        for (const SectorDef& sec : sectors) {
+            if (sec.id >= 0 && sec.id < 4 && (sec.containsXZ(link.a) || sec.containsXZ(link.b))) {
+                linkFlags = static_cast<unsigned short>(linkFlags | static_cast<unsigned short>(FLAG_SECTOR_0 << sec.id));
+            }
+        }
+        offFlags.push_back(linkFlags);
         offAreas.push_back(link.vault ? AREA_VAULT : AREA_CLIMB);
         offDir.push_back(DT_OFFMESH_CON_BIDIR);
         offUserId.push_back(static_cast<unsigned int>(idx));
@@ -692,23 +751,24 @@ bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params
     for (int kind = 0; kind < 6; ++kind) {
         dtQueryFilter* f = i.crowd->getEditableFilter(kind);
         const bool climber = kind >= 4;
-        const bool outdoors = kind == 2 || kind == 3;
-        f->setIncludeFlags(climber ? (FLAG_WALKABLE | FLAG_CLIMB) : FLAG_WALKABLE);
-        f->setExcludeFlags((outdoors ? FLAG_BUILDING : 0) | (climber ? 0 : FLAG_CLIMB));
         f->setAreaCost(kind % 2 == 0 ? AREA_SIDE_1 : AREA_SIDE_2, COST_AVOIDED);
         if (climber) {
             f->setAreaCost(AREA_CLIMB, COST_CLIMB);
             f->setAreaCost(AREA_VAULT, COST_VAULT);
         }
     }
+    i.applySectorFilters();
     return true;
 }
 
 int Navigation::removeIslands(Vec3 seed) {
     Impl& i = *impl_;
     if (!i.mesh) return 0;
+    dtQueryFilter seedFilter;
+    seedFilter.setIncludeFlags(FLAG_WALKABLE);
+    seedFilter.setExcludeFlags(FLAG_CLIMB);
     float point[3];
-    const dtPolyRef start = i.find(seed, 3.0f, point);
+    const dtPolyRef start = i.findWithFilter(seed, 3.0f, point, &seedFilter);
     if (start == 0) return 0;
     const dtNavMesh& mesh = *i.mesh;
     const dtMeshTile* tile = mesh.getTile(0);
@@ -761,8 +821,9 @@ int Navigation::removeIslands(Vec3 seed) {
         if (onFoot[static_cast<std::size_t>(p)]) {
             ++remaining;
         } else if (withClimb[static_cast<std::size_t>(p)]) {
-            const unsigned short bldg = static_cast<unsigned short>(tile->polys[p].flags & FLAG_BUILDING);
-            i.mesh->setPolyFlags(ref, static_cast<unsigned short>(FLAG_CLIMB | bldg));
+            const unsigned short preserve =
+                static_cast<unsigned short>(tile->polys[p].flags & (FLAG_BUILDING | FLAG_ALL_SECTORS));
+            i.mesh->setPolyFlags(ref, static_cast<unsigned short>(FLAG_CLIMB | preserve));
         } else {
             i.mesh->setPolyFlags(ref, 0);
         }

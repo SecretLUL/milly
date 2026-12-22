@@ -324,16 +324,19 @@ TEST_CASE("Overdrive M6: Crown buff stacks +15% DMG/ROF & resets on Co-op full b
     CHECK(sFor1.overdrive.teammateVisuals[0].slot == 0);
     CHECK(sFor1.overdrive.teammateVisuals[0].crownStacks == 2);
 
-    // Spawn enemies next to Alpha until Alpha downs and bleeds out completely
+    // Spawn enemies next to Alpha until Alpha downs and bleeds out completely (pause wave spawns so Bravo stays alive)
     std::array<Input, MAX_COOP_PLAYERS> ins{};
     std::array<bool, MAX_COOP_PLAYERS> active{};
     active[0] = active[1] = true;
-    g.teleportCoopPlayer(1, map.playerSpawn + Vec3{0.0f, 0.0f, -25.0f}, 0.0f);
-    for (int e = 0; e < 3; ++e) {
-        g.spawnEnemy(EnemyType::Soldier, map.playerSpawn + Vec3{1.5f * e - 1.5f, 0.0f, 2.5f}, PI);
+    g.removeAllEnemies();
+    g.setWavesPaused(true);
+    g.setEnemiesStandStill(true);
+    g.teleportCoopPlayer(1, Vec3{-45.0f, 0.0f, -35.0f}, 0.0f);
+    for (int e = 0; e < 5; ++e) {
+        g.spawnEnemy(EnemyType::Soldier, map.playerSpawn + Vec3{1.2f * e - 2.4f, 0.0f, 2.5f}, PI);
     }
     bool sawCrownLost = false;
-    for (int t = 0; t < seconds(45.0f); ++t) {
+    for (int t = 0; t < seconds(60.0f); ++t) {
         g.stepCoop(ins, active);
         for (const Event& ev : g.events()) {
             if (ev.kind == EventKind::CrownLost && ev.player == 0) {

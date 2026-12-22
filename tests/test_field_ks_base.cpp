@@ -26,7 +26,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: all IDs roundtrip, numeric values 
     CHECK(static_cast<int>(KillstreakKind::MortarStrike) == 1);
     CHECK(static_cast<int>(KillstreakKind::Overdrive) == 2);
     CHECK(FIELD_COUNT == 5);
-    CHECK(KILLSTREAK_COUNT == 9);
+    CHECK(KILLSTREAK_COUNT == 10);
 
     std::set<std::string> fieldIds, fieldIcons;
     for (int i = 0; i < FIELD_COUNT; ++i) {
@@ -92,22 +92,22 @@ TEST_CASE("Base scaffold Field & Killstreaks: sortKillstreaks and setKillstreakS
     CHECK(unique.size() == 3);
 }
 
-TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without ties, unlock levels") {
+TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts, unlock levels") {
     const auto values = loadTestValues();
     const KillstreakValues& ks = values->killstreaks;
-    // Tuned killstreak values (unique kill counts, no ties).
-    CHECK(ks.jammerPulse.kills == 8);
-    CHECK(ks.sentry.kills == 10);
-    CHECK(ks.drones.kills == 14);
-    CHECK(ks.napalm.kills == 11);
-    CHECK(ks.juggernaut.kills == 20);
-    std::set<int> kills;
+    // Tuned v4.0 M0 killstreak values (Sentry & Overdrive intentionally share the 18-kill tier).
+    CHECK(ks.uavKills == 7);
+    CHECK(ks.jammerPulse.kills == 11);
+    CHECK(ks.mortarKills == 14);
+    CHECK(ks.napalm.kills == 16);
+    CHECK(ks.sentry.kills == 18);
+    CHECK(ks.overdriveKills == 18);
+    CHECK(ks.drones.kills == 24);
+    CHECK(ks.juggernaut.kills == 30);
     for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
         const int n = killstreakKills(ks, static_cast<KillstreakKind>(i));
         CHECK(n > 0);
-        kills.insert(n);
     }
-    CHECK(kills.size() == static_cast<std::size_t>(KILLSTREAK_COUNT)); // no ties
     CHECK(values->medicStation.radius == doctest::Approx(4.5f));
     CHECK(values->medicStation.duration == doctest::Approx(19.0f));
     CHECK(values->specialMagazine.damageFactor == doctest::Approx(1.37f));
@@ -163,21 +163,17 @@ TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without t
     CHECK(eff2.killstreaks == l.killstreaks);
 }
 
-TEST_CASE("Base scaffold Field & Killstreaks: value validation reports tie in kill counts") {
+TEST_CASE("Base scaffold Field & Killstreaks: value validation allows shared kill counts (e.g. Sentry & Overdrive at 18)") {
     std::string playerToml = readConfigFile("player.toml");
-    const std::size_t secPos = playerToml.find("[ks_sentry]");
-    REQUIRE(secPos != std::string::npos);
-    const std::size_t pos = playerToml.find("10", secPos);
-    REQUIRE(pos != std::string::npos);
-    playerToml.replace(pos, 2, "8"); // same as Jammer Pulse
     std::string error;
     const std::string waves = readConfigFile("waves.toml");
     const std::string perks = readConfigFile("perks.toml");
     const std::string progress = readConfigFile("progress.toml");
     const auto v = loadValuesFromText(playerToml, readConfigFile("weapons.toml"), readConfigFile("enemies.toml"),
                                       readConfigFile("attachments.toml"), &error, &waves, &perks, &progress);
-    CHECK_FALSE(v.has_value());
-    CHECK(error.find("same number of kills") != std::string::npos);
+    REQUIRE_MESSAGE(v.has_value(), error);
+    CHECK(v->killstreaks.sentry.kills == 18);
+    CHECK(v->killstreaks.overdriveKills == 18);
 }
 
 TEST_CASE("Base scaffold Field & Killstreaks: protocol v14 local player, teammate bits, counter > 255") {
@@ -423,7 +419,7 @@ TEST_CASE("Base scaffold Field & Killstreaks: PacketFieldKsWorld worst case (all
 TEST_CASE("Integration Field & Killstreaks: kill feed carries killstreak kind without protocol change or extra byte") {
     // Kill feed icon (Board #35): for KillSource::Killstreak, KillstreakKind is stored in existing `weapon` field
     // (i8 in Event packet). Same packet size as before (-1), exact roundtrip, protocol stays v16.
-    CHECK(NET_PROTOCOL_VERSION == 26); // v26: 5 new weapons (WEAPON_COUNT = 25)
+    CHECK(NET_PROTOCOL_VERSION == 27); // v27: Operation Fortress (v4.0)
     PacketEvents oldPkt;
     oldPkt.serverTick = 77;
     KillFeedEntry km;

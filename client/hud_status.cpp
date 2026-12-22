@@ -4,7 +4,10 @@
 
 #include "client/effects.h"
 #include "client/text.h"
+#include "core/fortress.h"
+#include "core/game.h"
 #include "core/math.h"
+#include "core/world.h"
 
 #include <algorithm>
 #include <cmath>
@@ -586,6 +589,12 @@ Color badgeColor(Medal m) {
     case Medal::DuelChampion: return Color{226, 108, 44, 255};
     case Medal::ClownSurvivor: return Color{214, 72, 146, 255};
     case Medal::DoubleChaos: return Color{196, 56, 232, 255};
+    case Medal::FortressArchitect: return Color{76, 184, 232, 255};
+    case Medal::SectorBreacher: return Color{72, 216, 138, 255};
+    case Medal::HeavyOrdnance: return Color{240, 136, 52, 255};
+    case Medal::IronBastion: return Color{232, 166, 56, 255};
+    case Medal::BrrrtOperator: return Color{232, 76, 56, 255};
+    case Medal::PackAlpha: return Color{200, 150, 82, 255};
     }
     return WHITE_COL;
 }
@@ -1867,6 +1876,17 @@ void drawAmmoAndWeapons(const HudFrame& f) {
         const char* weapIco = weaponIcon(f.hw.weaponClass);
         const float wb = f.ico.width(weapIco, wh);
         f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, underbarrel ? withAlpha(WHITE_COL, 0.5f) : WHITE_COL);
+        if (!knifeActive && !f.s.pvp.active && f.s.waves.phase != WavePhase::Off &&
+            f.hwActive >= 0 && f.hwActive < MAX_WEAPON_SLOTS) {
+            const int ocLv = static_cast<int>(f.hs.fortress.overclock[static_cast<std::size_t>(f.hwActive)]);
+            if (ocLv > 0) {
+                const std::string ocTag = Tf("fortress.hud_oc_badge", "OVERCLOCK LV.{0}", {std::to_string(ocLv)});
+                const float sg = 0.70f * f.smallFont;
+                const Color ocCol = ocLv >= 3 ? Color{255, 214, 72, 255} : Color{82, 224, 255, 255};
+                f.hud.textOutline(ocTag, right - f.hud.textWidth(ocTag, sg), rowY - sg - 4.0f * f.m, sg, ocCol);
+                drewTempTag = true;
+            }
+        }
         if (!knifeActive && f.hs.overdrive.tempWeapon == OverdriveTempWeapon::PeaShooter) {
             const std::string tag = T("overdrive.temp_pea_shooter", "PEA SHOOTER");
             const float sg = 0.72f * f.smallFont;
@@ -2092,9 +2112,31 @@ void drawCompass(const HudFrame& f, float& top) {
     // Center marker: where you are looking.
     f.hud.drawTriangleAA(Vector2{f.cx - 5.0f * f.m, top + ch + 1.0f * f.m}, Vector2{f.cx, top + ch + 7.0f * f.m},
                          Vector2{f.cx + 5.0f * f.m, top + ch + 1.0f * f.m}, withAlpha(WHITE_COL, 0.9f));
-    // Gate markers: which gates enemies recently spawned from (stays 10 s, then fades).
+    // Operation Fortress announced/active attack route markers on compass (Prep, Break & Combat).
+    const bool isFortressCompass = f.extras.world && f.extras.world->scene() == Scene::Fortress && !f.s.pvp.active;
+    if (isFortressCompass) {
+        const std::uint8_t routeMask =
+            (ws.phase == WavePhase::Combat) ? f.s.fortress.activeRouteMask : f.s.fortress.nextWaveRouteMask;
+        if (routeMask != 0u) {
+            const float pulse = 0.62f + 0.38f * std::sin(static_cast<float>(f.gameTime) * 5.0f);
+            const Color routeBg =
+                (ws.phase == WavePhase::Combat) ? Color{150, 26, 20, 215} : Color{168, 96, 18, 215};
+            const Color routeIconCol =
+                (ws.phase == WavePhase::Combat) ? Color{255, 215, 205, 255} : Color{255, 232, 165, 255};
+            for (int gate = 0; gate < 4; ++gate) {
+                if ((routeMask & static_cast<std::uint8_t>(1u << gate)) == 0u) continue;
+                const float d = std::clamp(offset(90.0f * static_cast<float>(gate)), -0.5f * degWidth, 0.5f * degWidth);
+                const float x = f.cx + d / degWidth * cw;
+                const float th = std::round(0.95f * ch);
+                DrawRectangleRec(Rectangle{x - 0.5f * th - 3.0f * f.m, top, th + 6.0f * f.m, ch},
+                                 withAlpha(routeBg, pulse));
+                f.ico.drawCentered("gate", x, top + 0.5f * ch, 0.8f * th, withAlpha(routeIconCol, pulse));
+            }
+        }
+    }
+    // Classic Wave Mode gate markers: which gates enemies recently spawned from (stays 10 s, then fades).
     // If a gate is outside the bar, its marker sits at the edge: turn toward it.
-    for (int gate = 0; gate < 4 && ws.phase == WavePhase::Combat; ++gate) {
+    for (int gate = 0; gate < 4 && !isFortressCompass && ws.phase == WavePhase::Combat; ++gate) {
         const float since = ws.gateSince[static_cast<std::size_t>(gate)];
         if (since >= 10.0f) continue;
         const float d = std::clamp(offset(90.0f * static_cast<float>(gate)), -0.5f * degWidth, 0.5f * degWidth);
@@ -2118,6 +2160,85 @@ void drawCompass(const HudFrame& f, float& top) {
         f.hud.drawCircleAA(Vector2{bx, by}, r * 1.45f, withAlpha(Color{255, 50, 42, 255}, 0.35f * alpha));
         f.hud.drawCircleAA(Vector2{bx, by}, r, withAlpha(Color{255, 62, 52, 255}, 0.95f * alpha));
         f.hud.drawCircleAA(Vector2{bx, by}, r * 0.45f, withAlpha(Color{255, 220, 210, 255}, alpha));
+    }
+    // v4.0 M4 Operation Fortress: blinking red/cyan warning chevrons pointing toward attacked, low-HP, EMP'd, or collapsed pads.
+    if (!f.s.pvp.active && ws.phase == WavePhase::Combat && f.extras.world &&
+        f.extras.world->scene() == Scene::Fortress && f.extras.world->game()) {
+        const Map& map = f.extras.world->game()->map();
+        const float tNow = static_cast<float>(f.gameTime);
+        for (const PadDef& pd : map.pads) {
+            if (pd.padId >= FORTRESS_PAD_COUNT) continue;
+            const FortressPadState& pad = f.s.fortress.pads[pd.padId];
+            const bool collapsed = !pad.active() && pad.rebuildCooldown > 0.05f;
+            const bool hitNow = pad.active() && (pad.fxBits & PAD_FX_HIT_FLASH) != 0u;
+            const bool empNow = pad.active() && (pad.fxBits & PAD_FX_EMP) != 0u;
+            const bool lowHp = pad.active() && pad.hpMax > 1.0f && (pad.hp / pad.hpMax) < 0.50f;
+            if (!collapsed && !hitNow && !empNow && !lowHp) continue;
+
+            const float dx = pd.pos.x - f.s.player.pos.x;
+            const float dz = pd.pos.z - f.s.player.pos.z;
+            if (dx * dx + dz * dz < 0.25f) continue;
+            // Compass degrees: 0 = North (-Z), 90 = East (+X).
+            const float padDeg = std::atan2(dx, -dz) * 180.0f / PI;
+            const float d = std::clamp(offset(padDeg), -0.5f * degWidth, 0.5f * degWidth);
+            const float bx = f.cx + d / degWidth * cw;
+            const float blinkSpeed = (collapsed || hitNow) ? 13.0f : 8.5f;
+            const float blink = 0.30f + 0.70f * (0.5f + 0.5f * std::sin(tNow * blinkSpeed + static_cast<float>(pd.padId) * 0.65f));
+            const bool empOnly = empNow && !hitNow && !lowHp && !collapsed;
+            const Color baseCol = empOnly ? Color{96, 214, 255, 255} : Color{255, 56, 46, 255};
+            const Color coreCol = empOnly ? Color{215, 246, 255, 255} : Color{255, 212, 92, 255};
+
+            // Blinking downward-pointing double warning chevron on top edge of compass bar
+            const float hw = 6.5f * f.m;
+            const float cheH = 6.0f * f.m;
+            const float topY = top - 2.0f * f.m;
+            f.hud.drawTriangleAA(Vector2{bx - hw, topY}, Vector2{bx + hw, topY}, Vector2{bx, topY + cheH},
+                                 withAlpha(baseCol, 0.96f * blink));
+            f.hud.drawTriangleAA(Vector2{bx - hw * 0.55f, topY + 1.0f * f.m},
+                                 Vector2{bx + hw * 0.55f, topY + 1.0f * f.m},
+                                 Vector2{bx, topY + cheH * 0.62f}, withAlpha(coreCol, 0.90f * blink));
+            // Subtle bottom accent pip inside compass bar for urgent hits / collapse
+            if (collapsed || hitNow) {
+                f.hud.drawTriangleAA(Vector2{bx - hw * 0.72f, top + 0.36f * ch},
+                                     Vector2{bx + hw * 0.72f, top + 0.36f * ch},
+                                     Vector2{bx, top + 0.36f * ch + cheH * 0.75f},
+                                     withAlpha(baseCol, 0.80f * blink));
+            }
+        }
+        // Defendable Main Base & Sector Outposts: blinking red diamond on top compass when attacked or low HP (<55%).
+        auto drawBaseCompassDiamond = [&](Vec3 basePos, float hp, float hpMax, bool hit, bool destroyed, int seed) {
+            const float ratio = hpMax > 0.1f ? std::clamp(hp / hpMax, 0.0f, 1.0f) : 1.0f;
+            if (!hit && ratio >= 0.55f && !destroyed) return;
+            const float dx = basePos.x - f.s.player.pos.x;
+            const float dz = basePos.z - f.s.player.pos.z;
+            if (dx * dx + dz * dz < 0.25f) return;
+            const float baseDeg = std::atan2(dx, -dz) * 180.0f / PI;
+            const float d = std::clamp(offset(baseDeg), -0.5f * degWidth, 0.5f * degWidth);
+            const float bx = f.cx + d / degWidth * cw;
+            const float by = top + 0.5f * ch;
+            const float blink = 0.30f + 0.70f * (0.5f + 0.5f * std::sin(tNow * 14.0f + static_cast<float>(seed) * 1.1f));
+            const float rx = 7.5f * f.m;
+            const float ry = 7.5f * f.m;
+            drawStreakDiamond(f.hud, Vector2{bx, by}, rx * 1.35f, ry * 1.35f, withAlpha(Color{255, 42, 36, 255}, 0.40f * blink));
+            drawStreakDiamond(f.hud, Vector2{bx, by}, rx, ry, withAlpha(Color{255, 58, 48, 255}, 0.96f * blink));
+            drawStreakDiamond(f.hud, Vector2{bx, by}, rx * 0.45f, ry * 0.45f, withAlpha(Color{255, 224, 150, 255}, blink));
+        };
+        if (map.hasMainBase) {
+            const float mMax = std::max(f.s.fortress.mainBaseHpMax,
+                                        f.extras.values ? f.extras.values->fortress.mainBaseHpMax : 6000.0f);
+            drawBaseCompassDiamond(map.mainBasePos, f.s.fortress.mainBaseHp, mMax, f.s.fortress.mainBaseHitFlash,
+                                   f.s.fortress.baseDestroyed, FORTRESS_MAIN_BASE_ID);
+        }
+        for (const SectorDef& sec : map.sectors) {
+            if (sec.id < 0 || sec.id >= FORTRESS_SECTOR_COUNT) continue;
+            const std::uint8_t bit = static_cast<std::uint8_t>(1u << sec.id);
+            if ((f.s.fortress.sectorUnlockedMask & bit) == 0u || (f.s.fortress.sectorLostMask & bit) != 0u) continue;
+            const float hp = f.s.fortress.baseHp[static_cast<std::size_t>(sec.id)];
+            const float hpMax = std::max(f.s.fortress.baseHpMax[static_cast<std::size_t>(sec.id)],
+                                         f.extras.values ? f.extras.values->fortress.baseHpMax : 4000.0f);
+            drawBaseCompassDiamond(sec.basePos, hp, hpMax, (f.s.fortress.baseHitFlashMask & bit) != 0u, hp <= 0.01f,
+                                   sec.id);
+        }
     }
     top += ch + 12.0f * f.m;
 }
@@ -2332,12 +2453,143 @@ void drawWaveRisk(const HudFrame& f, float& top) {
 }
 
 // --- Wave Mode (compass, icons, countdown, and animated announcements) ---
+std::string formatFortressRouteMask(std::uint8_t mask) {
+    if ((mask & 0x0Fu) == 0x0Fu) {
+        return T("fortress.routes_all", "All Fronts");
+    }
+    static constexpr const char* DIR_KEYS[4] = {
+        "fortress.dir_north", "fortress.dir_east", "fortress.dir_south", "fortress.dir_west"};
+    static constexpr const char* DIR_DEFS[4] = {"North", "East", "South", "West"};
+    std::vector<std::string> names;
+    for (int d = 0; d < 4; ++d) {
+        if ((mask & static_cast<std::uint8_t>(1u << d)) != 0u) {
+            names.push_back(T(DIR_KEYS[d], DIR_DEFS[d]));
+        }
+    }
+    if (names.empty()) return T("fortress.routes_all", "All Fronts");
+    if (names.size() == 1) return names[0];
+    if (names.size() == 2) return names[0] + " & " + names[1];
+    return names[0] + ", " + names[1] + " & " + names[2];
+}
+
+// --- Persistent Defendable Main Base + Sector Outposts HP Strip ---
+void drawFortressSectorBasesHud(const HudFrame& f, float& top) {
+    if (f.s.pvp.active || f.isRange || f.extras.scoreboardOpen) return;
+    if (!f.extras.world || f.extras.world->scene() != Scene::Fortress) return;
+
+    struct BaseCard {
+        int id = -1; // FORTRESS_MAIN_BASE_ID or 0..3
+        std::string name;
+        float hp = 0.0f;
+        float hpMax = 1.0f;
+        bool hit = false;
+        bool flawless = false;
+        bool lost = false;
+        bool isMain = false;
+    };
+    std::vector<BaseCard> cards;
+    const float defMainHp = f.extras.values ? f.extras.values->fortress.mainBaseHpMax : 6000.0f;
+    const float defSecHp = f.extras.values ? f.extras.values->fortress.baseHpMax : 4000.0f;
+
+    if (f.s.fortress.mainBaseHpMax > 0.1f || f.s.fortress.mainBaseHp > 0.1f) {
+        const float hp = f.s.fortress.mainBaseHp;
+        const float hpMax = std::max(f.s.fortress.mainBaseHpMax, defMainHp);
+        cards.push_back({FORTRESS_MAIN_BASE_ID, T("fortress.main_base_short", "MAIN BASE"), hp, hpMax,
+                         f.s.fortress.mainBaseHitFlash, !f.s.fortress.baseDestroyed && !f.s.fortress.mainBaseDamagedWave,
+                         hp <= 0.01f, true});
+    }
+
+    static constexpr const char* SHORT_KEYS[FORTRESS_SECTOR_COUNT] = {
+        "fortress.base_short_north", "fortress.base_short_west", "fortress.base_short_east", "fortress.base_short_south"};
+    static constexpr const char* SHORT_DEFS[FORTRESS_SECTOR_COUNT] = {
+        "NORTH OUTPOST", "WEST OUTPOST", "EAST OUTPOST", "SOUTH OUTPOST"};
+    for (int sid = 0; sid < FORTRESS_SECTOR_COUNT; ++sid) {
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << sid);
+        if ((f.s.fortress.sectorUnlockedMask & bit) == 0u) continue;
+        const float hp = f.s.fortress.baseHp[static_cast<std::size_t>(sid)];
+        const float hpMax = std::max(f.s.fortress.baseHpMax[static_cast<std::size_t>(sid)], defSecHp);
+        const bool lost = (f.s.fortress.sectorLostMask & bit) != 0u || hp <= 0.01f;
+        cards.push_back({sid, T(SHORT_KEYS[sid], SHORT_DEFS[sid]), hp, hpMax,
+                         (f.s.fortress.baseHitFlashMask & bit) != 0u,
+                         !lost && (f.s.fortress.baseDamagedWaveMask & bit) == 0u, lost, false});
+    }
+    if (cards.empty()) return;
+
+    const float tNow = static_cast<float>(f.gameTime);
+    const float cardW = std::round((cards.size() >= 5 ? 162.0f : 178.0f) * f.m);
+    const float cardH = std::round(34.0f * f.m);
+    const float gap = std::round(7.0f * f.m);
+    const float totalW = static_cast<float>(cards.size()) * cardW + static_cast<float>(cards.size() - 1) * gap;
+    const float x0 = f.cx - 0.5f * totalW;
+    const float y0 = top + 2.0f * f.m;
+    const float lblFs = std::max(10.0f, 0.66f * f.smallFont);
+    const float tagFs = std::max(9.0f, 0.56f * f.smallFont);
+
+    for (std::size_t idx = 0; idx < cards.size(); ++idx) {
+        const BaseCard& bc = cards[idx];
+        const float ratio = bc.hpMax > 0.1f ? std::clamp(bc.hp / bc.hpMax, 0.0f, 1.0f) : 0.0f;
+        const int hpPct = static_cast<int>(std::lround(ratio * 100.0f));
+        const float flash = bc.hit || (!bc.lost && ratio < 0.30f)
+                                ? (0.45f + 0.55f * std::sin(tNow * 14.0f + static_cast<float>(bc.id)))
+                                : 0.0f;
+
+        Color barCol = bc.isMain ? Color{68, 238, 192, 255} : Color{68, 220, 255, 255};
+        if (bc.lost || ratio < 0.30f) barCol = Color{255, 68, 56, 255};
+        else if (ratio < 0.60f) barCol = Color{255, 192, 56, 255};
+
+        const float cx = x0 + static_cast<float>(idx) * (cardW + gap);
+        const Color bgCol = bc.lost ? Color{42, 12, 14, 232}
+                                    : (bc.hit ? Color{48, 16, 18, 232}
+                                              : (bc.isMain ? Color{12, 22, 26, 228} : Color{12, 17, 25, 218}));
+        const Color borderCol = (bc.hit || bc.lost || ratio < 0.30f)
+                                    ? withAlpha(Color{255, 68, 56, 255}, 0.55f + 0.45f * flash)
+                                    : (bc.isMain ? withAlpha(Color{246, 196, 62, 255}, 0.72f) : withAlpha(barCol, 0.55f));
+        f.hud.drawRoundedRectAA(Rectangle{cx, y0, cardW, cardH}, 0.18f, std::max(1.2f, 1.4f * f.m), bgCol, borderCol);
+        DrawRectangleRec(Rectangle{cx + 1.0f, y0 + 3.0f * f.m, std::max(3.0f, 3.5f * f.m), cardH - 6.0f * f.m}, barCol);
+
+        f.hud.textOutline(bc.name, cx + 9.0f * f.m, y0 + 4.0f * f.m, lblFs,
+                          bc.lost ? barCol : (bc.isMain ? Color{255, 234, 152, 255} : WHITE_COL));
+
+        const std::string pctStr =
+            bc.lost ? (bc.isMain ? std::string(T("fortress.base_destroyed_tag", "DESTROYED"))
+                                 : std::string(T("fortress.outpost_lost_tag", "LOST")))
+                    : (std::to_string(hpPct) + "%");
+        const float pctW = f.hud.textWidth(pctStr, lblFs);
+        const float rx = cx + cardW - 7.0f * f.m - pctW;
+        f.hud.textOutline(pctStr, rx, y0 + 4.0f * f.m, lblFs, barCol);
+
+        if (bc.flawless) {
+            const std::string tag = T("fortress.base_flawless_tag", "0 DMG");
+            const float tw = f.hud.textWidth(tag, tagFs) + 8.0f * f.m;
+            const float th = tagFs + 3.0f * f.m;
+            const float tx = rx - tw - 5.0f * f.m;
+            const float ty = y0 + 4.0f * f.m;
+            const Color emerald{72, 232, 142, 255};
+            f.hud.drawRoundedRectAA(Rectangle{tx, ty, tw, th}, 0.25f, 1.0f, Color{14, 44, 28, 232}, emerald);
+            f.hud.textNoShadow(tag, tx + 4.0f * f.m, ty + 0.5f * (th - tagFs), tagFs, emerald);
+        }
+
+        const float bx = cx + 9.0f * f.m;
+        const float bw = cardW - 16.0f * f.m;
+        const float bh = std::max(4.0f, 6.0f * f.m);
+        const float by = y0 + cardH - bh - 5.0f * f.m;
+        DrawRectangleRec(Rectangle{bx, by, bw, bh}, Color{255, 255, 255, 34});
+        if (ratio > 0.001f) {
+            DrawRectangleRec(Rectangle{bx, by, bw * ratio, bh}, barCol);
+        }
+    }
+    top = y0 + cardH + 6.0f * f.m;
+}
+
 void drawWaveStatus(const HudFrame& f) {
     const WaveState& ws = f.s.waves;
     if (ws.phase == WavePhase::Off) return;
 
     float top = f.margin;
     drawCompass(f, top);
+
+    const bool isFortress = f.extras.world && f.extras.world->scene() == Scene::Fortress;
+    const int victoryWave = f.extras.values ? std::max(f.extras.values->fortress.victoryWave, 1) : 20;
 
     // Wave and remaining enemies as a single line with icons (outlined for legibility against sky).
     const int rem = static_cast<int>(std::ceil(std::max(ws.remaining, 0.0f)));
@@ -2352,12 +2604,31 @@ void drawWaveStatus(const HudFrame& f) {
         title = ws.wave >= 1 ? (Tw("Wave ") + std::to_string(ws.wave) + Tw(" · Stopped")) : Tw("Waves stopped");
         titleColor = f.yellow;
     } else if (ws.phase == WavePhase::Prep) {
-        title = Tw("Preparation");
+        title = isFortress ? T("fortress.prep_header", "Preparation · Wave 1 / 20") : std::string(Tw("Preparation"));
     } else if (ws.phase == WavePhase::Break) {
-        title = Tw("Wave ") + std::to_string(ws.wave) + Tw(" completed");
-        titleColor = GREEN_COL;
+        if (isFortress && f.s.fortress.victoryChoiceActive) {
+            title = T("fortress.victory_header", "VICTORY · WAVE 20 CLEARED");
+            titleColor = Color{255, 214, 72, 255};
+        } else {
+            title = Tw("Wave ") + std::to_string(ws.wave) + Tw(" completed");
+            titleColor = GREEN_COL;
+        }
     } else {
-        title = Tw("Wave ") + std::to_string(ws.wave);
+        if (isFortress) {
+            if (f.s.fortress.endlessMode || ws.wave > victoryWave) {
+                title = Tf("fortress.wave_endless", "Wave {0} · ENDLESS", {std::to_string(ws.wave)});
+                titleColor = Color{255, 206, 86, 255};
+            } else if (ws.wave == victoryWave) {
+                title = Tf("fortress.wave_finale", "Wave {0} / {1} · VEX FINALE",
+                           {std::to_string(ws.wave), std::to_string(victoryWave)});
+                titleColor = Color{255, 112, 82, 255};
+            } else {
+                title = Tf("fortress.wave_goal", "Wave {0} / {1}",
+                           {std::to_string(ws.wave), std::to_string(victoryWave)});
+            }
+        } else {
+            title = Tw("Wave ") + std::to_string(ws.wave);
+        }
     }
     const float sh = std::round(0.82f * f.mediumFont);
     std::string extraText;
@@ -2424,6 +2695,130 @@ void drawWaveStatus(const HudFrame& f) {
                           withAlpha(WHITE_COL, 0.8f));
         top += f.smallFont + 4.0f * f.m;
     }
+    // v4.0 Operation Fortress Wave Forecast + Prep/Break Action Strip ([B] SHOP + [F8] READY) + Sector Token Hint
+    if (isFortress && (ws.phase == WavePhase::Break || ws.phase == WavePhase::Prep) &&
+        !f.s.fortress.victoryChoiceActive && !f.s.pvp.active && !f.isRange && !f.s.player.dead) {
+        // 1. Announced Attack Routes & Wave Threat Forecast pill (Point 1)
+        if (f.s.fortress.nextWaveRouteMask != 0u) {
+            const int nextW = ws.wave + 1;
+            const std::string routesStr = formatFortressRouteMask(f.s.fortress.nextWaveRouteMask);
+            std::string forecast = Tf("fortress.forecast_prefix", "WAVE {0}: {1}",
+                                      {std::to_string(nextW), routesStr});
+            if (f.s.fortress.nextWaveVex) {
+                forecast += std::string("  ·  ") + T("fortress.forecast_vex", "COMMANDER VEX FINALE");
+            }
+            if (f.s.fortress.nextWaveBomberCount > 0) {
+                forecast += std::string("  ·  ") +
+                            Tf("fortress.forecast_bombers", "{0} Bombers",
+                               {std::to_string(f.s.fortress.nextWaveBomberCount)});
+            }
+            if (f.s.fortress.nextWaveBossCount > 0) {
+                forecast += std::string("  ·  ") +
+                            Tf("fortress.forecast_bosses", "{0} Heavy Bosses",
+                               {std::to_string(f.s.fortress.nextWaveBossCount)});
+            }
+            if (f.s.fortress.nextWaveEnemyCount > 0) {
+                forecast += std::string("  ·  ") +
+                            Tf("fortress.forecast_hostiles", "{0} Hostiles",
+                               {std::to_string(f.s.fortress.nextWaveEnemyCount)});
+            }
+            const float fg = 0.86f * f.smallFont;
+            const float icoH = std::round(1.08f * fg);
+            const float padX = 14.0f * f.m;
+            const float pw = std::min(static_cast<float>(f.width) - 48.0f * f.m,
+                                      padX * 2.0f + f.ico.width("gate", icoH) + 8.0f * f.m + f.hud.textWidth(forecast, fg));
+            const float ph = std::round(28.0f * f.m);
+            const float px = f.cx - 0.5f * pw;
+            const float py = top + 2.0f * f.m;
+            const Color accent = f.s.fortress.nextWaveVex ? Color{255, 86, 66, 255} : Color{255, 192, 68, 255};
+            f.hud.drawRoundedRectAA(Rectangle{px, py, pw, ph}, 0.24f, std::max(1.2f, 1.4f * f.m),
+                                    Color{14, 18, 26, 232}, withAlpha(accent, 0.86f));
+            DrawRectangleRec(Rectangle{px + 1.0f, py + 4.0f * f.m, std::max(3.0f, 3.5f * f.m), ph - 8.0f * f.m}, accent);
+            float fx0 = px + padX;
+            fx0 += f.ico.drawWithShadow("gate", fx0, py + 0.5f * (ph - icoH), icoH, accent) + 8.0f * f.m;
+            f.hud.textOutline(forecast, fx0, py + 0.5f * (ph - fg), fg, Color{255, 236, 192, 255});
+            top = py + ph + 5.0f * f.m;
+        }
+
+        // 2. Player-chosen Sector Unlock Token prompt (Point 2)
+        if (f.s.fortress.sectorUnlockTokens > 0) {
+            const std::string tokMsg = Tf("fortress.token_ready_hud",
+                                          "SECTOR UNLOCK READY (×{0})  ·  Open any Gate [E] or Base HQ [B]",
+                                          {std::to_string(f.s.fortress.sectorUnlockTokens)});
+            const float tg = 0.80f * f.smallFont;
+            const float padX = 12.0f * f.m;
+            const float tw = padX * 2.0f + f.hud.textWidth(tokMsg, tg);
+            const float th = std::round(24.0f * f.m);
+            const float tx = f.cx - 0.5f * tw;
+            const float ty = top + 1.0f * f.m;
+            const Color emerald{72, 236, 146, 255};
+            f.hud.drawRoundedRectAA(Rectangle{tx, ty, tw, th}, 0.25f, std::max(1.1f, 1.3f * f.m),
+                                    Color{12, 34, 24, 232}, withAlpha(emerald, 0.90f));
+            f.hud.textOutline(tokMsg, tx + padX, ty + 0.5f * (th - tg), tg, emerald);
+            top = ty + th + 5.0f * f.m;
+        }
+
+        const std::string shopKey = f.extras.sandbox ? std::string("N") : keyShort(f, KeyAction::Workbench);
+        const std::string shopLbl = Tf("fortress.hud_open_shop", "OPEN SHOP  ·  ${0}",
+                                       {formatCommaInt(f.s.player.fortress.cash)});
+        int readyCount = 0;
+        int totalPlayers = 1;
+        if (f.extras.coopActive && !f.extras.onlineSolo) {
+            totalPlayers = 1 + static_cast<int>(f.s.teammates.size());
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if ((f.s.fortress.breakReadyMask & static_cast<std::uint16_t>(1u << p)) != 0u) ++readyCount;
+            }
+        } else {
+            readyCount = f.s.player.fortress.breakReady ? 1 : 0;
+        }
+        const int needed = (f.extras.coopActive && !f.extras.onlineSolo) ? (std::max(totalPlayers, 1) / 2 + 1) : 1;
+        const bool selfReady = f.s.player.fortress.breakReady;
+        const bool skipping = readyCount >= needed && ws.remaining <= 3.2f;
+        const std::string readyKey = "F8";
+        const std::string readyLbl =
+            skipping
+                ? Tf("fortress.hud_ready_starting", "STARTING IN {0}s",
+                     {std::to_string(std::max(1, static_cast<int>(std::ceil(ws.remaining))))})
+                : (selfReady ? Tf("fortress.hud_ready_done", "READY ({0}/{1})",
+                                  {std::to_string(readyCount), std::to_string(needed)})
+                             : Tf("fortress.hud_ready_prompt", "READY ({0}/{1})",
+                                  {std::to_string(readyCount), std::to_string(needed)}));
+
+        const float g = 0.84f * f.smallFont;
+        const float pillH = std::round(30.0f * f.m);
+        const float padX = 12.0f * f.m;
+        const float kShopW = keycapWidth(f, shopKey, g);
+        const float kReadyW = keycapWidth(f, readyKey, g);
+        const float shopPillW = padX * 2.0f + kShopW + 8.0f * f.m + f.hud.textWidth(shopLbl, g);
+        const float readyPillW = padX * 2.0f + kReadyW + 8.0f * f.m + f.hud.textWidth(readyLbl, g);
+        const float stripGap = 12.0f * f.m;
+        const float totalW = shopPillW + stripGap + readyPillW;
+        const float sx = f.cx - 0.5f * totalW;
+        const float sy = top + 3.0f * f.m;
+
+        const Color emerald{72, 232, 142, 255};
+        const Color gold{255, 206, 72, 255};
+
+        // Shop pill
+        f.hud.drawRoundedRectAA(Rectangle{sx, sy, shopPillW, pillH}, 0.24f, std::max(1.2f, 1.4f * f.m),
+                                Color{12, 20, 26, 224}, withAlpha(emerald, 0.85f));
+        float cx0 = sx + padX;
+        cx0 += drawKeycap(f, shopKey, cx0, sy + 0.5f * (pillH - 1.24f * g), g, 0.98f) + 8.0f * f.m;
+        f.hud.textOutline(shopLbl, cx0, sy + 0.5f * (pillH - g), g, emerald);
+
+        // Ready [F8] pill
+        const float rx0 = sx + shopPillW + stripGap;
+        const Color rCol = (selfReady || skipping) ? emerald : gold;
+        f.hud.drawRoundedRectAA(Rectangle{rx0, sy, readyPillW, pillH}, 0.24f, std::max(1.2f, 1.4f * f.m),
+                                (selfReady || skipping) ? Color{14, 34, 24, 232} : Color{16, 18, 26, 224},
+                                withAlpha(rCol, 0.88f));
+        float cx1 = rx0 + padX;
+        cx1 += drawKeycap(f, readyKey, cx1, sy + 0.5f * (pillH - 1.24f * g), g, 0.98f) + 8.0f * f.m;
+        f.hud.textOutline(readyLbl, cx1, sy + 0.5f * (pillH - g), g, rCol);
+
+        top = sy + pillH + 6.0f * f.m;
+    }
+    drawFortressSectorBasesHud(f, top);
     drawWaveRisk(f, top);
     f.hud.occupyTopUntil(top);
 }
@@ -2460,7 +2855,12 @@ void drawWaveAnnouncements(const HudFrame& f) {
             const float sy = y + baseG + 4.0f * f.m;
             DrawRectangleRec(Rectangle{f.cx - lineW, sy, 2.0f * lineW, std::max(3.0f, 5.0f * f.m)}, withAlpha(f.accent, alpha));
             std::string line = std::string(Tw("The ")) + Tw(ENEMY_FACTION) + Tw(" attacks");
-            if (ws.gate >= 0) line += std::string("  ·  ") + Tw(gateName(ws.gate));
+            const bool isFtBanner = f.extras.world && f.extras.world->scene() == Scene::Fortress;
+            if (isFtBanner && f.s.fortress.activeRouteMask != 0u) {
+                line += std::string("  ·  ") + formatFortressRouteMask(f.s.fortress.activeRouteMask);
+            } else if (ws.gate >= 0) {
+                line += std::string("  ·  ") + Tw(gateName(ws.gate));
+            }
             const float zalpha = alpha * smoothstep((t - 0.35f) / 0.3f);
             f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), sy + 16.0f * f.m, f.mediumFont,
                               withAlpha(WHITE_COL, zalpha));
@@ -2507,9 +2907,11 @@ void drawWaveAnnouncements(const HudFrame& f) {
     }
 }
 
-// --- Score top-right: XP, kills, headshots as icon with number (hidden in hardcore) ---
+// --- Score top-right: Cash ($), XP, kills, headshots as icon with number (only Cash shown in hardcore) ---
 void drawScore(const HudFrame& f) {
-    if (f.hc) return;
+    const bool isFortress = f.extras.world && f.extras.world->scene() == Scene::Fortress;
+    const bool showCash = isFortress && !f.isRange && !f.s.pvp.active && f.s.waves.phase != WavePhase::Off;
+    if (f.hc && !showCash) return;
 
     const HudState& ds = f.s.hud;
     const float sh = std::round(1.05f * f.smallFont);
@@ -2521,19 +2923,35 @@ void drawScore(const HudFrame& f) {
         f.ico.drawWithShadow(name, x, f.margin + 0.5f * (f.smallFont - sh), sh, color);
         x -= 22.0f * f.m;
     };
-    if (f.extras.coopActive) {
-        if (f.extras.allUnlocked) {
-            const std::string clear = Tw("All clear");
-            x -= f.hud.textWidth(clear, 0.85f * f.smallFont);
-            f.hud.text(clear, x, f.margin + 0.08f * f.smallFont, 0.85f * f.smallFont, f.yellow);
-            x -= 22.0f * f.m;
+    if (!f.hc) {
+        if (f.extras.coopActive) {
+            if (f.extras.allUnlocked) {
+                const std::string clear = Tw("All clear");
+                x -= f.hud.textWidth(clear, 0.85f * f.smallFont);
+                f.hud.text(clear, x, f.margin + 0.08f * f.smallFont, 0.85f * f.smallFont, f.yellow);
+                x -= 22.0f * f.m;
+            }
+            entry("ping", std::to_string(f.extras.pingMs) + " ms", withAlpha(WHITE_COL, 0.8f));
         }
-        entry("ping", std::to_string(f.extras.pingMs) + " ms", withAlpha(WHITE_COL, 0.8f));
+        entry("headshot", std::to_string(ds.headshots), f.yellow);
+        entry("kill", std::to_string(ds.kills), WHITE_COL);
+        entry("xp", std::to_string(ds.xpTotal), Color{150, 205, 255, 255});
     }
-    entry("headshot", std::to_string(ds.headshots), f.yellow);
-    entry("kill", std::to_string(ds.kills), WHITE_COL);
-    entry("xp", std::to_string(ds.xpTotal), Color{150, 205, 255, 255});
-    f.hud.occupyTopRightUntil(f.margin + f.smallFont + 16.0f * f.m);
+    if (showCash) {
+        const Color emerald{72, 238, 144, 255};
+        const std::string cashTxt = "$" + formatCommaInt(f.s.player.fortress.cash);
+        const float cg = 1.06f * f.smallFont;
+        const float tw = f.hud.textWidth(cashTxt, cg);
+        const float padX = 10.0f * f.m;
+        const float pillW = tw + 2.0f * padX;
+        const float pillH = std::round(cg + 8.0f * f.m);
+        x -= pillW;
+        const float py = f.margin - 4.0f * f.m;
+        f.hud.drawRoundedRectAA(Rectangle{x, py, pillW, pillH}, 0.28f, std::max(1.1f, 1.3f * f.m),
+                                Color{10, 28, 18, 212}, withAlpha(emerald, 0.85f));
+        f.hud.textOutline(cashTxt, x + padX, py + 0.5f * (pillH - cg), cg, emerald);
+    }
+    f.hud.occupyTopRightUntil(f.margin + f.smallFont + 18.0f * f.m);
 }
 
 // --- Kill feed top-right (icons instead of text): weapon, headshot, wallbang, enemy ---
@@ -2722,7 +3140,9 @@ void drawControlHints(const HudFrame& f) {
         ws.phase == WavePhase::Combat) {
         list.push_back({keyShort(f, KeyAction::Plate), Tw("Insert plate (hold: multiple)")});
     } else if (ws.phase == WavePhase::Prep && ws.remaining > 5.0f) {
-        list.push_back({keyShort(f, KeyAction::Workbench), Tw("Workbench")});
+        const bool isFortressPrep = f.extras.world && f.extras.world->scene() == Scene::Fortress && !f.extras.sandbox;
+        list.push_back({keyShort(f, KeyAction::Workbench),
+                        isFortressPrep ? T("fortress.sandbox_shop_hint", "Shop") : Tw("Workbench")});
         list.push_back({keyShort(f, KeyAction::Scoreboard), Tw("Overview")});
         list.push_back({"Esc", Tw("Pause")});
     } else if (ws.phase == WavePhase::Combat && ws.wave == 1 && ws.sinceWaveStart > 4.0f && ws.sinceWaveStart < 16.0f) {
@@ -2820,14 +3240,20 @@ void drawSandboxHint(const HudFrame& f) {
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
     const float sh = std::round(1.05f * g);
-    const std::string titleS = Tw("SANDBOX");
+    const bool isFortress = f.extras.world && f.extras.world->scene() == Scene::Fortress;
+    const std::string titleS = isFortress ? Tw("SANDBOX · FORTRESS") : Tw("SANDBOX");
     const std::string kMenu = "F4";
     const std::string lMenu = Tw("Menu");
     const std::string kBench = keyShort(f, KeyAction::Workbench);
     const std::string lBench = Tw("Workbench");
-    const float w = 3.0f * f.m + padX + f.ico.width("menu_sandbox", sh) + 7.0f * f.m + f.hud.textWidth(titleS, g) +
-                    14.0f * f.m + keycapWidth(f, kMenu, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lMenu, g) +
-                    12.0f * f.m + keycapWidth(f, kBench, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lBench, g) + padX;
+    const std::string kShop = "N";
+    const std::string lShop = T("fortress.sandbox_shop_hint", "Shop");
+    float w = 3.0f * f.m + padX + f.ico.width("menu_sandbox", sh) + 7.0f * f.m + f.hud.textWidth(titleS, g) +
+              14.0f * f.m + keycapWidth(f, kMenu, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lMenu, g) +
+              12.0f * f.m + keycapWidth(f, kBench, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lBench, g) + padX;
+    if (isFortress) {
+        w += 12.0f * f.m + keycapWidth(f, kShop, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lShop, g);
+    }
     const float h = std::max(sh, 1.24f * 0.88f * g) + 2.0f * padY;
     DrawRectangleRec(Rectangle{sx, sy, w, h}, Color{10, 14, 19, 175});
     DrawRectangleRec(Rectangle{sx, sy, std::max(2.0f, std::round(3.0f * f.m)), h}, f.accent);
@@ -2841,6 +3267,11 @@ void drawSandboxHint(const HudFrame& f) {
     x += f.hud.textWidth(lMenu, g) + 12.0f * f.m;
     x += drawKeycap(f, kBench, x, midY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
     f.hud.text(lBench, x, midY - 0.5f * g, g, withAlpha(WHITE_COL, 0.90f));
+    if (isFortress) {
+        x += f.hud.textWidth(lBench, g) + 12.0f * f.m;
+        x += drawKeycap(f, kShop, x, midY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
+        f.hud.text(lShop, x, midY - 0.5f * g, g, Color{72, 238, 144, 240});
+    }
     sy += h + 6.0f * f.m;
     if (f.extras.wavesPaused || f.extras.invulnerable) {
         float px = sx;

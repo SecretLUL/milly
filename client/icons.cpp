@@ -267,7 +267,8 @@ bool saveIconOverview(int fontCandidate, int accent, const char* imageFile) {
     static const char* const GROUPS[] = {"weapon_",      "category_", "knife",
                                          "grenade_",     "barrel",    "explosion", "plate",  "magazine", "bipod",
                                          "kill",         "headshot",  "wallbang",  "enemy_", "dummy",    "fire_",
-                                         "underbarrel_", "slot_",     "stat_",     "perk_",  "medal_",   "menu_"};
+                                         "underbarrel_", "slot_",     "stat_",     "perk_",  "medal_",   "menu_",
+                                         "fortress_"};
     const int groupCount = static_cast<int>(sizeof GROUPS / sizeof GROUPS[0]);
     auto groupOf = [&](const std::string& name) {
         for (int g = 0; g < groupCount; ++g) {

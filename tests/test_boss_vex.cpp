@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 5);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 26); // v26: 5 new weapons (WEAPON_COUNT = 25)
+    CHECK(NET_PROTOCOL_VERSION == 27); // v27: Operation Fortress (v4.0)
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");
@@ -584,6 +584,7 @@ TEST_CASE("VEX M1 Rewards & Status: blackout helper, guaranteed loot, BossKill X
         v.waves.startEnemies = 1;
         v.waves.enemiesPerWave = 0;
         v.waves.intermission = 4.0f;
+        v.fortress.tacticalBreakSec = 4.0f;
         v.waves.spawnInterval = 0.0f;
     });
     Game game(openVexMap(), values, 33);

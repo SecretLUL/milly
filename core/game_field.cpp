@@ -186,6 +186,21 @@ void Game::updateInteractHint() {
         return;
     }
 
+    // Priority 1c: v4.0 Warzone Loadout Drop Crate ([E] open 1-5 preset picker, once per player per crate).
+    {
+        const std::uint16_t bit = playerBit(activePlayer_);
+        for (const WorldObject& obj : s_.worldObjects) {
+            if (obj.kind != WorldObjectKind::LoadoutDrop) continue;
+            if ((obj.usedMask & bit) != 0) continue;
+            if (std::fabs(obj.pos.y - s.pos.y) > 2.2f) continue;
+            if (horizontalDistance(obj.pos, s.pos) <= 2.8f) {
+                s.canInteract = true;
+                s.interactKind = 6;
+                return;
+            }
+        }
+    }
+
     // Priority 2 (after co-op revive): active Supply Crate ([E] hold).
     if (map_.waves && s_.waves.contractActive && s_.waves.contractKind == MiniContractKind::Supply &&
         horizontalDistance(s.pos, s_.waves.contractPos) <= 2.8f &&
@@ -230,6 +245,13 @@ void Game::updateInteractHint() {
             }
         }
     }
+
+    // Priority 5: v4.0 Operation Fortress closed sector gates ([E] contribute / unlock).
+    if (findNearbyClosedSectorGate() >= 0) {
+        s.canInteract = true;
+        s.interactKind = 7;
+        return;
+    }
 }
 
 bool Game::tryInteractE(const Input& e) {
@@ -251,6 +273,25 @@ bool Game::tryInteractE(const Input& e) {
         }
     }
 
+    // Warzone Loadout Drop Crate ([E]): grants per-player one-time preset picker authorization.
+    {
+        const std::uint16_t bit = playerBit(activePlayer_);
+        for (WorldObject& obj : s_.worldObjects) {
+            if (obj.kind != WorldObjectKind::LoadoutDrop) continue;
+            if ((obj.usedMask & bit) != 0) continue;
+            if (std::fabs(obj.pos.y - s.pos.y) > 2.2f) continue;
+            if (horizontalDistance(obj.pos, s.pos) <= 2.8f) {
+                obj.usedMask = static_cast<std::uint16_t>(obj.usedMask | bit);
+                s.fortress.loadoutDropPending = true;
+                s.canInteract = false;
+                s.interactKind = 0;
+                p_.ePlateLock = true;
+                emit(EventKind::Pickup, obj.pos);
+                return true;
+            }
+        }
+    }
+
     const float range = std::max(values_->field.range, 0.5f);
     const std::uint16_t bit = playerBit(activePlayer_);
     int bestIdx = -1;
@@ -267,7 +308,14 @@ bool Game::tryInteractE(const Input& e) {
             bestIdx = static_cast<int>(i);
         }
     }
-    if (bestIdx < 0) return false;
+    if (bestIdx < 0) {
+        const int secId = findNearbyClosedSectorGate();
+        if (secId >= 0 && contributeFortressSector(activePlayer_, secId)) {
+            p_.ePlateLock = true;
+            return true;
+        }
+        return false;
+    }
 
     WorldObject& obj = s_.worldObjects[static_cast<std::size_t>(bestIdx)];
     const WorldObjectKind kind = obj.kind;
@@ -542,7 +590,8 @@ void Game::moveWorldObjects() {
                             s_.soldiers[si].shieldOpen = std::max(s_.soldiers[si].shieldOpen, 0.85f);
                         }
                         const bool shieldDamped = s_.soldiers[si].type == EnemyType::Shieldbearer && typeFactor < 0.99f;
-                        damageSoldier(si, cw.damage * frac * typeFactor, static_cast<int>(BodyPartKind::Chest), center,
+                        const float claymoreDmg = cw.damage * perk_.explosiveDamageFactor;
+                        damageSoldier(si, claymoreDmg * frac * typeFactor, static_cast<int>(BodyPartKind::Chest), center,
                                       normalized(center - explPos) * (1.5f * BULLET_IMPULSE), HitKind::Explosion,
                                       shieldDamped);
                     }

@@ -1,5 +1,7 @@
 #include "client/keys.h"
 
+#include "client/menu_nav.h"
+
 #include "client/text.h"
 #include "core/input.h"
 #include "core/text_helpers.h"
@@ -293,7 +295,7 @@ bool isKeyCodePressed(int code) {
 }
 
 int captureNewKey() {
-    if (IsKeyPressed(KEY_ESCAPE)) return -1;
+    if (menuBackPressed()) return -1;
     // Mouse buttons (Left through Mouse 7).
     for (int m = 0; m <= MOUSE_BUTTON_BACK; ++m) {
         if (IsMouseButtonPressed(m)) return KEY_CODE_MOUSE_BASE + m;

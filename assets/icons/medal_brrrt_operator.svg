@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "medal_brrrt_operator". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path d="M12 2l2.2 5.5L22 9.5v2.3l-7.5-.7-.5 4.2 3.2 1.8v1.7L12 17.5l-5.2 1.3v-1.7l3.2-1.8-.5-4.2L2 11.8V9.5l7.8-2L12 2z" fill="#20252c"/>
+<path d="M9.2 19.5h1.6V22H9.2v-2.5zm4 0h1.6V22h-1.6v-2.5z" fill="#20252c"/>
+</svg>

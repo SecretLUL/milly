@@ -4,8 +4,10 @@
 
 #include "helpers.h"
 #include "core/build.h"
+#include "core/progress.h"
 
 #include <cmath>
+#include <set>
 #include <vector>
 
 using namespace milly;
@@ -52,6 +54,7 @@ TEST_CASE("Events: special wave preview in intermission from wave 3, determinist
         v.waves.startEnemies = 1;
         v.waves.enemiesPerWave = 0;
         v.waves.intermission = 2.0f;
+        v.fortress.tacticalBreakSec = 2.0f;
         v.waves.spawnInterval = 0.0f;
     });
 
@@ -502,6 +505,7 @@ TEST_CASE("Events: Rental weapon full lifecycle (original build, 2nd rental weap
             v.waves.enemiesPerWave = 0;
             v.waves.spawnInterval = 0.0f;
             v.waves.intermission = 2.0f;
+            v.fortress.tacticalBreakSec = 2.0f;
         });
         Loadout lo;
         lo.primary = WeaponClass::AssaultRifle;
@@ -1008,5 +1012,198 @@ TEST_CASE("Events: Mortar designator (Variant A cancel, sky check, roof warning 
         const float dist = std::hypot(mt.pos.x - targetPos.x, mt.pos.z - targetPos.z);
         if (i == 0) CHECK(dist <= 0.05f);
         else CHECK(dist <= values->killstreaks.mortarSpread + 0.05f);
+    }
+}
+
+TEST_CASE("M0 Fortress: random Supply Crates enabled in Classic Waves, disabled in Operation Fortress, and config validates bool") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+    CHECK(values->miniContract.supplyCrateEnabled);
+
+    // 1) In Operation Fortress, even on odd mini-contract cycles (where Supply Crate alternates in), HVT spawns instead.
+    {
+        const auto wFast = valuesWith([](Values& v) {
+            v.miniContract.fromWave = 2;
+            v.miniContract.everyWaves = 2; // wave 2 = cycle 0, wave 4 = cycle 1 (Supply cycle in Classic)
+            v.miniContract.startDelaySec = 0.5f;
+            v.miniContract.duration = 20.0f;
+            v.waves.spawnInterval = 0.0f;
+        });
+
+        Map fortressOpen = openWavesMap();
+        fortressOpen.fortress = true;
+        for (int wave : {2, 4, 6}) {
+            Game game(fortressOpen, wFast, 300 + static_cast<std::uint64_t>(wave));
+            game.setInvulnerable(true);
+            game.setEnemiesStandStill(true);
+            game.startWave(wave);
+            runTicks(game, 0, seconds(1.2f));
+            REQUIRE(game.state().waves.contractActive);
+            CHECK(game.state().waves.contractKind == MiniContractKind::Hvt);
+            for (const WorldObject& obj : game.state().worldObjects) {
+                CHECK(obj.kind != WorldObjectKind::SupplyCrate);
+            }
+        }
+    }
+
+    // 2) In Classic Waves (default supply_crate_enabled = true), alternating Supply Crate spawns on odd cycles.
+    {
+        const auto wEnabled = valuesWith([](Values& v) {
+            v.miniContract.fromWave = 2;
+            v.miniContract.everyWaves = 2;
+            v.miniContract.startDelaySec = 0.5f;
+            v.miniContract.duration = 20.0f;
+            v.miniContract.supplyCrateEnabled = true;
+            v.waves.spawnInterval = 0.0f;
+        });
+        Game game(openWavesMap(), wEnabled, 310);
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.startWave(4); // cycle 1
+        runTicks(game, 0, seconds(1.2f));
+        REQUIRE(game.state().waves.contractActive);
+        CHECK(game.state().waves.contractKind == MiniContractKind::Supply);
+    }
+
+    // 3) Config validation rejects non-boolean supply_crate_enabled.
+    {
+        std::string wavesToml = readConfigFile("waves.toml");
+        const std::size_t pos = wavesToml.find("supply_crate_enabled = true");
+        REQUIRE(pos != std::string::npos);
+        wavesToml.replace(pos, std::string("supply_crate_enabled = true").size(), "supply_crate_enabled = \"yes\"");
+        std::string err;
+        const auto bad = loadValuesFromText(readConfigFile("player.toml"), readConfigFile("weapons.toml"),
+                                            readConfigFile("enemies.toml"), readConfigFile("attachments.toml"),
+                                            &err, &wavesToml);
+        CHECK_FALSE(bad.has_value());
+        CHECK(err.find("supply_crate_enabled") != std::string::npos);
+    }
+}
+
+TEST_CASE("M0 Fortress: rebalanced killstreak thresholds, shared 18-kill tier, and K9Unit loadout migration") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+    const KillstreakValues& ks = values->killstreaks;
+
+    // 1) v4.0 M0 killstreak thresholds (8 active killstreaks; Sentry & Overdrive both at 18).
+    CHECK(killstreakKills(ks, KillstreakKind::Uav) == 7);
+    CHECK(killstreakKills(ks, KillstreakKind::JammerPulse) == 11);
+    CHECK(killstreakKills(ks, KillstreakKind::MortarStrike) == 14);
+    CHECK(killstreakKills(ks, KillstreakKind::Napalm) == 16);
+    CHECK(killstreakKills(ks, KillstreakKind::PlayerSentry) == 18);
+    CHECK(killstreakKills(ks, KillstreakKind::Overdrive) == 18);
+    CHECK(killstreakKills(ks, KillstreakKind::HunterDrones) == 24);
+    CHECK(killstreakKills(ks, KillstreakKind::JuggernautSuit) == 30);
+
+    CHECK(killstreakInfo(KillstreakKind::Uav).defaultKills == 7);
+    CHECK(killstreakInfo(KillstreakKind::JammerPulse).defaultKills == 11);
+    CHECK(killstreakInfo(KillstreakKind::MortarStrike).defaultKills == 14);
+    CHECK(killstreakInfo(KillstreakKind::Napalm).defaultKills == 16);
+    CHECK(killstreakInfo(KillstreakKind::PlayerSentry).defaultKills == 18);
+    CHECK(killstreakInfo(KillstreakKind::Overdrive).defaultKills == 18);
+    CHECK(killstreakInfo(KillstreakKind::HunterDrones).defaultKills == 24);
+    CHECK(killstreakInfo(KillstreakKind::JuggernautSuit).defaultKills == 30);
+
+    // 2) Exactly 9 selectable killstreaks in v4.0 (incl. A-10 Strafe): K9Unit is not selectable in killstreak picker.
+    int selectableCount = 0;
+    for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
+        const auto kind = static_cast<KillstreakKind>(i);
+        if (kind == KillstreakKind::K9Unit) {
+            CHECK_FALSE(isSelectableKillstreak(kind));
+        } else {
+            CHECK(isSelectableKillstreak(kind));
+            ++selectableCount;
+        }
+    }
+    CHECK(selectableCount == 9);
+
+    Progress maxProgress;
+    maxProgress.playerXp = 100000000;
+    CHECK_FALSE(isKillstreakUnlocked(*values, maxProgress, KillstreakKind::K9Unit));
+
+    // setKillstreakSlot ignores K9Unit.
+    Loadout pickTest;
+    const auto beforePick = pickTest.killstreaks;
+    setKillstreakSlot(pickTest, 1, KillstreakKind::K9Unit);
+    CHECK(pickTest.killstreaks == beforePick);
+
+    // 3) Safe migration from saved loadouts, presets (builds.toml), effectiveLoadout, and Game::setLoadout.
+    {
+        std::array<KillstreakKind, KILLSTREAK_SLOTS> legacy = {
+            KillstreakKind::Uav, KillstreakKind::K9Unit, KillstreakKind::Overdrive};
+        CHECK(sortKillstreaks(legacy) == 1);
+        CHECK(legacy[0] == KillstreakKind::Uav);
+        CHECK(legacy[1] == KillstreakKind::MortarStrike);
+        CHECK(legacy[2] == KillstreakKind::Overdrive);
+
+        std::array<KillstreakKind, KILLSTREAK_SLOTS> allK9 = {
+            KillstreakKind::K9Unit, KillstreakKind::K9Unit, KillstreakKind::K9Unit};
+        CHECK(sortKillstreaks(allK9) == 3);
+        CHECK(allK9 == DEFAULT_KILLSTREAKS);
+    }
+
+    {
+        const std::string legacyBuildsToml =
+            "current = \"primary=assault_rifle;killstreaks=uav,k9,overdrive\"\n"
+            "slot_1 = \"primary=smg;killstreaks=k9,mortar,jammer_pulse\"\n"
+            "slot_2 = \"primary=lmg;killstreaks=sentry,napalm,k9\"\n";
+        const BuildStore migrated = buildStoreFromText(legacyBuildsToml, *values);
+        auto checkValidSlots = [](const Loadout& l) {
+            std::set<KillstreakKind> unique;
+            for (KillstreakKind k : l.killstreaks) {
+                CHECK(isSelectableKillstreak(k));
+                CHECK(k != KillstreakKind::K9Unit);
+                unique.insert(k);
+            }
+            CHECK(unique.size() == static_cast<std::size_t>(KILLSTREAK_SLOTS));
+        };
+        checkValidSlots(migrated.current);
+        CHECK(migrated.current.killstreaks == DEFAULT_KILLSTREAKS);
+        REQUIRE(migrated.occupied[0]);
+        REQUIRE(migrated.occupied[1]);
+        checkValidSlots(migrated.slots[0]);
+        CHECK(migrated.slots[0].killstreaks[0] == KillstreakKind::Uav);
+        CHECK(migrated.slots[0].killstreaks[1] == KillstreakKind::MortarStrike);
+        CHECK(migrated.slots[0].killstreaks[2] == KillstreakKind::JammerPulse);
+        checkValidSlots(migrated.slots[1]);
+        CHECK(migrated.slots[1].killstreaks[0] == KillstreakKind::PlayerSentry);
+        CHECK(migrated.slots[1].killstreaks[1] == KillstreakKind::Napalm);
+        CHECK(migrated.slots[1].killstreaks[2] == KillstreakKind::Uav);
+    }
+
+    {
+        Loadout rawK9 = loadoutFromText("primary=assault_rifle;killstreaks=k9,overdrive,uav");
+        Progress fresh;
+        const Loadout effFresh = effectiveLoadout(rawK9, *values, &fresh);
+        for (KillstreakKind k : effFresh.killstreaks) {
+            CHECK(isSelectableKillstreak(k));
+            CHECK(isKillstreakUnlocked(*values, fresh, k));
+        }
+
+        Game game(openWavesMap(), values, 411, rawK9);
+        for (KillstreakKind k : game.loadout().killstreaks) {
+            CHECK(isSelectableKillstreak(k));
+            CHECK(k != KillstreakKind::K9Unit);
+        }
+    }
+
+    // 4) Sentry (18) and Overdrive (18) both become ready at 18 kills when equipped together.
+    {
+        Loadout dual18;
+        dual18.killstreaks = {KillstreakKind::Uav, KillstreakKind::PlayerSentry, KillstreakKind::Overdrive};
+        Game game(openWavesMap(), values, 412, dual18);
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.stopWaves();
+        game.removeAllEnemies();
+        for (int k = 0; k < 18; ++k) {
+            const Vec3 pos{static_cast<float>((k % 6) * 3 - 8), 0.0f, 8.0f + static_cast<float>((k / 6) * 3)};
+            const int idx = game.spawnEnemy(EnemyType::Soldier, pos, 0.0f);
+            REQUIRE(idx >= 0);
+            killEnemyByKnife(game, *values, static_cast<std::size_t>(idx));
+        }
+        CHECK(game.state().player.killstreak == 18);
+        CHECK((game.state().player.streakReadyMask & (1u << 1)) != 0u); // Sentry ready
+        CHECK((game.state().player.streakReadyMask & (1u << 2)) != 0u); // Overdrive ready
     }
 }

@@ -138,6 +138,10 @@ public:
     // --- Wave mode ---
     // Enemy navigation mesh (only in wave mode, else nullptr).
     const Navigation* navigation() const { return map_.waves ? &nav_ : nullptr; }
+    // True only in Operation Fortress mode (expanded Industrial map, bases, pads, shop; no killstreaks/Overdrive).
+    bool fortressActive() const { return map_.waves && map_.fortress && !pvpActive_; }
+    // Physics world accessor (for raycast & dynamic gate tests).
+    const Physics& physics() const { return physics_; }
     // Player takes no damage (load tests, sandbox, and tests).
     void setInvulnerable(bool on) { invulnerable_ = on; }
     bool isInvulnerable() const { return invulnerable_; }
@@ -156,6 +160,23 @@ public:
     void testSetSpecialWave(SpecialWave preview, SpecialWave active);
     void testSetMiniObjective(MiniContractKind kind, Vec3 pos, int targetIndex, float remaining);
     void testActivateMortarTarget(float fieldCharge = -1.0f);
+    // For tests: directly deploys the friendly K9 pack (K9Unit moved out of selectable killstreaks for M1 Shop).
+    bool testActivateK9Pack();
+    // --- v4.0 Operation Fortress (Economy, Shop, Overclock, K9 Pack, Loadout Drop) ---
+    bool applyLoadoutDrop(int slot, const Loadout& loadout);
+    bool consumePendingLoadoutDrop(int slot);
+    void setLoadoutDropPresets(const std::array<Loadout, 5>& presets);
+    void awardFortressCash(int slot, int baseAmount, bool applyWarProfiteer = true);
+    void respawnPermanentK9Packs();
+    void sandboxFortressGrant(FortressSandboxAction action, int slot = -1);
+    void testSetWaveBreak(int completedWave, float remainingSec = -1.0f);
+    // --- v4.0 Operation Fortress Defense & M4 Basalt Siege AI hooks ---
+    bool damageFortressPad(int padId, float damage, bool isBomber = false);
+    void empDisableFortressPad(int padId, float durationSec = 4.0f);
+    int findBlockingBarricadePad(Vec3 pos, Vec3 moveDir, float maxDist = 3.2f) const;
+    int findNearestStructurePad(Vec3 pos, float maxDist, bool preferTurret = true) const;
+    bool damageSectorBase(int sectorId, float damage, bool isBomber = false);
+    int findNearestSectorBase(Vec3 pos, float maxDist = 200.0f) const;
     // Returns a borrowed legendary loan weapon cleanly and restores the original loadout weapon.
     void returnLoanWeapon();
     // Stops wave spawning (for enemy AI tests).
@@ -513,6 +534,11 @@ private:
         std::uint16_t targetSentryId = 0; // active PlayerSentry::id being engaged (0 = player)
         float sentryAggro = 0.0f;         // seconds remaining after being shot by a player sentry
         float sentryHitFxCooldown = 0.0f; // throttle for continuous hit sparks (e.g. flamethrower)
+        // --- v4.0 Operation Fortress: anti-camp push timer & Basalt Siege AI (M1b & M4) ---
+        float coverHoldTimer = 0.0f;
+        EnemyTargetKind targetKind = EnemyTargetKind::Player;
+        std::int8_t targetPadId = -1;
+        float structureAggro = 0.0f;
     };
 
     // Bullet ballistics (rifle or shotgun).
@@ -1097,6 +1123,118 @@ private:
     void ksK9WorldTick();
     bool ksK9EnemyStep(std::size_t enemy, bool seesPlayer, float playerDist);
     void ksK9DamageInExplosion(Vec3 pos, float radius, float damage);
+    void ksK9SyncPermanentPack(int ownerSlot, bool respawnOnlyMissing);
+
+    // --- v4.0 Operation Fortress: core/game_fortress.cpp & core/game_fortress_defense.cpp ---
+    struct FortressPadInternal {
+        float fireTimer = 0.0f;
+        float empRem = 0.0f;
+        float fireFxRem = 0.0f;
+        float hitFlashRem = 0.0f;
+        float recentlyFiredRem = 0.0f;
+        float underAttackAlertCd = 0.0f;
+        float specialTimer = 0.0f;
+        int lockedTarget = -1;
+        float focusTime = 0.0f;
+        int investedCash = 0;
+        int burstParity = 0;
+    };
+    struct FortressFirePool {
+        Vec3 pos{};
+        float radius = 3.5f;
+        float remaining = 5.0f;
+        float damagePerSec = 45.0f;
+        std::uint8_t padId = 0;
+        StructureKind kind = StructureKind::InfernoThrower;
+        std::int8_t owner = 0;
+    };
+    struct FortressProjectile {
+        enum class Kind : std::uint8_t {
+            HowitzerShell = 0,
+            ClusterBomblet = 1,
+            ThermobaricShell = 2,
+            MlrsRocket = 3,
+            SwarmMicroRocket = 4,
+            BunkerBusterMissile = 5,
+        };
+        Kind kind = Kind::HowitzerShell;
+        Vec3 pos{};
+        Vec3 vel{};
+        Vec3 targetPos{};
+        int targetEnemy = -1;
+        float damage = 0.0f;
+        float splashRadius = 0.0f;
+        float special = 0.0f;
+        float age = 0.0f;
+        float maxAge = 6.0f;
+        std::uint8_t padId = 0;
+        StructureKind sourceKind = StructureKind::SiegeHowitzer;
+        Tier3Branch branch = Tier3Branch::None;
+        std::int8_t owner = 0;
+    };
+    struct FortressAutoMine {
+        Vec3 pos{};
+        float yaw = 0.0f;
+        float damage = 0.0f;
+        float splashRadius = 4.0f;
+        float remaining = 25.0f;
+        std::uint8_t padId = 0;
+        std::int8_t owner = 0;
+    };
+
+    void initFortressSectors();
+    void unlockFortressSector(int sectorId, int actorSlot);
+    void grantFortressSectorTokensForWave(int waveNumber);
+    void autoUnlockFortressSectorsForWave(int waveNumber);
+    bool contributeFortressSector(int playerSlot, int sectorId);
+    int findNearbyClosedSectorGate() const;
+    int fortressWaveEnemyCount(int waveNumber) const;
+    void planFortressNextWave(int nextWave);
+    void activateFortressWavePlan(int waveNumber);
+    void triggerFortressWave20Victory();
+    void resolveFortressVictoryChoice(bool claimVictory);
+    Vec3 fortressBasePos(int baseId) const;
+    bool isFortressBaseActive(int baseId) const;
+    void handleFortressInput(const Input& in, int playerSlot);
+    void updateFortressWorldTick();
+    void applyOverclockToWeapons();
+    void spawnLoadoutDropCrate(int ownerSlot);
+    void penalizeBleedoutCashLoss(int playerSlot);
+    void activateShopKillstreak(int ownerSlot, KillstreakKind kind);
+    void onFortressWaveBreakStarted();
+    void onFortressWaveCombatStarted();
+    int fortressReadyThreshold() const;
+    float fortressCashBonusFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressShopStreakCostFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressK9HpFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressK9DamageFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressK9SpeedFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressStructureHpFactor(const PerkEffect& pk, const Loadout& lo) const;
+    float fortressRepairCostFactor(const PerkEffect& pk, const Loadout& lo) const;
+    const PadDef* findFortressPadDef(int padId) const;
+    bool isFortressPadUnlocked(int padId) const;
+    int findNearbyUnlockedFortressPad(Vec3 pos) const;
+    void clearFortressBarricadeBox(int padId);
+    void syncFortressBarricadeBox(int padId);
+    void resetFortressDefenseState();
+    bool handleFortressPadBuild(int playerSlot, int padId, StructureKind kind);
+    bool handleFortressPadUpgrade(int playerSlot, int padId, Tier3Branch branch);
+    bool handleFortressPadRepair(int playerSlot, int padId);
+    bool handleFortressPadSell(int playerSlot, int padId);
+    bool handleFortressPadSetPriority(int playerSlot, int padId, TargetPriority priority);
+    void updateFortressDefenseTick();
+    void updateFortressFirePools();
+    void updateFortressProjectiles();
+    void updateFortressAutoMines();
+    void detonateFortressExplosion(int padId, StructureKind kind, Tier3Branch branch, int ownerSlot, Vec3 pos,
+                                   float radius, float damage, bool armorPiercing, bool spawnFirePool,
+                                   float firePoolRadius, float firePoolDur, float firePoolDps, int clusterCount);
+    bool fortressDamageEnemy(int padId, StructureKind kind, int ownerSlot, std::size_t enemyId, float damage, int part,
+                             Vec3 hitPos, Vec3 impulse, HitKind hitKind, bool armorPiercing = false,
+                             bool ignoreShield = false, bool headshot = false);
+    int selectFortressTarget(int padId, Vec3 muzzle, float range, TargetPriority prio, bool requireLos,
+                             bool airburstLos = false) const;
+    void emitFortressTurretFire(int padId, Vec3 muzzle, Vec3 dir, Vec3 targetPos, float strength = 1.0f);
 
     // --- game_ping.cpp ---
     void pushPlayerDownedFeed(int victimSlot, bool lethalDeath, const PlayerDamageContext& ctx);
@@ -1312,6 +1450,32 @@ private:
                                    bool downedOnly);
     void clearWaveDamageLogs();
     ChaosMutator dictatorMutatorPending_ = ChaosMutator::None;
+
+    // --- v4.0 Operation Fortress internals ---
+    WavePhase fortressPrevPhase_ = WavePhase::Off;
+    int fortressPrevWave_ = 0;
+    std::uint64_t fortressSeed_ = 1;
+    int fortressPlannedWave_ = 0;
+    std::uint8_t fortressPrevRouteMask_ = 0;
+    std::uint8_t fortressUsedDirMask_ = 0; // Cycles spawns across all 4 cardinal directions in Fortress waves
+    int mainBaseHandle_ = 0;
+    float mainBaseHitFlashRem_ = 0.0f;
+    float mainBaseAlertCd_ = 0.0f;
+    std::array<Loadout, 5> loadoutDropPresets_{};
+    bool hasLoadoutDropPresets_ = false;
+    std::array<int, FORTRESS_PAD_COUNT> padPhysicsHandles_{};
+    std::array<int, 4> mainBaseWallHandles_{};
+    std::array<FortressPadInternal, FORTRESS_PAD_COUNT> padInternal_{};
+    std::array<float, FORTRESS_PAD_COUNT> padCommandAmpBonus_{};
+    std::vector<FortressFirePool> fortressFirePools_;
+    std::vector<FortressProjectile> fortressProjectiles_;
+    std::vector<FortressAutoMine> fortressAutoMines_;
+    std::vector<float> enemyThermiteRem_;
+    std::array<int, FORTRESS_SECTOR_COUNT> sectorGateHandles_{};
+    std::array<int, FORTRESS_SECTOR_COUNT> sectorBackGateHandles_{};
+    std::array<int, FORTRESS_SECTOR_COUNT> sectorBaseHandles_{};
+    std::array<float, FORTRESS_SECTOR_COUNT> sectorBaseHitFlashRem_{};
+    std::array<float, FORTRESS_SECTOR_COUNT> sectorBaseAlertCd_{};
 };
 
 } // namespace milly

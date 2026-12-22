@@ -64,7 +64,13 @@ namespace milly {
 //        of the ads/flash byte carry muzzleFlashLeft (0 extra bytes for both non-Akimbo and Akimbo).
 // v25 (07.12.2026): Browning 725 shotgun & Kar98k bolt-action rifle (WEAPON_COUNT = 20).
 // v26 (08.12.2026): Mk 14 EBR, FN FAL, Barrett M82A1, PKP Pecheneg & MG4 (WEAPON_COUNT = 25).
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 26;
+// v27 (08.12.2026): Milly v4.0 "Operation Fortress":
+//      - Conditional 3-byte Fortress command in PacketClientInput (bit 6 of header; 0 extra bytes on normal ticks).
+//      - Own-player FortressPlayerState in writePlayerCompact (flags3 bit 7; 0 extra bytes in PvP/Range).
+//      - PacketKind::BaseWorld (19) for 4 sectors, breakReadyMask & 23 build pads (ris2 bit 15; <= 271 B worst case).
+//      - PacketKind::EnemyBatch (22) + pos16 enemy positions (6 B) + SNAPSHOT_INLINE_ENEMY_CAP = 20 so 10-player co-op
+//        with 56 simultaneous enemies + VEX stays strictly under 1,350 B MTU.
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 27;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;
@@ -73,13 +79,15 @@ inline constexpr int NET_CHANNEL_COUNT = 2;
 // Single-UDP-packet payload budget for unreliable ENet packets (Snapshots, FieldKsWorld, ClientInput).
 // Staying strictly under 1,350 bytes avoids IP/UDP fragmentation across typical 1,400..1,500 B internet MTUs.
 inline constexpr std::size_t NET_MTU_BUDGET_BYTES = 1350;
+// Maximum enemies serialized inline inside PacketSnapshot; overflow enemies [20..55] travel in PacketEnemyBatch.
+inline constexpr std::size_t SNAPSHOT_INLINE_ENEMY_CAP = 20;
 // Exact / upper-bound wire sizes for fixed-layout packets (verified against pack*() in tests/test_net_mtu.cpp).
 inline constexpr std::size_t NET_WIRE_STATUS_REQUEST_BYTES = 1;
 inline constexpr std::size_t NET_WIRE_STATUS_RESPONSE_BYTES = 13;
-inline constexpr std::size_t NET_WIRE_ROUND_START_BYTES = 15;
-inline constexpr std::size_t NET_WIRE_LOBBY_ACTION_BYTES = 12;
+inline constexpr std::size_t NET_WIRE_ROUND_START_BYTES = 16;
+inline constexpr std::size_t NET_WIRE_LOBBY_ACTION_BYTES = 14;
 inline constexpr std::size_t NET_WIRE_APPEARANCE_UPDATE_BYTES = 8;
-inline constexpr std::size_t NET_WIRE_CLIENT_INPUT_MAX_BYTES = 111;
+inline constexpr std::size_t NET_WIRE_CLIENT_INPUT_MAX_BYTES = 124;
 
 static_assert(NET_WIRE_STATUS_REQUEST_BYTES < NET_MTU_BUDGET_BYTES, "StatusRequest exceeds ENet MTU budget");
 static_assert(NET_WIRE_STATUS_RESPONSE_BYTES < NET_MTU_BUDGET_BYTES, "StatusResponse exceeds ENet MTU budget");
@@ -105,11 +113,13 @@ enum class PacketKind : std::uint8_t {
     ProgressSync = 16, // M6: authoritative server save state + messages to player
     FieldKsWorld = 17, // v14: stations, napalm, player sentries, drones ... (unreliable, only when non-empty)
     OverdriveWorld = 18, // v18: v3.0 Overdrive & Chaos shared + per-player state (only when active)
+    BaseWorld = 19,      // v27: Operation Fortress sectors, break-ready mask & 23 build pads (only when non-empty)
 
     // Self-updater (M5d, step 17): own fixed format, independent of NET_PROTOCOL_VERSION
     // (core/update.h). These four numbers must never change, otherwise old builds cannot find updates.
     UpdateInfoRequest = 20,
     UpdateChunkRequest = 21,
+    EnemyBatch = 22,     // v27: overflow enemies beyond SNAPSHOT_INLINE_ENEMY_CAP (keeps 10p+56 enemies < 1350 B MTU)
     UpdateInfo = 30,
     UpdateChunk = 31,
 };
@@ -123,7 +133,8 @@ struct PacketHello {
     // (hasAppearance == false), server uses saved appearance with accounts, otherwise default.
     bool hasAppearance = false;
     NetAppearance appearance;
-    bool wantPvp1v1 = false; // v17: self-hosted (no ticket) join/create 1v1 PvP room
+    bool wantPvp1v1 = false;   // v17: self-hosted (no ticket) join/create 1v1 PvP room
+    bool wantFortress = false; // v27: self-hosted (no ticket) join/create Operation Fortress room
 };
 
 struct PacketLobbyAction {
@@ -138,6 +149,8 @@ struct PacketLobbyAction {
     bool setMirrorRandom = false; // v17: toggle Mirror Random Weapon in 1v1 lobby (host / slot 0)
     bool mirrorRandom = false;
     bool rematchVote = false;     // v17: vote for instant rematch at 1v1 match end
+    bool setFortress = false;     // v27: toggle Operation Fortress mode in PvE lobby (host / slot 0)
+    bool fortress = false;
 };
 
 struct ClientInputEntry {
@@ -169,6 +182,7 @@ struct PacketWelcome {
     std::string reason;
     bool isPvp1v1 = false;     // v17: 1v1 PvP room
     bool mirrorRandom = false; // v17: Mirror Random Weapon enabled
+    bool fortress = false;     // v27: Operation Fortress room
 };
 
 struct LobbyPlayerInfo {
@@ -203,6 +217,7 @@ struct PacketLobbyState {
     bool isPvp1v1 = false;             // v17: 1v1 PvP room
     bool mirrorRandom = false;         // v17: Mirror Random Weapon toggle
     std::uint8_t rematchVotesMask = 0; // v17: bit i = slot i voted for rematch
+    bool fortress = false;             // v27: Operation Fortress mode
 };
 
 struct PacketRoundStart {
@@ -213,6 +228,7 @@ struct PacketRoundStart {
     bool hardcore = false;     // v9: Hardcore mode of the started round
     bool isPvp1v1 = false;     // v17: 1v1 PvP duel on Killhouse
     bool mirrorRandom = false; // v17: Mirror Random Weapon active
+    bool fortress = false;     // v27: Operation Fortress mode active
 };
 
 // M6: Authoritative save state & notifications from server (read-only on client).
@@ -266,6 +282,20 @@ struct PacketSnapshot {
     bool hasFieldKs = false;           // v14: a FieldKsWorld block is active (arrives in FieldKsWorld packet)
     PvpState pvp;                      // v17: 1v1 PvP state (0 extra bytes in PvE when !pvp.active)
     bool hasOverdrive = false;         // v18: Overdrive is active (arrives in OverdriveWorld packet)
+    bool hasBaseWorld = false;         // v27: Operation Fortress world state arrives in BaseWorld packet (ris2 bit 15)
+    bool hasEnemyBatch = false;        // v27: overflow enemies arrive in EnemyBatch packet (nEn bit 15)
+};
+
+// v27: Operation Fortress shared world state (sectors, break-ready mask & active/rebuilding build pads).
+struct PacketBaseWorld {
+    std::uint32_t serverTick = 0;
+    FortressWorldState world;
+};
+
+// v27: Overflow enemies [SNAPSHOT_INLINE_ENEMY_CAP..55] packed once per room so 10p Snapshot stays < 1,350 B MTU.
+struct PacketEnemyBatch {
+    std::uint32_t serverTick = 0;
+    std::vector<PacketSnapshot::EnemyEntry> enemies;
 };
 
 // v14 (Skeleton 29.11.2026): world-wide state of new field equipment & killstreaks. Dedicated packet so
@@ -334,6 +364,10 @@ std::vector<std::uint8_t> packFieldKsWorld(const PacketFieldKsWorld& p);
 bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldKsWorld& p);
 std::vector<std::uint8_t> packOverdriveWorld(const PacketOverdriveWorld& p);
 bool unpackOverdriveWorld(const std::uint8_t* data, std::size_t size, PacketOverdriveWorld& p);
+std::vector<std::uint8_t> packBaseWorld(const PacketBaseWorld& p);
+bool unpackBaseWorld(const std::uint8_t* data, std::size_t size, PacketBaseWorld& p);
+std::vector<std::uint8_t> packEnemyBatch(const PacketEnemyBatch& p);
+bool unpackEnemyBatch(const std::uint8_t* data, std::size_t size, PacketEnemyBatch& p);
 std::vector<std::uint8_t> packEvent(const PacketEvents& p);
 bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p);
 
@@ -422,6 +456,7 @@ struct OpenRoomInfo {
     bool hardcore = false;
     bool isPvp1v1 = false;     // v17: 1v1 PvP room
     bool mirrorRandom = false; // v17: Mirror Random Weapon enabled
+    bool fortress = false;     // v27: Operation Fortress room
 };
 
 // --- Status query without joining (M5d, step 14.5) ---------------------------

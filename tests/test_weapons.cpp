@@ -725,7 +725,7 @@ TEST_CASE("Weapon slots: pistol and grenade launcher never go in slot 1, Gunsmit
 }
 
 // ---------------------------------------------------------------------------
-// 6 new weapons: Desert Eagle, .357 Revolver, AA-12, P90, KRISS Vector, Crossbow
+// 6 new weapons: Desert Eagle, Colt Python, AA-12, P90, KRISS Vector, Crossbow
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
@@ -772,7 +772,7 @@ TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
         CHECK(j.rangeFull > deagle.rangeFull);
     }
 
-    // .357 Revolver: 6-round cylinder without chamber, single reload + speedloader
+    // Colt Python: 6-round cylinder without chamber, single reload + speedloader
     const WeaponValues& rev = values.baseWeapon(REV);
     CHECK(rev.magazine == 6);
     CHECK(rev.openBolt);

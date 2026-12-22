@@ -260,6 +260,8 @@ void Settings::clamp() {
 
     font = std::clamp(font, 0, 2);
     accent = std::clamp(accent, 0, 2);
+    playMode = std::clamp(playMode, 0, PLAY_MODE_COUNT - 1);
+    playParty = std::clamp(playParty, 0, PLAY_PARTY_COUNT - 1);
     if (language != "de") language = "en";
     if (playerName.empty()) playerName = "Player";
     if (static_cast<int>(coopFavorites.size()) > COOP_FAVORITES_MAX) coopFavorites.resize(COOP_FAVORITES_MAX);
@@ -437,6 +439,8 @@ Settings loadSettings(const std::string& file) {
         // --- Appearance & Co-op ---
         else if (name == "font") s.font = static_cast<int>(num);
         else if (name == "accent") s.accent = static_cast<int>(num);
+        else if (name == "play_mode") s.playMode = static_cast<int>(num);
+        else if (name == "play_party") s.playParty = static_cast<int>(num);
         else if (name == "language" || name == "sprache") s.language = text;
         // Offline has no custom player name (always default "Player"); online names come from the account server.
         else if (name == "player_name") { /* intentionally ignored */ }
@@ -578,6 +582,8 @@ bool saveSettings(const Settings& s, const std::string& file) {
     out << "font = " << s.font << "                # Font: 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch\n";
     out << "accent = " << s.accent << "                 # Menu accent color: 0 = Amber, 1 = Ice Blue, 2 = Signal Red\n";
     out << "language = \"" << (s.language == "de" ? "de" : "en") << "\"             # Language: en = English, de = German\n";
+    out << "play_mode = " << s.playMode << "           # Last mode: 0 = Classic Waves, 1 = Operation Fortress, 2 = PvP 1v1, 3 = Shooting Range\n";
+    out << "play_party = " << s.playParty << "          # Last party: 0 = Solo, 1 = Co-op, 2 = Sandbox\n";
     out << "coop_server_mode = \"" << (s.coopServerMode == COOP_MODE_SELF_HOSTED ? "self_hosted" : "official") << "\"   # official, self_hosted\n";
     out << "coop_server = \"" << sanitizeText(s.coopServer) << "\"\n";
     out << "coop_port = " << s.coopPort << "\n";

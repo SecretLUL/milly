@@ -60,10 +60,31 @@ struct WeaponPose {
     float boltLift = 0.0f;           // independent bolt-handle rotation lift 0..1 (L115A3 sniper)
     float handAux = 0.0f;            // weapon-specific auxiliary hand/mechanism blend 0..1 (bolt catch, top cover, HK lock, P90 slap, Vector unfold, shotgun loop)
     float handAuxAlt = 0.0f;         // secondary auxiliary phase/depth (bolt-catch press, HK slap windup, LMG belt hand, shotgun return)
-    float breakOpen = 0.0f;          // break-action hinge open ratio 0..1 (Browning 725 over-under barrels + forend pitch open)
+    float breakOpen = 0.0f;          // hinge open ratio 0..1 (Browning 725 barrels pitch open, revolver cylinder swings out)
+    // --- Revolver cylinder (neutral at rest; the left hand runs along handAux, see REVOLVER_HAND_* below) ---
+    float ejector = 0.0f;            // ejector star pushed out of the open cylinder 0..1 (lifts the cases)
+    float drumTurn = 0.0f;           // indexing lag in chambers: 1 = still one chamber behind, 0 = next empty chamber lined up
+    int drumRounds = -1;             // rounds in the open cylinder (-1 = every chamber still holds a case)
+    // --- RPG-7 loading from the rocket bag (neutral at rest; left hand runs along handAux, see RPG_HAND_* below;
+    //     magTilt = rocket turned about its axis before it locks) ---
+    float rocketBag = 0.0f;          // 0 = bag on the back, 1 = pulled to the front
+    int bagRockets = 0;              // rockets staying in the bag besides the one being loaded
 
     bool operator==(const WeaponPose&) const = default;
 };
+
+// Left-hand stations of the revolver reload; WeaponPose::handAux glides from one to the next.
+inline constexpr float REVOLVER_HAND_GRIP = 0.0f, REVOLVER_HAND_EJECTOR = 1.0f, REVOLVER_HAND_POUCH = 2.0f,
+                       REVOLVER_HAND_ALIGN = 3.0f, REVOLVER_HAND_SEATED = 4.0f, REVOLVER_HAND_CLOSE = 5.0f,
+                       REVOLVER_HAND_BACK = 6.0f;
+
+// The same for the RPG-7: hand to the bag, onto the warhead, rocket in front of the muzzle, rocket seated.
+inline constexpr float RPG_HAND_GRIP = 0.0f, RPG_HAND_BAG = 1.0f, RPG_HAND_GRAB = 2.0f, RPG_HAND_ALIGN = 3.0f,
+                       RPG_HAND_SEATED = 4.0f, RPG_HAND_BACK = 5.0f;
+// Where the launcher is held while loading (camera space, angles as in HandTransform). The model needs this too:
+// bag and left shoulder belong to the body, not to the launcher.
+inline constexpr Vec3 RPG_LOAD_POS{0.200f, -0.170f, 0.240f};
+inline constexpr float RPG_LOAD_YAW = -0.72f, RPG_LOAD_PITCH = -0.10f, RPG_LOAD_ROLL = -0.10f;
 
 struct WeaponModel {
     std::vector<WeaponPart> parts;

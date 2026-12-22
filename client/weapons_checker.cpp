@@ -695,6 +695,29 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         if (!underbarrels.empty()) checkPose("breakOpen=1+" + underbarrels[0]->id, h, {underbarrels[0]});
         if (!muzzles.empty()) checkPose("breakOpen=1+" + muzzles[0]->id, h, {muzzles[0]});
     }
+    if (weaponClass == WeaponClass::Rpg) {
+        WeaponPose h = rest;
+        h.rocketBag = 1.0f;
+        h.bagRockets = 2;
+        h.handAux = RPG_HAND_GRAB;
+        checkPose("rocketBag=1", h, {});
+        for (const AttachmentValues* a : ammos) checkPose("rocketBag=1+" + a->id, h, {a});
+        h.rocketBag = 0.0f;
+        h.handAux = RPG_HAND_ALIGN;
+        checkPose("rocketAligned", h, {});
+    }
+    if (weaponClass == WeaponClass::Revolver) {
+        WeaponPose h = rest;
+        h.breakOpen = 1.0f;
+        checkPose("cylinderOpen=1", h, {});
+        if (!optics.empty()) checkPose("cylinderOpen=1+" + optics[0]->id, h, {optics[0]});
+        h.ejector = 1.0f;
+        checkPose("cylinderOpen=1,ejector=1", h, {});
+        h.ejector = 0.0f;
+        h.drumRounds = 3;
+        h.drumTurn = 0.5f;
+        checkPose("cylinderOpen=1,rounds=3", h, {});
+    }
     if (weaponClass == WeaponClass::Kar98k) {
         WeaponPose h = rest;
         h.boltLift = 1.0f;

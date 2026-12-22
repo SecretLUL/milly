@@ -16,7 +16,7 @@ namespace milly {
 // to `target` (cached once for maximum frame rate).
 // `shadowlessBackdrop`: receives distant horizon backdrop parts that should not cast shadows.
 void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>& target,
-                        std::vector<Instance>& shadowlessBackdrop);
+                        std::vector<Instance>& shadowlessBackdrop, bool fortress = false);
 
 // Appends subtle dust motes in the hall light to `soft` (omitted in thermal vision).
 void addHallDust(std::vector<SoftParticle>& soft, bool thermal);

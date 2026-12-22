@@ -59,6 +59,43 @@ struct Building {
     bool contains(Vec3 p) const { return p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1; }
 };
 
+// Unlockable outer sector on the Industrial map (Operation Fortress, v4.0).
+// Gate blocks are stored here (not in Map::blocks) so Recast builds a connected navmesh
+// across all sectors while Physics registers the closed gates dynamically until unlocked.
+struct SectorDef {
+    int id = 0;                 // 0..3 (A..D)
+    int unlockWave = 3;         // automatic unlock wave (3, 8, 13, 18)
+    int cost = 0;               // legacy cash cost (sectors now auto-open by wave)
+    bool hasBreach = false;     // true for high-risk Sectors C & D (activates outer Basalt siege airlock)
+    float x0 = 0.0f, x1 = 0.0f; // world X bounds (x0 <= x1)
+    float z0 = 0.0f, z1 = 0.0f; // world Z bounds (z0 <= z1)
+    Block gateBlock;            // main 6 m steel gate blocking the perimeter opening while locked
+    Block backGateBlock;        // secondary 2.2 m connecting passage gate while locked
+    Vec3 gatePromptPos;         // central-yard approach position for gate beacon/marker
+    Vec3 basePos;               // defendable Sector Base Command Reactor position (ground level)
+    Vec3 breachSpawn;           // outer Basalt siege airlock spawn point (used when hasBreach is true)
+    const char* name = "";      // English fallback display name
+    const char* nameKey = "";   // localization key in assets/lang/en.toml
+
+    bool containsXZ(Vec3 p) const {
+        if (p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1) return true;
+        if (hasBreach && std::fabs(p.x - breachSpawn.x) <= 5.5f && std::fabs(p.z - breachSpawn.z) <= 5.5f) {
+            return true;
+        }
+        return false;
+    }
+};
+
+// Fixed fortification build pad (23 total on Industrial map: 3 Central Yard starter + 20 outer sector).
+// padType matches fortress::PadType (0 = Choke, 1 = Defense, 2 = Heavy) without coupling map.h to fortress.h.
+struct PadDef {
+    std::uint8_t padId = 0;    // 0..22
+    Vec3 pos;                  // center point on floor or elevated deck
+    std::uint8_t padType = 0;  // 0 = Choke, 1 = Defense, 2 = Heavy
+    std::int8_t sectorId = -1; // -1 = Central Yard starter, 0..3 = outer sector A..D
+    float defaultYaw = 0.0f;   // initial turret/structure facing angle in radians
+};
+
 struct Map {
     std::vector<Block> blocks;
     // Paired stairs for enemy pathing.
@@ -80,6 +117,17 @@ struct Map {
     std::vector<Vec3> entrances;
     // Explosive barrels (center of bottom face).
     std::vector<Vec3> barrels;
+
+    // --- Operation Fortress (v4.0) ---
+    // Dedicated base-defense & economy mode on the expanded Industrial map.
+    // False for Classic Wave Mode (no outer sectors, Sector Bases, build pads, or shop).
+    bool fortress = false;
+    // Central Yard Main Command Base (destroying this ends the round; outer sector bases are non-fatal outposts).
+    bool hasMainBase = false;
+    Vec3 mainBasePos{};
+    // Unlockable outer sectors and fixed fortification build pads.
+    std::vector<SectorDef> sectors;
+    std::vector<PadDef> pads;
 
     // --- PvP Mode ---
     bool pvp = false;
@@ -119,8 +167,10 @@ inline constexpr float THIN_WALL = 0.12f, THICK_WALL = 0.45f;
 
 // Industrial compound: ~120 x 90 m with perimeter fence, main hall with catwalk,
 // office building with roof, container yard, pipe bridge, loading ramp, tank farm, four gates.
+// When fortress == true, adds the 4 unlockable outer sectors, Sector Bases & 23 build pads.
 // North is -Z: player spawns in the yard facing the hall.
-Map buildIndustrialMap();
+Map buildIndustrialMap(bool fortress = false);
+inline Map buildFortressMap() { return buildIndustrialMap(true); }
 
 namespace industrial {
 inline constexpr float FENCE_X = 60.0f, FENCE_Z = 45.0f; // fence at |x| = 60, |z| = 45
@@ -153,7 +203,8 @@ inline constexpr float ZONE_FLOOR_Y = 1.05f;
 // Empty flat area with minimal obstacles (for automated tests).
 Map buildEmptyMap();
 
-// Builds map for a scene: "game" = test map, "range" = shooting range, "waves" = industrial, "pvp1v1" = killhouse.
+// Builds map for a scene: "game" = test map, "range" = shooting range, "waves" = classic industrial,
+// "fortress" = Operation Fortress industrial, "pvp1v1" = killhouse.
 Map buildMap(const std::string& scene);
 
 } // namespace milly

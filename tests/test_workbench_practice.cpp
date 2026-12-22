@@ -216,7 +216,7 @@ TEST_CASE("KillstreakKind: metadata, default loadout, serialization, builds.toml
     const Values& values = *valuesPtr;
 
     // 1. Metadata, default kills (5 / 9 / 13), and slot keys ([4] / [5] / [6])
-    CHECK(KILLSTREAK_COUNT == 9); // 9 killstreaks incl. K9 Unit
+    CHECK(KILLSTREAK_COUNT == 10); // 10 killstreaks incl. K9 Unit & A-10 Strafe
     CHECK(KILLSTREAK_SLOTS == 3);
     CHECK(std::string(killstreakSlotKey(0)) == "[4]");
     CHECK(std::string(killstreakSlotKey(1)) == "[5]");
@@ -226,12 +226,12 @@ TEST_CASE("KillstreakKind: metadata, default loadout, serialization, builds.toml
     const KillstreakInfo uav = killstreakInfo(KillstreakKind::Uav);
     const KillstreakInfo mortar = killstreakInfo(KillstreakKind::MortarStrike);
     const KillstreakInfo overdrive = killstreakInfo(KillstreakKind::Overdrive);
-    CHECK(uav.defaultKills == 5);
-    CHECK(mortar.defaultKills == 9);
-    CHECK(overdrive.defaultKills == 13);
-    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Uav) == 5);
-    CHECK(killstreakKills(values.killstreaks, KillstreakKind::MortarStrike) == 9);
-    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Overdrive) == 13);
+    CHECK(uav.defaultKills == 7);
+    CHECK(mortar.defaultKills == 14);
+    CHECK(overdrive.defaultKills == 18);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Uav) == 7);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::MortarStrike) == 14);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Overdrive) == 18);
     CHECK(std::string(uav.id) == "uav");
     CHECK(std::string(mortar.id) == "mortar");
     CHECK(std::string(overdrive.id) == "overdrive");

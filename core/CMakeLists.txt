@@ -96,6 +96,8 @@ add_library(milly_core STATIC
   game_upgrades.cpp
   game_mystery.cpp
   game_duels.cpp
+  game_fortress.cpp
+  game_fortress_defense.cpp
   game_waves.cpp
   game_state.cpp
   update.cpp

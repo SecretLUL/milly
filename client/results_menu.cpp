@@ -171,7 +171,11 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
     {
         // Accent bar across the entire top edge.
         const ImVec2 a = ImGui::GetWindowPos();
-        const ImU32 topCol = (!d.isPvp1v1 && d.evacVictory) ? IM_COL32(62, 232, 138, 255) : styleColor(s.accent);
+        const bool ftWin = !d.isPvp1v1 && d.fortressVictory && !d.fortressBaseDestroyed && !d.fortressEndless;
+        const ImU32 topCol = (!d.isPvp1v1 && (d.evacVictory || ftWin))
+                                 ? IM_COL32(62, 232, 138, 255)
+                                 : ((!d.isPvp1v1 && d.fortressBaseDestroyed) ? IM_COL32(246, 68, 58, 255)
+                                                                             : styleColor(s.accent));
         zl->AddRectFilled(a, ImVec2(a.x + ImGui::GetWindowWidth(), a.y + std::max(3.0f, std::round(4.0f * m))), topCol);
     }
 
@@ -218,12 +222,59 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                  "Opponent left the match – no win or loss counted, earned kill XP kept."));
         }
     } else {
-        const char* pveHeadline = d.evacVictory ? T("overdrive.results_victory", "EVACUATION VICTORY")
-                                                : T("results.match_over", "MATCH OVER");
-        styleHeading(pveHeadline, 1.7f, true);
+        const bool ftCleanWin = d.fortressVictory && !d.fortressBaseDestroyed && !d.fortressEndless;
+        const char* pveHeadline =
+            d.evacVictory
+                ? T("overdrive.results_victory", "EVACUATION VICTORY")
+                : (ftCleanWin
+                       ? T("results.fortress_victory_headline", "OPERATION FORTRESS — VICTORY!")
+                       : (d.fortressBaseDestroyed
+                              ? T("results.main_base_destroyed_headline", "MISSION FAILED — MAIN BASE DESTROYED")
+                              : T("results.match_over", "MATCH OVER")));
+        const bool compactHead = d.fortressBaseDestroyed || ftCleanWin;
+        styleHeading(pveHeadline, compactHead ? 1.48f : 1.7f, true);
         const ImVec2 wp = ImGui::GetWindowPos();
-        pveHeaderRightX = wp.x + 26.0f * m + boldFont()->CalcTextSizeA(s.fontSize * 1.7f, 10000.0f, 0.0f, pveHeadline).x;
-        if (d.evacVictory) {
+        pveHeaderRightX =
+            wp.x + 26.0f * m +
+            boldFont()->CalcTextSizeA(s.fontSize * (compactHead ? 1.48f : 1.7f), 10000.0f, 0.0f, pveHeadline).x;
+        if (ftCleanWin) {
+            const std::string winTxt = T("results.fortress_victory_pill", "WAVE 20 · COMMANDER VEX DEFEATED");
+            const float g = s.fontSize * 0.94f;
+            const ImVec2 ts = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, winTxt.c_str());
+            const float bx = pveHeaderRightX + 18.0f * m;
+            const float by = wp.y + 22.0f * m;
+            const float bh = std::round(32.0f * m);
+            const float bw = ts.x + 26.0f * m;
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), IM_COL32(18, 86, 46, 232), 3.0f * m);
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + std::round(4.0f * m), by + bh), IM_COL32(76, 232, 134, 255));
+            zl->AddText(boldFont(), g, ImVec2(bx + 14.0f * m, by + 0.5f * (bh - g)), IM_COL32(232, 255, 240, 255),
+                        winTxt.c_str());
+            pveHeaderRightX = bx + bw;
+        } else if (d.fortressBaseDestroyed) {
+            const std::string lostTxt = T("results.main_base_lost_pill", "CENTRAL MAIN BASE LOST");
+            const float g = s.fontSize * 0.94f;
+            const ImVec2 ts = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, lostTxt.c_str());
+            const float bx = pveHeaderRightX + 18.0f * m;
+            const float by = wp.y + 22.0f * m;
+            const float bh = std::round(32.0f * m);
+            const float bw = ts.x + 26.0f * m;
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), IM_COL32(128, 22, 20, 232), 3.0f * m);
+            zl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + std::round(4.0f * m), by + bh), IM_COL32(246, 68, 58, 255));
+            zl->AddText(boldFont(), g, ImVec2(bx + 14.0f * m, by + 0.5f * (bh - g)), IM_COL32(255, 230, 224, 255),
+                        lostTxt.c_str());
+            pveHeaderRightX = bx + bw;
+            if (d.fortressVictory) {
+                const std::string endTxt = T("results.fortress_endless_pill", "WAVE 20 VICTORY ACHIEVED");
+                const ImVec2 es = boldFont()->CalcTextSizeA(g, 10000.0f, 0.0f, endTxt.c_str());
+                const float ex = pveHeaderRightX + 12.0f * m;
+                const float ew = es.x + 24.0f * m;
+                zl->AddRectFilled(ImVec2(ex, by), ImVec2(ex + ew, by + bh), IM_COL32(62, 48, 14, 232), 3.0f * m);
+                zl->AddRectFilled(ImVec2(ex, by), ImVec2(ex + std::round(4.0f * m), by + bh), IM_COL32(246, 198, 62, 255));
+                zl->AddText(boldFont(), g, ImVec2(ex + 12.0f * m, by + 0.5f * (bh - g)), IM_COL32(255, 240, 192, 255),
+                            endTxt.c_str());
+                pveHeaderRightX = ex + ew;
+            }
+        } else if (d.evacVictory) {
             const std::string bonusTxt =
                 Tf("overdrive.results_bonus_pill", "EXTRACTED  ·  +{0} XP", {formatThousands(d.evacBonusXp)});
             const float g = s.fontSize * 0.96f;
@@ -391,13 +442,19 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                                            : Tf("results.you_2", "{0} (You)", {d.ownName});
             players.push_back({selfName, d.kills, d.headshots, d.ownRevives, d.ownAssists,
                                d.ownSaviorKills, d.ownExplosionKills, d.ownSpecialistKills, d.damage,
-                               d.ownDamageTaken, d.wave, d.ownDuelWins, d.ownMysteryCrates, d.ownMaxCrownStacks});
+                               d.ownDamageTaken, d.wave, d.ownDuelWins, d.ownMysteryCrates, d.ownMaxCrownStacks,
+                               d.ownFortressStructures, d.ownFortressKills, d.ownHeavyCannonKills});
             if (d.coop) {
                 for (const TeammateState& mp : d.team) {
                     if (mp.active) {
+                        const int sIdx = (mp.slot >= 0 && mp.slot < MAX_COOP_PLAYERS) ? mp.slot : -1;
+                        const int tmStruct = sIdx >= 0 ? d.teamFortressStructures[static_cast<std::size_t>(sIdx)] : 0;
+                        const int tmFk = sIdx >= 0 ? d.teamFortressKills[static_cast<std::size_t>(sIdx)] : 0;
+                        const int tmHk = sIdx >= 0 ? d.teamHeavyCannonKills[static_cast<std::size_t>(sIdx)] : 0;
                         players.push_back({mp.name, mp.kills, mp.headshots, mp.revives, mp.assists,
                                            mp.saviorKills, mp.explosionKills, mp.specialistKills, mp.damage,
-                                           mp.damageTaken, d.wave, mp.duelWins, mp.mysteryCrates, mp.maxCrownStacks});
+                                           mp.damageTaken, d.wave, mp.duelWins, mp.mysteryCrates, mp.maxCrownStacks,
+                                           tmStruct, tmFk, tmHk});
                     }
                 }
             }
@@ -472,6 +529,27 @@ ResultsResult Menu::drawResults(const ResultsData& d) {
                                      d.coop ? Tf("results.crown_stacks_coop", "{0}: Crown x{1}",
                                                  {a.playerName, std::to_string(a.value)})
                                             : Tf("results.crown_stacks_solo", "Crown x{0}",
+                                                 {std::to_string(a.value)})});
+                    break;
+                case RoundAwardKind::MasterEngineer:
+                    cards.push_back({"medal_fortress_architect", T("results.master_engineer", "Master Engineer"),
+                                     d.coop ? Tf("results.fortress_structures_coop", "{0}: {1} fortifications",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : Tf("results.fortress_structures_solo", "{0} fortifications built",
+                                                 {std::to_string(a.value)})});
+                    break;
+                case RoundAwardKind::FortressDefender:
+                    cards.push_back({"medal_iron_bastion", T("results.fortress_defender", "Fortress Defender"),
+                                     d.coop ? Tf("results.fortress_kills_coop", "{0}: {1} turret kills",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : Tf("results.fortress_kills_solo", "{0} turret kills",
+                                                 {std::to_string(a.value)})});
+                    break;
+                case RoundAwardKind::HeavyGunner:
+                    cards.push_back({"medal_heavy_ordnance", T("results.heavy_gunner", "Heavy Gunner"),
+                                     d.coop ? Tf("results.heavy_cannon_kills_coop", "{0}: {1} heavy cannon kills",
+                                                 {a.playerName, std::to_string(a.value)})
+                                            : Tf("results.heavy_cannon_kills_solo", "{0} heavy cannon kills",
                                                  {std::to_string(a.value)})});
                     break;
                 }

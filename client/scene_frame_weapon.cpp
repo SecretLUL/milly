@@ -16,8 +16,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <string>
+#include <utility>
 
 namespace milly {
 
@@ -123,7 +125,12 @@ struct ReloadPose {
     float boltLift = 0.0f;       // L115A3 bolt-handle rotation lift (0..1)
     float handAux = 0.0f;        // Auxiliary hand/part channel (bolt catch, HK lock, P90 slap, Vector unfold, LMG cover, shotgun loop)
     float handAuxAlt = 0.0f;     // Secondary auxiliary depth/phase (bolt-catch press, HK slap windup, LMG belt hand, shotgun exit)
-    float breakOpen = 0.0f;      // Browning 725 break-action hinge open ratio (0..1)
+    float breakOpen = 0.0f;      // Browning 725 break-action hinge / revolver cylinder open ratio (0..1)
+    float ejector = 0.0f;        // Revolver: ejector star pushed out (0..1)
+    float drumTurn = 0.0f;       // Revolver: cylinder indexing lag in chambers (0..1)
+    int drumRounds = -1;         // Revolver: rounds in the open cylinder (-1 = all chambers hold a case)
+    float rocketBag = 0.0f;      // RPG-7: rocket bag pulled to the front (0..1)
+    int bagRockets = 0;          // RPG-7: rockets staying in the bag
     // Multi-axis first-person weapon transform delta (camera space: x right, y up, z forward).
     Vec3 weaponPos{};
     float weaponPitch = 0.0f;    // positive = muzzle down, negative = muzzle up
@@ -1008,10 +1015,151 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
     }
 }
 
+// Value along a list of {time, value} keys; eases in and out of every key.
+float alongKeys(float t, std::initializer_list<std::pair<float, float>> keys) {
+    float t0 = 0.0f, value = 0.0f;
+    bool first = true;
+    for (const auto& [t1, v1] : keys) {
+        if (first) value = v1;
+        else if (t > t0) value = lerp(value, v1, ramp(t, t0, t1));
+        t0 = t1;
+        first = false;
+    }
+    return value;
+}
+
+// Left hand from the loaded chamber down to the pouch. Pulling back to REVOLVER_HAND_ALIGN is only about a
+// fifth of the way, so it gets a fifth of the motion (even speed instead of a jump).
+float revolverHandToPouch(float t, float t0, float t1) {
+    const float u = smoothstep((t - t0) / (t1 - t0));
+    return u < 0.2f ? REVOLVER_HAND_SEATED - u / 0.2f : REVOLVER_HAND_ALIGN - (u - 0.2f) / 0.8f;
+}
+
+// Revolver: cylinder swings out, empties drop off the ejector star, rounds go in one by one (the cylinder
+// indexes to the next empty chamber in between) or all at once from the speedloader, then it snaps shut.
+// The cylinder stays open between single rounds; roundTime = duration of one round without perks.
+void revolverReloadMotion(const WeaponState& w, bool single, bool openBolt, float roundTime, ReloadPose& n) {
+    n.customTransform = true;
+    const float t = std::clamp(w.reloadRatio, 0.0f, 1.0f);
+    const float entry = ramp(w.reloadTime, 0.0f, 0.10f); // only matters right after the reload starts
+    float flick = 0.0f;  // muzzle up, cases fall out
+    float load = 1.0f;   // muzzle down, chambers face the shooter
+    float stance = entry;
+    float seatBump = 0.0f, pushBump = 0.0f, closeBump = 0.0f;
+    n.shell = -1.0f;
+
+    if (!single) {
+        n.breakOpen = ramp(t, 0.03f, 0.11f) * (1.0f - ramp(t, 0.84f, 0.90f));
+        n.ejector = ramp(t, 0.17f, REVOLVER_EJECT) * (1.0f - ramp(t, 0.27f, 0.35f));
+        n.handAux = alongKeys(t, {{0.02f, REVOLVER_HAND_GRIP}, {0.13f, REVOLVER_HAND_EJECTOR}, {0.26f, REVOLVER_HAND_EJECTOR},
+                                  {0.39f, REVOLVER_HAND_POUCH}, {0.43f, REVOLVER_HAND_POUCH}, {0.57f, REVOLVER_HAND_ALIGN},
+                                  {0.61f, REVOLVER_HAND_ALIGN}, {0.69f, REVOLVER_HAND_SEATED}, {0.73f, REVOLVER_HAND_SEATED},
+                                  {0.82f, REVOLVER_HAND_CLOSE}, {0.90f, REVOLVER_HAND_CLOSE}, {0.99f, REVOLVER_HAND_BACK}});
+        const bool inserted = t >= 0.69f;
+        n.drumRounds = t < REVOLVER_EJECT || inserted ? -1 : 0;
+        if (t >= 0.41f && !inserted) n.shell = 0.0f;
+        flick = trapezoid(t, 0.08f, 0.17f, 0.26f, 0.38f);
+        load = trapezoid(t, 0.32f, 0.50f, 0.72f, 0.84f);
+        stance *= ramp(t, 0.0f, 0.10f) * (1.0f - ramp(t, 0.88f, 1.0f));
+        pushBump = dampedBump(t, 0.21f, 0.10f);
+        seatBump = dampedBump(t, 0.665f, 0.10f);
+        closeBump = dampedBump(t, 0.885f, 0.10f);
+    } else {
+        const bool last = w.ammo + 1 >= w.magazine + (openBolt ? 0 : 1) || w.reserve == 1;
+        const bool first = w.reloadTime <= t * roundTime + 0.01f;
+        const int held = std::clamp(6 - (w.magazine - w.ammo), 0, 5);
+        const float seat = last ? 0.54f : 0.87f;
+        n.breakOpen = first ? ramp(t, 0.02f, 0.16f) : entry;
+        n.drumRounds = first && t < REVOLVER_EJECT ? -1 : held;
+        if (first) {
+            n.ejector = ramp(t, 0.15f, REVOLVER_EJECT) * (1.0f - ramp(t, 0.27f, 0.40f));
+            pushBump = dampedBump(t, 0.21f, 0.20f);
+            stance *= ramp(t, 0.0f, 0.15f);
+        } else {
+            n.drumTurn = 1.0f - (last ? ramp(t, 0.04f, 0.24f) : ramp(t, 0.08f, 0.34f));
+        }
+        if (last) {
+            // One missing round leaves no time for the ejector rod: the hand goes straight to the pouch.
+            n.handAuxAlt = first ? 1.0f : 0.0f;
+            n.handAux = first ? alongKeys(t, {{0.02f, REVOLVER_HAND_GRIP}, {0.24f, REVOLVER_HAND_POUCH}, {0.41f, REVOLVER_HAND_ALIGN}})
+                              : (t < 0.23f ? revolverHandToPouch(t, 0.0f, 0.23f)
+                                          : alongKeys(t, {{0.23f, REVOLVER_HAND_POUCH}, {0.42f, REVOLVER_HAND_ALIGN}}));
+            if (t > 0.42f) {
+                n.handAux = alongKeys(t, {{0.42f, REVOLVER_HAND_ALIGN}, {seat, REVOLVER_HAND_SEATED}, {0.57f, REVOLVER_HAND_SEATED},
+                                          {0.70f, REVOLVER_HAND_CLOSE}, {0.82f, REVOLVER_HAND_CLOSE}, {0.99f, REVOLVER_HAND_BACK}});
+            }
+            flick = first ? trapezoid(t, 0.05f, 0.17f, 0.24f, 0.40f) : 0.0f;
+            load = (first ? ramp(t, 0.24f, 0.42f) : 1.0f) * (1.0f - ramp(t, 0.58f, 0.76f));
+            n.breakOpen *= 1.0f - ramp(t, 0.71f, 0.82f);
+            stance *= 1.0f - ramp(t, 0.80f, 1.0f);
+            seatBump = dampedBump(t, 0.51f, 0.18f);
+            closeBump = dampedBump(t, 0.79f, 0.20f);
+        } else {
+            n.handAux = first ? alongKeys(t, {{0.02f, REVOLVER_HAND_GRIP}, {0.16f, REVOLVER_HAND_EJECTOR}, {0.27f, REVOLVER_HAND_EJECTOR},
+                                              {0.48f, REVOLVER_HAND_POUCH}, {0.69f, REVOLVER_HAND_ALIGN}, {0.72f, REVOLVER_HAND_ALIGN},
+                                              {seat, REVOLVER_HAND_SEATED}})
+                              : t < 0.34f ? revolverHandToPouch(t, 0.0f, 0.34f)
+                              : alongKeys(t, {{0.34f, REVOLVER_HAND_POUCH}, {0.64f, REVOLVER_HAND_ALIGN},
+                                              {0.67f, REVOLVER_HAND_ALIGN}, {seat, REVOLVER_HAND_SEATED}});
+            flick = first ? trapezoid(t, 0.07f, 0.18f, 0.27f, 0.46f) : 0.0f;
+            load = first ? ramp(t, 0.30f, 0.56f) : 1.0f;
+            seatBump = dampedBump(t, 0.84f, 0.16f);
+        }
+        const float pick = last ? (first ? 0.24f : 0.23f) : (first ? 0.48f : 0.34f);
+        if (t >= pick) n.shell = t < seat ? 0.0f : 1.0f; // 0 = between the fingers, 1 = in the chamber
+    }
+
+    n.weaponPos = Vec3{-0.052f, 0.030f, -0.080f} * stance + Vec3{0.010f, 0.030f, -0.020f} * flick +
+                  Vec3{-0.006f, 0.010f, 0.010f} * load + Vec3{0.002f, 0.004f, -0.006f} * pushBump +
+                  Vec3{0.0f, -0.002f, 0.005f} * seatBump + Vec3{0.008f, 0.002f, 0.0f} * closeBump;
+    n.weaponYaw = -0.30f * stance - 0.10f * flick + 0.05f * closeBump;
+    n.weaponPitch = -0.06f * stance - 0.48f * flick + 0.26f * load + 0.030f * seatBump - 0.035f * pushBump;
+    n.weaponRoll = -0.10f * stance + 0.16f * flick - 0.16f * load - 0.12f * closeBump;
+}
+
+constexpr Vec3 HIP_LONG_GUN{0.130f, -0.125f, 0.50f}; // resting place of a long gun in camera space
+
+// RPG-7: the left hand pulls the rocket bag to the front, draws a rocket out of it, swings it in front of the
+// muzzle, slides it in and turns it until it locks; the bag goes back out of view meanwhile.
+void rpgReloadMotion(const WeaponState& w, ReloadPose& n) {
+    n.customTransform = true;
+    const float t = std::clamp(w.reloadRatio, 0.0f, 1.0f);
+    const float stance = ramp(t, 0.0f, 0.15f) * (1.0f - ramp(t, 0.83f, 1.0f));
+    n.magOut = t < 0.06f;
+    n.rocketBag = ramp(t, 0.06f, 0.18f) * (1.0f - ramp(t, 0.31f, 0.43f));
+    n.bagRockets = w.reserve < 0 ? 2 : std::clamp(w.reserve - 1, 0, 2);
+    // Just short of SEATED the rocket rests on its index pin until it is turned.
+    const float onPin = RPG_HAND_SEATED - 0.04f;
+    n.handAux = alongKeys(t, {{0.02f, RPG_HAND_GRIP}, {0.13f, RPG_HAND_BAG}, {0.18f, RPG_HAND_BAG}, {0.235f, RPG_HAND_GRAB},
+                              {0.25f, RPG_HAND_GRAB}, {0.49f, RPG_HAND_ALIGN}, {0.52f, RPG_HAND_ALIGN}, {0.67f, onPin},
+                              {0.755f, onPin}, {0.785f, RPG_HAND_SEATED}, {0.81f, RPG_HAND_SEATED}, {0.94f, RPG_HAND_BACK}});
+    n.magTilt = -0.70f * (1.0f - ramp(t, 0.68f, 0.755f));
+
+    const float pull = bell(t, 0.24f, 0.31f, 0.44f);
+    const float slideIn = bell(t, 0.54f, 0.63f, 0.72f);
+    const float pinBump = dampedBump(t, 0.655f, 0.09f);
+    const float turn = bell(t, 0.67f, 0.72f, 0.78f);
+    const float lockBump = dampedBump(t, 0.775f, 0.09f);
+    n.weaponPos = (RPG_LOAD_POS - HIP_LONG_GUN) * stance + Vec3{0.008f, -0.012f, 0.0f} * pull +
+                  Vec3{0.006f, 0.0f, -0.008f} * slideIn + Vec3{0.008f, -0.003f, -0.012f} * pinBump +
+                  Vec3{0.006f, 0.003f, -0.009f} * lockBump;
+    n.weaponYaw = RPG_LOAD_YAW * stance + 0.020f * pull + 0.015f * pinBump;
+    n.weaponPitch = RPG_LOAD_PITCH * stance + 0.030f * pull - 0.025f * pinBump - 0.020f * lockBump;
+    n.weaponRoll = RPG_LOAD_ROLL * stance + 0.050f * turn - 0.030f * lockBump;
+}
+
 ReloadPose reloadMotion(const WeaponState& w, WeaponClass weaponClass, bool shells, bool pistol, bool openBolt = false,
-                        bool rpg = false) {
+                        float roundTime = 0.0f) {
     ReloadPose n;
     if (!w.reloading) return n;
+    if (weaponClass == WeaponClass::Revolver && !w.underbarrelActive) {
+        revolverReloadMotion(w, shells, openBolt, roundTime, n);
+        return n;
+    }
+    if (weaponClass == WeaponClass::Rpg && !w.underbarrelActive) {
+        rpgReloadMotion(w, n);
+        return n;
+    }
     if (!w.underbarrelActive && isPrimaryReloadWeapon(weaponClass)) {
         primaryReloadMotion(w, weaponClass, shells, openBolt, n);
         return n;
@@ -1024,34 +1172,7 @@ ReloadPose reloadMotion(const WeaponState& w, WeaponClass weaponClass, bool shel
     // The weapon only returns to base stance after chambering.
     const float outFrom = a > 0.0f ? 1.0f - 0.30f * a : 0.85f, outLen = 1.0f - outFrom;
     const float out = 1.0f - smoothstep((t - outFrom) / outLen);
-    if (rpg && !w.underbarrelActive) {
-        // RPG-7: tube is empty after firing; left hand fetches a fresh PG-7V rocket from bottom left,
-        // aligns it in front of the muzzle, pushes the booster straight into the tube and locks the warhead.
-        n.tilt = smoothstep(t / 0.14f) * (1.0f - smoothstep((t - 0.84f) / 0.16f));
-        if (t < 0.22f) {
-            n.magOut = true;
-            n.magDrop = 1.0f;
-            n.shell = 1.0f;
-            n.handDrop = smoothstep(t / 0.20f);
-        } else if (t < 0.40f) {
-            n.magOut = false;
-            n.magDrop = 1.0f;
-            n.shell = 1.0f - smoothstep((t - 0.22f) / 0.18f);
-            n.handDrop = 1.0f;
-        } else if (t < 0.74f) {
-            n.magOut = false;
-            n.shell = 0.0f;
-            const float push = smoothstep((t - 0.40f) / 0.26f);
-            const float lock = smoothstep((t - 0.67f) / 0.07f);
-            n.magDrop = (1.0f - push) * 0.92f + (1.0f - lock) * 0.08f;
-            n.handDrop = 1.0f;
-        } else {
-            n.magOut = false;
-            n.shell = 0.0f;
-            n.magDrop = 0.0f;
-            n.handDrop = 1.0f - smoothstep((t - 0.78f) / 0.18f);
-        }
-    } else if (shells && !w.underbarrelActive) {
+    if (shells && !w.underbarrelActive) {
         const bool last = w.ammo + 1 >= w.magazine + (openBolt ? 0 : 1) || w.reserve == 1;
         n.shotgunLoad = smoothstep(w.reloadTime / 0.25f) * (last ? 1.0f - smoothstep((t - 0.70f) / 0.30f) : 1.0f);
         n.shell = tb;
@@ -1092,7 +1213,7 @@ struct HandTransform {
 };
 
 HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadPose& reload, float sightHeight,
-                                  bool sniper = false, bool rpg = false, float fireModeToggleAge = -1.0f) {
+                                  bool sniper = false, float fireModeToggleAge = -1.0f) {
     const PlayerState& p = s.player;
     const ViewState& v = s.view;
     const WeaponState& w = s.weapon;
@@ -1103,7 +1224,7 @@ HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadP
 
     const Vec3 hip = pistol ? Vec3{0.120f, -0.100f, 0.55f}
                      : sniper ? Vec3{0.135f, -0.140f, 0.58f}
-                              : Vec3{0.130f, -0.125f, 0.50f};
+                              : HIP_LONG_GUN;
     HandTransform h;
     Vec3& pos = h.pos;
     float& pitch = h.pitch;
@@ -1153,11 +1274,6 @@ HandTransform weaponHandTransform(const GameState& s, bool pistol, const ReloadP
             pos = pos + Vec3{-0.015f, -0.07f, 0.0f} * tilt;
             pitch -= 0.38f * tilt;
             roll += 0.50f * tilt;
-        } else if (rpg) {
-            pos = pos + Vec3{-0.030f, -0.025f, -0.140f} * tilt;
-            yaw -= 0.46f * tilt;
-            pitch -= 0.16f * tilt;
-            roll -= 0.16f * tilt;
         } else {
             pos = pos + Vec3{-0.060f, 0.050f, 0.045f} * tilt;
             yaw += 0.34f * tilt;
@@ -1267,10 +1383,10 @@ AkimboMetrics akimboMetrics(WeaponClass wc) {
         m.hipRight = {0.175f, -0.106f, 0.54f};
         m.baseYawRight = -0.055f;
         m.baseRollRight = -0.055f;
-        m.gripCenter = {0.004f, -0.049f, -0.026f};
+        m.gripCenter = {0.004f, -0.051f, -0.015f};
         m.gripAngle = 0.34f;
-        m.gloveSize = {0.044f, 0.068f, 0.052f};
-        m.knucklePos = {0.025f, -0.047f, -0.018f};
+        m.gloveSize = {0.046f, 0.066f, 0.060f};
+        m.knucklePos = {0.026f, -0.049f, -0.005f};
         m.knuckleSize = {0.007f, 0.048f, 0.022f};
         m.thumbPos = {-0.015f, -0.021f, -0.034f};
         m.thumbSize = {0.014f, 0.015f, 0.034f};
@@ -1285,10 +1401,10 @@ AkimboMetrics akimboMetrics(WeaponClass wc) {
         m.hipRight = {0.185f, -0.112f, 0.56f};
         m.baseYawRight = -0.055f;
         m.baseRollRight = -0.055f;
-        m.gripCenter = {0.004f, -0.060f, -0.022f};
+        m.gripCenter = {0.004f, -0.060f, -0.0215f};
         m.gripAngle = 0.21f;
-        m.gloveSize = {0.048f, 0.072f, 0.056f};
-        m.knucklePos = {0.027f, -0.058f, -0.014f};
+        m.gloveSize = {0.050f, 0.070f, 0.066f};
+        m.knucklePos = {0.028f, -0.058f, -0.011f};
         m.knuckleSize = {0.007f, 0.050f, 0.024f};
         m.thumbPos = {-0.016f, -0.028f, -0.032f};
         m.thumbSize = {0.015f, 0.016f, 0.036f};
@@ -1395,11 +1511,13 @@ ReloadPose akimboReloadMotion(const WeaponState& w, WeaponClass wc, bool leftHan
     }
 
     if (wc == WeaponClass::Revolver) {
-        // .357 Revolver Akimbo: both cylinders swing out cleanly, flick eject, dip for speedloaders, snap shut!
+        // Akimbo Colt Pythons: both cylinders swing out cleanly, flick eject, dip for speedloaders, snap shut!
         const float stance = ramp(t, 0.0f, 0.14f) * (1.0f - ramp(t, 0.84f, 1.0f));
         const float swingOut = ramp(t, 0.06f, 0.18f);
         const float swingIn = 1.0f - ramp(t, 0.72f, 0.84f);
-        n.magDrop = swingOut * swingIn;
+        n.breakOpen = swingOut * swingIn;
+        n.ejector = ramp(t, 0.17f, REVOLVER_EJECT) * (1.0f - ramp(t, 0.28f, 0.36f));
+        n.drumRounds = t >= REVOLVER_EJECT && t < 0.60f ? 0 : -1;
 
         const float ejectFlick = bell(t, 0.16f, 0.26f, 0.38f);
         const float loadDip = trapezoid(t, 0.32f, 0.44f, 0.66f, 0.78f);
@@ -1771,6 +1889,9 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
             pose.magRemoved = reload.magOut;
             pose.magTilt = reload.magTilt;
             pose.magLift = reload.magLift;
+            pose.breakOpen = reload.breakOpen;
+            pose.ejector = reload.ejector;
+            pose.drumRounds = reload.drumRounds;
             if (weaponClass != WeaponClass::Revolver) {
                 pose.bolt = std::sqrt(std::clamp(flash, 0.0f, 1.0f));
                 if (reload.slide >= 0.0f) pose.bolt = reload.slide;
@@ -1873,7 +1994,8 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
             emitMuzzleFlashSpikes(nearInstances, weaponMat, model.muzzle, fire, shotNum, 0.0f);
         }
     } else {
-    const ReloadPose reload = reloadMotion(w, weaponClass, shells, pistol, openBolt, rpg);
+    const float roundTime = weaponValues ? weaponValues->reloadTime : 0.0f;
+    const ReloadPose reload = reloadMotion(w, weaponClass, shells, pistol, openBolt, roundTime);
 
     WeaponPose pose;
     pose.magDrop = reload.magDrop;
@@ -1890,6 +2012,11 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     pose.handAux = reload.handAux;
     pose.handAuxAlt = reload.handAuxAlt;
     pose.breakOpen = reload.breakOpen;
+    pose.ejector = reload.ejector;
+    pose.drumTurn = reload.drumTurn;
+    pose.drumRounds = reload.drumRounds;
+    pose.rocketBag = reload.rocketBag;
+    pose.bagRockets = reload.bagRockets;
     const bool boltAction = sniper && weaponValues && weaponValues->pumpAction;
     if (weaponClass != WeaponClass::Shotgun && weaponClass != WeaponClass::Browning725 &&
         weaponClass != WeaponClass::GrenadeLauncher &&
@@ -1933,7 +2060,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     }
 
     HandTransform hand =
-        weaponHandTransform(s, pistol, reload, model.sightHeight, sniper, rpg, fireModeToggleAge);
+        weaponHandTransform(s, pistol, reload, model.sightHeight, sniper, fireModeToggleAge);
     if (isQuadRpg) {
         hand.pos = hand.pos + Vec3{0.026f, -0.016f, -0.025f} * (1.0f - aim);
     }
@@ -2517,7 +2644,6 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
 
     const CameraData c = gameCameraInternal(world, s, settings, aspectRatio, LiveLook{});
     const bool pistol = isPistol(weaponClass);
-    const bool rpg = weaponClass == WeaponClass::Rpg;
     const bool akimbo = s.weapon.akimbo && !s.player.downed;
     HandTransform hand;
     if (akimbo) {
@@ -2526,14 +2652,15 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
         const float handKick = std::max(std::sqrt(std::clamp(flash, 0.0f, 1.0f)), 0.14f * s.view.weaponKick);
         hand = akimboHandTransform(s, weaponClass, leftHand, reload, handKick);
     } else {
-        const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt, rpg);
+        const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt,
+                                               world.weapon()->reloadTime);
         hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
                                    weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k ||
-                                       weaponClass == WeaponClass::BarrettM82,
-                                   rpg);
+                                       weaponClass == WeaponClass::BarrettM82);
     }
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
-    if (akimbo && leftHand && kind == WeaponPointKind::Ejection) {
+    // Both akimbo cylinders swing out to the left, everything else is ejected outward.
+    if (akimbo && leftHand && kind == WeaponPointKind::Ejection && weaponClass != WeaponClass::Revolver) {
         inModel.x = -inModel.x;
     }
     if (mag) {

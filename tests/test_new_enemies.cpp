@@ -509,70 +509,76 @@ TEST_CASE("Grenadier: grenade in an arc at the player, not at close range, and d
     }
 }
 
-TEST_CASE("Grenadier: stepping behind a wall just beside the last seen spot still gets hit") {
+TEST_CASE("Grenadier: requires direct LOS behind walls and advances around cover instead of firing blindly") {
     const auto values = loadTestValues();
     const GrenadierValues& gr = values->grenadier;
-    // Player stands beside the end of a 3 m high wall, Grenadier spots him. Then player steps
-    // two paces to the side behind the wall (like in real play: just beside where he was seen).
-    auto game = newGame(openArea({wall({2.6f, 1.5f, 2.0f}, {4.0f, 3.0f, 0.4f})}), values);
-    game->setEnemiesStandStill(true);
-    game->setInvulnerable(true);
-    const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 26.0f}, PI);
-    int t = 0;
-    for (; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
-    REQUIRE(game->enemyInCombat(eIdx));
-    game->teleportPlayer({1.8f, 0.0f, 0.8f}, 0.0f); // 1.2 m behind the wall, 2 m beside the old spot
-    int explosions = 0, hits = 0, launches = 0;
-    for (t = 0; t < seconds(gr.noSightMaxTime + 6.0f); ++t) {
-        game->step({});
-        launches += countEvents(*game, EventKind::EnemyGrenadeLauncher);
-        explosions += countEvents(*game, EventKind::Explosion);
-        hits += playerHit(*game) ? 1 : 0;
+    CHECK(gr.health == doctest::Approx(220.0f));
+    CHECK(gr.damage == doctest::Approx(115.0f));
+
+    // 1. Standing still: once the player steps behind a 3 m wall (no direct LOS), Grenadier must NOT fire blindly.
+    {
+        auto game = newGame(openArea({wall({2.6f, 1.5f, 2.0f}, {4.0f, 3.0f, 0.4f})}), values);
+        game->setEnemiesStandStill(true);
+        game->setInvulnerable(true);
+        const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 26.0f}, PI);
+        int t = 0;
+        for (; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        game->teleportPlayer({1.8f, 0.0f, 0.8f}, 0.0f); // behind the 3 m wall
+        int launches = 0, explosions = 0;
+        for (t = 0; t < seconds(10.0f); ++t) {
+            game->step({});
+            launches += countEvents(*game, EventKind::EnemyGrenadeLauncher);
+            explosions += countEvents(*game, EventKind::Explosion);
+        }
+        CHECK_FALSE(visibleFromEnemy(*game, eIdx));
+        CHECK(launches == 0);
+        CHECK(explosions == 0);
     }
-    CHECK_FALSE(visibleFromEnemy(*game, eIdx)); // he did not see the player the whole time
-    CHECK(launches == explosions);
-    MESSAGE("Grenadier against player behind wall: " << explosions << " explosions, " << hits << " reached player");
-    CHECK(explosions >= 1);
-    // Grenade aims at the last seen spot (here in the open beside the wall);
-    // the explosion reaches around the corner. Cover only helps beyond the explosion radius.
-    CHECK(hits >= 1);
+
+    // 2. Free to move: Grenadier actively advances around the wall along NavMesh until he regains direct LOS, then fires.
+    {
+        auto game = newGame(openArea({wall({2.6f, 1.5f, 2.0f}, {4.0f, 3.0f, 0.4f})}), values);
+        game->setInvulnerable(true);
+        const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 16.0f}, PI);
+        int t = 0;
+        for (; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        game->teleportPlayer({1.8f, 0.0f, 0.8f}, 0.0f);
+        REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
+
+        bool firedWithLos = false;
+        bool firedWithoutLos = false;
+        for (t = 0; t < seconds(18.0f); ++t) {
+            game->step({});
+            if (countEvents(*game, EventKind::EnemyGrenadeLauncher) > 0) {
+                if (visibleFromEnemy(*game, eIdx)) {
+                    firedWithLos = true;
+                    break;
+                }
+                firedWithoutLos = true;
+            }
+        }
+        CHECK_FALSE(firedWithoutLos);
+        CHECK(firedWithLos);
+    }
 }
 
-TEST_CASE("Grenadier: if player stands behind a low wall, the grenade arcs high over it") {
+TEST_CASE("Grenadier: does not lob high-arc grenades over a low wall blocking direct fire") {
     const auto values = loadTestValues();
-    const GrenadierValues& gr = values->grenadier;
-    // 1.2 m high wall one meter in front of the player: Grenadier only sees the head. Flat arc would
-    // hit the front of the wall (protecting the player), so he must use the high arc.
+    // 1.2 m wall one meter in front of the player blocks the direct flat grenade trajectory:
+    // Grenadier must NOT fall back to a high mortar arc over the wall.
     auto game = newGame(openArea({wall({0.0f, 0.6f, 1.0f}, {8.0f, 1.2f, 0.3f})}), values);
     game->setEnemiesStandStill(true);
     game->setInvulnerable(true);
     const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
-    int launch = -1, explosion = -1, hits = 0;
-    float highest = 0.0f;
-    Vec3 pos;
-    for (int t = 0; t < seconds(14.0f) && explosion < 0; ++t) {
+    int launches = 0;
+    for (int t = 0; t < seconds(10.0f); ++t) {
         game->step({});
-        if (launch < 0 && countEvents(*game, EventKind::EnemyGrenadeLauncher) > 0) launch = t;
-        for (const Grenade& grenade : game->state().grenades) highest = std::max(highest, grenade.pos.y);
-        for (const Event& e : game->events()) {
-            if (e.kind != EventKind::Explosion) continue;
-            explosion = t;
-            pos = e.pos;
-        }
-        hits += playerHit(*game) ? 1 : 0;
+        launches += countEvents(*game, EventKind::EnemyGrenadeLauncher);
     }
     REQUIRE(game->enemyInCombat(eIdx));
-    REQUIRE(launch >= 0);
-    REQUIRE(explosion >= 0);
-    const float flight = static_cast<float>(explosion - launch) / 60.0f;
-    MESSAGE("Grenadier over low wall: flight " << flight << " s, apex " << highest << " m, impact at z = "
-                                               << pos.z << " (wall is at z = 1), " << hits
-                                               << "x damage on player");
-    CHECK(highest > 8.0f);          // the high arc
-    CHECK(flight > 2.5f);           // long in flight: time to run away
-    CHECK(pos.z < 0.85f);           // landed on player's side
-    CHECK(flatDist(pos, {}) <= gr.spread * 1.5f + 1.0f);
-    CHECK(hits >= 1);
+    CHECK(launches == 0);
 }
 
 TEST_CASE("Sniper: sees farther than a Soldier, aims first (aimWeight = glint), shoots, cycles bolt") {
@@ -881,7 +887,7 @@ TEST_CASE("New enemies: a bot round with all four types completes and replays id
         v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = v.waves.sniperFromWave = 1;
     });
     const int ticks = 60 * 140; // 20 s prep, then 120 s combat
-    const Recording rec = generateCombatRecording(values, 3, ticks, "wellen");
+    const Recording rec = generateCombatRecording(values, 3, ticks, "waves");
     struct Result {
         std::uint64_t checksum = 0;
         int kills = 0, lmg = 0, smg = 0, sniper = 0, grenades = 0, stabs = 0, warnings = 0, heavySteps = 0;

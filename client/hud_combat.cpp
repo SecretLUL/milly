@@ -16,12 +16,10 @@ namespace milly::hud_internal {
 
 namespace {
 
-// Damage number without unnecessary decimals: "28" or "22,4".
+// Whole-integer damage number (no decimals).
 std::string damageText(float damage) {
-    const int tenths = static_cast<int>(std::lround(damage * 10.0f));
-    std::string text = std::to_string(tenths / 10);
-    if (tenths % 10 != 0) text += "," + std::to_string(tenths % 10);
-    return text;
+    const int rounded = std::max(1, static_cast<int>(std::lround(damage)));
+    return std::to_string(rounded);
 }
 
 // --- Scope and Thermal: circular view with dark vignette and reticle (also in 1st-person spectator mode) ---

@@ -38,6 +38,11 @@ struct HudUnlockToast {
     int weapon = -1;    // WeaponClass as int when relevant
 };
 
+struct HudCashPopup {
+    int amount = 0;   // signed $ delta (+60, +350, -1500)
+    float age = 0.0f; // seconds since triggered
+};
+
 class World;
 
 // Extra data the HUD needs beyond the game state. Computed per tick from events (client/effects)
@@ -150,6 +155,11 @@ struct HudExtras {
     float streakClutchSince = 100.0f;     // seconds since last-second (< 0.65 s left) clutch save
     float streakNewRecordSince = 100.0f;  // seconds since personal all-time best streak was broken
     int streakNewRecordKills = 0;         // streak count holding the new record in this chain
+    // v4.0 Operation Fortress HUD data
+    std::vector<HudCashPopup> cashPopups;
+    float fortressOnlineSince = 100.0f;
+    float fortressSectorUnlockSince = 100.0f;
+    int fortressSectorUnlockId = -1;
 };
 
 // Enemy faction name in one place; announcements and menus use it from here.

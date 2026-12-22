@@ -70,6 +70,8 @@ struct CoopConnectResult {
     bool refreshRooms = false;
     // Hardcore toggle when creating an online co-op room
     bool hardcore = false;
+    // Operation Fortress mode flag when creating an online co-op room
+    bool fortress = false;
     // Mirror Random Weapon (Gunfight) toggle when creating a 1v1 PvP room
     bool mirrorRandom = false;
 };
@@ -107,6 +109,8 @@ struct CoopLobbyResult {
     bool quit = false;
     // Toggle Hardcore mode in lobby (Host / Slot 0)
     bool toggleHardcore = false;
+    // Toggle Operation Fortress mode in PvE lobby (Host / Slot 0)
+    bool toggleFortress = false;
     // Toggle Mirror Random Weapon (Gunfight) mode in 1v1 PvP lobby (Host / Slot 0)
     bool toggleMirrorRandom = false;
 };
@@ -122,12 +126,15 @@ struct SoundTestResult {
 // --- Main Menu and Pause --------------------------------------------------------------------
 enum class MenuAction {
     None,
-    Play,        // new round in Wave mode
-    Coop,        // Co-op connection window
-    Pvp,         // 1v1 PvP connection window
+    Play,             // new round in Classic Wave mode
+    Coop,             // Classic Co-op connection window
+    FortressPlay,     // new round in Operation Fortress (Solo)
+    FortressCoop,     // Operation Fortress Co-op connection window
+    FortressSandbox,  // Operation Fortress Sandbox (everything unlocked)
+    Pvp,              // 1v1 PvP connection window
     Workbench,
     Range,
-    Sandbox,     // Firing range with everything unlocked, nothing saved
+    Sandbox,          // Classic Wave Sandbox (everything unlocked, nothing saved)
     Progress,    // Progress menu (main menu, pause)
     Settings,
     Account,     // Login / Manage account / Switch to offline
@@ -150,6 +157,9 @@ struct MainMenuData {
     std::string accountName;
     // Hardcore toggle on the "Play" page (directly editable)
     bool* hardcore = nullptr;
+    // Last selection on the "Play" page (PLAY_MODE_* / PLAY_PARTY_*, directly editable)
+    int* playMode = nullptr;
+    int* playParty = nullptr;
     // Smooth fade-out/in on transition to workbench (no clicks during fade-out).
     bool locked = false;
     bool skipFadeIn = false;
@@ -157,6 +167,13 @@ struct MainMenuData {
     const Appearance* appearance = nullptr;
     const std::unordered_map<std::string, unsigned int>* profileTextures = nullptr;
 };
+
+// "Play" page (client/play_menu.cpp). Drawn inside the main menu window between `left` and `right` (pixels).
+struct PlayPageResult {
+    MenuAction action = MenuAction::None;
+    bool back = false;
+};
+PlayPageResult drawPlayPage(const MainMenuData& data, float left, float top, float right);
 
 // Player profile page: choose profile picture, banner, skin, and accessories.
 struct ProfileMenuData {
@@ -216,6 +233,11 @@ struct SandboxData {
     ChaosMutator overdriveMutator2 = ChaosMutator::None;
     MidWaveEvent overdriveMidEvent = MidWaveEvent::None;
     int overdriveUpgradeTiers = 0;
+    // v4.0 Operation Fortress sandbox status
+    bool fortressMode = false;
+    int fortressCash = 0;
+    int fortressSectorsUnlocked = 0;
+    int fortressDamagedPads = 0;
 };
 
 struct SandboxResult {
@@ -248,6 +270,10 @@ struct SandboxResult {
     bool triggerVexMode = false;
     bool triggerDictator = false;
     bool resetOverdrive = false;
+    // v4.0 Operation Fortress sandbox tools
+    bool fortressAddCash = false;
+    bool fortressUnlockAllSectors = false;
+    bool fortressRepairAllPads = false;
 };
 
 // Which sounds the menu triggers this frame (main program plays them).
@@ -263,6 +289,11 @@ enum class WorkbenchPage : int {
     Modify = 2,         // View 3: Weapon modify (tactical blueprint)
     Skins = 3,          // View 4: Skins & charms (visual catalog dock)
 };
+
+// Slots on the Loadout page that open the shared picker: equipment 0..2, perks 3..5, killstreaks 6..8.
+inline constexpr int GEAR_EQUIPMENT = 0;
+inline constexpr int GEAR_PERK = 3;
+inline constexpr int GEAR_KILLSTREAK = 6;
 
 // What the workbench needs for drawing. Loadout and BuildStore are modified directly.
 struct WorkbenchData {
@@ -369,6 +400,17 @@ struct ResultsData {
     int ownDuelWins = 0;
     int ownMysteryCrates = 0;
     int ownMaxCrownStacks = 0;
+    // v4.0 Operation Fortress round award stats (own + per-slot teammate)
+    int ownFortressStructures = 0;
+    int ownFortressKills = 0;
+    int ownHeavyCannonKills = 0;
+    std::array<int, MAX_COOP_PLAYERS> teamFortressStructures{};
+    std::array<int, MAX_COOP_PLAYERS> teamFortressKills{};
+    std::array<int, MAX_COOP_PLAYERS> teamHeavyCannonKills{};
+    bool fortressBaseDestroyed = false;
+    int fortressDestroyedSector = -1;
+    bool fortressVictory = false;
+    bool fortressEndless = false;
     // 1v1 PvP match results
     bool isPvp1v1 = false;
     int pvpOwnScore = 0;
@@ -421,7 +463,7 @@ public:
     bool isPromptOpen() const { return prompt_ != 0; }
     void closePrompt() { prompt_ = 0; }
     void resetMainMenu() { mainPage_ = 0; }
-    void showMainMenuPage(int page) { mainPage_ = page; }
+    void showMainMenuPage(int page) { mainPage_ = page >= 1 ? 1 : 0; }
     int mainMenuPage() const { return mainPage_; }
     void openQuitPrompt() { prompt_ = 1; }
     MenuSounds consumeSounds();
@@ -441,7 +483,8 @@ public:
 
     CoopConnectResult drawCoopConnect(Settings& settings, bool connecting, const std::string& status,
                                       const std::string& error, bool backToMainMenu,
-                                      const CoopOnlineData* online = nullptr, bool pvpMode = false);
+                                      const CoopOnlineData* online = nullptr, bool pvpMode = false,
+                                      bool fortressMode = false);
     CoopLobbyResult drawCoopLobby(const CoopLobbyData& data);
     ServerStatus coopServerStatus() const { return coopServer_.shown; }
     SoundTestResult drawSoundTest(Audio& audio, Settings& settings, float currentReverb,
@@ -461,7 +504,7 @@ public:
     void setWorkbenchPopoverOpen(bool open) { workbenchPopoverOpen_ = open; }
     void setWorkbenchAllStats(bool open) { workbenchAllStatsOpen_ = open; }
     void setWorkbenchCharms(bool on) { workbenchCharmMode_ = on; }
-    void setWorkbenchKillstreakSelect(int slot) { openKillstreakSlot_ = slot; }
+    void setWorkbenchGearSelect(int gearSlot) { openGearSlot_ = gearSlot; }
     bool workbenchCharmMode() const { return workbenchCharmMode_; }
     void setWorkbenchTab(int tab) { setWorkbenchPage(tab == 1 ? WorkbenchPage::Loadout : WorkbenchPage::Modify); }
     ProgressMenuResult drawProgress(const ProgressMenuData& data);
@@ -492,7 +535,7 @@ private:
     float scale_ = 1.0f;
     float uiAlpha_ = 1.0f;
     bool uiInteractive_ = true;
-    int mainPage_ = 0; // Main menu: 0 = main list, 1 = "Play" (Solo, Co-op, Range, Sandbox)
+    int mainPage_ = 0; // Main menu: 0 = main list, 1 = "Play"
     int prompt_ = 0;   // open prompt: 0 none, 1 quit game, 2 to main menu, 3 end round
     unsigned int prevHover_ = 0;
     MenuSounds sounds_;
@@ -515,8 +558,7 @@ private:
     int switcherCategory_ = -1;
     int switcherSelectedWeapon_ = -1;
     int activeLoadoutTab_ = 0;
-    int openPerkSlot_ = -1;
-    int openKillstreakSlot_ = -1;
+    int openGearSlot_ = -1; // Loadout: slot with open picker (GEAR_* + index)
     bool workbenchPopoverOpen_ = false;
     bool workbenchAllStatsOpen_ = false;
     int skinCategoryFilter_ = -1;

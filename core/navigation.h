@@ -27,16 +27,30 @@ struct NavParams {
 
 class Navigation {
 public:
+    // Detour polygon flags for unlockable outer sectors (Operation Fortress, v4.0).
+    static constexpr unsigned short FLAG_SECTOR_0 = 1u << 3;
+    static constexpr unsigned short FLAG_SECTOR_1 = 1u << 4;
+    static constexpr unsigned short FLAG_SECTOR_2 = 1u << 5;
+    static constexpr unsigned short FLAG_SECTOR_3 = 1u << 6;
+
     Navigation();
     ~Navigation();
 
     Navigation(const Navigation&) = delete;
     Navigation& operator=(const Navigation&) = delete;
 
-    // Builds the navmesh from map geometry (boxes + floor + optional climb links).
+    // Builds the navmesh from map geometry (boxes + floor + optional climb links, buildings, and unlockable sectors).
     bool build(const std::vector<Block>& blocks, const NavParams& params = {}, std::string* error = nullptr,
-               const std::vector<ClimbLink>& stairways = {}, const std::vector<Building>& buildings = {});
+               const std::vector<ClimbLink>& stairways = {}, const std::vector<Building>& buildings = {},
+               const std::vector<SectorDef>& sectors = {});
+    // Convenience overload building directly from a Map (passes blocks, climbLinks, buildings, and sectors).
+    bool build(const Map& map, const NavParams& params = {}, std::string* error = nullptr);
     bool ready() const;
+
+    // Updates which outer sectors (bit 0..3) are traversable in < 0.1 ms without rebuilding the navmesh.
+    // Initially 0 (all sectors tagged via Map::sectors are locked until unlocked).
+    void setUnlockedSectors(std::uint8_t unlockedMask);
+    std::uint8_t unlockedSectors() const;
 
     // Removes unreachable navmesh islands (keeps only polygons reachable from seed).
     // Returns the number of remaining walkable polygons.

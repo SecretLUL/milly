@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "perk_quickswap". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<!-- Rapid opposing swap arrows with central speed diamond -->
+<path fill="#ffffff" d="M4.0 7.2 H15.2 V4.2 L21.4 8.6 L15.2 13.0 V10.0 H4.0 Z"/>
+<path fill="#ffffff" d="M20.0 16.8 H8.8 V19.8 L2.6 15.4 L8.8 11.0 V14.0 H20.0 Z"/>
+</svg>

@@ -560,7 +560,12 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
     } else if (k == WeaponClass::Sniper || k == WeaponClass::Kar98k || k == WeaponClass::BarrettM82) {
         right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // heavy sniper casing
     }
-    const float sideSign = leftHand ? -1.0f : 1.0f;
+    if (k == WeaponClass::Revolver) {
+        // Pushed out of the open cylinder all at once: the cases just tumble down toward the shooter.
+        right = randRange(-0.45f, 0.15f), up = randRange(-0.35f, 0.25f), forward = randRange(-0.55f, -0.20f);
+        ep.pos = ep.pos + ep.right * randRange(-0.014f, 0.014f) + ep.up * randRange(-0.014f, 0.014f);
+    }
+    const float sideSign = leftHand && k != WeaponClass::Revolver ? -1.0f : 1.0f;
     const Vec3 v0 = ep.right * (right * sideSign) + ep.up * up + ep.forward * forward + world.state().game.player.vel;
     const Vec3 p0 = ep.pos;
     h.yaw = std::atan2(ep.forward.x, ep.forward.z) + randRange(-0.3f, 0.3f);

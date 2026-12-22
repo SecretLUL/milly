@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "perk_vampire". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<!-- Blood drop with inner medical heal cross -->
+<path fill="#ffffff" fill-rule="evenodd" d="M12.0 2.0 C12.0 2.0 5.0 10.0 5.0 15.0 C5.0 18.9 8.1 22.0 12.0 22.0 C15.9 22.0 19.0 18.9 19.0 15.0 C19.0 10.0 12.0 2.0 12.0 2.0 Z M10.8 11.4 H13.2 V13.8 H15.6 V16.2 H13.2 V18.6 H10.8 V16.2 H8.4 V13.8 H10.8 Z"/>
+</svg>

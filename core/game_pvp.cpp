@@ -100,9 +100,21 @@ bool Game::isPvpAllowedTactical(TacticalKind k) {
 }
 
 bool Game::isPvpAllowedPerk(const PerkValues& p, const PvpValues& pv) {
+    // Explicitly reject PvE-only Operation Fortress perks in 1v1 PvP (no-heal, economy, K9, structures, killstreaks).
+    if (p.id == "vampire" || p.id == "war_profiteer" || p.id == "pack_master" || p.id == "field_engineer" ||
+        p.id == "hardline" || p.killHeal != 0.0f || p.headshotKillHeal != 0.0f || p.cashBonus != 0.0f ||
+        p.k9Hp != 0.0f || p.k9Damage != 0.0f || p.k9Speed != 0.0f || p.repairCost != 0.0f ||
+        p.structureHp != 0.0f || p.killstreakDiscount != 0 || p.shopStreakDiscount != 0.0f) {
+        return false;
+    }
     if (p.reloadTime != 0.0f || p.sprintToFire != 0.0f) return true;
     if (p.thirdWeaponSlot) return true;
     if (p.reserveMags != 0 || p.reserveShotgunShells != 0) return true;
+    // Allowed v4.0 combat/mobility perks in 1v1 PvP: marathon, stalker, quickswap, demolition_expert, flak_jacket.
+    if (p.sprintSpeed != 0.0f || p.slideSpeed != 0.0f || p.adsMoveSpeed != 0.0f || p.swapTime != 0.0f ||
+        p.throwTime != 0.0f || p.explosiveDamage != 0.0f || p.explosiveResist != 0.0f) {
+        return true;
+    }
     if (pv.armorEnabled && (p.plateInsert != 0.0f || p.vestPlates != 0)) return true;
     if (pv.autoHeal && p.regenDelay != 0.0f) return true;
     return false;
@@ -123,6 +135,13 @@ Loadout Game::sanitizePvpLoadout(const Loadout& loadout, const Values& values) {
     if (isPvpBannedWeapon(out.special)) out.special = WeaponClass::Crossbow;
     for (Build& b : out.builds) stripPvpBannedAttachments(b, values);
     if (!isPvpAllowedLethal(out.lethal)) out.lethal = LethalKind::Frag;
+    for (std::string& perkId : out.perks) {
+        if (perkId.empty()) continue;
+        const PerkValues* pv = findPerk(values, perkId);
+        if (!pv || !isPvpAllowedPerk(*pv, values.pvp)) {
+            perkId.clear();
+        }
+    }
     return out;
 }
 

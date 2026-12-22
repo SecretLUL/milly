@@ -11,6 +11,7 @@
 #include "client/renderer.h"
 #include "client/scene_extras.h"
 #include "client/settings.h"
+#include "client/shop_overlay.h"
 #include "client/style.h"
 #include "client/text.h"
 #include "core/build.h"
@@ -77,7 +78,7 @@ void buildFrameScene(AppState& a, FrameContext& f) {
         if (f.lobbyPhase) view = MenuView::Lobby;
         else if (a.ui.workbenchAfterGlide >= 0) view = MenuView::Workbench;
         else if (a.ui.profileOpen) view = MenuView::Profile;
-        else if (a.menu->mainMenuPage() == 1 || f.coopOverlay) view = MenuView::Gate;
+        else if (a.menu->mainMenuPage() >= 1 || f.coopOverlay) view = MenuView::Gate;
         // Tactical table (Main Menu <-> Loadout): snappy ~0.35 s; direct exit from Modify/Skins/Switcher: ~0.42 s.
         const bool workbenchGlide = (view == MenuView::Workbench) ||
                                     (a.ui.menuCamera.target() == MenuView::Workbench && view != MenuView::Workbench);
@@ -183,13 +184,14 @@ void appendFrameExtras(AppState& a, const FrameContext& f, const HudExtras& hudE
                 : 0.0f;
         const PlayerState& ownPs = state.game.player;
         const bool ownNoOptic = ownPs.knifeEquipped || ownPs.mortarAiming || ownPs.ksAirstrike.napalmAiming ||
-                                ownPs.ksJuggernaut.suitActive ||
+                                ownPs.ksAirstrike.a10Aiming || ownPs.ksJuggernaut.suitActive ||
                                 ownPs.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
         const bool spectatorNoOptic =
             (a.online.spectatorFirstPerson && f.spectatorTargetPtr) &&
             ((state.game.spectator.active && state.game.spectator.slot == f.spectatorTargetPtr->slot)
                  ? (state.game.spectator.player.knifeEquipped || state.game.spectator.player.mortarAiming ||
                     state.game.spectator.player.ksAirstrike.napalmAiming ||
+                    state.game.spectator.player.ksAirstrike.a10Aiming ||
                     state.game.spectator.player.ksJuggernaut.suitActive ||
                     state.game.spectator.player.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun)
                  : (f.spectatorTargetPtr->knifeEquipped || (f.spectatorTargetPtr->ksJuggernautBits & 1u) != 0u));
@@ -370,6 +372,70 @@ void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtr
         hud.drawToast(a.ui.toastText, "camera", static_cast<float>(f.runtime - a.ui.toastStart), renderer.width(),
                       renderer.height(), accentRgb(a.settings.accent));
         if (f.runtime - a.ui.toastStart > 3.0) a.ui.toastText.clear();
+    }
+}
+
+// Draw the v4.0 Operation Fortress Pause-Only Tactical Shop & Warzone Loadout Drop Preset Picker
+// inside the active Dear ImGui menu frame (drawMenuLayer).
+void drawFortressShopOverlay(AppState& a, FrameContext& f) {
+    if (!a.isGame || !a.values || !a.world) return;
+    const bool victoryChoice = a.frameState.game.fortress.victoryChoiceActive;
+    if (!a.ui.shopOpen && !a.ui.loadoutDropPickerOpen && !victoryChoice) return;
+    if (a.ui.inMainMenu || a.wb.open || a.ui.pauseOpen || a.ui.settingsOpen || a.ui.soundTestOpen ||
+        a.ui.progressOpen || a.ui.resultsOpen || f.coopOverlay) {
+        return;
+    }
+
+    ShopOverlayData sd;
+    sd.state = &a.frameState.game;
+    sd.values = a.values.get();
+    sd.map = a.world->game() ? &a.world->game()->map() : nullptr;
+    sd.buildStore = &a.buildStore;
+    sd.activeLoadout = a.world->game() ? &a.world->game()->loadout() : &a.playerLoadout;
+    sd.lock = f.activeLock;
+    sd.sandbox = a.sandbox;
+    sd.coopActive = f.realCoopInGame;
+    sd.coopPlayerCount = f.realCoopInGame ? (1 + static_cast<int>(a.frameState.game.teammates.size())) : 1;
+    sd.ownSlot = f.coopInGame ? a.coop->ownSlot() : 0;
+    sd.shopOpen = a.ui.shopOpen;
+    sd.presetPickerOpen = a.ui.loadoutDropPickerOpen;
+
+    const ShopOverlayResult res = drawFortressShopUi(sd, a.ui.shopState);
+    for (const QueuedFortressCmd& qc : res.cmds) {
+        a.fortressCmdQueue.push_back(qc);
+    }
+    if (res.pickedLoadoutPreset && res.presetIndex >= 0 && res.presetIndex < LOADOUT_PRESET_SLOTS) {
+        a.playerLoadout = res.presetLoadout;
+        if (f.coopInGame) {
+            a.coop->sendLoadout(res.presetLoadout);
+        } else if (a.world->game()) {
+            std::array<Loadout, LOADOUT_PRESET_SLOTS> presets{};
+            for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+                const Loadout& raw = a.buildStore.occupied[static_cast<std::size_t>(i)]
+                                         ? a.buildStore.slots[static_cast<std::size_t>(i)]
+                                         : a.buildStore.current;
+                presets[static_cast<std::size_t>(i)] = effectiveLoadout(raw, *a.values, f.activeLock);
+            }
+            a.world->game()->setLoadoutDropPresets(presets);
+            a.fortressCmdQueue.push_back(
+                {FortressCmd::UseLoadoutDropPreset, static_cast<std::uint8_t>(res.presetIndex), 0});
+        }
+        a.ui.loadoutDropPickerOpen = false;
+        a.ui.loadoutDropPickerDismissed = true;
+    }
+    if (res.openPresetPicker) {
+        a.ui.shopOpen = false;
+        a.ui.shopState.quickPadId = -1;
+        a.ui.loadoutDropPickerOpen = true;
+        a.ui.loadoutDropPickerDismissed = false;
+    }
+    if (res.closeShop || res.closeQuickPad) {
+        a.ui.shopOpen = false;
+        a.ui.shopState.quickPadId = -1;
+    }
+    if (res.closePresetPicker) {
+        a.ui.loadoutDropPickerOpen = false;
+        a.ui.loadoutDropPickerDismissed = true;
     }
 }
 

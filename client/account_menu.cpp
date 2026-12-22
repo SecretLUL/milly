@@ -105,7 +105,7 @@ AccountMenuResult Menu::drawAccount(const AccountMenuData& data) {
         auto drawTab = [&](int idx, const char* title, float x0, float width) {
             ImGui::SetCursorScreenPos(ImVec2(x0, rStart.y));
             const bool active = accountTab_ == idx;
-            const bool clicked = ImGui::InvisibleButton(idx == 0 ? "##tab_login" : "##tab_reg", ImVec2(width, tabH));
+            const bool clicked = menuHotspot(idx == 0 ? "##tab_login" : "##tab_reg", ImVec2(width, tabH));
             const bool hovered = ImGui::IsItemHovered();
             const float t = styleSmooth(ImGui::GetItemID(), (active || hovered) ? 1.0f : 0.0f);
             d->AddRectFilled(ImVec2(x0, rStart.y), ImVec2(x0 + width, rStart.y + tabH),

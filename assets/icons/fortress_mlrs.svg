@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "fortress_mlrs". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" fill-rule="evenodd" d="M2.6 10.6 L13.4 4.4 L17.0 10.6 L6.2 16.8 Z M5.2 10.8 L7.0 9.8 L7.9 11.4 L6.1 12.4 Z M8.2 9.1 L10.0 8.1 L10.9 9.7 L9.1 10.7 Z M11.2 7.4 L13.0 6.4 L13.9 8.0 L12.1 9.0 Z M6.7 13.4 L8.5 12.4 L9.4 14.0 L7.6 15.0 Z M9.7 11.7 L11.5 10.7 L12.4 12.3 L10.6 13.3 Z M12.7 10.0 L14.5 9.0 L15.4 10.6 L13.6 11.6 Z"/>
+<polygon fill="#ffffff" points="16.2,5.6 21.4,2.6 19.6,6.0 17.6,7.1"/>
+<polygon fill="#ffffff" points="17.8,8.6 22.0,6.2 20.6,9.2 18.8,10.2"/>
+<rect fill="#ffffff" x="8.6" y="14.8" width="3.0" height="2.6"/>
+<path fill="#ffffff" d="M5.6 17.6 H14.4 L16.0 21.4 H4.0 Z"/>
+</svg>

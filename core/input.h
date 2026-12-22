@@ -73,11 +73,17 @@ struct Input {
     std::uint32_t buttons = 0;
     float yaw = 0.0f;   // horizontal look angle (radians)
     float pitch = 0.0f; // vertical look angle (radians)
-    // Tactical map strike order (Napalm tablet, Protocol v20+): 0 extra wire bytes when false.
+    // Tactical map strike order (Napalm / A-10 tablet, Protocol v20+): 0 extra wire bytes when false.
     bool hasNapalmOrder = false;
     float napalmX = 0.0f;   // world X target coordinate (meters)
     float napalmZ = 0.0f;   // world Z target coordinate (meters)
     float napalmDir = 0.0f; // carpet flight yaw (radians)
+    // Operation Fortress command (Shop, ReadyBreak, LoadoutDrop, Pads, Sectors, Protocol v27+):
+    // 0 extra wire bytes when false.
+    bool hasFortressCmd = false;
+    std::uint8_t fortressCmd = 0;  // FortressCmd as uint8
+    std::uint8_t fortressArg0 = 0; // slot / padId / sectorId / ksKind / presetIdx / supportKind
+    std::uint8_t fortressArg1 = 0; // structureKind / tier3Branch / priority / extra
 
     bool operator==(const Input&) const = default;
 };

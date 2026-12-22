@@ -65,6 +65,8 @@ bool ejectionPoint(const World& world, const GameState& s, const Settings& setti
 
 // On reload, the old magazine drops out once reload progress reaches this threshold (0..1).
 inline constexpr float MAG_DROP_LONG_GUN = 0.36f, MAG_DROP_PISTOL = 0.20f;
+// Same for the revolver: the ejector rod throws the empty cases out here (first round of a reload).
+inline constexpr float REVOLVER_EJECT = 0.24f;
 bool magazinePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
                    EjectionPoint* out, bool leftHand = false);
 

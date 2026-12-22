@@ -4,6 +4,8 @@
 
 #include "client/hud.h"
 #include "client/menu_helpers.h"
+#include "client/menu_kit.h"
+#include "client/menu_nav.h"
 #include "client/profile_card.h"
 #include "client/style.h"
 #include "client/text.h"
@@ -31,21 +33,6 @@ std::string withThousandsDots(long long value) {
     return value < 0 ? "-" + text : text;
 }
 
-constexpr ImGuiWindowFlags FULLSCREEN_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                                              ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
-
-// A window covering the entire screen, without border or padding. Returns the screen size.
-ImVec2 beginFullscreen(const char* name) {
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(vp->Size);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin(name, nullptr, FULLSCREEN_FLAGS);
-    ImGui::PopStyleVar(2);
-    return vp->Size;
-}
 
 // Narrow bar with fill (XP, challenges).
 void bar(ImDrawList* d, ImVec2 a, float width, float height, float ratio, const ImVec4& color) {
@@ -101,7 +88,7 @@ int Menu::drawPrompt(const char* title, const char* text, const char* yes, const
     ImGui::SameLine();
     if (styleButton(no, ImVec2(width, std::round(44.0f * m)))) answer = -1;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) answer = -1;
-    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) answer = 1;
+    if (menuEnterPressed()) answer = 1;
 
     const ImVec2 a = ImGui::GetWindowPos();
     const ImVec2 b(a.x + windowWidth, ImGui::GetItemRectMax().y + std::round(22.0f * m));
@@ -125,13 +112,10 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
     const Style& s = style();
     const float m = s.scale;
 
-    const ImVec2 screen = beginFullscreen("##main_menu");
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (ImGui::IsWindowAppearing()) {
-        ImGui::GetStateStorage()->SetFloat(ImGui::GetID("fadeIn"), data.skipFadeIn ? 1.0f : 0.0f);
-    }
-    const float fadeIn = data.skipFadeIn ? 1.0f : styleSmooth(ImGui::GetID("fadeIn"), 1.0f, 3.5f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, fadeIn);
+    const MenuScreen menuScreen = beginMenuScreen("##main_menu", 3.5f, data.skipFadeIn);
+    const ImVec2 screen = menuScreen.size;
+    ImDrawList* d = menuScreen.draw;
+    const float fadeIn = menuScreen.fade;
 
     // Dim the background on the left (where the menu sits) and slightly at the top and bottom.
     const ImU32 dark = IM_COL32(4, 6, 9, static_cast<int>(215.0f * fadeIn));
@@ -243,7 +227,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
 
         const float tx = ba.x + 14.0f * m + iconH + 10.0f * m;
         const float textRight = buttonLeftX - 14.0f * m;
-        const float fontSize = s.fontSize * 0.94f;
+        const float fontSize = menuTextSize(TextRole::Body);
         const float textY = upd.downloading && loadRatio >= 0.0f ? (ba.y + 7.0f * m) : (ba.y + 0.5f * (bannerH - fontSize));
         d->PushClipRect(ImVec2(tx, ba.y), ImVec2(std::max(tx, textRight), bb.y), true);
         d->AddText(s.bold, fontSize, ImVec2(tx, textY), IM_COL32(255, 236, 198, 255), bannerText.c_str());
@@ -255,11 +239,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
     }
 
     // --- Title ---------------------------------------------------------------
-    const float titleSize = std::round(118.0f * m);
-    const float titleY = std::round(0.115f * screen.y);
-    d->AddText(s.bold, titleSize, ImVec2(left - 0.04f * titleSize, titleY), styleColor(s.text), "MILLY");
-    const float lineY = titleY + titleSize * 1.02f;
-    d->AddRectFilled(ImVec2(left, lineY), ImVec2(left + 150.0f * m, lineY + std::round(5.0f * m)), styleColor(s.accent));
+    const float lineY = menuTitle(d, ImVec2(left, std::round(0.115f * screen.y)), std::round(118.0f * m), "MILLY");
     // Enemy faction name lives in one place (client/hud.h, decision 16).
     const std::string subtitle = Tf("main_menu.subtitle", "Hold the site against the {0}.", {Tw(ENEMY_FACTION)});
     d->AddText(s.regular, std::round(22.0f * m), ImVec2(left, lineY + 16.0f * m), styleColor(s.muted), subtitle.c_str());
@@ -271,107 +251,53 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         MenuAction action;
         bool highlighted;
     };
-    // Main list and the "Play" page (Ammar, 24.11.2026: Solo, Co-op, Shooting Range, and Sandbox in one place).
-    // None = spacer; Resume = open "Play" or return to the main list.
+    // None = spacer; Resume = open the "Play" page (client/play_menu.cpp).
     const Entry mainList[] = {
-        {T("main_menu.play", "PLAY"), T("main_menu.play_hint", "Solo, Co-op, PvP 1v1, Shooting Range or Sandbox"), MenuAction::Resume, true},
+        {T("main_menu.play", "PLAY"), T("main_menu.play_hint", "Solo, Co-op, Operation Fortress, PvP 1v1, Shooting Range or Sandbox"), MenuAction::Resume, true},
         {T("main_menu.workbench", "WORKBENCH"), T("main_menu.workbench_hint", "Modify weapons and choose your Loadout"), MenuAction::Workbench, false},
         {T("main_menu.progress", "PROGRESSION"), T("main_menu.progress_hint", "Level, Camo, Challenges and Stats"), MenuAction::Progress, false},
         {T("main_menu.settings", "SETTINGS"), T("main_menu.settings_hint", "Controls, Display and Audio"), MenuAction::Settings, false},
         {nullptr, nullptr, MenuAction::None, false},
         {T("main_menu.quit", "QUIT"), T("common.back_to_windows", "Back to Windows"), MenuAction::Quit, false},
     };
-    const Entry playList[] = {
-        {data.online ? T("main_menu.solo", "SOLO") : T("main_menu.solo_offline", "SOLO (OFFLINE)"),
-         data.online ? T("main_menu.solo_online_hint", "Wave Mode on the server (with pause, cheat-proof)")
-                     : T("main_menu.solo_offline_hint", "Local offline Wave Mode (your own local save)"),
-         MenuAction::Play, true},
-        {T("main_menu.join_coop", "JOIN CO-OP"), T("main_menu.join_coop_hint", "Up to ten players against the waves"), MenuAction::Coop, false},
-        {T("pvp.menu_entry", "PVP · 1V1 DUEL"), T("pvp.menu_hint", "1v1 duel in Killhouse (Official & Self-Hosted)"), MenuAction::Pvp, false},
-        {T("main_menu.shooting_range", "SHOOTING RANGE"), T("main_menu.try_out_weapons_and_parts", "Try out weapons and parts at your own pace"), MenuAction::Range, false},
-        {T("main_menu.sandbox", "SANDBOX"), T("main_menu.wave_match_with_everything_unlocked", "Wave Match with everything unlocked, Workbench anytime & experiment menu"), MenuAction::Sandbox, false},
-        {nullptr, nullptr, MenuAction::None, false},
-        {T("common.back", "BACK"), T("common.to_main_menu_esc", "To Main Menu (Esc)"), MenuAction::Resume, false},
-    };
     const bool onPlayPage = mainPage_ == 1;
     const float listY = std::round(lineY + 78.0f * m);
-    float entriesY = listY;
+    int nextMainPage = -1;
     if (onPlayPage) {
-        d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(left + 18.0f * m, listY - 4.0f * m), styleColor(s.accent),
-                   T("main_menu.play", "PLAY"));
-        entriesY = listY + 26.0f * m;
-        // Hardcore mode toggle (v9): directly visible and toggleable on the "Play" page.
-        if (data.hardcore != nullptr) {
-            const bool hcOn = *data.hardcore;
-            const float hcW = std::round(520.0f * m);
-            const float hcH = std::round(56.0f * m);
-            const ImVec2 ha(left, entriesY);
-            const ImVec2 hb(ha.x + hcW, ha.y + hcH);
-            ImGui::BeginDisabled(locked);
-            ImGui::SetCursorScreenPos(ha);
-            const bool clicked = ImGui::InvisibleButton("##hardcore_toggle", ImVec2(hcW, hcH));
-            const bool hovered = ImGui::IsItemHovered();
-            ImGui::EndDisabled();
-            if (clicked && !data.locked) *data.hardcore = !hcOn;
-            const float t = styleSmooth(ImGui::GetItemID(), hcOn ? 1.0f : (hovered ? 0.45f : 0.0f));
-            const ImVec4 bg = hcOn ? ImVec4(0.32f, 0.08f, 0.07f, 0.90f)
-                                   : ImVec4(s.surface.x, s.surface.y, s.surface.z, 0.68f + 0.18f * t);
-            d->AddRectFilled(ha, hb, styleColor(bg));
-            d->AddRect(ha, hb, hcOn ? IM_COL32(235, 76, 62, 210) : styleColor(s.line, 0.55f + 0.30f * t));
-            d->AddRectFilled(ha, ImVec2(ha.x + std::round(4.0f * m), hb.y),
-                             hcOn ? IM_COL32(235, 76, 62, 255) : styleColor(s.line, 0.6f + 0.4f * t));
-            const float iconH = std::round(24.0f * m);
-            menuIconAt(d, "hardcore", ha.x + 14.0f * m, ha.y + 0.5f * (hcH - iconH), iconH,
-                       hcOn ? IM_COL32(255, 110, 92, 255) : styleColor(s.muted));
-            const float tx = ha.x + 14.0f * m + iconH + 12.0f * m;
-            const std::string hcTitle = hcOn ? std::string(T("hardcore.hardcore_on", "HARDCORE: ON"))
-                                             : std::string(T("hardcore.off", "HARDCORE: OFF"));
-            d->AddText(s.bold, s.fontSize * 0.98f, ImVec2(tx, ha.y + 8.0f * m),
-                       hcOn ? IM_COL32(255, 224, 216, 255) : styleColor(s.text), hcTitle.c_str());
-            const char* xpBonus = T("hardcore.k_200_xp", "+200 % XP");
-            const ImVec2 xpM = s.bold->CalcTextSizeA(s.fontSize * 0.84f, 10000.0f, 0.0f, xpBonus);
-            const ImVec2 pa(hb.x - xpM.x - 22.0f * m, ha.y + 8.0f * m);
-            const ImVec2 pb(hb.x - 10.0f * m, pa.y + s.fontSize * 0.84f + 6.0f * m);
-            d->AddRectFilled(pa, pb, hcOn ? IM_COL32(215, 58, 46, 220) : styleColor(s.bg, 0.7f), 3.0f * m);
-            d->AddText(s.bold, s.fontSize * 0.84f, ImVec2(pa.x + 6.0f * m, pa.y + 3.0f * m),
-                       hcOn ? IM_COL32(255, 245, 235, 255) : styleColor(s.muted), xpBonus);
-            d->PushClipRect(ImVec2(tx, ha.y + 28.0f * m), ImVec2(hb.x - 10.0f * m, hb.y), true);
-            d->AddText(s.regular, s.fontSize * 0.78f, ImVec2(tx, ha.y + 31.0f * m),
-                       hcOn ? IM_COL32(245, 190, 180, 235) : styleColor(s.muted),
-                       T("hardcore.half_hp_armor_no_regen", "Half HP & Armor · No Regen · Friendly Fire · Minimal HUD · +200 % XP"));
-            d->PopClipRect();
-            if (hovered) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
-            entriesY += hcH + std::round(12.0f * m);
+        d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(left, listY - 4.0f * m), styleColor(s.accent), T("main_menu.play", "PLAY"));
+        // Keep clear of the profile and challenge column on the right.
+        const float columnW = data.progress && data.values ? std::round(430.0f * m) + std::round(24.0f * m) : 0.0f;
+        ImGui::BeginDisabled(locked);
+        const PlayPageResult play = drawPlayPage(data, left, listY + std::round(26.0f * m), screen.x - left - columnW);
+        ImGui::EndDisabled();
+        if (play.back) nextMainPage = 0;
+        action = play.action;
+    } else {
+        ImGui::SetCursorScreenPos(ImVec2(left, listY));
+        ImGui::PushID("main");
+        ImGui::BeginGroup();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
+        ImGui::BeginDisabled(locked);
+        for (const Entry& e : mainList) {
+            if (!e.text) {
+                ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
+                continue;
+            }
+            if (!styleMenuRow(e.text, e.hint, std::round(520.0f * m), e.highlighted)) continue;
+            if (e.action == MenuAction::Resume) nextMainPage = 1;
+            else action = e.action;
         }
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar();
+        ImGui::EndGroup();
+        ImGui::PopID();
     }
-    ImGui::SetCursorScreenPos(ImVec2(left, entriesY));
-    ImGui::PushID(onPlayPage ? "play" : "main");
-    ImGui::BeginGroup();
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
-    ImGui::BeginDisabled(locked);
-    bool switchPage = false;
-    const Entry* entries = onPlayPage ? playList : mainList;
-    const std::size_t entryCount = onPlayPage ? std::size(playList) : std::size(mainList);
-    for (std::size_t idx = 0; idx < entryCount; ++idx) {
-        const Entry& e = entries[idx];
-        if (!e.text) {
-            ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
-            continue;
-        }
-        if (!styleMenuRow(e.text, e.hint, std::round(520.0f * m), e.highlighted)) continue;
-        if (e.action == MenuAction::Resume) switchPage = true;
-        else action = e.action;
-    }
-    ImGui::EndDisabled();
-    ImGui::PopStyleVar();
-    ImGui::EndGroup();
-    ImGui::PopID();
     bool escConsumed = false;
     if (onPlayPage && !locked && !data.locked && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        switchPage = true;
+        nextMainPage = 0;
         escConsumed = true;
     }
-    if (switchPage && !data.locked) mainPage_ = onPlayPage ? 0 : 1;
+    if (nextMainPage >= 0 && !data.locked) mainPage_ = nextMainPage;
 
     // --- Top right: Account status, player level, and today's challenges ------------------
     if (data.progress && data.values) {
@@ -401,7 +327,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         const bool buttonHovered = !data.online && ImGui::IsItemHovered();
         ImGui::SetCursorScreenPos(ka);
         ImGui::SetNextItemAllowOverlap();
-        const bool cardClicked = ImGui::InvisibleButton("##profile_card", ImVec2(width, accountH)) && !buttonHovered;
+        const bool cardClicked = menuHotspot("##profile_card", ImVec2(width, accountH)) && !buttonHovered;
         const bool cardHovered = ImGui::IsItemHovered() && !buttonHovered;
         const float cardT = styleSmooth(ImGui::GetItemID(), cardHovered ? 1.0f : 0.0f);
         ProfileCard card;
@@ -429,13 +355,13 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         float x = a.x + padding + 4.0f * m, y = a.y + padding;
         const float innerW = width - 2.0f * padding - 4.0f * m;
 
-        d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(x, y), styleColor(s.muted), T("main_menu.player_level", "PLAYER LEVEL"));
+        d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(x, y), styleColor(s.muted), T("main_menu.player_level", "PLAYER LEVEL"));
         const std::string levelText = std::to_string(level.level);
         d->AddText(s.bold, std::round(54.0f * m), ImVec2(x, y + 16.0f * m), styleColor(s.accent), levelText.c_str());
         const std::string xpText = level.maxed ? std::string(T("common.max_level", "max level"))
                                                : withThousandsDots(level.xpInLevel) + " / " + withThousandsDots(level.xpForLevel) + " XP";
-        const ImVec2 xpSize = s.regular->CalcTextSizeA(s.fontSize * 0.9f, 10000.0f, 0.0f, xpText.c_str());
-        d->AddText(s.regular, s.fontSize * 0.9f, ImVec2(x + innerW - xpSize.x, y + 46.0f * m), styleColor(s.text), xpText.c_str());
+        const ImVec2 xpSize = s.regular->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, xpText.c_str());
+        d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(x + innerW - xpSize.x, y + 46.0f * m), styleColor(s.text), xpText.c_str());
         const float ratio = level.maxed || level.xpForLevel <= 0
                                 ? 1.0f
                                 : static_cast<float>(level.xpInLevel) / static_cast<float>(level.xpForLevel);
@@ -445,7 +371,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         if (f.stats.bestWave > 0) {
             const std::string best = Tf("main_menu.best_wave_kills", "Best wave {0}   ·   {1} Kills",
                                         {std::to_string(f.stats.bestWave), withThousandsDots(f.stats.kills)});
-            d->AddText(s.regular, s.fontSize * 0.9f, ImVec2(x, y + 4.0f * m), styleColor(s.muted), best.c_str());
+            d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(x, y + 4.0f * m), styleColor(s.muted), best.c_str());
             y += lineH + 8.0f * m;
         }
 
@@ -453,7 +379,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
             y += 14.0f * m;
             d->AddLine(ImVec2(x, y), ImVec2(x + innerW, y), styleColor(s.line));
             y += 12.0f * m;
-            d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(x, y), styleColor(s.muted), T("main_menu.today_s_challenges", "TODAY'S CHALLENGES"));
+            d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(x, y), styleColor(s.muted), T("main_menu.today_s_challenges", "TODAY'S CHALLENGES"));
             y += 24.0f * m;
             for (int i = 0; i < challenges; ++i) {
                 const ChallengeState& ch = f.daily[static_cast<std::size_t>(i)];
@@ -462,13 +388,13 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
                 const std::string text = Tw(challengeText(ch, *data.values));
                 const std::string status = ch.completed ? std::string(T("common.done", "done"))
                                                         : std::to_string(ch.progress) + " / " + std::to_string(ch.templateData.target);
-                const ImVec2 statusSize = s.regular->CalcTextSizeA(s.fontSize * 0.9f, 10000.0f, 0.0f, status.c_str());
+                const ImVec2 statusSize = s.regular->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, status.c_str());
                 const float textX = x + boxSize + 10.0f * m;
                 ImGui::PushClipRect(ImVec2(textX, y), ImVec2(x + innerW - statusSize.x - 10.0f * m, y + lineH), true);
-                d->AddText(s.regular, s.fontSize * 0.95f, ImVec2(textX, y + 0.5f * (lineH - s.fontSize * 0.95f)),
+                d->AddText(s.regular, menuTextSize(TextRole::Body), ImVec2(textX, y + 0.5f * (lineH - menuTextSize(TextRole::Body))),
                            styleColor(ch.completed ? s.muted : s.text), text.c_str());
                 ImGui::PopClipRect();
-                d->AddText(s.regular, s.fontSize * 0.9f, ImVec2(x + innerW - statusSize.x, y + 0.5f * (lineH - s.fontSize * 0.9f)),
+                d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(x + innerW - statusSize.x, y + 0.5f * (lineH - menuTextSize(TextRole::Small))),
                            styleColor(ch.completed ? s.good : s.muted), status.c_str());
                 const float chRatio =
                     ch.completed ? 1.0f : static_cast<float>(ch.progress) / static_cast<float>(std::max(ch.templateData.target, 1));
@@ -490,8 +416,8 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         const std::string sub = data.weaponLevel > 0
                                     ? Tf("main_menu.your_weapon_weapon_level", "YOUR WEAPON   ·   WEAPON LEVEL {0}", {std::to_string(data.weaponLevel)})
                                     : std::string(T("main_menu.your_weapon", "YOUR WEAPON"));
-        const ImVec2 subSize = s.regular->CalcTextSizeA(s.fontSize * 0.86f, 10000.0f, 0.0f, sub.c_str());
-        d->AddText(s.regular, s.fontSize * 0.86f, ImVec2(screen.x - left - subSize.x, y - 22.0f * m), styleColor(s.muted),
+        const ImVec2 subSize = s.regular->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, sub.c_str());
+        d->AddText(s.regular, menuTextSize(TextRole::Small), ImVec2(screen.x - left - subSize.x, y - 22.0f * m), styleColor(s.muted),
                    sub.c_str());
         d->AddRectFilled(ImVec2(screen.x - left - 44.0f * m, y + big + 8.0f * m),
                          ImVec2(screen.x - left, y + big + 8.0f * m + std::round(3.0f * m)), styleColor(s.accent));
@@ -499,7 +425,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
 
     // --- Bottom left: version + manual update check button (only in friend package) ------
     if (!data.versionText.empty()) {
-        const float verFontSize = s.fontSize * 0.82f;
+        const float verFontSize = menuTextSize(TextRole::Small);
         const float verY = screen.y - std::round(0.052f * screen.y);
         d->AddText(s.regular, verFontSize, ImVec2(left, verY), styleColor(s.muted, 0.8f), data.versionText.c_str());
         if (upd.isPackage && !upd.downloading) {
@@ -526,8 +452,7 @@ MenuAction Menu::drawMainMenu(const MainMenuData& data) {
         }
     }
 
-    ImGui::PopStyleVar();
-    ImGui::End();
+    endMenuScreen();
 
     if (data.locked) return MenuAction::None;
 
@@ -556,22 +481,17 @@ MenuAction Menu::drawPause(const PauseData& data) {
     const Style& s = style();
     const float m = s.scale;
 
-    const ImVec2 screen = beginFullscreen("##pause");
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (ImGui::IsWindowAppearing()) ImGui::GetStateStorage()->SetFloat(ImGui::GetID("fadeIn"), 0.0f);
-    const float fadeIn = styleSmooth(ImGui::GetID("fadeIn"), 1.0f, 9.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, fadeIn);
+    const MenuScreen menuScreen = beginMenuScreen("##pause", 9.0f);
+    const ImVec2 screen = menuScreen.size;
+    ImDrawList* d = menuScreen.draw;
+    const float fadeIn = menuScreen.fade;
     const ImU32 dark = IM_COL32(4, 6, 9, static_cast<int>(225.0f * fadeIn));
     const ImU32 half = IM_COL32(4, 6, 9, static_cast<int>(110.0f * fadeIn));
     d->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(screen.x, screen.y), dark, half, half, dark);
 
     const float left = std::round(0.062f * screen.x);
     const bool locked = prompt_ != 0;
-    const float titleSize = std::round(76.0f * m);
-    const float titleY = std::round(0.17f * screen.y);
-    d->AddText(s.bold, titleSize, ImVec2(left - 0.03f * titleSize, titleY), styleColor(s.text), T("pause.paused", "PAUSED"));
-    const float lineY = titleY + titleSize * 1.04f;
-    d->AddRectFilled(ImVec2(left, lineY), ImVec2(left + 96.0f * m, lineY + std::round(4.0f * m)), styleColor(s.accent));
+    const float lineY = menuTitle(d, ImVec2(left, std::round(0.17f * screen.y)), std::round(76.0f * m), T("pause.paused", "PAUSED"));
     if (!data.location.empty()) {
         d->AddText(s.regular, std::round(21.0f * m), ImVec2(left, lineY + 14.0f * m), styleColor(s.muted), Tw(data.location).c_str());
     }
@@ -581,7 +501,7 @@ MenuAction Menu::drawPause(const PauseData& data) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
     ImGui::BeginDisabled(locked);
     const float width = std::round(520.0f * m);
-    if (styleMenuRow(T("common.next", "NEXT"), T("pause.back_to_game_esc", "Back to game (Esc)"), width, true)) action = MenuAction::Resume;
+    if (styleMenuRow(T("common.next", "RESUME"), T("pause.back_to_game_esc", "Back to game (Esc)"), width, true)) action = MenuAction::Resume;
     if (data.sandbox) {
         if (styleMenuRow(T("pause.sandbox_menu", "SANDBOX MENU"),
                          T("pause.set_waves_spawn_enemies_and", "Set waves, spawn enemies and refill gear (F4)"),
@@ -616,7 +536,7 @@ MenuAction Menu::drawPause(const PauseData& data) {
     if (data.coop) {
         // Clear red notice (Ammar, 24.11.2026): in Co-op, pausing does not stop time.
         const char* notice = T("pause.co_op_the_match_keeps", "CO-OP: THE MATCH KEEPS GOING  ·  You can be hit while this menu is open.");
-        const float fontSize = std::round(s.fontSize * 1.02f);
+        const float fontSize = std::round(menuTextSize(TextRole::Body));
         const ImVec2 hm = s.bold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, notice);
         const ImVec2 ha(left, std::round(0.085f * screen.y));
         d->AddRectFilled(ImVec2(ha.x - 12.0f * m, ha.y - 8.0f * m), ImVec2(ha.x + hm.x + 14.0f * m, ha.y + hm.y + 8.0f * m),
@@ -627,7 +547,7 @@ MenuAction Menu::drawPause(const PauseData& data) {
     }
     if (const BackgroundUpdateStatus upd = backgroundUpdateStatus(); upd.available) {
         const char* updNotice = T("startup.new_update_available_restart_after", "New update available – restart after the match");
-        const float ug = std::round(s.fontSize * 0.90f);
+        const float ug = std::round(menuTextSize(TextRole::Small));
         const float iconH = std::round(18.0f * m);
         const ImVec2 um = s.bold->CalcTextSizeA(ug, 10000.0f, 0.0f, updNotice);
         const float padX = std::round(12.0f * m);
@@ -641,8 +561,7 @@ MenuAction Menu::drawPause(const PauseData& data) {
         d->AddText(s.bold, ug, ImVec2(ua.x + padX + 2.0f * m + iconH + 8.0f * m, ua.y + 0.5f * (chipH - ug)),
                    IM_COL32(255, 232, 188, 255), updNotice);
     }
-    ImGui::PopStyleVar();
-    ImGui::End();
+    endMenuScreen();
 
     if (prompt_ != 0 && locked) {
         const char* savedText = data.roundRunning
@@ -708,10 +627,10 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float iconH = std::round(20.0f * m);
         menuIconAt(d, "menu_sandbox", p.x, p.y + 2.0f * m, iconH, styleColor(s.accent));
-        d->AddText(fBold, std::round(s.fontSize * 1.24f), ImVec2(p.x + iconH + 9.0f * m, p.y), styleColor(s.text),
+        d->AddText(fBold, std::round(menuTextSize(TextRole::Heading)), ImVec2(p.x + iconH + 9.0f * m, p.y), styleColor(s.text),
                    T("sandbox.sandbox", "SANDBOX"));
         const char* closeHint = T("sandbox.f4_esc", "F4 / Esc");
-        const float hg = s.fontSize * 0.78f;
+        const float hg = menuTextSize(TextRole::Caption);
         const ImVec2 hm = fNormal->CalcTextSizeA(hg, 10000.0f, 0.0f, closeHint);
         d->AddText(fNormal, hg, ImVec2(p.x + innerW - hm.x, p.y + 4.0f * m), styleColor(s.muted), closeHint);
         const float lineY = p.y + std::round(s.fontSize * 1.30f) + 3.0f * m;
@@ -729,35 +648,37 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         else phaseText = T("sandbox.inactive", "Inactive");
         const std::string status = Tf("sandbox.wave_enemies_active", "Wave {0}  ·  {1}  ·  {2} enemies active",
                                       {std::to_string(data.currentWave), phaseText, std::to_string(data.enemiesAlive)});
-        ImGui::PushFont(fNormal, s.fontSize * 0.84f);
+        ImGui::PushFont(fNormal, menuTextSize(TextRole::Small));
         ImGui::TextColored(data.wavesPaused ? s.warning : s.muted, "%s", status.c_str());
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
     }
 
-    // --- Pinned 4-Tab Bar (Waves | Enemies | Player | Overdrive) ---
+    // --- Pinned 4-Tab Bar (Waves | Enemies | Player | Overdrive or Fortress) ---
     sandboxTab_ = std::clamp(sandboxTab_, 0, 3);
     {
-        static const struct {
+        struct TabLabel {
             const char* key;
             const char* fallback;
-        } TABS[4] = {
+        };
+        const TabLabel TABS[4] = {
             {"sandbox.tab_waves", "Waves"},
             {"sandbox.tab_enemies", "Enemies"},
             {"sandbox.tab_player", "Player"},
-            {"sandbox.tab_overdrive", "Overdrive"},
+            data.fortressMode ? TabLabel{"sandbox.tab_fortress", "Fortress"}
+                              : TabLabel{"sandbox.tab_overdrive", "Overdrive"},
         };
         const float tabGap = std::round(4.0f * m);
         const float tabH = std::round(32.0f * m);
         const float tabW = std::floor((innerW - 3.0f * tabGap) / 4.0f);
-        const float tabFont = s.fontSize * 0.86f;
+        const float tabFont = menuTextSize(TextRole::Small);
         for (int tIdx = 0; tIdx < 4; ++tIdx) {
             if (tIdx > 0) ImGui::SameLine(0.0f, tabGap);
             const float w = (tIdx == 3) ? (innerW - 3.0f * (tabW + tabGap)) : tabW;
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const ImVec2 b(a.x + w, a.y + tabH);
             const std::string id = std::string("##sk_tab_") + std::to_string(tIdx);
-            const bool clicked = ImGui::InvisibleButton(id.c_str(), ImVec2(w, tabH));
+            const bool clicked = menuHotspot(id.c_str(), ImVec2(w, tabH));
             const bool active = sandboxTab_ == tIdx;
             const bool hovered = ImGui::IsItemHovered();
             const float anim = styleSmooth(ImGui::GetItemID(), active ? 1.0f : (hovered ? 0.45f : 0.0f));
@@ -811,7 +732,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             d->AddRectFilled(a, b, styleColor(s.surface, 0.88f));
             d->AddRect(a, b, styleColor(s.line, 0.75f));
             const std::string label = Tf("sandbox.wave", "Wave {0}", {std::to_string(sandboxWave_)});
-            const float fontSize = s.fontSize * 0.98f;
+            const float fontSize = menuTextSize(TextRole::Body);
             const ImVec2 tm = fBold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, label.c_str());
             d->AddText(fBold, fontSize,
                        ImVec2(std::round(a.x + 0.5f * (centerW - tm.x)), std::round(a.y + 0.5f * (buttonH - tm.y))),
@@ -858,7 +779,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             const float pillsTotalW = 3.0f * pillW + 2.0f * pillGap;
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
             const char* countLabel = T("sandbox.spawn_count", "Spawn count");
-            const float lblFont = s.fontSize * 0.84f;
+            const float lblFont = menuTextSize(TextRole::Small);
             d->AddText(fBold, lblFont, ImVec2(rowStart.x, std::round(rowStart.y + 0.5f * (pillH - lblFont))),
                        styleColor(s.muted), countLabel);
 
@@ -914,7 +835,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const ImVec2 b(a.x + btnW, a.y + btnH);
             const std::string id = std::string("##sk_sp_") + std::to_string(i);
-            const bool clicked = ImGui::InvisibleButton(id.c_str(), ImVec2(btnW, btnH));
+            const bool clicked = menuHotspot(id.c_str(), ImVec2(btnW, btnH));
             const bool hovered = ImGui::IsItemHovered();
             const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
             if (isFinal) {
@@ -925,7 +846,7 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
                 menuIconAt(d, eb.symbol, a.x + 12.0f * m, a.y + 0.5f * (btnH - iconH), iconH,
                            styleColor(hovered ? s.accentLight : vexRed));
                 const char* name = T(eb.key, eb.fallback);
-                const float fontSize = s.fontSize * 0.94f;
+                const float fontSize = menuTextSize(TextRole::Body);
                 d->AddText(fBold, fontSize,
                            ImVec2(a.x + 12.0f * m + iconH + 10.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
                            styleColor(hovered ? s.accentLight : ImVec4(1.0f, 0.90f, 0.86f, 1.0f)), name);
@@ -942,13 +863,13 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
                 menuIconAt(d, eb.symbol, a.x + 9.0f * m, a.y + 0.5f * (btnH - iconH), iconH,
                            styleColor(hovered ? s.accentLight : (isBoss ? s.accent : s.text)));
                 const char* name = T(eb.key, eb.fallback);
-                const float fontSize = s.fontSize * 0.88f;
+                const float fontSize = menuTextSize(TextRole::Small);
                 d->AddText(fNormal, fontSize,
                            ImVec2(a.x + 9.0f * m + iconH + 7.0f * m, std::round(a.y + 0.5f * (btnH - fontSize))),
                            styleColor(hovered ? s.accentLight : s.text), name);
                 if (sandboxSpawnCount_ > 1) {
                     const std::string badge = std::to_string(sandboxSpawnCount_) + "x";
-                    const float badgeSize = s.fontSize * 0.74f;
+                    const float badgeSize = menuTextSize(TextRole::Caption);
                     const ImVec2 bm = fBold->CalcTextSizeA(badgeSize, 10000.0f, 0.0f, badge.c_str());
                     d->AddText(fBold, badgeSize,
                                ImVec2(b.x - bm.x - 8.0f * m, std::round(a.y + 0.5f * (btnH - badgeSize))),
@@ -967,13 +888,13 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         {
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const ImVec2 b(a.x + innerW, a.y + buttonH);
-            const bool clicked = ImGui::InvisibleButton("##sk_clear", ImVec2(innerW, buttonH));
+            const bool clicked = menuHotspot("##sk_clear", ImVec2(innerW, buttonH));
             const bool hovered = ImGui::IsItemHovered();
             const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
             d->AddRectFilled(a, b, styleColor(ImVec4(0.36f, 0.09f, 0.08f, 0.72f + 0.23f * t)));
             d->AddRect(a, b, styleColor(s.bad, 0.65f + 0.35f * t));
             const char* lbl = T("sandbox.remove_all_enemies", "Remove all enemies");
-            const float fontSize = s.fontSize * 0.90f;
+            const float fontSize = menuTextSize(TextRole::Small);
             const ImVec2 tm = fBold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, lbl);
             d->AddText(fBold, fontSize,
                        ImVec2(std::round(a.x + 0.5f * (innerW - tm.x)), std::round(a.y + 0.5f * (buttonH - tm.y))),
@@ -997,8 +918,10 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         if (styleButton(T("sandbox.ammo_grenades", "Ammo & Grenades"), ImVec2(halfW, buttonH))) {
             res.ammoAndGrenades = true;
         }
-        if (styleButton(T("sandbox.all_killstreaks", "All Killstreaks"), ImVec2(innerW, buttonH))) {
-            res.allKillstreaks = true;
+        if (!data.fortressMode) {
+            if (styleButton(T("sandbox.all_killstreaks", "All Killstreaks"), ImVec2(innerW, buttonH))) {
+                res.allKillstreaks = true;
+            }
         }
 
         ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
@@ -1011,9 +934,43 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
     }
 
     // =========================================================================
-    // Tab 3: OVERDRIVE (V3 controls grouped into 3 clean sub-sections)
+    // Tab 3: FORTRESS (in Operation Fortress) or OVERDRIVE (in Classic Waves)
     // =========================================================================
-    else {
+    else if (data.fortressMode) {
+        subHeader(T("sandbox.operation_fortress", "OPERATION FORTRESS"), false);
+        {
+            const std::string fStatus = Tf("sandbox.fortress_status", "Cash: ${0}  ·  Sectors: {1}/4",
+                                           {formatThousands(data.fortressCash),
+                                            std::to_string(data.fortressSectorsUnlocked)});
+            ImGui::PushFont(fNormal, menuTextSize(TextRole::Small));
+            ImGui::TextColored(s.muted, "%s", fStatus.c_str());
+            ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+        }
+        if (styleButton((std::string(T("sandbox.fortress_add_cash", "+$5,000 Cash")) + "##sk_ft_cash").c_str(),
+                        ImVec2(halfW, buttonH))) {
+            res.fortressAddCash = true;
+        }
+        ImGui::SameLine(0.0f, gap);
+        const bool allSectorsOpen = data.fortressSectorsUnlocked >= FORTRESS_SECTOR_COUNT;
+        if (styleButton((std::string(T("sandbox.fortress_open_sectors", "Open All Sectors")) + "##sk_ft_sectors").c_str(),
+                        ImVec2(halfW, buttonH), allSectorsOpen)) {
+            res.fortressUnlockAllSectors = true;
+        }
+        const std::string repairLbl =
+            data.fortressDamagedPads > 0
+                ? Tf("sandbox.fortress_repair_all_count", "Repair All Structures ({0} damaged)",
+                     {std::to_string(data.fortressDamagedPads)})
+                : std::string(T("sandbox.fortress_repair_all", "Repair All Structures"));
+        if (styleButton((repairLbl + "##sk_ft_repair").c_str(), ImVec2(innerW, buttonH))) {
+            res.fortressRepairAllPads = true;
+        }
+        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+        ImGui::PushFont(fNormal, menuTextSize(TextRole::Caption));
+        ImGui::TextColored(s.muted, "%s",
+                           T("sandbox.fortress_shop_hint", "Tip: Press [N] anytime to open the Fortress Shop & Base-Command HQ."));
+        ImGui::PopFont();
+    } else {
         // 1) State & Mutators
         subHeader(T("sandbox.overdrive_state_mutators", "STATE & MUTATORS"), false);
         const std::string odLabel = data.overdriveActive ? std::string(T("sandbox.overdrive_on", "Overdrive: ON"))

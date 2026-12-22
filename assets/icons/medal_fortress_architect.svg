@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "medal_fortress_architect". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path d="M3 18h18v3H3v-3zm2-2h14l-1.5-5h-11L5 16zm4-7h6V6h-2V3h-2v3H9v3z" fill="#20252c"/>
+<path d="M15.5 7.5h4.5v2h-4.5v-2z" fill="#20252c"/>
+</svg>

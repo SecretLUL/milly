@@ -254,6 +254,115 @@ void Game::handlePing(const Input& e) {
                         }
                         pos = l.pos + Vec3{0.0f, 0.45f, 0.0f};
                         duration = PING_DURATION_WORLD;
+                    } else if (map_.waves) {
+                        // Priority 6: Closed Operation Fortress Sector Gates & Active Unlocked Sector Bases.
+                        int gateSecId = -1;
+                        bool pingedBase = false;
+                        float bestGateScore = 1.0e9f;
+                        for (const SectorDef& sec : map_.sectors) {
+                            if (sec.id < 0 || sec.id >= FORTRESS_SECTOR_COUNT) continue;
+                            const bool unlocked =
+                                (s_.fortress.sectorUnlockedMask & static_cast<std::uint8_t>(1u << sec.id)) != 0u;
+                            if (!unlocked) {
+                                const Vec3 gateCenter = sec.gateBlock.center;
+                                float along = 0.0f;
+                                const float perp = rayToPointDist(start, dir, gateCenter, &along);
+                                const bool rayHitGate =
+                                    wall.hit &&
+                                    std::fabs(wall.pos.x - gateCenter.x) <= 0.5f * sec.gateBlock.size.x + 0.65f &&
+                                    std::fabs(wall.pos.y - gateCenter.y) <= 0.5f * sec.gateBlock.size.y + 0.65f &&
+                                    std::fabs(wall.pos.z - gateCenter.z) <= 0.5f * sec.gateBlock.size.z + 0.65f;
+                                const float tol = 2.4f + 0.022f * along;
+                                if (rayHitGate ||
+                                    (along >= 0.25f && along <= wallDist + 2.2f && along <= PING_MAX_RANGE && perp <= tol)) {
+                                    const float score = rayHitGate ? (perp * 0.25f) : perp;
+                                    if (score < bestGateScore) {
+                                        bestGateScore = score;
+                                        gateSecId = sec.id;
+                                        pingedBase = false;
+                                    }
+                                }
+                            } else if (s_.fortress.baseHp[static_cast<std::size_t>(sec.id)] > 0.0f) {
+                                const Vec3 baseCenter = sec.basePos + Vec3{0.0f, 1.2f, 0.0f};
+                                float along = 0.0f;
+                                const float perp = rayToPointDist(start, dir, baseCenter, &along);
+                                const bool rayHitBase =
+                                    wall.hit &&
+                                    std::hypot(wall.pos.x - sec.basePos.x, wall.pos.z - sec.basePos.z) <= 1.55f &&
+                                    std::fabs(wall.pos.y - baseCenter.y) <= 1.65f;
+                                const float tol = 1.65f + 0.020f * along;
+                                if (rayHitBase ||
+                                    (along >= 0.25f && along <= wallDist + 1.8f && along <= PING_MAX_RANGE && perp <= tol)) {
+                                    const float score = rayHitBase ? (perp * 0.20f) : perp;
+                                    if (score < bestGateScore) {
+                                        bestGateScore = score;
+                                        gateSecId = sec.id;
+                                        pingedBase = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (gateSecId >= 0) {
+                            const SectorDef* secPtr = nullptr;
+                            for (const SectorDef& sec : map_.sectors) {
+                                if (sec.id == gateSecId) {
+                                    secPtr = &sec;
+                                    break;
+                                }
+                            }
+                            kind = PingKind::FortressGate;
+                            targetIndex = gateSecId;
+                            detail = static_cast<std::uint8_t>((gateSecId & 0x0F) | (pingedBase ? 0x80u : 0x00u));
+                            pos = secPtr ? (pingedBase ? (secPtr->basePos + Vec3{0.0f, 2.2f, 0.0f})
+                                                       : (secPtr->gateBlock.center + Vec3{0.0f, 0.45f, 0.0f}))
+                                         : pos;
+                            duration = PING_DURATION_WORLD;
+                        } else {
+                            // Priority 7: Unlocked Operation Fortress Build Pad (built/damaged or empty).
+                            int bestPadId = -1;
+                            float bestPadScore = 1.0e9f;
+                            for (const PadDef& pd : map_.pads) {
+                                if (pd.padId >= FORTRESS_PAD_COUNT) continue;
+                                if (pd.sectorId >= 0 && pd.sectorId < FORTRESS_SECTOR_COUNT &&
+                                    (s_.fortress.sectorUnlockedMask & static_cast<std::uint8_t>(1u << pd.sectorId)) == 0u) {
+                                    continue;
+                                }
+                                const FortressPadState& stPad = s_.fortress.pads[pd.padId];
+                                const Vec3 center = pd.pos + Vec3{0.0f, stPad.active() ? 1.05f : 0.35f, 0.0f};
+                                float along = 0.0f;
+                                const float perp = rayToPointDist(start, dir, center, &along);
+                                const bool hitNearPad =
+                                    wall.hit &&
+                                    std::hypot(wall.pos.x - pd.pos.x, wall.pos.z - pd.pos.z) <= 1.75f &&
+                                    std::fabs(wall.pos.y - pd.pos.y) <= (stPad.active() ? 3.2f : 1.1f);
+                                const float tol = (stPad.active() ? 1.45f : 1.15f) + 0.018f * along;
+                                if (hitNearPad || (along >= 0.25f && along <= wallDist + 1.6f && along <= PING_MAX_RANGE && perp <= tol)) {
+                                    // Slightly favor damaged/active structures when aiming between overlapping pads.
+                                    const bool damaged = stPad.active() && stPad.hpMax > 0.1f && stPad.hp < stPad.hpMax * 0.99f;
+                                    const float score = perp * (damaged ? 0.65f : (stPad.active() ? 0.85f : 1.0f));
+                                    if (score < bestPadScore) {
+                                        bestPadScore = score;
+                                        bestPadId = static_cast<int>(pd.padId);
+                                    }
+                                }
+                            }
+                            if (bestPadId >= 0) {
+                                const PadDef* pdPtr = nullptr;
+                                for (const PadDef& pd : map_.pads) {
+                                    if (static_cast<int>(pd.padId) == bestPadId) {
+                                        pdPtr = &pd;
+                                        break;
+                                    }
+                                }
+                                const FortressPadState& stPad = s_.fortress.pads[static_cast<std::size_t>(bestPadId)];
+                                kind = PingKind::FortressPad;
+                                targetIndex = bestPadId;
+                                detail = static_cast<std::uint8_t>(stPad.kind);
+                                pos = pdPtr ? (pdPtr->pos + Vec3{0.0f, stPad.active() ? 1.85f : 0.75f, 0.0f}) : pos;
+                                duration = PING_DURATION_WORLD;
+                            }
+                        }
                     }
                 }
             }
@@ -312,6 +421,23 @@ void Game::movePings() {
             if (p.targetIndex >= 0 && p.targetIndex < static_cast<int>(s_.barrels.size()) &&
                 !s_.barrels[static_cast<std::size_t>(p.targetIndex)].standing) {
                 p.age = p.duration + 1.0f;
+            }
+        } else if (p.kind == PingKind::FortressGate) {
+            if (p.targetIndex >= 0 && p.targetIndex < FORTRESS_SECTOR_COUNT) {
+                const bool unlocked =
+                    (s_.fortress.sectorUnlockedMask & static_cast<std::uint8_t>(1u << p.targetIndex)) != 0u;
+                const bool isBasePing = (p.detail & 0x80u) != 0u;
+                if (isBasePing) {
+                    if (!unlocked || s_.fortress.baseHp[static_cast<std::size_t>(p.targetIndex)] <= 0.0f) {
+                        p.age = p.duration + 1.0f;
+                    }
+                } else if (unlocked) {
+                    p.age = p.duration + 1.0f;
+                }
+            }
+        } else if (p.kind == PingKind::FortressPad) {
+            if (p.targetIndex >= 0 && p.targetIndex < FORTRESS_PAD_COUNT) {
+                p.detail = static_cast<std::uint8_t>(s_.fortress.pads[static_cast<std::size_t>(p.targetIndex)].kind);
             }
         }
     }

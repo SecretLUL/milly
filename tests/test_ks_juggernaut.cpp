@@ -72,8 +72,8 @@ TEST_CASE("KS Juggernaut: ID, values, net block (firing bit), and Minigun specia
     CHECK(j.fireRate == doctest::Approx(1400.0f));
     CHECK(j.spread == doctest::Approx(1.8f));
     CHECK(j.bonusArmor == doctest::Approx(750.0f));
-    CHECK(j.kills == 20);
-    CHECK(killstreakInfo(KillstreakKind::JuggernautSuit).defaultKills == 20);
+    CHECK(j.kills == 30);
+    CHECK(killstreakInfo(KillstreakKind::JuggernautSuit).defaultKills == 30);
     CHECK(j.spinupTime > 0.0f);
     CHECK(j.spindownTime > 0.0f);
     CHECK(j.rangeMin >= j.rangeFull);
@@ -804,13 +804,13 @@ TEST_CASE("KS Juggernaut: client prediction at ammo 0 reports only MinigunEmpty,
     CHECK(spindown == 0);
 }
 
-TEST_CASE("KS Juggernaut: requires 20 kills to unlock and Minigun dispersion matches configured spread") {
+TEST_CASE("KS Juggernaut: requires 30 kills to unlock and Minigun dispersion matches configured spread") {
     const auto values = loadTestValues();
     const JuggernautSuitValues& j = values->killstreaks.juggernaut;
-    REQUIRE(j.kills == 20);
+    REQUIRE(j.kills == 30);
     REQUIRE(j.spread == doctest::Approx(1.8f));
 
-    // 1. Killstreak readiness: 19 kills is NOT enough; 20th kill unlocks Juggernaut Suit.
+    // 1. Killstreak readiness: 29 kills is NOT enough; 30th kill unlocks Juggernaut Suit.
     {
         Offline o(values, 99);
         o.game.setInvulnerable(true);
@@ -825,13 +825,13 @@ TEST_CASE("KS Juggernaut: requires 20 kills to unlock and Minigun dispersion mat
             }
             REQUIRE_FALSE(o.game.state().soldiers[static_cast<std::size_t>(g)].alive);
         };
-        for (int k = 1; k <= 19; ++k) {
+        for (int k = 1; k <= 29; ++k) {
             knifeOne();
             CHECK(o.game.state().player.killstreak == k);
             CHECK((o.game.state().player.streakReadyMask & 1u) == 0u);
         }
         knifeOne();
-        CHECK(o.game.state().player.killstreak == 20);
+        CHECK(o.game.state().player.killstreak == 30);
         CHECK((o.game.state().player.streakReadyMask & 1u) != 0u);
     }
 

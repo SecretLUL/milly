@@ -51,8 +51,13 @@ add_executable(milly_tests
   test_update.cpp
   test_text.cpp
   test_icons.cpp
+  test_fortress_economy.cpp
+  test_fortress_sectors.cpp
+  test_fortress_defense.cpp
+  test_fortress_siege.cpp
   test_net_mtu.cpp
   ../client/text.cpp
+  ../client/coop_client.cpp
   test_weapon.cpp
   test_weapons.cpp
   test_weapons_geometry.cpp
@@ -70,7 +75,7 @@ if(MILLY_PCH)
     <doctest/doctest.h>
     <algorithm> <array> <cmath> <cstdint> <filesystem> <fstream> <memory> <string> <vector>)
   # main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before the first doctest include.
-  set_source_files_properties(main.cpp ../client/text.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_source_files_properties(main.cpp ../client/text.cpp ../client/coop_client.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 # Tests read the project's live config/*.toml files.
 target_compile_definitions(milly_tests PRIVATE MILLY_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

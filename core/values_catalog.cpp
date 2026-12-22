@@ -180,7 +180,8 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
                                static_cast<int>(s.optNumber("drones", 1, 1000, 13.0f) + 0.5f),
                                static_cast<int>(s.optNumber("napalm", 1, 1000, 17.0f) + 0.5f),
                                static_cast<int>(s.optNumber("juggernaut", 1, 1000, 20.0f) + 0.5f),
-                               static_cast<int>(s.optNumber("k9", 1, 1000, 28.0f) + 0.5f)};
+                               static_cast<int>(s.optNumber("k9", 1, 1000, 28.0f) + 0.5f),
+                               static_cast<int>(s.optNumber("a10_strafe", 1, 1000, 15.0f) + 0.5f)};
     p.perkSlotUnlockLevel = {1, s.integer("perk_slot_2", 1, 1000), s.integer("perk_slot_3", 1, 1000)};
     s.checkUnknown();
 }
@@ -799,6 +800,7 @@ const ChallengeName CHALLENGES[] = {
     {ChallengeKind::Evacuation, "evacuation"},
     {ChallengeKind::OverdriveWave, "overdrive_wave"},
     {ChallengeKind::K9, "k9"},
+    {ChallengeKind::FortressKills, "fortress_kills"},
 };
 } // namespace
 
@@ -906,6 +908,11 @@ std::optional<FieldUpgradeKind> fieldUpgradeFromId(const std::string& id) {
     return std::nullopt;
 }
 
+bool isSelectableKillstreak(KillstreakKind kind) {
+    const int idx = static_cast<int>(kind);
+    return idx >= 0 && idx < KILLSTREAK_COUNT && kind != KillstreakKind::K9Unit;
+}
+
 const char* killstreakId(KillstreakKind kind) {
     switch (kind) {
     case KillstreakKind::Uav: return "uav";
@@ -917,6 +924,7 @@ const char* killstreakId(KillstreakKind kind) {
     case KillstreakKind::Napalm: return "napalm";
     case KillstreakKind::JuggernautSuit: return "juggernaut";
     case KillstreakKind::K9Unit: return "k9";
+    case KillstreakKind::A10Strafe: return "a10_strafe";
     }
     return "uav";
 }
@@ -934,40 +942,44 @@ KillstreakInfo killstreakInfo(KillstreakKind kind) {
     switch (kind) {
     case KillstreakKind::Uav:
         return {KillstreakKind::Uav, "uav", "workbench.uav_recon_drone", "events.uav",
-                "workbench.marks_enemies_on_radar_for", "streak_uav", 5, "UAV · Recon Drone", "UAV",
+                "workbench.marks_enemies_on_radar_for", "streak_uav", 7, "UAV · Recon Drone", "UAV",
                 "Marks enemies on radar for 25 s", 0x48E8FF};
     case KillstreakKind::MortarStrike:
         return {KillstreakKind::MortarStrike, "mortar", "events.mortar_strike", "events.mortar",
-                "workbench.green_target_laser_5_rapid", "streak_mortar", 9, "Mortar Strike", "Mortar",
+                "workbench.green_target_laser_5_rapid", "streak_mortar", 14, "Mortar Strike", "Mortar",
                 "5 artillery salvos on target position", 0xFF8436};
     case KillstreakKind::Overdrive:
         return {KillstreakKind::Overdrive, "overdrive", "events.combat_overdrive", "events.overdrive",
-                "workbench.k_15_s_25_damage_fire", "streak_overdrive", 13, "Combat Overdrive", "Overdrive",
+                "workbench.k_15_s_25_damage_fire", "streak_overdrive", 18, "Combat Overdrive", "Overdrive",
                 "15 s +30 % Damage/ROF/Reload, +25 % Speed, -30 % Recoil", 0xFFD034};
     case KillstreakKind::JammerPulse:
         return {kind, "jammer_pulse", "events.jammer_pulse", "events.jammer",
-                "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 8, "Jammer Pulse", "Jammer Pulse",
+                "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 11, "Jammer Pulse", "Jammer Pulse",
                 "EMP flyover: brief stun, then enemies are less accurate & slower", 0x60B9EE};
     case KillstreakKind::PlayerSentry:
         return {kind, "sentry", "events.sentry_gun", "events.sentry",
-                "workbench.deployable_turret_45_s_or", "streak_sentry", 10, "Sentry Gun", "Sentry Gun",
+                "workbench.deployable_turret_45_s_or", "streak_sentry", 18, "Sentry Gun", "Sentry Gun",
                 "Deployable sentry gun: 45 s or 120 shots", 0x8CE05A};
     case KillstreakKind::HunterDrones:
         return {kind, "drones", "events.hunter_drone_swarm", "events.drones",
-                "workbench.k_3_kamikaze_drones_hunt_dangerous", "streak_drones", 14, "Hunter Drone Swarm", "Drones",
+                "workbench.k_3_kamikaze_drones_hunt_dangerous", "streak_drones", 24, "Hunter Drone Swarm", "Drones",
                 "5 kamikaze drones hunt dangerous enemies", 0xC08CFF};
     case KillstreakKind::Napalm:
         return {kind, "napalm", "events.napalm_strike", "events.napalm",
-                "workbench.laser_marked_fire_carpet_12", "streak_napalm", 11, "Napalm Strike", "Napalm",
+                "workbench.laser_marked_fire_carpet_12", "streak_napalm", 16, "Napalm Strike", "Napalm",
                 "Tactical map fire carpet (12 s)", 0xFF5A24};
     case KillstreakKind::JuggernautSuit:
         return {kind, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
-                "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 20, "Juggernaut Suit", "Juggernaut",
+                "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 30, "Juggernaut Suit", "Juggernaut",
                 "Minigun (450 shots) + heavy bonus armor", 0xE23A3A};
     case KillstreakKind::K9Unit:
         return {kind, "k9", "events.k9_unit", "events.k9",
                 "workbench.k9_unit_desc", "streak_k9", 12, "K9 Unit", "K9 Unit",
                 "Deploys 3 tactical K9 dogs for 30 s", 0x38D4FF};
+    case KillstreakKind::A10Strafe:
+        return {kind, "a10_strafe", "events.a10_strafe", "events.a10",
+                "workbench.a10_strafe_desc", "streak_a10", 15, "A-10 Strafing Run", "A-10 BRRRT",
+                "Low-altitude 30mm gun run shredding armor & hordes", 0x4EC8FF};
     }
     return killstreakInfo(KillstreakKind::Uav);
 }
@@ -983,6 +995,7 @@ int killstreakKills(const KillstreakValues& ks, KillstreakKind kind) {
     case KillstreakKind::Napalm: return ks.napalm.kills;
     case KillstreakKind::JuggernautSuit: return ks.juggernaut.kills;
     case KillstreakKind::K9Unit: return ks.k9.kills;
+    case KillstreakKind::A10Strafe: return ks.a10.kills;
     }
     return ks.uavKills;
 }

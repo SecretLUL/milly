@@ -12,6 +12,8 @@
 #include "core/game.h"
 
 #include "client/menu_helpers.h"
+#include "client/menu_kit.h"
+#include "client/menu_nav.h"
 
 #include <imgui.h>
 
@@ -439,8 +441,10 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
     const ImGuiWindowFlags buehneFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing;
+        ImGuiWindowFlags_NoBringToFrontOnFocus;
 
+    const bool popoverJustClosed =
+        !ctx.data.displayOnly && menuPrevious("modify_popover", ctx.popoverOpen ? 1 : 0) == 1 && !ctx.popoverOpen;
     ImGui::SetNextWindowPos(ImVec2(0.0f, layout.headerH));
     ImGui::SetNextWindowSize(ImVec2(W, std::max(1.0f, layout.footerTop - layout.headerH)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -465,8 +469,9 @@ BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& la
                 // Interactive button directly over the card (usable even when the Details column is open).
                 ImGui::SetCursorScreenPos(k.rectMin);
                 ImGui::PushID(2000 + k.slotIndex);
-                const bool klick = ImGui::InvisibleButton("##callout", ImVec2(k.rectMax.x - k.rectMin.x, k.rectMax.y - k.rectMin.y));
+                const bool klick = menuHotspot("##callout", ImVec2(k.rectMax.x - k.rectMin.x, k.rectMax.y - k.rectMin.y));
                 ImGui::PopID();
+                if (popoverJustClosed && ctx.activeSlot == k.slotIndex) menuFocusLastItem(); // highlight returns to its card
                 const bool ueber = ImGui::IsItemHovered();
                 k.hovered = ueber;
                 if (ueber) ergebnis.mausAufKarte = true;
@@ -676,7 +681,7 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
         const float zuKante = std::round(22.0f * m);
         const ImVec2 zuPos(popMax.x - padInnen - zuKante, popMin.y + padInnen + 1.0f * m);
         ImGui::SetCursorScreenPos(zuPos);
-        if (ImGui::InvisibleButton("##pop_schliessen", ImVec2(zuKante, zuKante))) {
+        if (menuHotspot("##pop_schliessen", ImVec2(zuKante, zuKante))) {
             ctx.popoverOpen = false;
         }
         const bool zuUeber = ImGui::IsItemHovered();
@@ -691,7 +696,7 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
         // Scrollbare Teile-Liste.
         ImGui::SetCursorScreenPos(ImVec2(popMin.x + padInnen, trennY + 4.0f * m));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(3.0f * m)));
-        if (ImGui::BeginChild("##pop_teile_liste", ImVec2(popW - 2.0f * padInnen, listeH), false)) {
+        if (ImGui::BeginChild("##pop_teile_liste", ImVec2(popW - 2.0f * padInnen, listeH), ImGuiChildFlags_NavFlattened)) {
             ImDrawList* ldl = ImGui::GetWindowDrawList();
             const float zeilenB = ImGui::GetContentRegionAvail().x;
             const float chipG = 0.74f * s.fontSize;
@@ -703,12 +708,13 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
                 const bool isEmpty = build.in(activeSlotEnum).empty();
                 const ImVec2 ra = ImGui::GetCursorScreenPos();
                 const ImVec2 rb(ra.x + zeilenB, ra.y + zeileH);
-                if (ImGui::InvisibleButton("##teil_leer", ImVec2(zeilenB, zeileH))) {
+                if (menuHotspot("##teil_leer", ImVec2(zeilenB, zeileH))) {
                     if (!isEmpty) {
                         build.in(activeSlotEnum).clear();
                         ctx.result.buildChanged = true;
                     }
                 }
+                if (isEmpty && ImGui::IsWindowAppearing()) menuFocusLastItem();
                 ctx.recordCoord("teil_nichts");
                 const bool ueber = ImGui::IsItemHovered();
                 if (ueber) {
@@ -733,8 +739,9 @@ PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& 
                 const ImVec2 rb(ra.x + zeilenB, ra.y + zeileH);
 
                 ImGui::PushID(a.id.c_str());
-                const bool klick = ImGui::InvisibleButton("##teil_btn", ImVec2(zeilenB, zeileH));
+                const bool klick = menuHotspot("##teil_btn", ImVec2(zeilenB, zeileH));
                 ImGui::PopID();
+                if (angebaut && ImGui::IsWindowAppearing()) menuFocusLastItem();
                 ctx.recordCoord("teil_" + a.id);
 
                 const bool ueber = ImGui::IsItemHovered();
@@ -902,7 +909,8 @@ void zeichneUmbauValuesKarte(WorkbenchContext& ctx, const UmbauLayout& layout, c
 
     const ImGuiWindowFlags werteFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+        ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::SetNextWindowPos(ImVec2(layout.karteX, layout.karteOben));
     ImGui::SetNextWindowSize(ImVec2(layout.karteB, layout.karteUnten - layout.karteOben));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -925,7 +933,7 @@ void zeichneUmbauValuesKarte(WorkbenchContext& ctx, const UmbauLayout& layout, c
             const float zuKante = std::round(24.0f * m);
             const ImVec2 zuPos(kb.x - layout.kartePad - zuKante, kopfY - 3.0f * m);
             ImGui::SetCursorScreenPos(zuPos);
-            if (ImGui::InvisibleButton("##details_zu", ImVec2(zuKante, zuKante))) {
+            if (menuHotspot("##details_zu", ImVec2(zuKante, zuKante))) {
                 ctx.allStatsOpen = false;
             }
             const bool zuUeber = ImGui::IsItemHovered();
@@ -941,7 +949,7 @@ void zeichneUmbauValuesKarte(WorkbenchContext& ctx, const UmbauLayout& layout, c
                 ImGui::SetCursorScreenPos(ImVec2(innenX, kindY));
                 // Zeilen dicht an dicht: So passen Praxis-Tabelle und alle Values ohne Scrollen in die Spalte.
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(1.0f * m)));
-                if (ImGui::BeginChild("##umbau_details", ImVec2(innenB, kindH), false)) {
+                if (ImGui::BeginChild("##umbau_details", ImVec2(innenB, kindH), ImGuiChildFlags_NavFlattened)) {
                     auto abschnitt = [&](const char* titel) {
                         const ImVec2 p = ImGui::GetCursorScreenPos();
                         ImGui::GetWindowDrawList()->AddText(fontBold(), 0.78f * s.fontSize, p, MUTED_COL, titel);
@@ -1023,7 +1031,8 @@ void zeichneUmbauFussleiste(WorkbenchContext& ctx, const UmbauLayout& layout, bo
     const float m = ctx.m;
     const ImGuiWindowFlags fussFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+        ImGuiWindowFlags_NoFocusOnAppearing;
     const float knopfLuecke = std::round(10.0f * m);
     const float knopfB = std::clamp(std::floor((layout.buehneRechtsUnten - layout.padX - 2.0f * knopfLuecke) / 3.0f),
                                     110.0f * m, 176.0f * m);

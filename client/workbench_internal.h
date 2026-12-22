@@ -62,8 +62,7 @@ struct WorkbenchContext {
     int& switcherCategory;     // selected WeaponCategory in switcher (-1 = automatic)
     int& switcherSelectedWeapon; // highlighted weapon in switcher (-1 = slot's weapon)
     int& activeLoadoutTab;     // 0..BUILD_SLOTS-1 (LOADOUT 1..5)
-    int& openPerkSlot;         // -1 = collapsed, 0..2 = expanded perk slot
-    int& openKillstreakSlot;   // -1 = collapsed, 0..2 = expanded killstreak slot
+    int& openGearSlot;         // Loadout: slot with open picker (GEAR_* + index, -1 = none)
     int& deleteArmed;          // -1 = none, 0..4 = two-step delete armed
     double& deleteArmedSince;
 
@@ -111,8 +110,6 @@ void drawXpBar(ImDrawList* dl, ImVec2 a, float width, float height, float ratio)
 bool drawPillButton(const char* id, const char* text, ImVec2 size, bool active, bool emphasized = false,
                     bool disabled = false, const char* iconLeft = nullptr,
                     const char* iconRight = nullptr, float fontFactor = 0.88f);
-bool drawIconTile(const char* id, const char* icon, ImVec2 size, int state,
-                  float iconHeight, const char* subline = nullptr);
 bool drawIconButton(const char* id, const char* icon, float edge, const char* tooltip,
                     bool red = false, bool armed = false);
 

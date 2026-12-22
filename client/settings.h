@@ -53,6 +53,10 @@ struct CoopFavorite {
 };
 inline constexpr int COOP_FAVORITES_MAX = 5;
 
+// Last selection on the "Play" page.
+enum PlayMode : int { PLAY_MODE_WAVES = 0, PLAY_MODE_FORTRESS, PLAY_MODE_PVP, PLAY_MODE_RANGE, PLAY_MODE_COUNT };
+enum PlayParty : int { PLAY_PARTY_SOLO = 0, PLAY_PARTY_COOP, PLAY_PARTY_SANDBOX, PLAY_PARTY_COUNT };
+
 struct Settings {
     // --- Tab 1: Controls ---
     float mouseSensitivity = 1.0f; // 1.0 = default; higher = faster
@@ -116,6 +120,10 @@ struct Settings {
     int font = 0;                   // 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch (client/font.h)
     std::string language = "en";    // UI language: "en" = English (default), "de" = German
     int accent = 0;                 // 0 = Amber, 1 = Ice Blue, 2 = Signal Red (client/style.h)
+
+    // Last selection on the "Play" page (preselected next time)
+    int playMode = PLAY_MODE_WAVES;
+    int playParty = PLAY_PARTY_SOLO;
 
     // Co-op multiplayer & online account
     std::string playerName = "Player";

@@ -514,6 +514,21 @@ const SoundPlan PLANS[] = {
     /* ShotPkpPechenegSupp  */ {nullptr, 0, "", 6, 0.74f, 9.0f, SoundGroup::Sfx, true},
     /* ShotMg4              */ {nullptr, 0, "", 6, 0.80f, 10.0f, SoundGroup::Sfx, false},
     /* ShotMg4Supp          */ {nullptr, 0, "", 6, 0.72f, 8.0f, SoundGroup::Sfx, true},
+    /* A10JetPass           */ {nullptr, 0, "", 2, 0.96f, 45.0f, SoundGroup::Sfx, false},
+    /* A10Impacts           */ {nullptr, 0, "", 6, 0.94f, 34.0f, SoundGroup::Sfx, true},
+    /* A10Brrrt             */ {nullptr, 0, "", 2, 1.00f, 65.0f, SoundGroup::Sfx, false},
+    /* FortressRailgun      */ {nullptr, 0, "", 4, 0.96f, 34.0f, SoundGroup::Sfx, true},
+    /* FortressHowitzer     */ {nullptr, 0, "", 4, 0.98f, 40.0f, SoundGroup::Sfx, true},
+    /* FortressCiws         */ {nullptr, 0, "", 6, 0.86f, 28.0f, SoundGroup::Sfx, true},
+    /* FortressMlrs         */ {nullptr, 0, "", 4, 0.94f, 32.0f, SoundGroup::Sfx, true},
+    /* FortressHelios       */ {nullptr, 0, "", 4, 0.84f, 26.0f, SoundGroup::Sfx, true},
+    /* FortressTesla        */ {nullptr, 0, "", 5, 0.86f, 22.0f, SoundGroup::Sfx, true},
+    /* FortressAutocannon   */ {nullptr, 0, "", 6, 0.78f, 18.0f, SoundGroup::Sfx, true},
+    /* FortressSniper       */ {nullptr, 0, "", 4, 0.88f, 24.0f, SoundGroup::Sfx, true},
+    /* FortressFlak         */ {nullptr, 0, "", 5, 0.88f, 20.0f, SoundGroup::Sfx, true},
+    /* FortressCollapse     */ {nullptr, 0, "", 4, 1.00f, 36.0f, SoundGroup::Sfx, true},
+    /* FortressEmpZap       */ {nullptr, 0, "", 4, 0.92f, 24.0f, SoundGroup::Sfx, true},
+    /* FortressUnderAttack  */ {nullptr, 0, "", 2, 0.84f, 4.0f, SoundGroup::Menu, false},
 };
 static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
               "PLANS must have exactly SoundId::COUNT entries");
@@ -556,6 +571,13 @@ bool isHighPriority(SoundId s) {
     case SoundId::DuelVictory:
     case SoundId::DuelRoastCue:
     case SoundId::TacticalNukeBlast:
+    case SoundId::A10JetPass:
+    case SoundId::A10Impacts:
+    case SoundId::A10Brrrt:
+    case SoundId::FortressRailgun:
+    case SoundId::FortressHowitzer:
+    case SoundId::FortressCollapse:
+    case SoundId::FortressUnderAttack:
     case SoundId::PyroTankExplosion:
     case SoundId::PhantomTeleport:
     case SoundId::PhantomKatanaDraw:

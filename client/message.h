@@ -21,6 +21,10 @@ void setMessageWindow(void* window);
 // Ensures on Windows that the window does not stay stuck as "always on top" (WS_EX_TOPMOST),
 // so Alt+Tab in borderless/windowed mode cleanly brings other windows to the front.
 void clearAlwaysOnTop(void* window);
+// Synchronizes windowed/borderless OpenGL V-Sync presentation to Windows DWM composition.
+void waitForDwmVblank();
+// Sub-millisecond sleep using Windows 10/11 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (immune to 15.625 ms Sleep throttling).
+void sleepPreciseMicroseconds(long long usec);
 
 // Fatal error after which the game cannot continue: printed to console, and in `Milly.exe` also shown
 // as a dialog. Text is UTF-8 and may contain multiple lines.

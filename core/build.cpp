@@ -820,8 +820,9 @@ int sortKillstreaks(std::array<KillstreakKind, KILLSTREAK_SLOTS>& killstreaks) {
     std::array<bool, KILLSTREAK_COUNT> used{};
     std::array<bool, KILLSTREAK_SLOTS> valid{};
     for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
-        const std::size_t idx = static_cast<std::size_t>(killstreaks[static_cast<std::size_t>(i)]);
-        if (idx < static_cast<std::size_t>(KILLSTREAK_COUNT) && !used[idx]) {
+        const KillstreakKind kind = killstreaks[static_cast<std::size_t>(i)];
+        const std::size_t idx = static_cast<std::size_t>(kind);
+        if (isSelectableKillstreak(kind) && !used[idx]) {
             used[idx] = true;
             valid[static_cast<std::size_t>(i)] = true;
         } else {
@@ -831,8 +832,9 @@ int sortKillstreaks(std::array<KillstreakKind, KILLSTREAK_SLOTS>& killstreaks) {
     for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
         if (valid[static_cast<std::size_t>(i)]) continue;
         for (int k = 0; k < KILLSTREAK_COUNT; ++k) {
-            if (!used[static_cast<std::size_t>(k)]) {
-                killstreaks[static_cast<std::size_t>(i)] = static_cast<KillstreakKind>(k);
+            const KillstreakKind candidate = static_cast<KillstreakKind>(k);
+            if (isSelectableKillstreak(candidate) && !used[static_cast<std::size_t>(k)]) {
+                killstreaks[static_cast<std::size_t>(i)] = candidate;
                 used[static_cast<std::size_t>(k)] = true;
                 break;
             }
@@ -843,7 +845,7 @@ int sortKillstreaks(std::array<KillstreakKind, KILLSTREAK_SLOTS>& killstreaks) {
 
 void setKillstreakSlot(Loadout& loadout, int slot, KillstreakKind kind) {
     if (slot < 0 || slot >= KILLSTREAK_SLOTS) return;
-    if (static_cast<std::size_t>(kind) >= static_cast<std::size_t>(KILLSTREAK_COUNT)) return;
+    if (!isSelectableKillstreak(kind)) return;
     const std::size_t target = static_cast<std::size_t>(slot);
     if (loadout.killstreaks[target] == kind) return;
     for (std::size_t i = 0; i < loadout.killstreaks.size(); ++i) {
@@ -914,6 +916,24 @@ PerkEffect computePerkEffect(const Values& values, const Loadout& l) {
         for (int k = 0; k < WEAPON_COUNT; ++k) {
             w.reserveSpecialWeapon[static_cast<std::size_t>(k)] += p->reserveSpecialFor(static_cast<WeaponClass>(k));
         }
+        // v4.0 Operation Fortress perks (10 new perks)
+        w.sprintSpeedFactor *= 1.0f + p->sprintSpeed;
+        w.slideSpeedFactor *= 1.0f + p->slideSpeed;
+        w.adsMoveSpeedFactor *= 1.0f + p->adsMoveSpeed;
+        w.swapTimeFactor *= 1.0f + p->swapTime;
+        w.throwTimeFactor *= 1.0f + p->throwTime;
+        w.repairCostFactor *= 1.0f + p->repairCost;
+        w.structureHpFactor *= 1.0f + p->structureHp;
+        w.cashBonusFactor *= 1.0f + p->cashBonus;
+        w.killstreakDiscount += p->killstreakDiscount;
+        w.shopStreakCostFactor *= 1.0f + p->shopStreakDiscount;
+        w.k9HpFactor *= 1.0f + p->k9Hp;
+        w.k9DamageFactor *= 1.0f + p->k9Damage;
+        w.k9SpeedFactor *= 1.0f + p->k9Speed;
+        w.explosiveDamageFactor *= 1.0f + p->explosiveDamage;
+        w.killHeal += p->killHeal;
+        w.headshotKillHeal += p->headshotKillHeal;
+        w.explosiveResistFactor *= 1.0f + p->explosiveResist;
     }
     w.reloadFactor = std::max(w.reloadFactor, 0.05f);
     w.sprintToFireFactor = std::max(w.sprintToFireFactor, 0.05f);
@@ -922,6 +942,23 @@ PerkEffect computePerkEffect(const Values& values, const Loadout& l) {
     w.regenFactor = std::max(w.regenFactor, 0.0f);
     w.lootFactor = std::max(w.lootFactor, 0.0f);
     w.reviveFactor = std::max(w.reviveFactor, 0.05f);
+    w.sprintSpeedFactor = std::max(w.sprintSpeedFactor, 0.5f);
+    w.slideSpeedFactor = std::max(w.slideSpeedFactor, 0.5f);
+    w.adsMoveSpeedFactor = std::max(w.adsMoveSpeedFactor, 0.5f);
+    w.swapTimeFactor = std::max(w.swapTimeFactor, 0.15f);
+    w.throwTimeFactor = std::max(w.throwTimeFactor, 0.15f);
+    w.repairCostFactor = std::clamp(w.repairCostFactor, 0.1f, 2.0f);
+    w.structureHpFactor = std::max(w.structureHpFactor, 0.25f);
+    w.cashBonusFactor = std::max(w.cashBonusFactor, 0.25f);
+    w.killstreakDiscount = std::max(w.killstreakDiscount, 0);
+    w.shopStreakCostFactor = std::clamp(w.shopStreakCostFactor, 0.25f, 2.0f);
+    w.k9HpFactor = std::max(w.k9HpFactor, 0.25f);
+    w.k9DamageFactor = std::max(w.k9DamageFactor, 0.25f);
+    w.k9SpeedFactor = std::max(w.k9SpeedFactor, 0.25f);
+    w.explosiveDamageFactor = std::max(w.explosiveDamageFactor, 0.25f);
+    w.killHeal = std::max(w.killHeal, 0.0f);
+    w.headshotKillHeal = std::max(w.headshotKillHeal, 0.0f);
+    w.explosiveResistFactor = std::clamp(w.explosiveResistFactor, 0.10f, 1.5f);
     return w;
 }
 

@@ -243,7 +243,7 @@ void Game::switchWeapon(const Input& e) {
         const float drawTime = (desired == SWITCH_TARGET_KNIFE)
                                    ? values_->knife.drawTime
                                    : weapons_[static_cast<std::size_t>(desired)].drawTime;
-        p_.switchDuration = std::max(drawTime, 2.0f * DT);
+        p_.switchDuration = std::max(drawTime * perk_.swapTimeFactor, 2.0f * DT);
         p_.switchSwapped = false;
         WeaponState& ws = s_.weapon;
         ws.reloading = false;

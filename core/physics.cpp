@@ -330,7 +330,11 @@ struct Corpse {
     Mat4 helmetOnHead; // helmet transform relative to head
     std::vector<JPH::Ref<JPH::Constraint>> joints;
     int restTicks = 0;    // how many ticks the torso has been nearly still
+    int settleTicks = 0;  // consecutive ticks where all parts are still after damping
+    int ageTicks = 0;     // total simulated physics ticks since creation
     bool damped = false;  // stronger damping for resting bodies is active
+    bool frozen = false;  // Jolt bodies/constraints released; frozenParts holds final pose
+    RagdollParts frozenParts{};
 };
 
 } // namespace
@@ -355,6 +359,7 @@ struct Physics::Impl {
 
     JPH::Ref<JPH::GroupFilterTable> corpseFilter;
     std::map<int, Corpse> corpses; // ordered for deterministic iteration
+    int activeRagdolls = 0;        // number of non-frozen ragdolls currently in Jolt
     int nextCorpse = 1;
 
     JPH::RefConst<JPH::Shape> makeCharacterShape(float height, float radius) const {
@@ -380,7 +385,8 @@ Physics::Physics() {
     i.layerPairs.EnableCollision(Layer::SOLID, Layer::CORPSE);
     i.layerPairs.EnableCollision(Layer::RAILING, Layer::CORPSE);
     i.layerPairs.EnableCollision(Layer::STAIR_STEP, Layer::CORPSE);
-    i.layerPairs.EnableCollision(Layer::CORPSE, Layer::CORPSE);
+    // Ragdolls collide with map geometry, stairs, barricades, and railings, NOT with each other,
+    // avoiding O(N^2) Jolt contact islands when many enemies fall in one spot.
     i.layerPairs.EnableCollision(Layer::SOLID, Layer::CHARACTER);
     i.layerPairs.EnableCollision(Layer::RAILING, Layer::CHARACTER);
     i.layerPairs.EnableCollision(Layer::STAIR_RAMP, Layer::CHARACTER);
@@ -406,6 +412,7 @@ Physics::~Physics() {
     JPH::BodyInterface& bodyIface = i.system->GetBodyInterface();
     for (auto& [id, corpse] : i.corpses) {
         (void)id;
+        if (corpse.frozen) continue;
         for (auto& joint : corpse.joints) i.system->RemoveConstraint(joint);
         for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
             if (!corpse.hasBody[t]) continue;
@@ -414,6 +421,7 @@ Physics::~Physics() {
         }
     }
     i.corpses.clear();
+    i.activeRagdolls = 0;
     for (auto& c : i.characters) c = nullptr;
     for (auto& [id, bodyId] : i.extraBodies) {
         (void)id;
@@ -811,6 +819,7 @@ int Physics::createRagdoll(const FigurePose& pose, Vec3 vel, int hitPart, Vec3 i
     }
 
     i.corpses.emplace(handle, std::move(corpse));
+    ++i.activeRagdolls;
     return handle;
 }
 
@@ -818,12 +827,15 @@ void Physics::removeRagdoll(int handle) {
     Impl& i = *impl_;
     const auto it = i.corpses.find(handle);
     if (it == i.corpses.end()) return;
-    JPH::BodyInterface& bodyIface = i.system->GetBodyInterface();
-    for (auto& joint : it->second.joints) i.system->RemoveConstraint(joint);
-    for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
-        if (!it->second.hasBody[t]) continue;
-        bodyIface.RemoveBody(it->second.bodies[t]);
-        bodyIface.DestroyBody(it->second.bodies[t]);
+    if (!it->second.frozen) {
+        JPH::BodyInterface& bodyIface = i.system->GetBodyInterface();
+        for (auto& joint : it->second.joints) i.system->RemoveConstraint(joint);
+        for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+            if (!it->second.hasBody[t]) continue;
+            bodyIface.RemoveBody(it->second.bodies[t]);
+            bodyIface.DestroyBody(it->second.bodies[t]);
+        }
+        i.activeRagdolls = std::max(i.activeRagdolls - 1, 0);
     }
     i.corpses.erase(it);
 }
@@ -833,6 +845,10 @@ bool Physics::readRagdoll(int handle, RagdollParts& parts) const {
     const auto it = i.corpses.find(handle);
     if (it == i.corpses.end()) return false;
     const Corpse& corpse = it->second;
+    if (corpse.frozen) {
+        parts = corpse.frozenParts;
+        return true;
+    }
     const JPH::BodyInterface& bodyIface = i.system->GetBodyInterface();
     const int head = static_cast<int>(BodyPartKind::Head);
     const int helmet = static_cast<int>(BodyPartKind::Helmet);
@@ -849,31 +865,76 @@ bool Physics::readRagdoll(int handle, RagdollParts& parts) const {
 
 void Physics::step(float dt) {
     Impl& i = *impl_;
-    if (i.corpses.empty()) return;
+    if (i.activeRagdolls <= 0) return;
     // Two substeps per tick keep ragdoll joints together on hard impacts.
     i.system->Update(dt, 2, i.tempAlloc.get(), i.jobSystem.get());
 
-    // Once the torso rests, increase damping on all parts so dangling limbs settle quickly.
+    // Once the torso rests, increase damping so dangling limbs settle quickly;
+    // once the entire ragdoll is motionless, freeze its final pose and release its Jolt bodies.
     const JPH::BodyLockInterfaceNoLock& lock = i.system->GetBodyLockInterfaceNoLock();
+    JPH::BodyInterface& bodyIface = i.system->GetBodyInterface();
     const int chest = static_cast<int>(BodyPartKind::Chest), hips = static_cast<int>(BodyPartKind::Hips);
+    const int head = static_cast<int>(BodyPartKind::Head), helmet = static_cast<int>(BodyPartKind::Helmet);
+    constexpr int FREEZE_SETTLE_TICKS = 24; // 0.4 s of full-body stillness after damping
+    constexpr int FREEZE_MAX_TICKS = 225;   // 3.75 s cap once torso is resting (prevents infinite micro-jitter)
+
     for (auto& [id, corpse] : i.corpses) {
         (void)id;
-        bool still = true;
+        if (corpse.frozen) continue;
+        ++corpse.ageTicks;
+
+        bool torsoStill = true;
         for (int t : {chest, hips}) {
             const JPH::Body* part = corpse.hasBody[t] ? lock.TryGetBody(corpse.bodies[t]) : nullptr;
             if (!part) continue;
-            still = still && part->GetLinearVelocity().Length() < REST_SPEED && part->GetAngularVelocity().Length() < REST_ANGULAR;
+            torsoStill = torsoStill && part->GetLinearVelocity().Length() < REST_SPEED &&
+                         part->GetAngularVelocity().Length() < REST_ANGULAR;
         }
-        corpse.restTicks = still ? std::min(corpse.restTicks + 1, REST_TICKS) : 0;
+        corpse.restTicks = torsoStill ? std::min(corpse.restTicks + 1, REST_TICKS) : 0;
         const bool damp = corpse.restTicks >= REST_TICKS;
-        if (damp == corpse.damped) continue;
-        corpse.damped = damp;
-        for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
-            JPH::Body* part = corpse.hasBody[t] ? lock.TryGetBody(corpse.bodies[t]) : nullptr;
-            if (!part) continue;
-            JPH::MotionProperties* motion = part->GetMotionProperties();
-            motion->SetLinearDamping(damp ? RESTING_LINEAR_DAMPING : FALLING_LINEAR_DAMPING);
-            motion->SetAngularDamping(damp ? RESTING_ANGULAR_DAMPING : FALLING_ANGULAR_DAMPING);
+        if (damp != corpse.damped) {
+            corpse.damped = damp;
+            for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                JPH::Body* part = corpse.hasBody[t] ? lock.TryGetBody(corpse.bodies[t]) : nullptr;
+                if (!part) continue;
+                JPH::MotionProperties* motion = part->GetMotionProperties();
+                motion->SetLinearDamping(damp ? RESTING_LINEAR_DAMPING : FALLING_LINEAR_DAMPING);
+                motion->SetAngularDamping(damp ? RESTING_ANGULAR_DAMPING : FALLING_ANGULAR_DAMPING);
+            }
+        }
+
+        if (corpse.damped) {
+            bool allStill = true;
+            for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                const JPH::Body* part = corpse.hasBody[t] ? lock.TryGetBody(corpse.bodies[t]) : nullptr;
+                if (!part) continue;
+                if (part->GetLinearVelocity().Length() >= 0.08f || part->GetAngularVelocity().Length() >= 0.16f) {
+                    allStill = false;
+                    break;
+                }
+            }
+            corpse.settleTicks = allStill ? (corpse.settleTicks + 1) : 0;
+            if (corpse.settleTicks >= FREEZE_SETTLE_TICKS || corpse.ageTicks >= FREEZE_MAX_TICKS) {
+                Mat4 headPose;
+                for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                    if (!corpse.hasBody[t]) continue;
+                    const Mat4 pose = asMat4(bodyIface.GetWorldTransform(corpse.bodies[t]));
+                    if (t == head) headPose = pose;
+                    corpse.frozenParts[static_cast<std::size_t>(t)] = pose * scaling(corpse.sizes[t]);
+                }
+                corpse.frozenParts[static_cast<std::size_t>(helmet)] = headPose * corpse.helmetOnHead;
+                for (auto& joint : corpse.joints) i.system->RemoveConstraint(joint);
+                corpse.joints.clear();
+                for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                    if (!corpse.hasBody[t]) continue;
+                    bodyIface.RemoveBody(corpse.bodies[t]);
+                    bodyIface.DestroyBody(corpse.bodies[t]);
+                }
+                corpse.frozen = true;
+                i.activeRagdolls = std::max(i.activeRagdolls - 1, 0);
+            }
+        } else {
+            corpse.settleTicks = 0;
         }
     }
 }
@@ -894,7 +955,15 @@ std::uint64_t Physics::checksum() const {
     for (const auto& [id, corpse] : i.corpses) {
         (void)id;
         for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
-            if (corpse.hasBody[t]) addPos(bodyIface.GetPosition(corpse.bodies[t]));
+            if (!corpse.hasBody[t]) continue;
+            if (corpse.frozen) {
+                const Vec3 p = positionOf(corpse.frozenParts[static_cast<std::size_t>(t)]);
+                mixFloat(p.x);
+                mixFloat(p.y);
+                mixFloat(p.z);
+            } else {
+                addPos(bodyIface.GetPosition(corpse.bodies[t]));
+            }
         }
     }
     return fnv.h;

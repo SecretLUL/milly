@@ -91,6 +91,12 @@ inline unsigned int medalColorRgb(Medal m) {
     case Medal::DuelChampion: return 0xE26C2C;
     case Medal::ClownSurvivor: return 0xD64892;
     case Medal::DoubleChaos: return 0xC438E8;
+    case Medal::FortressArchitect: return 0x4CB8E8;
+    case Medal::SectorBreacher: return 0x48D88A;
+    case Medal::HeavyOrdnance: return 0xF08834;
+    case Medal::IronBastion: return 0xE8A638;
+    case Medal::BrrrtOperator: return 0xE84C38;
+    case Medal::PackAlpha: return 0xC89652;
     }
     return 0xF5F5F5;
 }
@@ -155,6 +161,12 @@ inline const char* medalDescription(Medal m) {
     case Medal::DuelChampion: return T("progress.won_a_30s_duel", "Won a 30-second Team Duel or Solo Target Challenge.");
     case Medal::ClownSurvivor: return T("progress.survived_clown_trap", "Survived a Mystery Crate Clown Trap ambush without going down.");
     case Medal::DoubleChaos: return T("progress.survived_double_chaos", "Survived a Wave 13+ wave with two simultaneous Chaos Mutators.");
+    case Medal::FortressArchitect: return T("progress.fortress_architect", "Completed a wave with a Tier 3 fortification or 3+ active structures.");
+    case Medal::SectorBreacher: return T("progress.sector_breacher", "Unlocked an outer Fortress sector gate and cleared the wave.");
+    case Medal::HeavyOrdnance: return T("progress.heavy_ordnance", "Eliminated 5 enemies with a Heavy Giant Cannon.");
+    case Medal::IronBastion: return T("progress.iron_bastion", "Survived a Wave 3+ assault with 3 or more fortifications standing.");
+    case Medal::BrrrtOperator: return T("progress.brrrt_operator", "Eliminated 3 enemies with the A-10 \"BRRRT\" Strafing Run.");
+    case Medal::PackAlpha: return T("progress.pack_alpha", "Eliminated 3 enemies with your permanent K9 Pack.");
     }
     return "";
 }

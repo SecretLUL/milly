@@ -45,19 +45,25 @@ std::string toText(const Recording& recording) {
     }
     out << "ticks " << recording.ticks.size() << '\n';
     out << "# buttons yaw pitch\n";
-    char line[160];
+    char line[200];
     for (const Input& e : recording.ticks) {
         // %.9g is enough for exact float round-tripping.
-        if (e.hasNapalmOrder) {
-            std::snprintf(line, sizeof line, "%u %.9g %.9g N %.9g %.9g %.9g\n", e.buttons,
-                          static_cast<double>(e.yaw), static_cast<double>(e.pitch),
-                          static_cast<double>(e.napalmX), static_cast<double>(e.napalmZ),
-                          static_cast<double>(e.napalmDir));
-        } else {
-            std::snprintf(line, sizeof line, "%u %.9g %.9g\n", e.buttons,
-                          static_cast<double>(e.yaw), static_cast<double>(e.pitch));
+        int n = std::snprintf(line, sizeof line, "%u %.9g %.9g", e.buttons,
+                              static_cast<double>(e.yaw), static_cast<double>(e.pitch));
+        if (n > 0 && static_cast<std::size_t>(n) < sizeof line && e.hasNapalmOrder) {
+            const int added = std::snprintf(line + n, sizeof line - static_cast<std::size_t>(n),
+                                            " N %.9g %.9g %.9g", static_cast<double>(e.napalmX),
+                                            static_cast<double>(e.napalmZ), static_cast<double>(e.napalmDir));
+            if (added > 0) n += added;
         }
-        out << line;
+        if (n > 0 && static_cast<std::size_t>(n) < sizeof line && e.hasFortressCmd) {
+            const int added = std::snprintf(line + n, sizeof line - static_cast<std::size_t>(n), " F %u %u %u",
+                                            static_cast<unsigned>(e.fortressCmd),
+                                            static_cast<unsigned>(e.fortressArg0),
+                                            static_cast<unsigned>(e.fortressArg1));
+            if (added > 0) n += added;
+        }
+        out << line << '\n';
     }
     return out.str();
 }
@@ -153,6 +159,23 @@ std::optional<Recording> recordingFromText(const std::string& text, std::string*
             start = end;
             e.napalmDir = std::strtof(start, &end);
             ok = ok && end != start && std::isfinite(e.napalmDir);
+            start = end;
+            while (*start == ' ' || *start == '\t') ++start;
+        }
+        if (ok && *start == 'F') {
+            ++start;
+            e.hasFortressCmd = true;
+            const unsigned long c0 = std::strtoul(start, &end, 10);
+            ok = ok && end != start && c0 <= 255ul;
+            start = end;
+            const unsigned long a0 = std::strtoul(start, &end, 10);
+            ok = ok && end != start && a0 <= 255ul;
+            start = end;
+            const unsigned long a1 = std::strtoul(start, &end, 10);
+            ok = ok && end != start && a1 <= 255ul;
+            e.fortressCmd = static_cast<std::uint8_t>(c0);
+            e.fortressArg0 = static_cast<std::uint8_t>(a0);
+            e.fortressArg1 = static_cast<std::uint8_t>(a1);
         }
         if (!ok) {
             setError(error, "Unreadable line in recording: " + line);

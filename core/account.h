@@ -58,6 +58,7 @@ struct GameTicketData {
     std::string roomCode;
     bool hardcore = false;
     bool mirrorRandom = false; // v17: 1v1 Mirror Random Weapon toggle
+    bool fortress = false;     // v27: Operation Fortress mode (dedicated base-defense mode)
 };
 
 struct AccountProfile {
@@ -125,7 +126,7 @@ public:
     // Generates a short-lived (60 s) one-time ticket for UDP join.
     bool createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
                           const std::string& roomCode, std::string* ticket, std::string* error = nullptr,
-                          bool hardcore = false, bool mirrorRandom = false);
+                          bool hardcore = false, bool mirrorRandom = false, bool fortress = false);
 
     // Redeems a one-time ticket exactly once and deletes it immediately.
     bool redeemGameTicket(const std::string& ticket, GameTicketData* data);

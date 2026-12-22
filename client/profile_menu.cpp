@@ -5,6 +5,7 @@
 #include "client/menu_helpers.h"
 #include "client/profile_graphics.h"
 #include "client/profile_card.h"
+#include "client/menu_kit.h"
 #include "client/style.h"
 #include "client/icons.h"
 #include "client/text.h"
@@ -20,9 +21,6 @@ namespace milly {
 
 namespace {
 
-constexpr ImGuiWindowFlags FULLSCREEN_FLAGS = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                                              ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
 
 constexpr int TAB_COUNT = 4;
 // Colors of the default "Special Forces" skin in the order of palette in progress.toml
@@ -229,7 +227,7 @@ void drawProfileCard(ImDrawList* d, ImVec2 a, ImVec2 b, const ProfileCard& card,
     menuProfilePicture(d, *card.values, card.appearance.picture, a.x + margin, a.y + margin, picSize);
     if (card.level > 0) {
         const std::string lv = std::to_string(card.level);
-        const float fontSize = std::max(11.0f, s.fontSize * 0.74f);
+        const float fontSize = std::max(11.0f, menuTextSize(TextRole::Caption));
         const ImVec2 tm = s.bold->CalcTextSizeA(fontSize, 10000.0f, 0.0f, lv.c_str());
         const float pb = std::max(tm.x + 10.0f * m, 1.5f * fontSize), ph = fontSize + 4.0f * m;
         const ImVec2 pa(a.x + margin + picSize - pb + 5.0f * m, a.y + margin + picSize - ph + 5.0f * m);
@@ -241,7 +239,7 @@ void drawProfileCard(ImDrawList* d, ImVec2 a, ImVec2 b, const ProfileCard& card,
     // Name and status.
     const float tx = a.x + margin + picSize + std::round(16.0f * m);
     const float nameSize = std::round(std::min(s.fontSize * 1.32f, 0.27f * height));
-    const float statusSize = s.fontSize * 0.86f;
+    const float statusSize = menuTextSize(TextRole::Small);
     const float blockH = nameSize + 8.0f * m + statusSize;
     const float ty = std::round(a.y + 0.5f * (height - blockH));
     d->PushClipRect(ImVec2(tx, a.y), ImVec2(b.x - card.rightMargin - 8.0f * m, b.y), true);
@@ -288,17 +286,10 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
     const bool allUnlocked = data.progress == nullptr;
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 screen = vp->Size;
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(screen);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("##profile_full", nullptr, FULLSCREEN_FLAGS);
-    ImGui::PopStyleVar(2);
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (ImGui::IsWindowAppearing()) ImGui::GetStateStorage()->SetFloat(ImGui::GetID("fadeIn"), 0.0f);
-    const float fadeIn = styleSmooth(ImGui::GetID("fadeIn"), 1.0f, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, fadeIn);
+    const MenuScreen menuScreen = beginMenuScreen("##profile_full");
+    const ImVec2 screen = menuScreen.size;
+    ImDrawList* d = menuScreen.draw;
+    const float fadeIn = menuScreen.fade;
 
     // Dim the left side (where the tiles sit); on the right the workbench with the character remains visible.
     const ImU32 dark = IM_COL32(4, 6, 9, static_cast<int>(232.0f * fadeIn));
@@ -312,18 +303,14 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
     const float colW = std::round(std::min(1010.0f * m, 0.56f * screen.x));
 
     // --- Header ---
-    const float titleSize = std::round(44.0f * m);
-    d->AddText(s.bold, titleSize, ImVec2(left, top), styleColor(s.text), T("profile.profile", "PROFILE"));
-    const float lineY = top + titleSize * 1.04f;
-    d->AddRectFilled(ImVec2(left, lineY), ImVec2(left + 86.0f * m, lineY + std::round(4.0f * m)), styleColor(s.accent));
+    const float lineY = menuTitle(d, ImVec2(left, top), menuTextSize(TextRole::Title), T("profile.profile", "PROFILE"));
 
     // --- Tabs ---
     profileTab_ = std::clamp(profileTab_, 0, TAB_COUNT - 1);
     profileSlot_ = std::clamp(profileSlot_, 0, PROFILE_SLOT_COUNT - 1);
     const float tabY = lineY + std::round(20.0f * m);
-    const float tabH = std::round(42.0f * m);
+    const float tabH = std::round(MENU_TAB_HEIGHT * m);
     const float gap = std::round(8.0f * m);
-    const float tabW = std::floor((colW - static_cast<float>(TAB_COUNT - 1) * gap) / static_cast<float>(TAB_COUNT));
     auto hasUnseen = [&](ProfileKind kind, int slot) {
         for (const ProfileItemValues& p : values.progress.profileItems) {
             if (p.kind != kind || (slot >= 0 && static_cast<int>(p.slot) != slot)) continue;
@@ -331,33 +318,13 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
         }
         return false;
     };
+    const char* tabNames[TAB_COUNT];
+    bool tabDots[TAB_COUNT];
     for (int r = 0; r < TAB_COUNT; ++r) {
-        const ImVec2 ra(left + static_cast<float>(r) * (tabW + gap), tabY);
-        const ImVec2 rb(ra.x + tabW, ra.y + tabH);
-        ImGui::SetCursorScreenPos(ra);
-        ImGui::PushID(r);
-        const bool clicked = ImGui::InvisibleButton("##profile_tab", ImVec2(tabW, tabH));
-        const bool active = profileTab_ == r;
-        const bool hovered = ImGui::IsItemHovered();
-        const float t = styleSmooth(ImGui::GetItemID(), active ? 1.0f : (hovered ? 0.45f : 0.0f));
-        const ImVec4 bg = active ? ImVec4(s.surface.x + (s.accent.x - s.surface.x) * 0.18f, s.surface.y + (s.accent.y - s.surface.y) * 0.18f,
-                                          s.surface.z + (s.accent.z - s.surface.z) * 0.18f, 0.96f)
-                                 : ImVec4(s.surface.x, s.surface.y, s.surface.z, 0.65f + 0.25f * t);
-        d->AddRectFilled(ra, rb, styleColor(bg));
-        if (t > 0.01f) d->AddRectFilled(ImVec2(ra.x, rb.y - std::round(3.0f * m)), rb, styleColor(s.accent, active ? 1.0f : 0.55f * t));
-        const char* name = tabName(r);
-        const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.96f, 10000.0f, 0.0f, name);
-        d->AddText(s.bold, s.fontSize * 0.96f, ImVec2(std::round(ra.x + 0.5f * (tabW - tm.x)), std::round(ra.y + 0.5f * (tabH - tm.y))),
-                   styleColor(active ? s.accentLight : (hovered ? s.text : s.muted)), name);
-        if (!active && hasUnseen(kindForTab(r), -1)) {
-            d->AddCircleFilled(ImVec2(rb.x - 12.0f * m, ra.y + 12.0f * m), std::round(4.5f * m), styleColor(s.accent));
-        }
-        if (clicked) {
-            profileTab_ = r;
-            profilePreviewOn_ = false;
-        }
-        ImGui::PopID();
+        tabNames[r] = tabName(r);
+        tabDots[r] = hasUnseen(kindForTab(r), -1);
     }
+    if (menuTabs(d, ImVec2(left, tabY), colW, tabNames, TAB_COUNT, profileTab_, tabDots)) profilePreviewOn_ = false;
     const ProfileKind kind = kindForTab(profileTab_);
 
     // --- Accessories: choose slot (Head, Face, Back) ---
@@ -370,14 +337,14 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
             const ImVec2 pb(pa.x + pillW, pa.y + pillH);
             ImGui::SetCursorScreenPos(pa);
             ImGui::PushID(100 + sl);
-            const bool clicked = ImGui::InvisibleButton("##profile_slot", ImVec2(pillW, pillH));
+            const bool clicked = menuHotspot("##profile_slot", ImVec2(pillW, pillH));
             const bool active = profileSlot_ == sl;
             const bool hovered = ImGui::IsItemHovered();
             d->AddRectFilled(pa, pb, styleColor(s.surface, active ? 0.95f : (hovered ? 0.80f : 0.55f)));
             d->AddRect(pa, pb, styleColor(active ? s.accent : s.line), 0.0f, 0, std::max(1.0f, m));
             const char* name = slotName(sl);
-            const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.86f, 10000.0f, 0.0f, name);
-            d->AddText(s.bold, s.fontSize * 0.86f, ImVec2(std::round(pa.x + 0.5f * (pillW - tm.x)), std::round(pa.y + 0.5f * (pillH - tm.y))),
+            const ImVec2 tm = s.bold->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, name);
+            d->AddText(s.bold, menuTextSize(TextRole::Small), ImVec2(std::round(pa.x + 0.5f * (pillW - tm.x)), std::round(pa.y + 0.5f * (pillH - tm.y))),
                        styleColor(active ? s.accentLight : (hovered ? s.text : s.muted)), name);
             if (!active && hasUnseen(ProfileKind::Accessory, sl)) {
                 d->AddCircleFilled(ImVec2(pb.x - 10.0f * m, pa.y + 10.0f * m), std::round(4.0f * m), styleColor(s.accent));
@@ -402,7 +369,7 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
     const float previewW = tileW - 2.0f * tilePad;
     const float previewH = kind == ProfileKind::Banner ? std::round(previewW / 3.6f)
                                                        : (kind == ProfileKind::Picture ? std::min(previewW, std::round(118.0f * m)) : std::round(104.0f * m));
-    const float nameSize = s.fontSize * 0.92f, smallSize = s.fontSize * 0.76f;
+    const float nameSize = menuTextSize(TextRole::Body), smallSize = menuTextSize(TextRole::Caption);
     const float tileH = tilePad + previewH + std::round(8.0f * m) + nameSize + std::round(4.0f * m) + smallSize + std::round(9.0f * m) +
                         std::round(4.0f * m) + tilePad;
 
@@ -418,7 +385,7 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
 
     ImGui::SetCursorScreenPos(ImVec2(left, gridY));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    ImGui::BeginChild("##profile_grid", ImVec2(colW, gridH), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImGui::BeginChild("##profile_grid", ImVec2(colW, gridH), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     ImDrawList* kd = ImGui::GetWindowDrawList();
     for (std::size_t i = 0; i < items.size(); ++i) {
         const ProfileItemValues* p = items[i];
@@ -433,7 +400,7 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
         ImGui::PushID(static_cast<int>(i));
         const ImVec2 ka = ImGui::GetCursorScreenPos();
         const ImVec2 kb(ka.x + tileW, ka.y + tileH);
-        const bool clicked = ImGui::InvisibleButton("##profile_tile", ImVec2(tileW, tileH));
+        const bool clicked = menuHotspot("##profile_tile", ImVec2(tileW, tileH));
         const bool hovered = ImGui::IsItemHovered();
         const float t = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
         kd->AddRectFilled(ka, kb, styleColor(s.surface, 0.62f + 0.22f * t));
@@ -562,8 +529,8 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
         drawProfileCard(d, ka, kb, card);
         if (profilePreviewOn_) {
             const char* hint = T("profile.preview_still_locked", "PREVIEW – still locked");
-            const ImVec2 hm = s.bold->CalcTextSizeA(s.fontSize * 0.84f, 10000.0f, 0.0f, hint);
-            drawTextWithShadow(d, s.bold, s.fontSize * 0.84f, ImVec2(kb.x - hm.x, ka.y - hm.y - 34.0f * m), styleColor(s.accentLight), hint);
+            const ImVec2 hm = s.bold->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, hint);
+            drawTextWithShadow(d, s.bold, menuTextSize(TextRole::Small), ImVec2(kb.x - hm.x, ka.y - hm.y - 34.0f * m), styleColor(s.accentLight), hint);
         }
     }
 
@@ -574,25 +541,23 @@ ProfileMenuResult Menu::drawProfile(const ProfileMenuData& data) {
     }
 
     // --- Footer ---
-    const float buttonH = std::round(44.0f * m);
+    const float buttonH = std::round(MENU_BUTTON_HEIGHT * m);
     const float buttonY = vp->Pos.y + screen.y - std::round(0.045f * screen.y) - buttonH;
-    ImGui::SetCursorScreenPos(ImVec2(left, buttonY));
-    if (styleButton(T("common.back", "BACK"), ImVec2(std::round(190.0f * m), buttonH), true)) result.close = true;
+    if (menuBackButton(ImVec2(left, buttonY))) result.close = true;
     ImGui::SameLine(0.0f, gap);
     if (styleButton(data.online ? T("account.account", "ACCOUNT") : T("account.log_in", "LOG IN"),
-                    ImVec2(std::round(190.0f * m), buttonH))) {
+                    ImVec2(std::round(MENU_BACK_WIDTH * m), buttonH))) {
         result.account = true;
     }
     if (data.yaw) {
         const char* tip = T("profile.rotate_figure_drag_with_mouse", "Rotate figure: drag with mouse");
-        const ImVec2 tm = s.regular->CalcTextSizeA(s.fontSize * 0.84f, 10000.0f, 0.0f, tip);
-        drawTextWithShadow(d, s.regular, s.fontSize * 0.84f,
+        const ImVec2 tm = s.regular->CalcTextSizeA(menuTextSize(TextRole::Small), 10000.0f, 0.0f, tip);
+        drawTextWithShadow(d, s.regular, menuTextSize(TextRole::Small),
                            ImVec2(vp->Pos.x + screen.x - std::round(0.062f * screen.x) - tm.x, cardTop - tm.y - 8.0f * m), styleColor(s.muted), tip);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) result.close = true;
 
-    ImGui::PopStyleVar();
-    ImGui::End();
+    endMenuScreen();
     return result;
 }
 

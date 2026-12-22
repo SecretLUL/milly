@@ -2447,7 +2447,7 @@ reload_time      = 0.40
 weight_kg        = 1.60
 
 [akimbo.revolver]
-description      = "Dual .357 Revolvers with speedloaders (LMB = left, RMB = right, no ADS): loads both cylinders in one pass (~2.4 s), heavy kick and wider spread."
+description      = "Dual Colt Pythons with speedloaders (LMB = left, RMB = right, no ADS): loads both cylinders in one pass (~2.4 s), heavy kick and wider spread."
 hip_spread       = 0.60
 recoil_up        = 0.35
 recoil_side      = 0.30
@@ -3704,3 +3704,11 @@ weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "l
 description = "Trophy: Black-and-yellow Overdrive hazard emblem for Wave 20 veterans. Cosmetic only."
 model       = "trophy_overdrive_hazard"
 color        = "#F2C220"
+
+[trophy_mini_cannon]
+name         = "Mini-Cannon"
+slot         = "charm"
+weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower", "scar_h", "browning_725", "kar98k", "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4"]
+description = "Trophy: Miniature steel-and-brass fortress artillery cannon charm. Cosmetic only."
+model       = "trophy_mini_cannon"
+color        = "#E8A638"

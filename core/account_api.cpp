@@ -745,7 +745,8 @@ void AccountApiServer::processRequest(const std::string& method, const std::stri
                 lines += r.code + "|" + r.hostName + "|" + std::to_string(r.players) + "|" +
                          std::to_string(r.maxPlayers) + "|" + (r.inGame ? "1" : "0") + "|" +
                          std::to_string(r.wave) + "|" + (r.hardcore ? "1" : "0") + "|" +
-                         (r.isPvp1v1 ? "1" : "0") + "|" + (r.mirrorRandom ? "1" : "0") + "\n";
+                         (r.isPvp1v1 ? "1" : "0") + "|" + (r.mirrorRandom ? "1" : "0") + "|" +
+                         (r.fortress ? "1" : "0") + "\n";
             }
         }
         *statusCode = 200;
@@ -772,10 +773,12 @@ void AccountApiServer::processRequest(const std::string& method, const std::stri
         const bool isPrivate = fields["private"] == "1" || fields["private"] == "true";
         const bool hardcore = fields["hardcore"] == "1" || fields["hardcore"] == "true";
         const bool mirrorRandom = fields["mirror"] == "1" || fields["mirror"] == "true";
+        const bool fortress = fields["fortress"] == "1" || fields["fortress"] == "true";
         const std::string code = fields["code"];
 
         std::string ticket, error;
-        if (!accounts_->createGameTicket(accountId, mode, isPrivate, code, &ticket, &error, hardcore, mirrorRandom)) {
+        if (!accounts_->createGameTicket(accountId, mode, isPrivate, code, &ticket, &error, hardcore, mirrorRandom,
+                                         fortress)) {
             errorResponse(500, error);
             return;
         }

@@ -245,9 +245,9 @@ namespace {
 // Bot for test map, firing range, and wave mode.
 Recording combatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks, const std::string& scene,
                           const Loadout& loadout, bool weaponSwitch) {
-    if (scene == "waves") {
+    if (scene == "waves" || scene == "fortress") {
         Recording rec;
-        rec.scene = "waves";
+        rec.scene = scene;
         rec.seed = seed;
         rec.valuesChecksum = values->checksum;
         rec.ticks.reserve(static_cast<std::size_t>(std::max(ticks, 0)));

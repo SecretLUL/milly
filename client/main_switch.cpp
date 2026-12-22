@@ -81,16 +81,16 @@ void closeWorkbench(AppState& a, const FrameContext& f) {
             }
         }
     } else {
-        // After a wave-mode round ends, "Back" starts a new round.
-        if (a.sceneSwitch == 0 && !a.ui.inMainMenu && *a.scene == Scene::Waves &&
+        // After a wave-mode or Fortress round ends, "Back" starts a new round in the same mode.
+        if (a.sceneSwitch == 0 && !a.ui.inMainMenu && isWaveScene(*a.scene) &&
             a.world->state().game.waves.phase == WavePhase::End) {
-            a.sceneSwitch = 3;
+            a.sceneSwitch = (*a.scene == Scene::Fortress) ? 5 : 3;
         }
         if (a.sceneSwitch == 0) {
             // Even without modifications: leaving the workbench gives a full magazine.
             const bool modified = !(effective == *a.world->loadout());
             a.world->setLoadout(effective);
-            if (a.sandbox && *a.scene == Scene::Waves && a.world->game()) {
+            if (a.sandbox && isWaveScene(*a.scene) && a.world->game()) {
                 a.world->game()->refillAmmoAndGrenades();
                 a.world->refreshState();
             }
@@ -118,9 +118,9 @@ void closeWorkbench(AppState& a, const FrameContext& f) {
     a.clickAnglesRemembered = false;
 }
 
-// Switch scene (Range, Testmap, Wave Mode, back to Main Menu): a fresh world with the same build.
+// Switch scene (Range, Testmap, Wave Mode, Operation Fortress, back to Main Menu): a fresh world with the same build.
 void switchScene(AppState& a, double runtime) {
-    // 1 = Range, 2 = Testmap, 3 = Wave Mode, 4 = back to Main Menu (Wave Mode world in background)
+    // 1 = Range, 2 = Testmap, 3 = Wave Mode, 4 = back to Main Menu (Wave Mode world in background), 5 = Operation Fortress
     const bool toMainMenu = a.sceneSwitch == 4;
     // Range return: entering sets `starting`, returning sets `back` (Esc or B); any other switch clears it.
     const bool toWorkbench =
@@ -130,7 +130,10 @@ void switchScene(AppState& a, double runtime) {
     const int targetMainPage = toOriginMainMenu ? a.wb.rangeTest.mainPage : 0;
     if (a.wb.rangeTest.starting && a.sceneSwitch == 1) a.wb.rangeTest.starting = false;
     else if (!toWorkbench) a.wb.rangeTest = RangeTestState{};
-    a.scene = a.sceneSwitch == 1 ? Scene::Range : (a.sceneSwitch >= 3 ? Scene::Waves : Scene::Game);
+    a.scene = a.sceneSwitch == 1
+                  ? Scene::Range
+                  : (a.sceneSwitch == 5 ? Scene::Fortress
+                                        : (a.sceneSwitch >= 3 ? Scene::Waves : Scene::Game));
     a.sceneSwitch = 0;
     if (!a.o.seedSet) ++a.seed; // new round, different sequence
     a.ui.resultsOpen = false;
@@ -144,7 +147,7 @@ void switchScene(AppState& a, double runtime) {
     a.ui.inMainMenu = toMainMenu && a.menuOn;
     if (a.ui.inMainMenu) {
         a.menu->showMainMenuPage(targetMainPage);
-        a.ui.menuCamera.snapTo(targetMainPage == 1 ? MenuView::Gate : MenuView::Table);
+        a.ui.menuCamera.snapTo(targetMainPage >= 1 ? MenuView::Gate : MenuView::Table);
         a.ui.workbenchAfterGlide = -1;
         a.wb.fadingOut = false;
         a.ui.mainMenuFadingOut = false;
@@ -159,7 +162,7 @@ void switchScene(AppState& a, double runtime) {
     setWatchdogLoadingMode(false);
     if (a.world->game()) {
         a.world->game()->setDamageNumbers(a.settings.damageNumbers);
-        if (*a.scene == Scene::Waves && !a.sandbox && !a.ui.inMainMenu) {
+        if (isWaveScene(*a.scene) && !a.sandbox && !a.ui.inMainMenu) {
             a.world->game()->setHardcore(a.hardcoreMode);
         }
     }
@@ -233,7 +236,11 @@ void switchScene(AppState& a, double runtime) {
         a.ui.messageColor = Color{255, 222, 110, 255};
         a.ui.messageUntil = runtime + 7.0;
     } else {
-        a.ui.message = *a.scene == Scene::Range ? Tw("Shooting Range") : (*a.scene == Scene::Waves ? Tw("Wave Mode") : Tw("Test Map"));
+        a.ui.message = *a.scene == Scene::Range
+                           ? Tw("Shooting Range")
+                           : (*a.scene == Scene::Fortress
+                                  ? Tw("Operation Fortress")
+                                  : (*a.scene == Scene::Waves ? Tw("Wave Mode") : Tw("Test Map")));
         a.ui.messageColor = RAYWHITE;
         a.ui.messageUntil = runtime + 2.5;
     }

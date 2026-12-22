@@ -47,6 +47,9 @@ add_library(milly_game STATIC
   main_switch.cpp
   main_tools.cpp
   main_menu.cpp
+  play_menu.cpp
+  menu_kit.cpp
+  menu_nav.cpp
   hud_equipment.cpp
   hud_events.cpp
   hud_bosses.cpp
@@ -73,12 +76,14 @@ add_library(milly_game STATIC
   scene_events.cpp
   scene_field_ks.cpp
   scene_field_new.cpp
+  scene_fortress.cpp
   scene_coop.cpp
   scene_ks_turret.cpp
   scene_ks_juggernaut.cpp
   scene_ks_airstrike.cpp
   scene_ks_k9.cpp
   scene_vex.cpp
+  shop_overlay.cpp
   scene_frame.cpp
   scene_frame_figures.cpp
   scene_frame_weapon.cpp

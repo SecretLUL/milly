@@ -944,6 +944,36 @@ void drawCharmAt(WeaponBuilder& b, Vec3 wallMount, const std::string& model, uns
                                 Vec3{0.0f, 0.0f, 0.0115f}, Vec3{0.0f, 0.0f, -0.0115f}}) {
             b.cylinderX(c + off, 0.0018f, 0.0056f, HAZ_BRASS, InstanceKind::WeaponBare);
         }
+    } else if (model == "trophy_mini_cannon") {
+        // Miniature fortress artillery cannon: armored steel pedestal, brass trunnions, tapered barrel & glowing amber muzzle ring.
+        constexpr unsigned int GUNMETAL = 0x2A313C;
+        constexpr unsigned int ARMOR_DARK = 0x1A1F26;
+        constexpr unsigned int BRASS = 0xE8A638;
+        constexpr unsigned int AMBER_GLOW = 0xFFB838;
+        // Pedestal base & angled carriage cheeks
+        b.part(c + Vec3{0.0f, -0.0095f, 0.0f}, {0.011f, 0.0040f, 0.015f}, ARMOR_DARK, Mat4{},
+               InstanceKind::WeaponSteel, Shape::Bevel);
+        b.part(c + Vec3{-0.0042f, -0.0040f, 0.0f}, {0.0024f, 0.0095f, 0.010f}, GUNMETAL, Mat4{},
+               InstanceKind::WeaponSteel, Shape::Bevel);
+        b.part(c + Vec3{0.0042f, -0.0040f, 0.0f}, {0.0024f, 0.0095f, 0.010f}, GUNMETAL, Mat4{},
+               InstanceKind::WeaponSteel, Shape::Bevel);
+        // Brass trunnion axle & top suspension lug docking cleanly into the charm chain stem (c.y + 0.0090)
+        b.cylinderX(c + Vec3{0.0f, 0.0005f, 0.0f}, 0.0026f, 0.0135f, BRASS, InstanceKind::WeaponBare);
+        b.cylinderY(c + Vec3{0.0f, 0.0072f, 0.0f}, 0.0034f, 0.0076f, BRASS, InstanceKind::WeaponBare);
+        // Breech block + recoil cradle + main cannon barrel (pitched slightly upward along +Z)
+        const Mat4 elev = rotationX(-0.22f);
+        const Mat4 elevCylZ = elev * rotationX(0.5f * PI);
+        b.part(c + Vec3{0.0f, 0.0010f, -0.0065f}, {0.0085f, 0.0085f, 0.0085f}, GUNMETAL, elev,
+               InstanceKind::WeaponSteel, Shape::Bevel);
+        b.part(c + Vec3{0.0f, 0.0022f, 0.0010f}, {0.0072f, 0.0125f, 0.0072f}, BRASS, elevCylZ,
+               InstanceKind::WeaponBare, Shape::Cylinder);
+        b.part(c + Vec3{0.0f, 0.0042f, 0.0095f}, {0.0052f, 0.0115f, 0.0052f}, GUNMETAL, elevCylZ,
+               InstanceKind::WeaponSteel, Shape::Cylinder);
+        // Slotted heavy muzzle brake & subtle glowing amber sight collar
+        b.part(c + Vec3{0.0f, 0.0058f, 0.0158f}, {0.0076f, 0.0070f, 0.0042f}, ARMOR_DARK, elev,
+               InstanceKind::WeaponSteel, Shape::Bevel);
+        b.part(c + Vec3{0.0f, 0.0032f, 0.0052f}, {0.0078f, 0.0020f, 0.0078f}, AMBER_GLOW, elevCylZ,
+               InstanceKind::Emissive, Shape::Cylinder);
     } else {
         b.steel(c + Vec3{0.0f, 0.002f, 0.0f}, {0.006f, 0.022f, 0.016f}, color);
     }

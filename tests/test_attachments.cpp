@@ -210,8 +210,8 @@ float weightFactor(float perKg, float weight) {
 
 TEST_CASE("Attachments: file contains 53 parts plus cosmetics across all 13 slots for assault rifle") {
     const Values& values = *baseValues();
-    // 53 parts (incl. 7 lightweight & mobility parts, 3 triggers, 2 conversion kits, 9 new attachments), 53 camos, 10 charms.
-    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 116);
+    // 53 parts (incl. 7 lightweight & mobility parts, 3 triggers, 2 conversion kits, 9 new attachments), 53 camos, 11 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 117);
     std::map<Slot, int> perSlot;
     for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
     CHECK(perSlot.size() == SLOT_COUNT);
@@ -227,7 +227,7 @@ TEST_CASE("Attachments: file contains 53 parts plus cosmetics across all 13 slot
     CHECK(perSlot[Slot::Trigger] == 3);
     CHECK(perSlot[Slot::ConversionKit] == 2);
     CHECK(perSlot[Slot::Cosmetic] == 53);
-    CHECK(perSlot[Slot::Charm] == 10);
+    CHECK(perSlot[Slot::Charm] == 11);
     for (const AttachmentValues& a : values.attachments) {
         CAPTURE(a.id);
         CAPTURE(weaponId(a.weaponClass));
@@ -251,7 +251,7 @@ TEST_CASE("Attachments: SMG 50, Shotgun 42, Pistol 33, and Kar98k 43 parts (plus
     CHECK(withoutCosmetics(WeaponClass::Browning725) == 41);
     CHECK(withoutCosmetics(WeaponClass::Kar98k) == 43);
     for (int i = 0; i < WEAPON_COUNT; ++i) {
-        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 63);
+        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 64);
     }
     // Pistol has no underbarrel slot; Kar98k has no magazine slot; fire_mode_conversion has been removed completely.
     CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
@@ -336,7 +336,7 @@ TEST_CASE("Attachments: a new section in the file is a new part without changing
     REQUIRE_MESSAGE(loaded.has_value(), err);
     loaded->soldier.count = 0;
     const auto values = std::make_shared<const Values>(*loaded);
-    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 117);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 118);
     CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
     const WeaponValues naked = computeWeapon(*values, Build{});
@@ -1475,12 +1475,21 @@ TEST_CASE("Shooting range: dummies stand still, do not shoot, show damage number
     CHECK(combat.state().hud.numbers.empty());
 
     // Enabled (M5d, step 15.5): damage numbers also appear outside the shooting range
-    // without changing the core checksum.
+    // without changing the core checksum, and consecutive hits on the same target accumulate into one number.
     Game combatWithNumbers(test, valuesWithSoldiers(1), 1);
     combatWithNumbers.setDamageNumbers(true);
     shootAt(combatWithNumbers, Vec3{0.0f, 0.0f, 10.0f} + CHEST);
-    CHECK_FALSE(combatWithNumbers.state().hud.numbers.empty());
+    REQUIRE(combatWithNumbers.state().hud.numbers.size() == 1);
+    const float firstHitDmg = combatWithNumbers.state().hud.numbers[0].damage;
     CHECK(combatWithNumbers.checksum() == combat.checksum());
+
+    // Wait 12 ticks (0.2 s) and land a second body shot: still ONE number, summed damage, age reset!
+    runTicks(combatWithNumbers, 0, 12);
+    CHECK(combatWithNumbers.state().hud.numbers[0].age > 0.15f);
+    shootAt(combatWithNumbers, Vec3{0.0f, 0.0f, 10.0f} + CHEST);
+    REQUIRE(combatWithNumbers.state().hud.numbers.size() == 1);
+    CHECK(combatWithNumbers.state().hud.numbers[0].damage == doctest::Approx(firstHitDmg * 2.0f).epsilon(0.5f));
+    CHECK(combatWithNumbers.state().hud.numbers[0].age < 0.05f);
 }
 
 TEST_CASE("Shooting range: armored dummy, penetration walls, and dummy group are where expected") {

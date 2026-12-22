@@ -442,8 +442,8 @@ TEST_CASE("Waves: intermission refills, bonus XP after wave 5, death ends the ro
     runTicks(game, 0, seconds(1.0f));
     CHECK(game.state().waves.phase == WavePhase::Break);
     CHECK(game.state().hud.xpTotal == xpBefore + v.soldier.xpKill + v.waves.bonusXp);
-    // Intermission over: wave 6.
-    runTicks(game, 0, seconds(v.waves.intermission) + 2);
+    // Intermission over (Wave 5 -> 6 uses 30 s Fortress tactical break): wave 6.
+    runTicks(game, 0, seconds(std::max(v.waves.intermission, v.fortress.tacticalBreakSec)) + 2);
     CHECK(game.state().waves.wave == 6);
     // Death: round is over, no restart.
     game.setInvulnerable(false);
@@ -741,7 +741,10 @@ TEST_CASE("Enemy AI: when player stands unreachable (warehouse roof, container),
         }
         MESSAGE(std::string(c.name) << ": " << alive << " enemies, in spawn " << stillInSpawn << ", spread X "
                                     << (maxX - minX) << " m / Z " << (maxZ - minZ) << " m");
-        CHECK(alive == values->waves.maxActive);
+        // Classic Wave Mode uses maxActive = 12 (a Bomber may self-detonate under a 2.6 m container).
+        const int expectedAlive = std::min(game.state().waves.total, values->waves.maxActive);
+        CHECK(alive >= expectedAlive - 2);
+        CHECK(alive <= expectedAlive);
         CHECK(stillInSpawn == 0);
         // On the low container (2.6 m) they spot the player and surround him in combat (~15+ m);
         // up on the warehouse roof (9 m) they spread wide across the whole map (> 25 m).

@@ -227,7 +227,7 @@ bool drawPvpLobbyButton(ImDrawList* d, const char* id, const char* label, ImVec2
     const float m = s.scale;
     ImGui::SetCursorScreenPos(pos);
     ImGui::BeginDisabled(disabled);
-    const bool clicked = ImGui::InvisibleButton(id, size);
+    const bool clicked = menuHotspot(id, size);
     const bool hovered = !disabled && ImGui::IsItemHovered();
     const float anim = styleSmooth(ImGui::GetItemID(), hovered ? 1.0f : 0.0f);
     ImGui::EndDisabled();
@@ -815,7 +815,7 @@ void Menu::updateServerRow(ServerRow& row, const std::string& address, int port,
 // ---------------------------------------------------------------------------
 CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::string& status,
                                                   const std::string& fehler, bool zurueckZumHauptmenue,
-                                                  const CoopOnlineData* online, bool pvpMode) {
+                                                  const CoopOnlineData* online, bool pvpMode, bool fortressMode) {
     CoopConnectResult ergebnis;
     if (!ready_) return ergebnis;
     const Style& s = style();
@@ -860,13 +860,18 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
     // --- Titel ---------------------------------------------------------------
     const float titelGroesse = std::round(76.0f * m);
     const float titelY = std::round(0.085f * bild.y);
+    const bool isFortress = !pvpMode && fortressMode;
     d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text),
-               pvpMode ? T("pvp.title", "PVP · 1V1") : T("coop.co_op", "CO-OP"));
+               pvpMode ? T("pvp.title", "PVP · 1V1")
+                       : (isFortress ? T("fortress.coop_title", "OPERATION FORTRESS") : T("coop.co_op", "CO-OP")));
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), styleColor(s.accent));
     d->AddText(s.regular, std::round(21.0f * m), ImVec2(links, strichY + 14.0f * m), styleColor(s.muted),
                pvpMode ? T("pvp.subtitle", "1v1 Duel in Killhouse · First to 7 rounds.")
-                       : T("coop.subtitle", "Up to ten players against the waves."));
+                       : (isFortress
+                              ? T("fortress.coop_subtitle",
+                                  "Up to ten players · Base Defense, 4 Sectors & Economy (No Killstreaks / Overdrive).")
+                              : T("coop.subtitle", "Up to ten players in Classic Wave Mode.")));
 
     // --- Tafel mit Server und Status (erst der Inhalt, dann die Tafel dahinter) ------
     const float rand = std::round(22.0f * m);
@@ -1041,7 +1046,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
             const float knopfX = b.x - std::round(40.0f * m);
             ImGui::SetCursorScreenPos(a);
             const bool gewaehlt = f.address == e.coopServer && f.port == e.coopPort;
-            const bool klick = ImGui::InvisibleButton("zeile", ImVec2(knopfX - a.x - 4.0f * m, b.y - a.y));
+            const bool klick = menuHotspot("zeile", ImVec2(knopfX - a.x - 4.0f * m, b.y - a.y));
             const bool ueber = ImGui::IsItemHovered();
             const float t = styleSmooth(ImGui::GetItemID(), ueber ? 1.0f : 0.0f);
             d->AddRectFilled(a, b, styleColor(s.bg, 0.78f + 0.12f * t));
@@ -1066,7 +1071,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
             }
             // Kleines Kreuz: den Favoriten entfernen.
             ImGui::SetCursorScreenPos(ImVec2(knopfX, a.y));
-            const bool weg = ImGui::InvisibleButton("weg", ImVec2(b.x - knopfX, b.y - a.y));
+            const bool weg = menuHotspot("weg", ImVec2(b.x - knopfX, b.y - a.y));
             const float tw = styleSmooth(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
             const ImVec2 mitte(0.5f * (knopfX + b.x), 0.5f * (a.y + b.y));
             const float k = std::round(6.0f * m);
@@ -1098,7 +1103,10 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         ImGui::BeginGroup();
         ImGui::BeginDisabled(verbindet);
 
-        styleHeading(pvpMode ? T("pvp.online_rooms", "1V1 DUEL ROOMS") : T("coop.online_rooms", "ONLINE ROOMS"), 1.12f);
+        styleHeading(pvpMode ? T("pvp.online_rooms", "1V1 DUEL ROOMS")
+                             : (isFortress ? T("fortress.online_rooms", "FORTRESS ROOMS")
+                                           : T("coop.online_rooms", "ONLINE ROOMS")),
+                     1.12f);
         ImGui::PushFont(s.regular, s.fontSize * 0.85f);
         ImGui::TextColored(s.muted, "%s",
                            Tf("coop.signed_in_as_server_save", "Signed in as {0} · server save active", {online->username}).c_str());
@@ -1110,11 +1118,13 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         static bool s_koopRaumHardcore = false;
         static bool s_pvpRaumMirror = false;
         if (styleButton(pvpMode ? T("pvp.create_room", "CREATE NEW 1V1 ROOM")
-                                : T("coop.create_new_co_op_room", "CREATE NEW CO-OP ROOM"),
+                                : (isFortress ? T("fortress.create_room", "CREATE NEW FORTRESS ROOM")
+                                              : T("coop.create_new_co_op_room", "CREATE NEW CO-OP ROOM")),
                         ImVec2(innenR, knopfH), true)) {
             ergebnis.createRoom = true;
             ergebnis.privateRoom = coopRoomPrivate_;
             ergebnis.hardcore = pvpMode ? false : s_koopRaumHardcore;
+            ergebnis.fortress = isFortress;
             ergebnis.mirrorRandom = pvpMode ? s_pvpRaumMirror : false;
         }
         ImGui::Checkbox(T("coop.private_room_4_character_code", "Private room (4-character code only)"), &coopRoomPrivate_);
@@ -1157,13 +1167,21 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
         std::vector<const OpenRoomInfo*> filteredRooms;
         filteredRooms.reserve(online->rooms.size());
         for (const OpenRoomInfo& r : online->rooms) {
-            if (r.isPvp1v1 == pvpMode) filteredRooms.push_back(&r);
+            if (pvpMode) {
+                if (r.isPvp1v1) filteredRooms.push_back(&r);
+            } else {
+                if (!r.isPvp1v1 && r.fortress == isFortress) filteredRooms.push_back(&r);
+            }
         }
 
         if (filteredRooms.empty()) {
-            ImGui::TextColored(s.muted, "%s",
-                               pvpMode ? T("pvp.no_open_rooms", "No open 1v1 rooms right now – create a new duel above.")
-                                       : T("coop.no_open_rooms_right_now", "No open rooms right now – just create a new one."));
+            ImGui::TextColored(
+                s.muted, "%s",
+                pvpMode ? T("pvp.no_open_rooms", "No open 1v1 rooms right now – create a new duel above.")
+                        : (isFortress
+                               ? T("fortress.no_open_rooms",
+                                   "No open Operation Fortress rooms right now – create a new one above.")
+                               : T("coop.no_open_rooms_right_now", "No open rooms right now – just create a new one.")));
         } else {
             const float zeileH = std::round(50.0f * m);
             const std::size_t anzahlRaeume = std::min<std::size_t>(filteredRooms.size(), static_cast<std::size_t>(MAX_COOP_ROOMS));
@@ -1171,7 +1189,7 @@ CoopConnectResult Menu::drawCoopConnect(Settings& e, bool verbindet, const std::
             if (scrollen) {
                 const float verfuegbarH = std::max(std::round(220.0f * m), bild.y - ImGui::GetCursorScreenPos().y - rand - std::round(24.0f * m));
                 const float listeH = std::min(static_cast<float>(anzahlRaeume) * zeileH + 4.0f * m, std::min(verfuegbarH, std::round(320.0f * m)));
-                ImGui::BeginChild("##rooms_liste", ImVec2(innenR, listeH), false);
+                ImGui::BeginChild("##rooms_liste", ImVec2(innenR, listeH), ImGuiChildFlags_NavFlattened);
             }
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float zeilenB = scrollen ? std::max(innenR - std::round(14.0f * m), std::round(240.0f * m)) : innenR;
@@ -1391,12 +1409,14 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
     const float titelGroesse = std::round(76.0f * m);
     const float titelY = std::round(0.085f * bild.y);
     d->AddText(s.bold, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), styleColor(s.text),
-               isPvp ? T("pvp.lobby_title", "1V1 LOBBY") : T("coop.lobby", "LOBBY"));
+               isPvp ? T("pvp.lobby_title", "1V1 LOBBY")
+                     : (lobby.fortress ? T("fortress.lobby_title", "FORTRESS LOBBY") : T("coop.lobby", "LOBBY")));
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), styleColor(s.accent));
-    const std::string codeZusatz = (!lobby.roomCode.empty() && lobby.roomCode != "LOKAL" && lobby.roomCode != "PVP1")
-                                       ? (std::string(Tw("Room code: ")) + lobby.roomCode + (lobby.roomPrivate ? Tw(" (Private)  ·  ") : Tw("  ·  ")))
-                                       : std::string();
+    const std::string codeZusatz =
+        (!lobby.roomCode.empty() && lobby.roomCode != "LOKAL" && lobby.roomCode != "PVP1" && lobby.roomCode != "FORT")
+            ? (std::string(Tw("Room code: ")) + lobby.roomCode + (lobby.roomPrivate ? Tw(" (Private)  ·  ") : Tw("  ·  ")))
+            : std::string();
     const std::string unter =
         codeZusatz +
         (lobby.openMode
@@ -1420,20 +1440,38 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
         d->AddText(s.bold, s.fontSize * 0.90f, ImVec2(ba.x + 14.0f * m, ba.y + 0.5f * (badgeH - s.fontSize * 0.90f)),
                    IM_COL32(255, 244, 215, 255), mrHinweis);
         knopfStartY = std::round(badgeY + badgeH + 20.0f * m);
-    } else if (!isPvp && lobby.hardcore) {
-        const float badgeY = strichY + 46.0f * m;
+    } else if (!isPvp && (lobby.hardcore || lobby.fortress)) {
+        float badgeY = strichY + 46.0f * m;
         const float badgeH = std::round(30.0f * m);
-        const char* hcHinweis = T("hardcore.hardcore_mode_active_friendly_fire", "Hardcore Mode active · Friendly Fire ON · +200 % XP");
-        const float sh = std::round(18.0f * m);
-        const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.90f, 10000.0f, 0.0f, hcHinweis);
-        const ImVec2 ba(links, badgeY);
-        const ImVec2 bb(links + sh + tm.x + 28.0f * m, badgeY + badgeH);
-        d->AddRectFilled(ba, bb, IM_COL32(145, 28, 22, 220), 3.0f * m);
-        d->AddRectFilled(ba, ImVec2(ba.x + std::round(4.0f * m), bb.y), IM_COL32(245, 78, 62, 255));
-        menuIconAt(d, "hardcore", ba.x + 10.0f * m, ba.y + 0.5f * (badgeH - sh), sh, IM_COL32(255, 215, 205, 255));
-        d->AddText(s.bold, s.fontSize * 0.90f, ImVec2(ba.x + 16.0f * m + sh, ba.y + 0.5f * (badgeH - s.fontSize * 0.90f)),
-                   IM_COL32(255, 232, 225, 255), hcHinweis);
-        knopfStartY = std::round(badgeY + badgeH + 20.0f * m);
+        if (lobby.fortress) {
+            const char* ftHinweis = T("fortress.lobby_banner",
+                                      "Operation Fortress · Base Defense & Economy · No Killstreaks / Overdrive");
+            const float sh = std::round(18.0f * m);
+            const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.90f, 10000.0f, 0.0f, ftHinweis);
+            const ImVec2 ba(links, badgeY);
+            const ImVec2 bb(links + sh + tm.x + 28.0f * m, badgeY + badgeH);
+            d->AddRectFilled(ba, bb, IM_COL32(20, 68, 92, 224), 3.0f * m);
+            d->AddRectFilled(ba, ImVec2(ba.x + std::round(4.0f * m), bb.y), IM_COL32(82, 214, 255, 255));
+            menuIconAt(d, "fortress_crest", ba.x + 10.0f * m, ba.y + 0.5f * (badgeH - sh), sh,
+                       IM_COL32(190, 240, 255, 255));
+            d->AddText(s.bold, s.fontSize * 0.90f, ImVec2(ba.x + 16.0f * m + sh, ba.y + 0.5f * (badgeH - s.fontSize * 0.90f)),
+                       IM_COL32(226, 246, 255, 255), ftHinweis);
+            badgeY += badgeH + 8.0f * m;
+        }
+        if (lobby.hardcore) {
+            const char* hcHinweis = T("hardcore.hardcore_mode_active_friendly_fire", "Hardcore Mode active · Friendly Fire ON · +200 % XP");
+            const float sh = std::round(18.0f * m);
+            const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.90f, 10000.0f, 0.0f, hcHinweis);
+            const ImVec2 ba(links, badgeY);
+            const ImVec2 bb(links + sh + tm.x + 28.0f * m, badgeY + badgeH);
+            d->AddRectFilled(ba, bb, IM_COL32(145, 28, 22, 220), 3.0f * m);
+            d->AddRectFilled(ba, ImVec2(ba.x + std::round(4.0f * m), bb.y), IM_COL32(245, 78, 62, 255));
+            menuIconAt(d, "hardcore", ba.x + 10.0f * m, ba.y + 0.5f * (badgeH - sh), sh, IM_COL32(255, 215, 205, 255));
+            d->AddText(s.bold, s.fontSize * 0.90f, ImVec2(ba.x + 16.0f * m + sh, ba.y + 0.5f * (badgeH - s.fontSize * 0.90f)),
+                       IM_COL32(255, 232, 225, 255), hcHinweis);
+            badgeY += badgeH + 8.0f * m;
+        }
+        knopfStartY = std::round(badgeY + 12.0f * m);
     }
 
     // --- Buttons on the left -----------------------------------------------------------
@@ -1470,6 +1508,16 @@ CoopLobbyResult Menu::drawCoopLobby(const CoopLobbyData& daten) {
                                           "Gunfight-style mode: every 2 rounds both players receive the exact same random primary, pistol, grenades, and attachments (no perks)."));
             }
         } else {
+            const std::string ftLabel = lobby.fortress
+                                            ? std::string(T("fortress.lobby_toggle_on", "MODE: OPERATION FORTRESS"))
+                                            : std::string(T("fortress.lobby_toggle_off", "MODE: CLASSIC WAVES"));
+            if (styleMenuRow(ftLabel.c_str(),
+                               lobby.fortress
+                                   ? T("fortress.lobby_toggle_hint_on", "Base Defense, 4 Sectors, Turrets & Shop · No Killstreaks / Overdrive")
+                                   : T("fortress.lobby_toggle_hint_off", "Classic Industrial Survival · Killstreaks & Wave 11+ Overdrive"),
+                               breite, lobby.fortress)) {
+                ergebnis.toggleFortress = true;
+            }
             const std::string hcLabel = lobby.hardcore ? std::string(T("hardcore.hardcore_on", "HARDCORE: ON"))
                                                        : std::string(T("hardcore.off", "HARDCORE: OFF"));
             if (styleMenuRow(hcLabel.c_str(),

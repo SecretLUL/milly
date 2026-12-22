@@ -227,6 +227,78 @@ PingDisplayInfo resolvePingInfo(const HudContext& ctx, const WorldPing& ping) {
         }
         return info;
     }
+    case PingKind::FortressGate: {
+        const bool isSectorBase = (ping.detail & 0x80u) != 0u;
+        const int sid = (ping.targetIndex >= 0 && ping.targetIndex < FORTRESS_SECTOR_COUNT)
+                            ? ping.targetIndex
+                            : static_cast<int>(ping.detail & 0x0Fu);
+        static constexpr const char* SEC_KEYS[FORTRESS_SECTOR_COUNT] = {
+            "fortress.sector.north", "fortress.sector.west", "fortress.sector.east", "fortress.sector.south"};
+        static constexpr const char* SEC_DEFS[FORTRESS_SECTOR_COUNT] = {
+            "North Bastion", "West Command Yard", "East Artillery Deck", "South Fortress"};
+        static constexpr int SEC_DEF_WAVES[FORTRESS_SECTOR_COUNT] = {3, 8, 13, 18};
+        const int clampedSid = std::clamp(sid, 0, FORTRESS_SECTOR_COUNT - 1);
+        const std::string sName = T(SEC_KEYS[clampedSid], SEC_DEFS[clampedSid]);
+        const bool unlocked =
+            (ctx.s.fortress.sectorUnlockedMask & static_cast<std::uint8_t>(1u << clampedSid)) != 0u;
+        if (isSectorBase || unlocked) {
+            const float hp = ctx.s.fortress.baseHp[static_cast<std::size_t>(clampedSid)];
+            const float hpMax = std::max(ctx.s.fortress.baseHpMax[static_cast<std::size_t>(clampedSid)],
+                                         ctx.extras.values ? ctx.extras.values->fortress.baseHpMax : 4000.0f);
+            const int hpPct = hpMax > 0.1f ? std::clamp(static_cast<int>(std::lround(100.0f * hp / hpMax)), 0, 100) : 0;
+            info.icon = "fortress_crest";
+            info.color = hpPct <= 30 ? Color{255, 76, 62, 255}
+                                     : (hpPct <= 60 ? Color{255, 198, 62, 255} : Color{82, 224, 255, 255});
+            info.label = Tf("ping.fortress_base_defend", "Defend {0} Base ({1}% HP)",
+                            {sName, std::to_string(hpPct)});
+        } else {
+            const int unlockWave = ctx.extras.values ? ctx.extras.values->fortress.sectorUnlockWave(clampedSid)
+                                                     : SEC_DEF_WAVES[clampedSid];
+            info.icon = "gate";
+            info.color = (clampedSid >= 2) ? Color{255, 132, 72, 255} : Color{72, 232, 148, 255};
+            info.label = Tf("ping.fortress_gate_wave", "{0} Gate (Opens Wave {1})",
+                            {sName, std::to_string(unlockWave)});
+        }
+        return info;
+    }
+    case PingKind::FortressPad: {
+        const int pid = ping.targetIndex;
+        info.icon = "fortress_crest";
+        if (pid >= 0 && pid < FORTRESS_PAD_COUNT) {
+            const FortressPadState& pad = ctx.s.fortress.pads[static_cast<std::size_t>(pid)];
+            if (pad.active()) {
+                info.icon = structureIcon(pad.kind);
+                const int hpPct = pad.hpMax > 0.1f
+                                      ? std::clamp(static_cast<int>(std::lround(100.0f * pad.hp / pad.hpMax)), 1, 100)
+                                      : 100;
+                const std::string sKey = std::string("fortress.struct.") + structureId(pad.kind) + ".name";
+                const std::string sName = T(sKey.c_str(), structureName(pad.kind));
+                if ((pad.fxBits & PAD_FX_EMP) != 0u) {
+                    info.color = Color{110, 210, 255, 255};
+                    info.label = Tf("ping.fortress_pad_emp", "{0} (EMP · {1}% HP)", {sName, std::to_string(hpPct)});
+                } else if (hpPct < 100) {
+                    info.color = hpPct <= 45 ? Color{255, 86, 68, 255} : Color{255, 198, 68, 255};
+                    info.label = Tf("ping.fortress_pad_damaged", "Repair {0} ({1}% HP)", {sName, std::to_string(hpPct)});
+                } else {
+                    const std::string tierLabel =
+                        pad.tier >= FORTRESS_MASTERY_TIER
+                            ? (std::to_string(pad.tier) + " MASTERY")
+                            : std::to_string(pad.tier);
+                    info.color = pad.tier >= FORTRESS_MASTERY_TIER ? Color{255, 206, 72, 255}
+                                                                   : Color{82, 218, 255, 255};
+                    info.label = Tf("ping.fortress_pad_active", "{0} (Lv.{1} · {2}% HP)",
+                                    {sName, tierLabel, std::to_string(hpPct)});
+                }
+            } else {
+                info.color = Color{82, 218, 255, 255};
+                info.label = Tf("ping.fortress_pad_empty", "Build Pad #{0}", {std::to_string(pid + 1)});
+            }
+        } else {
+            info.color = Color{82, 218, 255, 255};
+            info.label = T("ping.fortress_pad_generic", "Build Pad");
+        }
+        return info;
+    }
     case PingKind::Location:
     default:
         info.icon = "ping_location";

@@ -40,6 +40,7 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
     const float s = r / 7.0f; // scale relative to frag grenade (7 m)
     const bool barrel = source == EXPLOSION_BARREL || source == EXPLOSION_PYRO_TANK;
     const bool drone = source == EXPLOSION_DRONE;
+    const bool fortress = source == EXPLOSION_FORTRESS;
     const std::vector<Block>& blocks = world.blocks();
     float floorYVal = 0.0f;
     const bool hasFloor = floorBelow(blocks, pos + Vec3{0.0f, 0.3f, 0.0f}, &floorYVal) && pos.y - floorYVal < 1.6f;
@@ -49,20 +50,20 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
     {
         FlashLight fl;
         fl.start = time;
-        fl.duration = barrel ? 0.50f : 0.38f;
+        fl.duration = fortress ? 0.56f : (barrel ? 0.50f : 0.38f);
         fl.pos = pos + Vec3{0.0f, 0.55f * s, 0.0f};
         fl.color[0] = 1.0f;
-        fl.color[1] = barrel ? 0.52f : 0.60f;
-        fl.color[2] = 0.16f;
-        fl.strength = barrel ? 7.0f : 5.2f;
-        fl.radius = std::max(radius * 2.6f, barrel ? 17.0f : 13.0f);
+        fl.color[1] = fortress ? 0.58f : (barrel ? 0.52f : 0.60f);
+        fl.color[2] = fortress ? 0.18f : 0.16f;
+        fl.strength = fortress ? 8.2f : (barrel ? 7.0f : 5.2f);
+        fl.radius = std::max(radius * 2.7f, fortress ? 19.0f : (barrel ? 17.0f : 13.0f));
         lights_.push_back(fl);
 
         Plume& b = newFire(time);
-        b.duration = 0.13f;
+        b.duration = fortress ? 0.17f : 0.13f;
         b.pos = pos;
-        b.r0 = 0.8f * s;
-        b.r1 = 1.8f * s;
+        b.r0 = (fortress ? 1.0f : 0.8f) * s;
+        b.r1 = (fortress ? 2.2f : 1.8f) * s;
         b.growth = 4.0f;
         linearFrom(0xFFF1C8, b.color0);
         linearFrom(0xFFB860, b.color1);
@@ -74,7 +75,7 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
         b.fadeOut = 0.8f;
     }
     // Fireball: multiple glowing puffs that billow outward, rise, and shift from yellow through orange to dark red.
-    const int puffs = barrel ? 9 : 7;
+    const int puffs = fortress ? 11 : (barrel ? 9 : 7);
     for (int i = 0; i < puffs; ++i) {
         Vec3 dir = randDir();
         if (dir.y < 0.0f) dir.y *= -0.4f;
@@ -127,7 +128,7 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
         f.fadeOut = 0.5f;
     }
     // Smoke: dark clouds that rise after the fire, expand, and slowly dissipate.
-    const int clouds = barrel ? 12 : 9;
+    const int clouds = fortress ? 14 : (barrel ? 12 : 9);
     for (int i = 0; i < clouds; ++i) {
         Vec3 dir = randDir();
         dir.y = std::fabs(dir.y);
@@ -179,25 +180,31 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
             d.spin = randRange(0.0f, 6.28f);
         }
     }
-    // Debris (solid chunks, red sheet metal for barrels), every second piece leaves a smoke trail.
-    const int debrisCount = barrel ? 16 : 12;
+    // Debris (solid chunks, heavy steel armor plates for fortress blasts, red sheet metal for barrels).
+    const int debrisCount = fortress ? 20 : (barrel ? 16 : 12);
     for (int i = 0; i < debrisCount; ++i) {
         Vec3 dir = randDir();
         dir.y = std::fabs(dir.y) * 0.9f + 0.25f;
         dir = normalized(dir);
         Particle t;
         t.start = time;
-        t.duration = randRange(1.2f, 2.0f);
+        t.duration = randRange(1.2f, fortress ? 2.4f : 2.0f);
         t.pos = pos + dir * (0.2f * s);
-        t.vel = dir * (randRange(6.0f, 13.0f) * std::sqrt(s));
+        t.vel = dir * (randRange(6.0f, fortress ? 15.5f : 13.0f) * std::sqrt(s));
         t.drag = 0.6f;
         t.gravity = GRAVITY;
         t.floorY = hasFloor ? floorYVal + 0.03f : -1.0e6f;
-        const float g = randRange(0.04f, 0.10f) * s;
-        t.shape = barrel && i % 3 != 2 ? Vec3{1.4f * g, 0.25f * g, g} : Vec3{g, 0.7f * g, 1.2f * g};
-        linearFrom(barrel ? (i % 3 != 2 ? (source == EXPLOSION_PYRO_TANK ? 0xEE4214u : 0xA82E25u) : 0x2A2725u)
-                             : (drone ? (i % 2 == 0 ? 0x263440u : 0x42D8FFu) : (rand01() < 0.5f ? 0x3A3530u : 0x56504Au)),
-                      t.color);
+        const float g = randRange(0.04f, fortress ? 0.14f : 0.10f) * s;
+        if (fortress) {
+            t.shape = (i % 3 == 0) ? Vec3{1.8f * g, 0.22f * g, 1.3f * g} : Vec3{1.2f * g, 0.55f * g, 0.9f * g};
+            const unsigned int fCol = (i % 5 == 0) ? 0xE6B229u : ((i % 2 == 0) ? 0x3A434Eu : 0x6E7884u);
+            linearFrom(fCol, t.color);
+        } else {
+            t.shape = barrel && i % 3 != 2 ? Vec3{1.4f * g, 0.25f * g, g} : Vec3{g, 0.7f * g, 1.2f * g};
+            linearFrom(barrel ? (i % 3 != 2 ? (source == EXPLOSION_PYRO_TANK ? 0xEE4214u : 0xA82E25u) : 0x2A2725u)
+                                 : (drone ? (i % 2 == 0 ? 0x263440u : 0x42D8FFu) : (rand01() < 0.5f ? 0x3A3530u : 0x56504Au)),
+                          t.color);
+        }
         t.spin = randRange(0.0f, 6.0f);
         t.spinSpeed = randRange(-14.0f, 14.0f);
         particles_.push_back(t);
@@ -225,7 +232,7 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
         }
     }
     // Sparks: bright streaks that fly far and fall.
-    for (int i = 0; i < (barrel ? 22 : 16); ++i) {
+    for (int i = 0; i < (fortress ? 28 : (barrel ? 22 : 16)); ++i) {
         Vec3 dir = randDir();
         dir.y = std::fabs(dir.y) * 0.8f + 0.1f;
         Particle t;
@@ -297,7 +304,7 @@ void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int sou
         if (n > 0.0f) {
             CameraShake st;
             st.start = time;
-            st.strength = n * n * std::clamp(r / 6.0f, 0.5f, 1.3f);
+            st.strength = n * n * std::clamp(r / (fortress ? 5.0f : 6.0f), fortress ? 0.68f : 0.5f, fortress ? 1.45f : 1.3f);
             for (float& p : st.phase) p = randRange(0.0f, 6.2832f);
             shakes_.push_back(st);
         }

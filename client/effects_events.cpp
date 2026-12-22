@@ -8,6 +8,7 @@
 #include "client/settings.h"
 #include "core/event.h"
 #include "core/figures.h"
+#include "core/fortress.h"
 #include "core/tick.h"
 #include "core/world.h"
 
@@ -558,6 +559,446 @@ void Effects::process(const World& world, const Settings& settings, float aspect
             }
             break;
         }
+        // --- v4.0 Operation Fortress: Structure Lifecycle Collapse/EMP & 14-Family / Heavy Cannon Firing VFX ---
+        case EventKind::FortressPad: {
+            const int action = (e.value >> 5) & 0x07;
+            if (action == FORTRESS_PAD_EV_COLLAPSE) {
+                // Heavy steel debris chunks, fiery smoke plume, sparks & local camera shake!
+                const Vec3 center = e.pos + Vec3{0.0f, 0.85f, 0.0f};
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.55f;
+                fl.pos = center + Vec3{0.0f, 0.45f, 0.0f};
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.52f;
+                fl.color[2] = 0.14f;
+                fl.strength = 7.8f;
+                fl.radius = 18.0f;
+                lights_.push_back(fl);
+
+                for (int i = 0; i < 6; ++i) {
+                    Plume& f = newFire(time + 0.015 * static_cast<double>(i));
+                    f.duration = randRange(0.50f, 0.90f);
+                    f.pos = center + Vec3{randRange(-0.7f, 0.7f), randRange(-0.2f, 0.6f), randRange(-0.7f, 0.7f)};
+                    f.vel = {randRange(-2.8f, 2.8f), randRange(2.4f, 5.6f), randRange(-2.8f, 2.8f)};
+                    f.drag = 2.8f;
+                    f.buoyancy = 2.4f;
+                    f.r0 = randRange(0.55f, 0.85f);
+                    f.r1 = randRange(1.45f, 2.25f);
+                    f.growth = 2.8f;
+                    linearFrom(0xFFC24Au, f.color0);
+                    linearFrom(0x6E1E0Au, f.color1);
+                    f.density = 2.4f;
+                    f.emissive0 = 1.0f;
+                    f.emissive1 = 0.55f;
+                    f.additive = 0.35f;
+                    f.noise = 0.75f;
+                    f.fadeIn = 0.03f;
+                    f.fadeOut = 0.55f;
+                }
+                for (int i = 0; i < 8; ++i) {
+                    Plume& sm = newSmoke(time + 0.08 + 0.03 * static_cast<double>(i));
+                    sm.duration = randRange(3.2f, 5.2f);
+                    sm.pos = center + Vec3{randRange(-0.9f, 0.9f), randRange(0.1f, 0.9f), randRange(-0.9f, 0.9f)};
+                    sm.vel = {randRange(-1.4f, 1.4f), randRange(1.4f, 3.2f), randRange(-1.4f, 1.4f)};
+                    sm.drag = 0.95f;
+                    sm.buoyancy = 0.35f;
+                    sm.r0 = randRange(0.55f, 0.85f);
+                    sm.r1 = randRange(1.8f, 2.6f);
+                    sm.growth = 1.6f;
+                    linearFrom(0x1E1D1Cu, sm.color0);
+                    linearFrom(0x4A4642u, sm.color1);
+                    sm.density = 0.82f;
+                    sm.noise = 0.85f;
+                    sm.fadeIn = 0.08f;
+                    sm.fadeOut = 0.62f;
+                }
+                // Tumbling armored steel girders & hazard plates
+                for (int i = 0; i < 18; ++i) {
+                    Vec3 dir = randDir();
+                    dir.y = std::fabs(dir.y) * 0.9f + 0.35f;
+                    dir = normalized(dir);
+                    Particle& d = particles_.emplace_back();
+                    d.start = time;
+                    d.duration = randRange(1.4f, 2.4f);
+                    d.pos = center + dir * 0.3f;
+                    d.vel = dir * randRange(5.5f, 13.5f);
+                    d.drag = 0.55f;
+                    d.gravity = GRAVITY;
+                    d.floorY = e.pos.y + 0.04f;
+                    const float sz = randRange(0.08f, 0.18f);
+                    d.shape = (i % 3 == 0) ? Vec3{1.9f * sz, 0.24f * sz, 1.3f * sz}
+                                           : Vec3{1.1f * sz, 0.55f * sz, 0.85f * sz};
+                    const unsigned int c = (i % 5 == 0) ? 0xE6B229u : ((i % 2 == 0) ? 0x3A434Eu : 0x707B88u);
+                    linearFrom(c, d.color);
+                    d.spin = randRange(0.0f, 6.28f);
+                    d.spinSpeed = randRange(-14.0f, 14.0f);
+                }
+                // High-energy molten welding sparks
+                for (int i = 0; i < 24; ++i) {
+                    Vec3 dir = randDir();
+                    dir.y = std::fabs(dir.y) * 0.85f + 0.15f;
+                    Particle& sp = particles_.emplace_back();
+                    sp.start = time;
+                    sp.duration = randRange(0.45f, 0.95f);
+                    sp.pos = center;
+                    sp.vel = normalized(dir) * randRange(7.0f, 16.5f);
+                    sp.drag = 1.1f;
+                    sp.gravity = GRAVITY;
+                    sp.floorY = e.pos.y + 0.02f;
+                    sp.shape = {0.012f, 0.012f, 0.09f};
+                    sp.kind = InstanceKind::Emissive;
+                    sp.style = 2;
+                    linearFrom((i % 2 == 0) ? 0xFFE688u : 0xFF8C24u, sp.color);
+                }
+                const PlayerState& player = world.state().game.player;
+                if (!player.dead) {
+                    const float d = length(center - (player.pos + Vec3{0.0f, 1.5f, 0.0f}));
+                    const float n = std::clamp(1.0f - d / 26.0f, 0.0f, 1.0f);
+                    if (n > 0.0f) {
+                        CameraShake sh;
+                        sh.start = time;
+                        sh.strength = n * n * 0.92f;
+                        for (float& ph : sh.phase) ph = randRange(0.0f, 6.2832f);
+                        shakes_.push_back(sh);
+                    }
+                }
+            } else if (action == FORTRESS_PAD_EV_EMP) {
+                const Vec3 center = e.pos + Vec3{0.0f, 1.0f, 0.0f};
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.34f;
+                fl.pos = center;
+                fl.color[0] = 0.56f;
+                fl.color[1] = 0.42f;
+                fl.color[2] = 1.0f;
+                fl.strength = 5.4f;
+                fl.radius = 12.0f;
+                lights_.push_back(fl);
+                for (int i = 0; i < 18; ++i) {
+                    Particle& sp = particles_.emplace_back();
+                    sp.start = time;
+                    sp.duration = randRange(0.22f, 0.48f);
+                    sp.pos = center + Vec3{randRange(-0.5f, 0.5f), randRange(-0.4f, 0.6f), randRange(-0.5f, 0.5f)};
+                    sp.vel = randDir() * randRange(3.5f, 9.5f);
+                    sp.drag = 3.0f;
+                    sp.gravity = 1.5f;
+                    sp.shape = {0.016f, 0.016f, 0.14f};
+                    sp.kind = InstanceKind::Emissive;
+                    sp.style = 2;
+                    linearFrom((i % 2 == 0) ? 0xA86BFFu : 0x52E4FFu, sp.color);
+                }
+            } else if (action == FORTRESS_PAD_EV_BUILD || action == FORTRESS_PAD_EV_UPGRADE ||
+                       action == FORTRESS_PAD_EV_REPAIR) {
+                const bool isRepair = (action == FORTRESS_PAD_EV_REPAIR);
+                const bool isUpg = (action == FORTRESS_PAD_EV_UPGRADE);
+                const unsigned int colA = isRepair ? 0x3EF28Eu : (isUpg ? 0xFFD24Cu : 0x46E2FFu);
+                const unsigned int colB = isRepair ? 0xA6FFD0u : 0xFFFFFFu;
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.24f;
+                fl.pos = e.pos + Vec3{0.0f, 1.0f, 0.0f};
+                linearFrom(colA, fl.color);
+                fl.strength = 3.6f;
+                fl.radius = 9.0f;
+                lights_.push_back(fl);
+                for (int i = 0; i < 12; ++i) {
+                    const float ang = static_cast<float>(i) * (2.0f * PI / 12.0f);
+                    Particle& sp = particles_.emplace_back();
+                    sp.start = time;
+                    sp.duration = randRange(0.25f, 0.48f);
+                    sp.pos = e.pos + Vec3{std::cos(ang) * 0.75f, 0.45f, std::sin(ang) * 0.75f};
+                    sp.vel = Vec3{std::cos(ang) * randRange(1.2f, 3.0f), randRange(2.2f, 5.2f),
+                                  std::sin(ang) * randRange(1.2f, 3.0f)};
+                    sp.drag = 2.6f;
+                    sp.gravity = 4.0f;
+                    sp.shape = {0.014f, 0.014f, 0.08f};
+                    sp.kind = InstanceKind::Emissive;
+                    sp.style = 2;
+                    linearFrom((i % 2 == 0) ? colA : colB, sp.color);
+                }
+            }
+            break;
+        }
+        case EventKind::FortressTurretFire: {
+            const auto kind = static_cast<StructureKind>((e.value >> 5) & 0x0F);
+            const auto branch = static_cast<Tier3Branch>((e.value >> 9) & 0x03);
+            const Vec3 dir = length(e.direction) > 0.05f ? normalized(e.direction) : Vec3{0.0f, 0.0f, 1.0f};
+
+            if (kind == StructureKind::SiegeHowitzer) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.22f;
+                fl.pos = e.pos;
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.62f;
+                fl.color[2] = 0.18f;
+                fl.strength = 7.2f;
+                fl.radius = 18.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 6; ++k) {
+                    Plume& sm = newSmoke(time + 0.01 * static_cast<double>(k));
+                    sm.duration = randRange(1.2f, 2.0f);
+                    sm.pos = e.pos + dir * 0.35f + Vec3{randRange(-0.35f, 0.35f), randRange(-0.2f, 0.3f), randRange(-0.35f, 0.35f)};
+                    sm.vel = dir * randRange(2.5f, 6.0f) + Vec3{randRange(-1.8f, 1.8f), randRange(0.5f, 2.0f), randRange(-1.8f, 1.8f)};
+                    sm.drag = 2.4f;
+                    sm.buoyancy = 0.45f;
+                    sm.r0 = 0.32f;
+                    sm.r1 = randRange(1.05f, 1.55f);
+                    sm.growth = 2.0f;
+                    linearFrom(0x8A847Cu, sm.color0);
+                    linearFrom(0xC0BAB0u, sm.color1);
+                    sm.density = 0.60f;
+                    sm.noise = 0.80f;
+                    sm.fadeIn = 0.04f;
+                    sm.fadeOut = 0.65f;
+                }
+                for (int k = 0; k < 14; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.18f, 0.38f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(10.0f, 20.0f) + randDir() * randRange(2.0f, 5.5f);
+                    p.drag = 3.2f;
+                    p.gravity = 5.0f;
+                    p.shape = {0.018f, 0.018f, 0.16f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom((k % 2 == 0) ? 0xFFE484u : 0xFF741Cu, p.color);
+                }
+                const PlayerState& player = world.state().game.player;
+                if (!player.dead) {
+                    const float d = length(e.pos - (player.pos + Vec3{0.0f, 1.5f, 0.0f}));
+                    const float n = std::clamp(1.0f - d / 16.0f, 0.0f, 1.0f);
+                    if (n > 0.0f) {
+                        CameraShake sh;
+                        sh.start = time;
+                        sh.strength = n * n * 0.48f;
+                        for (float& ph : sh.phase) ph = randRange(0.0f, 6.2832f);
+                        shakes_.push_back(sh);
+                    }
+                }
+            } else if (kind == StructureKind::HeavyRailgun) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.24f;
+                fl.pos = e.pos;
+                fl.color[0] = 0.30f;
+                fl.color[1] = 0.82f;
+                fl.color[2] = 1.0f;
+                fl.strength = 7.4f;
+                fl.radius = 18.0f;
+                lights_.push_back(fl);
+                // High-energy electromagnetic plasma burst + streaking blue sparks along firing vector
+                for (int k = 0; k < 16; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.16f, 0.36f);
+                    p.pos = e.pos + dir * randRange(0.0f, 2.4f);
+                    p.vel = dir * randRange(14.0f, 28.0f) + randDir() * randRange(1.2f, 4.2f);
+                    p.drag = 3.6f;
+                    p.gravity = 0.4f;
+                    p.shape = {0.020f, 0.020f, 0.24f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom((k % 2 == 0) ? 0xDFF6FFu : 0x32C4FFu, p.color);
+                }
+            } else if (kind == StructureKind::MlrsLauncher) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.20f;
+                fl.pos = e.pos;
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.56f;
+                fl.color[2] = 0.16f;
+                fl.strength = 6.2f;
+                fl.radius = 15.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 5; ++k) {
+                    Plume& sm = newSmoke(time + 0.015 * static_cast<double>(k));
+                    sm.duration = randRange(1.1f, 1.8f);
+                    sm.pos = e.pos - dir * 0.6f + Vec3{randRange(-0.4f, 0.4f), randRange(-0.2f, 0.3f), randRange(-0.4f, 0.4f)};
+                    sm.vel = dir * -randRange(3.5f, 7.5f) + Vec3{randRange(-1.2f, 1.2f), randRange(0.4f, 1.4f), randRange(-1.2f, 1.2f)};
+                    sm.drag = 2.4f;
+                    sm.buoyancy = 0.35f;
+                    sm.r0 = 0.28f;
+                    sm.r1 = randRange(0.95f, 1.45f);
+                    sm.growth = 1.8f;
+                    linearFrom(0xB8B2AAu, sm.color0);
+                    linearFrom(0x706C66u, sm.color1);
+                    sm.density = 0.62f;
+                    sm.noise = 0.85f;
+                    sm.fadeIn = 0.04f;
+                    sm.fadeOut = 0.68f;
+                }
+                for (int k = 0; k < 12; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.15f, 0.34f);
+                    p.pos = e.pos - dir * 0.4f;
+                    p.vel = dir * -randRange(5.0f, 12.0f) + randDir() * 2.4f;
+                    p.drag = 2.0f;
+                    p.gravity = GRAVITY;
+                    p.shape = {0.014f, 0.014f, 0.11f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom((k % 2 == 0) ? 0xFFE47Au : 0xFF6A18u, p.color);
+                }
+            } else if (kind == StructureKind::HeliosLaser) {
+                const bool prism = (branch == Tier3Branch::PathB);
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.14f;
+                fl.pos = e.pos;
+                fl.color[0] = prism ? 0.55f : 1.0f;
+                fl.color[1] = prism ? 0.92f : 0.85f;
+                fl.color[2] = prism ? 1.0f : 0.32f;
+                fl.strength = 5.4f;
+                fl.radius = 14.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 5; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.10f, 0.22f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(8.0f, 16.0f) + randDir() * 2.2f;
+                    p.drag = 3.5f;
+                    p.gravity = 0.0f;
+                    p.shape = {0.016f, 0.016f, 0.14f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom(prism ? ((k % 2 == 0) ? 0x62F4FFu : 0xFFE678u) : ((k % 2 == 0) ? 0xFFFBE0u : 0xFFCA38u),
+                               p.color);
+                }
+            } else if (kind == StructureKind::CiwsPhalanx) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.07f;
+                fl.pos = e.pos;
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.72f;
+                fl.color[2] = 0.24f;
+                fl.strength = 4.4f;
+                fl.radius = 11.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 5; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.08f, 0.16f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(12.0f, 22.0f) + randDir() * 2.6f;
+                    p.drag = 4.2f;
+                    p.gravity = 1.8f;
+                    p.shape = {0.014f, 0.014f, 0.13f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom((k % 2 == 0) ? 0xFFE680u : 0xFF8C24u, p.color);
+                }
+            } else if (kind == StructureKind::InfernoThrower) {
+                const bool cryo = (branch == Tier3Branch::PathB);
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.12f;
+                fl.pos = e.pos;
+                fl.color[0] = cryo ? 0.42f : 1.0f;
+                fl.color[1] = cryo ? 0.88f : 0.54f;
+                fl.color[2] = cryo ? 1.0f : 0.14f;
+                fl.strength = 3.8f;
+                fl.radius = 9.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 6; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.18f, 0.36f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(6.5f, 13.0f) + randDir() * 1.8f;
+                    p.drag = 3.2f;
+                    p.gravity = cryo ? 0.8f : -1.2f;
+                    p.shape = {0.024f, 0.024f, 0.09f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom(cryo ? ((k % 2 == 0) ? 0xDCF9FFu : 0x52DCFFu) : ((k % 2 == 0) ? 0xFFD45Cu : 0xFF6018u),
+                               p.color);
+                }
+            } else if (kind == StructureKind::TeslaCoil) {
+                const bool emp = (branch == Tier3Branch::PathB);
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.18f;
+                fl.pos = e.pos;
+                fl.color[0] = emp ? 0.62f : 0.32f;
+                fl.color[1] = emp ? 0.45f : 0.86f;
+                fl.color[2] = 1.0f;
+                fl.strength = 5.0f;
+                fl.radius = 12.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 10; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.12f, 0.24f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(4.0f, 10.0f) + randDir() * 4.0f;
+                    p.drag = 3.4f;
+                    p.gravity = 0.5f;
+                    p.shape = {0.015f, 0.015f, 0.13f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom(emp ? 0xA86BFFu : 0x52EEFFu, p.color);
+                }
+            } else if (kind == StructureKind::FlakShotgunTurret) {
+                const bool sonic = (branch == Tier3Branch::PathB);
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.12f;
+                fl.pos = e.pos;
+                fl.color[0] = sonic ? 0.50f : 1.0f;
+                fl.color[1] = sonic ? 0.90f : 0.64f;
+                fl.color[2] = sonic ? 1.0f : 0.20f;
+                fl.strength = 4.6f;
+                fl.radius = 11.0f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 10; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.12f, 0.26f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(8.5f, 15.0f) + randDir() * 3.4f;
+                    p.drag = 3.6f;
+                    p.gravity = sonic ? 0.4f : 3.5f;
+                    p.shape = {0.016f, 0.016f, 0.12f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom(sonic ? 0x7CEBFFu : ((k % 2 == 0) ? 0xFFD868u : 0xFF681Cu), p.color);
+                }
+            } else {
+                // TwinAutocannon, SniperTurret & Choke emitters
+                const bool railSniper = (kind == StructureKind::SniperTurret && branch == Tier3Branch::PathB);
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.08f;
+                fl.pos = e.pos;
+                fl.color[0] = railSniper ? 0.38f : 1.0f;
+                fl.color[1] = railSniper ? 0.84f : 0.72f;
+                fl.color[2] = railSniper ? 1.0f : 0.26f;
+                fl.strength = kind == StructureKind::SniperTurret ? 4.2f : 2.8f;
+                fl.radius = 8.5f;
+                lights_.push_back(fl);
+                for (int k = 0; k < 4; ++k) {
+                    Particle& p = particles_.emplace_back();
+                    p.start = time;
+                    p.duration = randRange(0.08f, 0.16f);
+                    p.pos = e.pos;
+                    p.vel = dir * randRange(8.0f, 15.0f) + randDir() * 2.0f;
+                    p.drag = 4.0f;
+                    p.gravity = 2.0f;
+                    p.shape = {0.012f, 0.012f, 0.10f};
+                    p.kind = InstanceKind::Emissive;
+                    p.style = 2;
+                    linearFrom(railSniper ? 0x5CE6FFu : 0xFFD878u, p.color);
+                }
+            }
+            break;
+        }
         default: break;
         }
     }
@@ -594,6 +1035,7 @@ void Effects::process(const World& world, const Settings& settings, float aspect
         f.spin = randRange(0.0f, 6.28f);
     }
     checkMagazineDrop(world, settings, aspectRatio, endTime);
+    checkCylinderEjection(world, settings, aspectRatio, endTime);
     checkImpactSounds(startTime, endTime);
     checkWhizzAndFalls(world);
     cleanup(settings, startTime, endTime);
@@ -602,11 +1044,12 @@ void Effects::process(const World& world, const Settings& settings, float aspect
 void Effects::processKickEvent(const World& world, const Event& e, double time, bool remotePlayer) {
     switch (e.kind) {
     case EventKind::Kill: {
+        if ((e.value & EVENT_KILL_SILENT) != 0) break;
         const bool isSniper =
             !remotePlayer && world.weapon() &&
             (world.weapon()->weaponClass == WeaponClass::Sniper || world.weapon()->weaponClass == WeaponClass::Kar98k ||
              world.weapon()->weaponClass == WeaponClass::BarrettM82);
-        if (e.value == 1) {
+        if ((e.value & EVENT_KILL_HEADSHOT) != 0) {
             CameraKick r;
             r.start = time;
             r.duration = isSniper ? 0.26f : 0.22f;
@@ -922,6 +1365,26 @@ void Effects::checkMagazineDrop(const World& world, const Settings& settings, fl
         reloadIsAkimbo_ = false;
         reloadAkimboMask_ = 0;
     }
+}
+
+void Effects::checkCylinderEjection(const World& world, const Settings& settings, float aspectRatio, double endTime) {
+    // Revolver: one empty case per fired round drops out when the ejector rod is pushed (once per reload,
+    // matching the visual in revolverReloadMotion / akimboReloadMotion).
+    const WeaponState& w = world.state().game.weapon;
+    const WeaponValues* weapon = world.weapon();
+    if (!weapon || weapon->weaponClass != WeaponClass::Revolver || !w.reloading || w.underbarrelActive) {
+        cylinderEjected_ = false;
+        return;
+    }
+    if (cylinderEjected_ || w.reloadRatio < REVOLVER_EJECT) return;
+    cylinderEjected_ = true;
+    const auto drop = [&](int ammo, bool leftHand) {
+        const int fired = std::clamp(w.magazine - ammo, 0, 6);
+        for (int i = 0; i < fired; ++i) spawnCasing(world, w.weaponClass, settings, aspectRatio, endTime, leftHand);
+    };
+    const int mask = w.akimbo && w.akimboReloadMask != 0 ? w.akimboReloadMask : (w.akimbo ? 3 : EVENT_RELOAD_RIGHT);
+    if ((mask & EVENT_RELOAD_RIGHT) != 0) drop(w.ammo, false);
+    if ((mask & EVENT_RELOAD_LEFT) != 0) drop(w.ammoLeft, true);
 }
 
 void Effects::checkImpactSounds(double startTime, double endTime) {

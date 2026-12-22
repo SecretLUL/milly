@@ -150,7 +150,7 @@ TEST_CASE("Audit #1: Kill Tax survives Combat -> Break -> Next Wave transition a
     CHECK(g.overdrivePlayerForSlot(0).killTaxActive);
 
     // Wait through Break into Wave 12 Combat.
-    for (int t = 0; t < seconds(25.0f) && g.state().waves.phase == WavePhase::Break; ++t) {
+    for (int t = 0; t < seconds(35.0f) && g.state().waves.phase == WavePhase::Break; ++t) {
         stepCoopTicks(g, 1, idle, active);
     }
     REQUIRE(g.state().waves.phase == WavePhase::Combat);
@@ -165,7 +165,7 @@ TEST_CASE("Audit #1: Kill Tax survives Combat -> Break -> Next Wave transition a
     // Granting Kill Tax during Break must also stay active for the entire next wave (wave 13).
     g.sandboxGrantDuelReward(DuelReward::KillTax, 0);
     CHECK(g.overdrivePlayerForSlot(0).killTaxActive);
-    for (int t = 0; t < seconds(25.0f) && g.state().waves.phase == WavePhase::Break; ++t) {
+    for (int t = 0; t < seconds(35.0f) && g.state().waves.phase == WavePhase::Break; ++t) {
         stepCoopTicks(g, 1, idle, active);
     }
     REQUIRE(g.state().waves.phase == WavePhase::Combat);

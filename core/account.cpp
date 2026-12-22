@@ -757,7 +757,7 @@ bool AccountStore::saveServerProgress(const std::string& accountId, const Progre
 
 bool AccountStore::createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
                                     const std::string& roomCode, std::string* ticket, std::string* error,
-                                    bool hardcore, bool mirrorRandom) {
+                                    bool hardcore, bool mirrorRandom, bool fortress) {
     std::lock_guard<std::mutex> lock(mutex_);
     AccountFile k;
     if (!readAccountFile(accountId, &k)) {
@@ -784,6 +784,7 @@ bool AccountStore::createGameTicket(const std::string& accountId, GameModeReques
     entry.data.roomCode = roomCode;
     entry.data.hardcore = hardcore;
     entry.data.mirrorRandom = mirrorRandom;
+    entry.data.fortress = fortress;
     entry.expires = now + TICKET_DURATION_SEC;
     tickets_[ticketHex] = std::move(entry);
     if (ticket) *ticket = ticketHex;

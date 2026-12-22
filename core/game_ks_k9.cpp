@@ -24,6 +24,8 @@ constexpr float K9_CENTER_Y = 0.48f;
 constexpr float K9_TURN_SPEED_RAD = 11.0f; // agile canine turning (~630 deg/s)
 constexpr float K9_JUMP_GRAVITY = 22.0f;   // deterministic drop-down arc gravity (m/s^2)
 constexpr float K9_JUMP_UP_VEL = 4.2f;     // athletic upward hop clearing roof edges (m/s)
+constexpr float K9_PERMANENT_REMAINING = 9999.0f;
+constexpr float K9_PERMANENT_THRESHOLD = 9000.0f;
 
 Vec3 k9Center(const FriendlyK9& dog) {
     return dog.pos + Vec3{0.0f, K9_CENTER_Y, 0.0f};
@@ -48,8 +50,96 @@ struct KsK9Logic {
     static PlayerState* playerOf(Game& g, int slot) {
         if (!g.coopActive_) return slot == 0 ? &g.s_.player : nullptr;
         if (slot < 0 || slot >= MAX_COOP_PLAYERS) return nullptr;
+        if (slot == g.activePlayer_) return &g.s_.player;
         Game::PlayerSlot& sl = g.slots_[static_cast<std::size_t>(slot)];
         return sl.occupied ? &sl.player : nullptr;
+    }
+
+    static void ownerPerkAndLoadout(const Game& g, int slot, const PerkEffect*& pkOut, const Loadout*& loOut) {
+        if (!g.coopActive_ || slot < 0 || slot >= MAX_COOP_PLAYERS || slot == g.activePlayer_) {
+            pkOut = &g.perk_;
+            loOut = &g.loadout_;
+            return;
+        }
+        const Game::PlayerSlot& sl = g.slots_[static_cast<std::size_t>(slot)];
+        pkOut = sl.occupied ? &sl.perk : &g.perk_;
+        loOut = sl.occupied ? &sl.loadout : &g.loadout_;
+    }
+
+    static void syncPermanentPack(Game& g, int ownerSlot, bool respawnOnlyMissing) {
+        if (!g.map_.waves || g.pvpActive_) return;
+        const PlayerState* owner = playerOf(g, ownerSlot);
+        if (!owner) return;
+        const int packLevel = std::clamp<int>(owner->fortress.k9PackLevel, 0, FORTRESS_K9_PACK_MAX);
+        if (packLevel <= 0) return;
+
+        const FortressValues& fv = g.values_->fortress;
+        const PerkEffect* pk = nullptr;
+        const Loadout* lo = nullptr;
+        ownerPerkAndLoadout(g, ownerSlot, pk, lo);
+        const float hpFactor = g.fortressK9HpFactor(*pk, *lo);
+        const float targetHp = fv.k9HpForLevel(packLevel) * hpFactor;
+        const int desiredCount = std::clamp(fv.k9CountForLevel(packLevel), 1, static_cast<int>(MAX_FRIENDLY_K9));
+
+        KsK9World& world = g.s_.fieldKs.k9;
+        int ownedCount = 0;
+        for (FriendlyK9& dog : world.dogs) {
+            if (dog.owner != ownerSlot || dog.remaining < K9_PERMANENT_THRESHOLD) continue;
+            ++ownedCount;
+            dog.healthMax = targetHp;
+            dog.health = targetHp;
+            dog.remaining = K9_PERMANENT_REMAINING;
+        }
+
+        const int toSpawn = std::max(0, desiredCount - ownedCount);
+        if (toSpawn <= 0) return;
+
+        // Enforce hard cap: evict temporary dogs before permanent dogs.
+        while (world.dogs.size() + static_cast<std::size_t>(toSpawn) > MAX_FRIENDLY_K9 && !world.dogs.empty()) {
+            auto tempIt = std::find_if(world.dogs.begin(), world.dogs.end(),
+                                       [](const FriendlyK9& d) { return d.remaining < K9_PERMANENT_THRESHOLD; });
+            auto victimIt = (tempIt != world.dogs.end()) ? tempIt : world.dogs.begin();
+            forgetDog(g, victimIt->id);
+            world.dogs.erase(victimIt);
+        }
+
+        for (int i = 0; i < toSpawn; ++i) {
+            FriendlyK9 dog;
+            dog.id = nextId(g);
+            dog.owner = static_cast<std::int8_t>(ownerSlot);
+            dog.pos = findSpawnSpot(g, *owner, ownedCount + i, desiredCount);
+            dog.yaw = owner->yaw + (static_cast<float>(ownedCount + i) - 0.5f * static_cast<float>(desiredCount - 1)) * 0.35f;
+            dog.walkPhase = static_cast<float>(ownedCount + i) * 2.1f;
+            dog.stride = 0.0f;
+            dog.biteRatio = 0.0f;
+            dog.hitFlash = 0.0f;
+            dog.health = targetHp;
+            dog.healthMax = targetHp;
+            dog.remaining = K9_PERMANENT_REMAINING;
+            dog.targetEnemy = -1;
+            world.dogs.push_back(dog);
+
+            KsK9Internal& di = dogInternal(g, dog.id);
+            di.guardAngle = (static_cast<float>(ownedCount + i) - 0.5f * static_cast<float>(desiredCount - 1)) * 1.15f;
+            di.barkTimer = g.rng_.range(1.2f, 2.8f);
+            di.targetTimer = 0.0f;
+            di.pathTimer = 0.0f;
+            di.pathUsesClimb = false;
+            di.stuckPos = dog.pos;
+            di.stuckTimer = 0.0f;
+            di.jumping = false;
+            di.jumpVel = {};
+            di.seekingDrop = false;
+            di.dropLaunch = {};
+            di.dropLand = {};
+            di.biteCooldown = 0.25f;
+        }
+
+        if (!respawnOnlyMissing || toSpawn > 0) {
+            g.emit(EventKind::K9Bark, owner->pos + Vec3{0.0f, 1.3f, 0.0f}, 1.0f);
+            g.events_.back().value = 1;
+            g.events_.back().player = static_cast<std::int8_t>(ownerSlot);
+        }
     }
 
     static std::uint16_t nextId(Game& g) {
@@ -699,7 +789,16 @@ struct KsK9Logic {
         // and display the K9 killstreak icon (not Knife) in the killfeed & XP chain.
         const Game::PlayerContextScope ctx(g, dog.owner);
         const Game::SourceScope src(g.source_, {KillSource::Killstreak, static_cast<int>(KillstreakKind::K9Unit)});
-        g.damageSoldier(enemyIdx, cfg.biteDamage, static_cast<int>(BodyPartKind::Chest), hitPos,
+        const PlayerState* owner = playerOf(g, dog.owner);
+        const int packLv = owner ? std::clamp<int>(owner->fortress.k9PackLevel, 0, FORTRESS_K9_PACK_MAX) : 0;
+        const float baseDmg = (dog.remaining >= K9_PERMANENT_THRESHOLD && packLv > 0)
+                                  ? g.values_->fortress.k9DmgForLevel(packLv)
+                                  : cfg.biteDamage;
+        const PerkEffect* pk = nullptr;
+        const Loadout* lo = nullptr;
+        ownerPerkAndLoadout(g, dog.owner, pk, lo);
+        const float biteDmg = baseDmg * g.fortressK9DamageFactor(*pk, *lo);
+        g.damageSoldier(enemyIdx, biteDmg, static_cast<int>(BodyPartKind::Chest), hitPos,
                         dir * 160.0f, Game::HitKind::Bullet, false);
         g.showHit(enemyIdx, static_cast<int>(BodyPartKind::Chest), hitPos, dir * 160.0f, false, false);
         // Alert the bitten enemy if still alive.
@@ -735,7 +834,10 @@ struct KsK9Logic {
         for (std::size_t i = 0; i < world.dogs.size();) {
             FriendlyK9& dog = world.dogs[i];
             const PlayerState* owner = playerOf(g, dog.owner);
-            dog.remaining -= DT;
+            // Permanent Fortress shop K9 pack dogs never expire on timer (respawn at wave end when killed).
+            if (dog.remaining < K9_PERMANENT_THRESHOLD) {
+                dog.remaining -= DT;
+            }
             dog.biteRatio = approach(dog.biteRatio, 0.0f, 3.8f * DT);
             dog.hitFlash = approach(dog.hitFlash, 0.0f, 5.0f * DT);
 
@@ -744,6 +846,13 @@ struct KsK9Logic {
                 world.dogs.erase(world.dogs.begin() + static_cast<std::ptrdiff_t>(i));
                 continue;
             }
+
+            const PerkEffect* pk = nullptr;
+            const Loadout* lo = nullptr;
+            ownerPerkAndLoadout(g, dog.owner, pk, lo);
+            const float spdFactor = g.fortressK9SpeedFactor(*pk, *lo);
+            const float dogRunSpeed = cfg.speed * spdFactor;
+            const float dogLungeSpeed = cfg.lungeSpeed * spdFactor;
 
             KsK9Internal& di = dogInternal(g, dog.id);
             di.biteCooldown = std::max(di.biteCooldown - DT, 0.0f);
@@ -789,7 +898,7 @@ struct KsK9Logic {
                 const bool sameHeight = std::fabs(target.figure.pos.y - dog.pos.y) < 1.85f;
                 const bool lunging = flatDist <= cfg.lungeRange && sameHeight &&
                                      clearSight(g, k9Center(dog), target.figure.pos + Vec3{0.0f, 0.7f, 0.0f});
-                const float spd = lunging ? cfg.lungeSpeed : cfg.speed;
+                const float spd = lunging ? dogLungeSpeed : dogRunSpeed;
 
                 // Occasional alert bark when locking onto or closing in on a hostile.
                 if (di.barkTimer <= 0.0f && dist < 24.0f) {
@@ -828,7 +937,7 @@ struct KsK9Logic {
                 const float dGuard = horizontalDistance(dog.pos, guardPos);
                 const float dyGuard = std::fabs(dog.pos.y - guardPos.y);
                 if (dGuard > 1.2f || dyGuard > 1.0f) {
-                    const float trotSpeed = (dGuard > 7.0f || dyGuard > 1.5f) ? cfg.speed : cfg.speed * 0.62f;
+                    const float trotSpeed = (dGuard > 7.0f || dyGuard > 1.5f) ? dogRunSpeed : dogRunSpeed * 0.62f;
                     moveDogAlongPath(g, dog, di, guardPos, trotSpeed);
                 } else {
                     dog.stride = approach(dog.stride, 0.0f, 8.0f * DT);
@@ -1017,6 +1126,10 @@ bool Game::ksK9Activate(KillstreakKind kind, int /*slot*/) {
     return KsK9Logic::activate(*this);
 }
 
+bool Game::testActivateK9Pack() {
+    return KsK9Logic::activate(*this);
+}
+
 void Game::ksK9WorldTick() {
     KsK9Logic::worldTick(*this);
 }
@@ -1027,6 +1140,10 @@ bool Game::ksK9EnemyStep(std::size_t enemy, bool seesPlayer, float playerDist) {
 
 void Game::ksK9DamageInExplosion(Vec3 pos, float radius, float damage) {
     KsK9Logic::damageInExplosion(*this, pos, radius, damage);
+}
+
+void Game::ksK9SyncPermanentPack(int ownerSlot, bool respawnOnlyMissing) {
+    KsK9Logic::syncPermanentPack(*this, ownerSlot, respawnOnlyMissing);
 }
 
 // --- Network serialization (PacketFieldKsWorld bit 4) -----------------------

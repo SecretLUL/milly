@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly icon "fortress_helios". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" d="M4.2 4.6 C2.6 8.0 3.8 12.2 7.2 14.2 L12.0 13.2 C8.8 11.4 7.4 8.4 8.2 5.2 Z"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" x1="7.2" y1="9.8" x2="11.2" y2="7.4"/>
+<circle fill="#ffffff" cx="11.8" cy="7.0" r="1.6"/>
+<line fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" x1="13.8" y1="6.2" x2="20.6" y2="3.4"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" x1="14.6" y1="8.8" x2="20.8" y2="7.2"/>
+<path fill="#ffffff" d="M5.6 15.2 H10.8 L13.0 21.2 H3.4 Z"/>
+<rect fill="#ffffff" x="7.0" y="13.2" width="2.4" height="2.2"/>
+</svg>

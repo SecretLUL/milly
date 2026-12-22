@@ -3,6 +3,7 @@
 // circling recon drone (UAV), and mortar warning rings + incoming shells.
 #include "client/color.h"
 #include "client/scene_extras.h"
+#include "client/scene_fortress.h"
 
 #include "core/math.h"
 
@@ -342,27 +343,33 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
     }
 
     // -------------------------------------------------------------------------
-    // 3. Mini-contract: Supply crate + parachute + tall flare / signal smoke
+    // 3. Supply crate & v4.0 Warzone Loadout Drop: crate + parachute + tall flare / signal smoke
     // -------------------------------------------------------------------------
     for (const WorldObject& obj : s.worldObjects) {
-        if (obj.kind != WorldObjectKind::SupplyCrate) continue;
-        // Brief landing animation in the first 2.0 seconds (from synced contract timer so co-op lands together)
+        const bool isLoadoutDrop = obj.kind == WorldObjectKind::LoadoutDrop;
+        if (obj.kind != WorldObjectKind::SupplyCrate && !isLoadoutDrop) continue;
+        // Brief landing animation in the first 2.0 seconds
         const float elapsed =
-            (s.waves.contractDuration > 0.0f) ? std::max(0.0f, s.waves.contractDuration - s.waves.contractRemaining) : obj.age;
+            (!isLoadoutDrop && s.waves.contractDuration > 0.0f)
+                ? std::max(0.0f, s.waves.contractDuration - s.waves.contractRemaining)
+                : obj.age;
         const float landT = std::clamp(elapsed / 2.0f, 0.0f, 1.0f);
         const float dropHeight = (1.0f - landT) * (1.0f - landT) * 14.0f;
         const Vec3 pos = obj.pos + Vec3{0.0f, dropHeight, 0.0f};
         const Mat4 crateBasis = translation(pos + Vec3{0.0f, 0.38f, 0.0f}) * rotationY(obj.yaw);
 
-        frame.world.push_back(makeInstance(crateBasis * scaling({1.14f, 0.74f, 0.80f}), 0x334036, InstanceKind::Normal,
+        const unsigned int bodyColor = isLoadoutDrop ? 0x2A3F42 : 0x334036;
+        frame.world.push_back(makeInstance(crateBasis * scaling({1.14f, 0.74f, 0.80f}), bodyColor, InstanceKind::Normal,
                                            Shape::Bevel));
         frame.world.push_back(makeInstance(crateBasis * translation({0.0f, 0.35f, 0.0f}) * scaling({1.18f, 0.08f, 0.84f}),
                                            0x22272D, InstanceKind::Grate, Shape::Bevel));
         frame.world.push_back(makeInstance(crateBasis * translation({0.0f, -0.34f, 0.0f}) * scaling({1.20f, 0.08f, 0.86f}),
                                            0x1B1F24, InstanceKind::Normal, Shape::Box));
         const float blink = 0.65f + 0.35f * std::sin(t * 6.0f);
+        const unsigned int baseAccent = isLoadoutDrop ? 0x3CF0A8 : 0xFFB732;
         const unsigned int barColor =
-            s.waves.contractProgress > 0.01f ? scaleRgbRounded(0x46F0FF, blink) : scaleRgbRounded(0xFFB732, blink);
+            (!isLoadoutDrop && s.waves.contractProgress > 0.01f) ? scaleRgbRounded(0x46F0FF, blink)
+                                                                 : scaleRgbRounded(baseAccent, blink);
         for (float zSide : {-0.405f, 0.405f}) {
             shadowless.push_back(makeInstance(crateBasis * translation({0.0f, 0.08f, zSide}) *
                                                   scaling({0.84f, 0.09f, 0.03f}),
@@ -370,7 +377,8 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
         }
         shadowless.push_back(makeInstance(crateBasis * translation({0.0f, 0.44f, 0.0f}) *
                                               scaling({0.18f, 0.12f, 0.18f}),
-                                          scaleRgbRounded(0xFF9E2C, blink), InstanceKind::Emissive, Shape::Cylinder));
+                                          scaleRgbRounded(isLoadoutDrop ? 0x38F2B0 : 0xFF9E2C, blink),
+                                          InstanceKind::Emissive, Shape::Cylinder));
 
         // Parachute canopy during drop
         if (landT < 0.99f) {
@@ -390,13 +398,14 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
         }
 
         // Tall light beam (shadowless) + rising signal smoke column (soft particles)
+        const unsigned int beamColor = isLoadoutDrop ? 0x36ECA6 : 0xFF9C2E;
         shadowless.push_back(makeInstance(translation(obj.pos + Vec3{0.0f, 8.2f, 0.0f}) *
                                               scaling({0.09f, 16.0f, 0.09f}),
-                                          scaleRgbRounded(0xFF9C2E, 0.75f + 0.25f * blink), InstanceKind::Emissive,
+                                          scaleRgbRounded(beamColor, 0.75f + 0.25f * blink), InstanceKind::Emissive,
                                           Shape::Cylinder));
         if (!frame.effects.thermal) {
             float smokeColor[3];
-            linearFrom(0xFF9B38, smokeColor);
+            linearFrom(isLoadoutDrop ? 0x42F0B4 : 0xFF9B38, smokeColor);
             for (int p = 0; p < 7; ++p) {
                 const float phase = std::fmod(t * 0.42f + static_cast<float>(p) / 7.0f, 1.0f);
                 const float h = 0.8f + phase * 12.5f;
@@ -410,8 +419,8 @@ void appendSceneEvents(const World& world, const GameState& s, const CameraData&
             }
         }
 
-        // Ground progress ring when securing with [E] (shadowless)
-        if (s.waves.contractProgress > 0.01f) {
+        // Ground progress ring when securing Supply Crate with [E] (shadowless)
+        if (!isLoadoutDrop && s.waves.contractProgress > 0.01f) {
             const int totalSegs = 16;
             const int activeSegs = std::clamp(static_cast<int>(std::ceil(s.waves.contractProgress * totalSegs)), 1, totalSegs);
             const float step = 2.0f * PI / static_cast<float>(totalSegs);
@@ -831,17 +840,24 @@ void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) 
     // 0) Phase 2 BIG BOSS Commander VEX first (max 4 slots so emergency-light drones still have plenty of room in blackout).
     appendVexLights(s, frame, frameTime);
 
-    // 1) Supply crate: warm signal light
+    // 1) Supply crate & Warzone Loadout Drop: signal light
     if (frame.effects.lightCount < MAX_LIGHTS) {
         for (const WorldObject& obj : s.worldObjects) {
-            if (obj.kind != WorldObjectKind::SupplyCrate) continue;
+            const bool isLoadout = obj.kind == WorldObjectKind::LoadoutDrop;
+            if (obj.kind != WorldObjectKind::SupplyCrate && !isLoadout) continue;
             if (frame.effects.lightCount >= MAX_LIGHTS) break;
             const float pulse = 0.80f + 0.20f * std::sin(t * 6.0f);
             PointLight l;
             l.pos = obj.pos + Vec3{0.0f, 1.35f, 0.0f};
-            l.color[0] = 3.2f * pulse;
-            l.color[1] = 1.65f * pulse;
-            l.color[2] = 0.42f * pulse;
+            if (isLoadout) {
+                l.color[0] = 0.55f * pulse;
+                l.color[1] = 2.85f * pulse;
+                l.color[2] = 1.95f * pulse;
+            } else {
+                l.color[0] = 3.2f * pulse;
+                l.color[1] = 1.65f * pulse;
+                l.color[2] = 0.42f * pulse;
+            }
             l.radius = 13.0f;
             frame.effects.lights[frame.effects.lightCount++] = l;
         }
@@ -902,6 +918,8 @@ void appendEventLights(const GameState& s, SceneFrame& frame, double frameTime) 
 
     // 5) Phase-1 bosses: dynamic point lights (Pyro flame/tank, Technician drone, EMP, Sentry)
     appendBossLights(s, frame, frameTime);
+    // 5b) v4.0 Operation Fortress: rising gate spark lights & unlocked Breach C/D red warning beacons
+    appendFortressLights(s, frame, frameTime);
 
     // 6) Blackout (Special wave & VEX blackout hack): nearest red emergency lights fill remaining dynamic light slots.
     if (isBlackoutActive(s)) {

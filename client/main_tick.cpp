@@ -163,6 +163,20 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             }
             input.yaw = useClickAngles ? a.clickYaw : a.liveYaw;
             input.pitch = useClickAngles ? a.clickPitch : a.livePitch;
+            // Route queued Operation Fortress commands (Shop buys, ReadyBreak, LoadoutDrop preset, Pads, Sectors)
+            // even while the Shop or Loadout Drop Picker overlay is open (suppressed once WavePhase::End is reached).
+            if (!a.fortressCmdQueue.empty()) {
+                if (a.isGame && a.world->state().game.waves.phase == WavePhase::End) {
+                    a.fortressCmdQueue.clear();
+                } else {
+                    const QueuedFortressCmd qc = a.fortressCmdQueue.front();
+                    a.fortressCmdQueue.pop_front();
+                    input.hasFortressCmd = true;
+                    input.fortressCmd = static_cast<std::uint8_t>(qc.cmd);
+                    input.fortressArg0 = qc.arg0;
+                    input.fortressArg1 = qc.arg1;
+                }
+            }
         }
         if (a.o.record && !f.coopInGame) a.recording.ticks.push_back(input);
 
@@ -479,15 +493,18 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 }
             }
         }
-        // Low-health heartbeat (tick drives when it beats).
+        // Low-health heartbeat & EMP crackle (silenced once round ends or Results screen is open).
         if (a.isGame && a.world->game()) {
             PlayerState healthyDummy;
             healthyDummy.health = 100.0f;
             healthyDummy.healthMax = 100.0f;
             const GameState& gsHeart = a.world->state().game;
+            const bool audioFrozenForEnd = gsHeart.waves.phase == WavePhase::End || a.ui.resultsOpen;
             const PlayerState& heartPs =
-                gsHeart.player.bledOut ? (gsHeart.spectator.active ? gsHeart.spectator.player : healthyDummy)
-                                       : gsHeart.player;
+                audioFrozenForEnd
+                    ? healthyDummy
+                    : (gsHeart.player.bledOut ? (gsHeart.spectator.active ? gsHeart.spectator.player : healthyDummy)
+                                              : gsHeart.player);
             const LowHealthAudio lha = lowHealthAudio(heartPs);
             if (lha.beatsPerMin > 0.0f) {
                 a.heartbeatRem -= static_cast<float>(TICK_DURATION);
@@ -501,7 +518,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
             } else {
                 a.heartbeatRem = 0.0f; // beats immediately next time
             }
-            if (a.isGame && !a.wb.open && !gsHeart.player.dead && !gsHeart.player.bledOut &&
+            if (a.isGame && !audioFrozenForEnd && !a.wb.open && !gsHeart.player.dead && !gsHeart.player.bledOut &&
                 gsHeart.player.empRemaining > 0.12f) {
                 a.empCrackleRem -= static_cast<float>(TICK_DURATION);
                 if (a.empCrackleRem <= 0.0f) {
@@ -546,6 +563,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 for (const Event& ev : a.world->events()) {
                     if (ev.kind == EventKind::Restart && (!f.coopInGame || ev.player < 0 || ev.player == ownHudSlot)) {
                         hadRestart = true;
+                        a.ui.shopState.quickPadId = -1;
                         break;
                     }
                 }
@@ -698,6 +716,18 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
                 } else if (ev.kind == EventKind::TacticalNukeDetonate) {
                     a.banner.lastNukeDetonateTime = tickTime;
                     a.banner.lastNukeDetonateKills = ev.value;
+                } else if (ev.kind == EventKind::FortressCash &&
+                           (!f.coopInGame || ev.player < 0 || ev.player == ownHudSlot) && ev.value != 0) {
+                    std::erase_if(a.banner.cashPopups, [&](const auto& cp) {
+                        return tickTime < cp.time || (tickTime - cp.time) > 1.75;
+                    });
+                    if (a.banner.cashPopups.size() >= 8) a.banner.cashPopups.erase(a.banner.cashPopups.begin());
+                    a.banner.cashPopups.push_back({ev.value, tickTime});
+                } else if (ev.kind == EventKind::FortressOnline) {
+                    a.banner.lastFortressOnlineTime = tickTime;
+                } else if (ev.kind == EventKind::FortressSector && (ev.value & 0xF0) == FORTRESS_SEC_EV_UNLOCKED) {
+                    a.banner.lastFortressSectorUnlockTime = tickTime;
+                    a.banner.lastFortressSectorUnlockId = ev.value & 0x0F;
                 }
 
                 // Detailed wave / Overdrive / Boss / Death timeline logging into protokoll.txt.
@@ -846,7 +876,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due) {
         }
         // Record XP, level, camo patterns, and challenges (only in offline mode or local server without account;
         // in online account mode, only the server records and syncs via ProgressSync).
-        if (a.progressOn && !(f.coopInGame && (a.coop->allUnlocked() || a.coop->withAccount())) && a.world->scene() == Scene::Waves &&
+        if (a.progressOn && !(f.coopInGame && (a.coop->allUnlocked() || a.coop->withAccount())) && isWaveScene(a.world->scene()) &&
             a.world->game()) {
             for (const ProgressEvent& pe : a.world->game()->progressEvents()) {
                 for (const ProgressNotice& m : recordProgressEvent(a.progress, *a.values, pe)) {

@@ -644,6 +644,10 @@ count  = 10
 challenge = "overdrive_wave"
 count  = 20
 
+[trophies.trophy_mini_cannon]
+challenge = "fortress_kills"
+count  = 100
+
 [skins_player_level]
 camo_arctic      = 2
 camo_splinter    = 14
@@ -1402,6 +1406,16 @@ condition = "evacuations"
 count    = 1
 pattern    = "camo_hazard"
 color     = "#F2C220"
+
+[profile.banner_fortress]
+type       = "banner"
+order        = 13
+name      = "FORTRESS"
+condition = "medal"
+medal     = "iron_bastion"
+count    = 1
+pattern    = "camo_carbon"
+color     = "#E8A638"
 
 [challenges]
 daily_count     = 3

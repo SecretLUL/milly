@@ -789,6 +789,7 @@ void drawCharmUnlockPreview(const Hud& hud, Rectangle box, const AttachmentValue
         else if (att.id == "trophy_bomber_detonator") sym = "enemy_bomber";
         else if (att.id == "trophy_hardcore_skull") sym = "hardcore";
         else if (att.id == "trophy_overdrive_hazard") sym = "warning";
+        else if (att.id == "trophy_mini_cannon") sym = "trophy_mini_cannon";
         else if (isTrophy) sym = "trophy";
         ico.drawCentered(sym, mx, my, std::round(0.46f * dim), scaleRgbColor(hex, 1.15f, alpha));
         if (att.id == "trophy_bomber_detonator") {

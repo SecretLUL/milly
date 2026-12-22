@@ -132,6 +132,9 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
     md.appearance = &a.buildStore.appearance;
     md.profileTextures = &a.renderer->skinPreviewTextures();
     md.hardcore = &a.hardcoreMode;
+    md.playMode = &a.settings.playMode;
+    md.playParty = &a.settings.playParty;
+    const int previousPlayMode = a.settings.playMode, previousPlayParty = a.settings.playParty;
     md.locked = currentlyFadingOut;
     md.skipFadeIn = a.ui.mainMenuOwnFade || currentlyFadingOut;
     md.versionText = a.packageVersion.empty()
@@ -156,6 +159,7 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
         a.menu->setUiAlpha(smoothstep(a.ui.mainMenuUiAlpha), !currentlyFadingOut);
     }
     MenuAction mainAction = a.menu->drawMainMenu(md);
+    if (a.settings.playMode != previousPlayMode || a.settings.playParty != previousPlayParty) a.saveSettingsNow();
     if (!currentlyFadingOut && a.test.testMainAction != MenuAction::None) {
         mainAction = a.test.testMainAction; // test switch simulates clicking this item
         a.test.testMainAction = MenuAction::None;
@@ -166,14 +170,27 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
     case MenuAction::Play:
         a.setSandbox(false);
         if (a.online.active) {
-            // Online Solo: cheat-safe private room on the server (starts directly without lobby).
+            // Online Solo (Classic Waves): cheat-safe private room on the server (starts directly without lobby).
             a.online.soloStarting = true;
-            a.accountClient->requestGameTicket(GameModeRequest::Solo, false, {}, a.hardcoreMode);
+            a.accountClient->requestGameTicket(GameModeRequest::Solo, false, {}, a.hardcoreMode, false, false);
             a.ui.message = Tw("Starting Online Solo on the server …");
             a.ui.messageColor = Color{130, 225, 255, 255};
             a.ui.messageUntil = f.runtime + 6.0;
         } else {
             a.sceneSwitch = 3;
+        }
+        break;
+    case MenuAction::FortressPlay:
+        a.setSandbox(false);
+        if (a.online.active) {
+            // Online Solo (Operation Fortress): cheat-safe private Fortress room on the server.
+            a.online.soloStarting = true;
+            a.accountClient->requestGameTicket(GameModeRequest::Solo, false, {}, a.hardcoreMode, false, true);
+            a.ui.message = Tw("Starting Operation Fortress Solo on the server …");
+            a.ui.messageColor = Color{130, 225, 255, 255};
+            a.ui.messageUntil = f.runtime + 6.0;
+        } else {
+            a.sceneSwitch = 5;
         }
         break;
     case MenuAction::Range:
@@ -186,17 +203,30 @@ void drawStartAndMainMenu(AppState& a, FrameContext& f) {
         break;
     case MenuAction::Sandbox:
         a.setSandbox(true);
-        a.sceneSwitch = 3; // Normal wave round on industrial map with everything unlocked
+        a.sceneSwitch = 3; // Classic Wave Sandbox on industrial map with everything unlocked
+        break;
+    case MenuAction::FortressSandbox:
+        a.setSandbox(true);
+        a.sceneSwitch = 5; // Operation Fortress Sandbox with everything unlocked
         break;
     case MenuAction::Coop:
         a.ui.coopConnectOpen = true;
         a.ui.coopConnectIsPvp = false;
+        a.ui.coopConnectIsFortress = false;
+        if (a.online.active) a.accountClient->fetchRooms();
+        if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
+        break;
+    case MenuAction::FortressCoop:
+        a.ui.coopConnectOpen = true;
+        a.ui.coopConnectIsPvp = false;
+        a.ui.coopConnectIsFortress = true;
         if (a.online.active) a.accountClient->fetchRooms();
         if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
         break;
     case MenuAction::Pvp:
         a.ui.coopConnectOpen = true;
         a.ui.coopConnectIsPvp = true;
+        a.ui.coopConnectIsFortress = false;
         if (a.online.active) a.accountClient->fetchRooms();
         if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
         break;
@@ -219,8 +249,8 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
     PauseData pd;
     pd.coop = f.realCoopInGame;
     const WaveState& pw = a.world->state().game.waves;
-    pd.roundRunning = *a.scene == Scene::Waves && pw.phase != WavePhase::End && pw.phase != WavePhase::Off;
-    pd.sandbox = a.sandbox && *a.scene == Scene::Waves && !f.coopInGame;
+    pd.roundRunning = isWaveScene(*a.scene) && pw.phase != WavePhase::End && pw.phase != WavePhase::Off;
+    pd.sandbox = a.sandbox && isWaveScene(*a.scene) && !f.coopInGame;
     if (*a.scene == Scene::Pvp1v1) {
         pd.location = T("pvp.pause_location", "1v1 Duel · Killhouse");
         if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOKAL" && a.coop->roomCode() != "PVP1") {
@@ -232,10 +262,15 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
             pd.location += "  ·  " + std::to_string(pp.score[static_cast<std::size_t>(os)]) + " - " +
                            std::to_string(pp.score[static_cast<std::size_t>(1 - os)]);
         }
-    } else if (*a.scene == Scene::Waves) {
-        pd.location = f.coopInGame ? (a.coop->isSolo() ? "Online-Solo" : "Co-op")
-                                   : (a.sandbox ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
-        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOKAL" && a.coop->roomCode() != "SOLO") {
+    } else if (isWaveScene(*a.scene)) {
+        const bool isFort = *a.scene == Scene::Fortress;
+        pd.location = f.coopInGame
+                          ? (a.coop->isSolo() ? (isFort ? "Operation Fortress (Online-Solo)" : "Online-Solo")
+                                              : (isFort ? "Operation Fortress (Co-op)" : "Co-op"))
+                          : (a.sandbox ? (isFort ? Tw("Sandbox · Operation Fortress") : Tw("Sandbox"))
+                                       : (isFort ? Tw("Operation Fortress (Offline)") : Tw("Wave Mode (Offline)")));
+        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOKAL" &&
+            a.coop->roomCode() != "SOLO" && a.coop->roomCode() != "FORT") {
             pd.location += Tw("  ·  Room ") + a.coop->roomCode();
         }
         if (pw.wave >= 1) pd.location += Tw("  ·  Wave ") + std::to_string(pw.wave);
@@ -270,7 +305,7 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
             a.coop->endRoundOnServer();
             if (a.audioOn) a.audio->play(SoundId::StingerEnd);
             a.log.line("Online Solo: round ended (pause menu)");
-        } else if (a.world->game() && *a.scene == Scene::Waves &&
+        } else if (a.world->game() && isWaveScene(*a.scene) &&
                    a.world->state().game.waves.phase != WavePhase::Off &&
                    a.world->state().game.waves.phase != WavePhase::End) {
             a.world->game()->endRoundNow();
@@ -302,7 +337,7 @@ void drawPauseMenu(AppState& a, FrameContext& f) {
 }
 
 void drawSandboxMenu(AppState& a, const FrameContext& f) {
-    if (!(a.ui.sandboxMenuOpen && a.sandbox && a.isGame && *a.scene == Scene::Waves && a.world->game() &&
+    if (!(a.ui.sandboxMenuOpen && a.sandbox && a.isGame && isWaveScene(*a.scene) && a.world->game() &&
           !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen && !a.ui.pauseOpen &&
           !a.ui.resultsOpen)) {
         return;
@@ -310,6 +345,7 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
     Game& game = *a.world->game();
     const GameState& gs = game.state();
     SandboxData sd;
+    sd.fortressMode = *a.scene == Scene::Fortress;
     sd.currentWave = gs.waves.wave;
     sd.phase = gs.waves.phase;
     sd.enemiesAlive = game.livingSoldiers();
@@ -321,6 +357,19 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
     sd.overdriveMutator2 = gs.overdrive.mutators[1];
     sd.overdriveMidEvent = gs.overdrive.midWaveEvent;
     sd.overdriveUpgradeTiers = totalUpgradeTiers(gs.player.overdrive);
+    sd.fortressCash = gs.player.fortress.cash;
+    sd.fortressSectorsUnlocked = 0;
+    for (int sid = 0; sid < FORTRESS_SECTOR_COUNT; ++sid) {
+        if ((gs.fortress.sectorUnlockedMask & static_cast<std::uint8_t>(1u << sid)) != 0u) {
+            ++sd.fortressSectorsUnlocked;
+        }
+    }
+    sd.fortressDamagedPads = 0;
+    for (const FortressPadState& pad : gs.fortress.pads) {
+        if (pad.active() && pad.hpMax > 0.1f && pad.hp < pad.hpMax - 0.5f) {
+            ++sd.fortressDamagedPads;
+        }
+    }
     const SandboxResult sr = a.menu->drawSandbox(sd);
     bool worldUpdated = false;
     if (sr.startWave > 0) {
@@ -534,6 +583,27 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
         a.ui.messageColor = Color{255, 212, 52, 255};
         a.ui.messageUntil = f.runtime + 2.5;
     }
+    if (sr.fortressAddCash) {
+        game.sandboxFortressGrant(FortressSandboxAction::AddCash5000);
+        worldUpdated = true;
+        a.ui.message = T("sandbox.msg_fortress_cash", "Sandbox: +$5,000 Cash granted");
+        a.ui.messageColor = Color{92, 240, 144, 255};
+        a.ui.messageUntil = f.runtime + 2.2;
+    }
+    if (sr.fortressUnlockAllSectors) {
+        game.sandboxFortressGrant(FortressSandboxAction::UnlockAllSectors);
+        worldUpdated = true;
+        a.ui.message = T("sandbox.msg_fortress_sectors", "Sandbox: All 4 outer sectors & gates opened");
+        a.ui.messageColor = Color{255, 208, 72, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.fortressRepairAllPads) {
+        game.sandboxFortressGrant(FortressSandboxAction::RepairAllPads);
+        worldUpdated = true;
+        a.ui.message = T("sandbox.msg_fortress_repaired", "Sandbox: All fortifications repaired to 100% HP");
+        a.ui.messageColor = Color{92, 232, 255, 255};
+        a.ui.messageUntil = f.runtime + 2.2;
+    }
     if (worldUpdated) {
         a.world->refreshState();
         a.prev = a.world->state();
@@ -617,10 +687,12 @@ void drawCoopConnectMenu(AppState& a, FrameContext& f) {
         onlineData.rooms = {r1, r2, r3};
     }
     const bool pvpMode = a.ui.coopConnectIsPvp;
+    const bool fortressMode = !pvpMode && a.ui.coopConnectIsFortress;
     const bool connectingNow = a.coop->phase() == CoopClient::Phase::Connecting || a.accountClient->isTicketPending();
     const std::string statusDisplay = a.accountClient->isTicketPending() ? Tw("Get Game Ticket …") : Tw(a.coop->statusText());
     const CoopConnectResult cr = a.menu->drawCoopConnect(
-        a.settings, connectingNow, statusDisplay, Tw(a.coop->error()), a.ui.inMainMenu, &onlineData, pvpMode);
+        a.settings, connectingNow, statusDisplay, Tw(a.coop->error()), a.ui.inMainMenu, &onlineData, pvpMode,
+        fortressMode);
     if (cr.changed) a.saveSettingsNow();
     if (cr.openAccount) {
         a.ui.coopConnectOpen = false;
@@ -636,21 +708,23 @@ void drawCoopConnectMenu(AppState& a, FrameContext& f) {
         if (pvpMode) {
             a.accountClient->requestGameTicket(GameModeRequest::Pvp1v1Create, cr.privateRoom, {}, false, cr.mirrorRandom);
         } else {
-            a.accountClient->requestGameTicket(GameModeRequest::CoopCreate, cr.privateRoom, {}, cr.hardcore);
+            a.accountClient->requestGameTicket(GameModeRequest::CoopCreate, cr.privateRoom, {}, cr.hardcore, false,
+                                               cr.fortress);
         }
     }
     if (cr.joinRoom && a.online.active) {
         a.settings.clamp();
         a.saveSettingsNow();
         a.accountClient->requestGameTicket(pvpMode ? GameModeRequest::Pvp1v1Join : GameModeRequest::CoopJoin,
-                                           false, cr.roomCode);
+                                           false, cr.roomCode, false, false, fortressMode);
     }
     if (cr.connect) {
         a.settings.clamp();
         a.saveSettingsNow();
         if (a.settings.coopServerMode == COOP_MODE_OFFICIAL) {
             if (a.online.active) {
-                a.accountClient->requestGameTicket(pvpMode ? GameModeRequest::Pvp1v1Join : GameModeRequest::CoopJoin);
+                a.accountClient->requestGameTicket(pvpMode ? GameModeRequest::Pvp1v1Join : GameModeRequest::CoopJoin,
+                                                   false, {}, false, false, fortressMode);
             } else {
                 a.ui.coopConnectOpen = false;
                 a.online.accountOpen = true;
@@ -660,7 +734,7 @@ void drawCoopConnectMenu(AppState& a, FrameContext& f) {
         } else {
             const Loadout lo = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
             a.coop->connect(a.settings.coopServer, static_cast<std::uint16_t>(a.settings.coopPort),
-                            a.settings.playerName, lo, {}, pvpMode);
+                            a.settings.playerName, lo, {}, pvpMode, fortressMode);
         }
     }
     if (cr.cancel) {
@@ -741,6 +815,7 @@ void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
     if (testPvpLobby) return;
     if (lr.toggleReady) a.coop->setReady(!a.coop->isReady());
     if (lr.toggleHardcore) a.coop->sendHardcore(!a.coop->lobby().hardcore);
+    if (lr.toggleFortress) a.coop->sendFortress(!a.coop->lobby().fortress);
     if (lr.toggleMirrorRandom) a.coop->sendMirrorRandom(!a.coop->isMirrorRandom());
     if (lr.start) a.coop->startRound();
     if (a.test.testCoopRound && !a.test.testCoopStarted) {
@@ -826,6 +901,37 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
     data.ownDuelWins = gs.hud.duelWins;
     data.ownMysteryCrates = gs.hud.mysteryCrates;
     data.ownMaxCrownStacks = gs.hud.maxCrownStacks;
+    data.ownFortressStructures = gs.hud.fortressStructuresBuilt;
+    data.ownFortressKills = gs.hud.fortressKills;
+    data.ownHeavyCannonKills = gs.hud.heavyCannonKills;
+    data.fortressBaseDestroyed = gs.fortress.baseDestroyed;
+    data.fortressDestroyedSector = static_cast<int>(gs.fortress.destroyedBaseSector);
+    data.fortressVictory = gs.fortress.victoryReached;
+    data.fortressEndless = gs.fortress.endlessMode;
+    {
+        const int ownSlot = f.realCoopInGame ? std::clamp<int>(a.coop->ownSlot(), 0, MAX_COOP_PLAYERS - 1) : 0;
+        int ownActivePads = 0;
+        int ownPadKills = 0;
+        int ownPadHeavyKills = 0;
+        for (const FortressPadState& pad : gs.fortress.pads) {
+            if (!pad.active()) continue;
+            const bool isHeavy = structurePadType(pad.kind) == PadType::Heavy;
+            const int owner = pad.owner >= 0 && pad.owner < MAX_COOP_PLAYERS ? pad.owner : 0;
+            if (!f.realCoopInGame || owner == ownSlot) {
+                ++ownActivePads;
+                ownPadKills += static_cast<int>(pad.kills);
+                if (isHeavy) ownPadHeavyKills += static_cast<int>(pad.kills);
+            } else {
+                const std::size_t idx = static_cast<std::size_t>(owner);
+                ++data.teamFortressStructures[idx];
+                data.teamFortressKills[idx] += static_cast<int>(pad.kills);
+                if (isHeavy) data.teamHeavyCannonKills[idx] += static_cast<int>(pad.kills);
+            }
+        }
+        data.ownFortressStructures = std::max(data.ownFortressStructures, ownActivePads);
+        data.ownFortressKills = std::max(data.ownFortressKills, ownPadKills);
+        data.ownHeavyCannonKills = std::max(data.ownHeavyCannonKills, ownPadHeavyKills);
+    }
     if (gs.pvp.active) {
         data.isPvp1v1 = true;
         const int ownSlot = std::clamp<int>(a.coop->ownSlot(), 0, 1);
@@ -933,7 +1039,7 @@ void drawResultsMenu(AppState& a, FrameContext& f) {
         if (f.coopInGame && a.coop->isSolo()) {
             a.coop->restartSolo();
         } else {
-            a.sceneSwitch = 3;
+            a.sceneSwitch = (*a.scene == Scene::Fortress) ? 5 : 3;
         }
         a.ui.resultsOpen = false;
     }
@@ -1175,7 +1281,7 @@ void drawWorkbenchMenu(AppState& a, FrameContext& f) {
     data.store = &a.buildStore;
     data.view = &a.wb.view;
     data.inRange = *a.scene == Scene::Range;
-    data.inWaveMode = *a.scene == Scene::Waves;
+    data.inWaveMode = isWaveScene(*a.scene);
     data.progress = f.activeLock;
     data.sandbox = a.sandbox || (a.coop->isActive() && a.coop->allUnlocked());
     data.pvpMode = (a.coop->isActive() && a.coop->isPvp1v1()) ||
@@ -1295,6 +1401,7 @@ void drawMenuLayer(AppState& a, FrameContext& f) {
     drawStartAndMainMenu(a, f);
     drawPauseMenu(a, f);
     drawSandboxMenu(a, f);
+    drawFortressShopOverlay(a, f);
     drawCoopConnectMenu(a, f);
     drawCoopLobbyMenu(a, f);
     drawResultsMenu(a, f);

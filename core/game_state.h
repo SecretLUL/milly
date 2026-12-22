@@ -4,6 +4,7 @@
 
 #include "core/field_new.h"
 #include "core/figures.h"
+#include "core/fortress.h"
 #include "core/ks_airstrike.h"
 #include "core/ks_juggernaut.h"
 #include "core/ks_k9.h"
@@ -90,7 +91,7 @@ struct PlayerState {
     float stimRatio = 0.0f;       // 0..1: stim injection animation progress
     bool hasC4Active = false;        // at least one own C4 is in the world
     bool canInteract = false;        // interactable world object / rare loot in [E] range
-    std::uint8_t interactKind = 0;   // 0=none, 1=ammo crate, 2=plate crate, 3=supply, 4=loan weapon, 5=mystery crate
+    std::uint8_t interactKind = 0;   // 0=none, 1=ammo crate, 2=plate crate, 3=supply, 4=loan weapon, 5=mystery crate, 6=loadout drop, 7=fortress pad/gate
     int killstreak = 0;              // kills without death / down
     std::uint8_t streakReadyMask = 0; // bit i = killstreak slot i (0..2) is ready
     std::uint8_t buffMask = 0;       // bit 0 = damage buff, bit 1 = speed buff, bit 2 = overdrive
@@ -119,6 +120,7 @@ struct PlayerState {
     KsTurretPlayer ksTurret;         // core/ks_turret.h
     KsJuggernautPlayer ksJuggernaut; // core/ks_juggernaut.h
     OverdrivePlayerState overdrive;  // core/overdrive.h (v3.0 Overdrive & Chaos)
+    FortressPlayerState fortress;    // core/fortress.h (v4.0 Operation Fortress)
 };
 
 // Breath hold (sniper scope): steady duration, penalty duration, recovery duration.
@@ -174,11 +176,16 @@ struct WeaponState {
 //     EVENT_RELOAD_RIGHT  (bit 0): right-hand magazine is being reloaded
 //     EVENT_RELOAD_LEFT   (bit 1): left-hand magazine is being reloaded
 //     EVENT_RELOAD_AKIMBO (bit 2): Akimbo reload
+// - EventKind::Kill:
+//     EVENT_KILL_HEADSHOT (bit 0): headshot kill
+//     EVENT_KILL_SILENT   (bit 1): automated turret/structure kill (suppresses personal kill confirm sound & camera kick)
 inline constexpr int EVENT_HAND_LEFT = 1;
 inline constexpr int EVENT_HAND_AKIMBO = 2;
 inline constexpr int EVENT_RELOAD_RIGHT = 1;
 inline constexpr int EVENT_RELOAD_LEFT = 2;
 inline constexpr int EVENT_RELOAD_AKIMBO = 4;
+inline constexpr int EVENT_KILL_HEADSHOT = 1;
+inline constexpr int EVENT_KILL_SILENT = 2;
 
 // FIRE_MODE_AUTO, FIRE_MODE_BURST, FIRE_MODE_SEMI, MAX_FIRE_MODES are defined in core/values_types.h.
 
@@ -238,7 +245,7 @@ inline bool isQuadrupedEnemy(EnemyType type) { return type == EnemyType::K9; }
 
 // What killed an enemy (or downed/killed a player when KillSource::PlayerDowned):
 // only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
-enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak, PlayerDowned, DuelRoast };
+enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak, PlayerDowned, DuelRoast, Fortress };
 
 // Specific cause when KillFeedEntry::source == KillSource::PlayerDowned (stored in KillFeedEntry::weapon as i8).
 enum class DownedCause : std::int8_t {
@@ -313,10 +320,16 @@ enum class Medal : std::uint8_t {
     OverdriveVeteran,// 34: v3.0 survived an Overdrive milestone wave (15, 20, 25...)
     Crowned,         // 35: v3.0 claimed The Crown in a 30s Duel or Solo Challenge
     DuelChampion,    // 36: v3.0 won a 30s Team Duel or Solo Target Challenge
-    ClownSurvivor,   // 37: v3.0 survived 15 s after triggering a Mystery Crate Clown Trap
-    DoubleChaos,     // 38: v3.0 survived a Wave 21+ Double Chaos Mutator wave
+    ClownSurvivor,     // 37: v3.0 survived 15 s after triggering a Mystery Crate Clown Trap
+    DoubleChaos,       // 38: v3.0 survived a Wave 21+ Double Chaos Mutator wave
+    FortressArchitect, // 39: v4.0 built a Tier-3 fortification or 3+ active structures
+    SectorBreacher,    // 40: v4.0 unlocked an outer Fortress sector gate
+    HeavyOrdnance,     // 41: v4.0 eliminated enemies with a Heavy Giant Cannon
+    IronBastion,       // 42: v4.0 survived a Wave 3+ wave with 3+ active fortifications standing
+    BrrrtOperator,     // 43: v4.0 eliminated 3+ enemies with A-10 "BRRRT" Strafing Runs
+    PackAlpha,         // 44: v4.0 eliminated 3+ enemies with your permanent K9 Pack
 };
-inline constexpr int MEDAL_COUNT = 39;
+inline constexpr int MEDAL_COUNT = 45;
 enum class MedalTier : std::uint8_t { Bronze = 0, Silver = 1, Gold = 2 };
 // Display name and file identifier.
 const char* medalName(Medal m);
@@ -348,7 +361,7 @@ struct ProgressEvent {
     Kind kind = Kind::Kill;
     EnemyType enemy = EnemyType::Soldier;
     KillSource source = KillSource::Other;
-    int weapon = -1;     // WeaponClass as int (only when source == Weapon)
+    int weapon = -1;     // WeaponClass as int (Weapon) or KillstreakKind as int (Killstreak)
     bool headshot = false;   // headshot kill
     int xp = 0;          // kill XP (with headshot bonus) or bonus XP
     int wave = 0;        // for Kind::Wave: this wave has started; for PvpMatchEnd: 1 = win, 0 = loss
@@ -517,6 +530,7 @@ enum class WorldObjectKind : std::uint8_t {
     PlateCrate = 3,
     SupplyCrate = 4,
     ThrowingKnife = 5,
+    LoadoutDrop = 6,
 };
 struct WorldObject {
     WorldObjectKind kind = WorldObjectKind::AmmoCrate;
@@ -532,7 +546,7 @@ struct WorldObject {
 };
 
 // Context-sensitive ping (Solo & Co-op).
-enum class PingKind : std::uint8_t { Location = 0, Enemy = 1, Barrel = 2, Crate = 3, LootDrop = 4, Sentry = 5 };
+enum class PingKind : std::uint8_t { Location = 0, Enemy = 1, Barrel = 2, Crate = 3, LootDrop = 4, Sentry = 5, FortressGate = 6, FortressPad = 7 };
 struct WorldPing {
     PingKind kind = PingKind::Location;
     std::int8_t player = 0;
@@ -765,6 +779,12 @@ struct HudState {
     int duelWins = 0;                      // v3.0 Overdrive: 30s duels / solo challenges won this round
     int mysteryCrates = 0;                 // v3.0 Overdrive: mystery crates opened this round
     int maxCrownStacks = 0;                // v3.0 Overdrive: peak Crown stacks held this round
+    int fortressKills = 0;                 // v4.0 Fortress: kills by base structures/turrets this round
+    int heavyCannonKills = 0;              // v4.0 Fortress: kills by Heavy Giant Cannons this round
+    int a10Kills = 0;                      // v4.0 Fortress: kills by A-10 "BRRRT" Strafing Run this round
+    int k9PackKills = 0;                   // v4.0 Fortress: kills by permanent K9 Pack this round
+    int fortressStructuresBuilt = 0;       // v4.0 Fortress: peak active base structures this round
+    int fortressSectorsUnlocked = 0;       // v4.0 Fortress: outer sectors unlocked this round
 };
 
 // Visible state of another player in co-op (empty in solo).
@@ -825,6 +845,9 @@ enum class RoundAwardKind : std::uint8_t {
     DuelKing,
     ChaosMagnet,
     CrownBearer,
+    MasterEngineer,
+    FortressDefender,
+    HeavyGunner,
 };
 
 struct RoundAwardPlayer {
@@ -842,6 +865,9 @@ struct RoundAwardPlayer {
     int duelWins = 0;
     int mysteryCrates = 0;
     int maxCrownStacks = 0;
+    int fortressStructuresBuilt = 0;
+    int fortressKills = 0;
+    int heavyCannonKills = 0;
 };
 
 struct RoundAward {
@@ -866,6 +892,20 @@ struct SpectatorState {
     int weaponCount = 2;
     int activeWeapon = 0;
     ViewState view;
+};
+
+// Active special attack of Commander VEX.
+enum class VexAttack : std::uint8_t {
+    None = 0,
+    Laser = 1,
+    Rockets = 2,
+    Mortar = 3,
+    Flare = 4,
+    ShieldOverload = 5,
+    Blackout = 6,
+    Napalm = 7,
+    ExoJump = 8,
+    EmpBeam = 9,
 };
 
 // Phase 2 BIG BOSS: Commander VEX (state for HUD, VFX & co-op snapshot sync).
@@ -893,6 +933,15 @@ struct VexState {
     Vec3 napalmStart{};
     Vec3 napalmEnd{};
     float napalmRem = 0.0f;
+    // Active attack & anti-turret EMP Beam (Operation Fortress).
+    // During EmpBeam, warnLaserActive/warnLaserFrom/warnLaserTo carry the beam endpoints so
+    // existing Co-op snapshots replicate the EMP beam with zero extra wire bytes.
+    VexAttack attack = VexAttack::None;
+    bool empBeamFiring = false;     // EmpBeam phase: false = charge telegraph, true = active beam discharge
+    bool empBeamApplied = false;    // EmpBeam: primary + splash EMP disable already applied for current discharge
+    std::int8_t empBeamPadId = -1;  // EmpBeam: targeted Fortress pad ID (-1 = none)
+    float empBeamPhaseRem = 0.0f;   // EmpBeam: remaining seconds in current charge/fire phase
+    float empBeamCd = 0.0f;         // EmpBeam: remaining cooldown before next EMP Beam
 };
 
 // World-wide state of field equipment & killstreaks (one block per group).
@@ -994,6 +1043,7 @@ struct GameState {
     FieldKsWorld fieldKs;                 // stations, napalm, player sentries, drones, etc.
     PvpState pvp;                         // 1v1 PvP duel state (inactive in PvE)
     OverdriveWorldState overdrive;        // v3.0 Post-Wave-10 Overdrive & Chaos world state
+    FortressWorldState fortress;          // v4.0 Operation Fortress sectors, ready state & 23 build pads
 };
 
 inline bool isBlackoutActive(const GameState& s) {

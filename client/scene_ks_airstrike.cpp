@@ -33,6 +33,8 @@ constexpr unsigned int NAPALM_ORANGE = 0xFF8A1E;
 constexpr unsigned int NAPALM_WARN_RED = 0xFF3A16;
 constexpr unsigned int EMP_BLUE = 0x6FD8FF;
 constexpr unsigned int EMP_WHITE = 0xE6F7FF;
+constexpr unsigned int A10_CYAN = 0x4EC8FF;
+constexpr unsigned int A10_AMBER = 0xFFC242;
 
 // Thin box from a to b.
 Mat4 boxBetween(Vec3 a, Vec3 b, float thickness) {
@@ -82,6 +84,18 @@ std::uint32_t zoneKey(const NapalmZone& f) {
 double napalmTime(const NapalmZone& f, double now) {
     const double raw = f.warning > 0.0f ? -static_cast<double>(f.warning) : static_cast<double>(f.age);
     return smoothTime(zoneKey(f), raw, now);
+}
+
+std::uint32_t a10Key(const A10StrafeRun& r) {
+    const auto a = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(r.center.x * 10.0f)));
+    const auto b = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(r.center.z * 10.0f)));
+    const auto c = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(r.dir * 100.0f)));
+    return 0xA105u ^ (a * 73856093u) ^ (b * 19349663u) ^ (c * 83492791u);
+}
+
+double a10Time(const A10StrafeRun& r, double now) {
+    const double raw = r.warning > 0.0f ? -static_cast<double>(r.warning) : static_cast<double>(r.age);
+    return smoothTime(a10Key(r), raw, now);
 }
 
 // Impact height per grid cell from top to bottom, computed from world blocks (co-op client has no server physics).
@@ -287,6 +301,137 @@ void drawNapalmJet(SceneFrame& frame, std::vector<Instance>& shadowless, const N
     }
 }
 
+// --- A-10 Thunderbolt II "Warthog" (low-poly twin-engine close air support jet + 30mm GAU-8 tracer rain) ---
+void drawA10Warthog(SceneFrame& frame, std::vector<Instance>& shadowless, const A10StrafeRun& r, double time, float t,
+                    float groundY) {
+    const Vec3 dir{std::sin(r.dir), 0.0f, std::cos(r.dir)};
+    const Vec3 right{-dir.z, 0.0f, dir.x};
+    const float dur = std::max(r.duration, 0.15f);
+    const float ft = static_cast<float>(time);
+
+    // Diving approach into low-altitude strafing pass, then steep climbout.
+    const float speed = 74.0f;
+    const float along = -0.5f * r.length - 16.0f + speed * ft;
+    float height = 16.5f;
+    float pitch = 0.0f;
+    if (ft < 0.0f) {
+        height = 16.5f + (-ft) * 14.5f; // dives down smoothly from ~34 m
+        pitch = 0.24f;                  // nose pitched down toward corridor
+    } else if (ft <= dur) {
+        const float u = ft / dur;
+        height = 16.5f - 2.5f * std::sin(u * PI);
+        pitch = lerp(0.18f, -0.06f, u);
+    } else {
+        const float climbT = ft - dur;
+        height = 16.5f + 18.0f * climbT * climbT + 9.0f * climbT;
+        pitch = -std::min(0.42f, 0.12f + 0.40f * climbT);
+    }
+    const Vec3 pos = Vec3{r.center.x, groundY + height, r.center.z} + dir * along;
+    const Mat4 j = translation(pos) * rotationY(r.dir) * rotationX(pitch);
+
+    constexpr unsigned int HULL = 0x5A6368;     // Gunship gray
+    constexpr unsigned int HULL_DARK = 0x3A4146;
+    constexpr unsigned int CANOPY = 0x6E95A8;
+    constexpr unsigned int ENGINE = 0x454D52;
+
+    // Thick armored fuselage & nose
+    frame.world.push_back(makeInstance(j * scaling({1.22f, 1.05f, 9.6f}), HULL, InstanceKind::Normal, Shape::Bevel));
+    frame.world.push_back(makeInstance(j * translation({0.0f, -0.06f, 5.45f}) * rotationX(0.5f * PI) *
+                                           scaling({1.02f, 1.85f, 0.92f}),
+                                       HULL_DARK, InstanceKind::Normal, Shape::Cone));
+    // Bubble cockpit canopy
+    frame.world.push_back(makeInstance(j * translation({0.0f, 0.68f, 2.75f}) * scaling({0.70f, 0.48f, 2.15f}),
+                                       CANOPY, InstanceKind::Glass, Shape::Bevel));
+    // Signature broad straight high-lift Warthog wings
+    frame.world.push_back(makeInstance(j * translation({0.0f, -0.18f, 0.35f}) * scaling({13.8f, 0.20f, 2.35f}),
+                                       HULL, InstanceKind::Normal, Shape::Bevel));
+    // Wingtip landing gear nacelles & underwing pylons
+    for (float side : {-1.0f, 1.0f}) {
+        frame.world.push_back(makeInstance(j * translation({side * 2.65f, -0.45f, 0.55f}) *
+                                               scaling({0.36f, 0.38f, 1.55f}),
+                                           HULL_DARK, InstanceKind::Normal, Shape::Bevel));
+        // Twin dorsal rear-mounted TF34 high-bypass turbofan pods (the iconic A-10 silhouette!)
+        frame.world.push_back(makeInstance(j * translation({side * 1.18f, 0.72f, -2.15f}) * rotationX(0.5f * PI) *
+                                               scaling({0.94f, 2.85f, 0.94f}),
+                                           ENGINE, InstanceKind::Normal, Shape::Cylinder));
+        // Engine exhaust glow
+        const float glow = 0.78f + 0.22f * std::sin(t * 36.0f + side);
+        shadowless.push_back(makeInstance(j * translation({side * 1.18f, 0.72f, -3.62f}) * rotationX(0.5f * PI) *
+                                              scaling({0.64f * glow, 0.32f, 0.64f * glow}),
+                                          0xFFA84C, InstanceKind::Emissive, Shape::Cylinder));
+        // Wingtip navigation beacons
+        shadowless.push_back(makeInstance(j * translation({side * 6.85f, -0.16f, 0.15f}) *
+                                              scaling({0.20f, 0.16f, 0.28f}),
+                                          side < 0.0f ? 0xFF2A20 : 0x34FF70, InstanceKind::Emissive, Shape::Bevel));
+        // H-tail twin vertical stabilizers
+        frame.world.push_back(makeInstance(j * translation({side * 2.35f, 0.72f, -4.45f}) *
+                                               scaling({0.15f, 1.85f, 1.45f}),
+                                           HULL_DARK, InstanceKind::Normal, Shape::Wedge));
+    }
+    // Horizontal tailplane connecting the H-tail
+    frame.world.push_back(makeInstance(j * translation({0.0f, 0.26f, -4.45f}) * scaling({4.95f, 0.14f, 1.25f}),
+                                       HULL, InstanceKind::Normal, Shape::Bevel));
+    // Nose-mounted 30mm GAU-8/A Avenger rotary cannon barrel
+    frame.world.push_back(makeInstance(j * translation({0.0f, -0.34f, 6.20f}) * rotationX(0.5f * PI) *
+                                           scaling({0.26f, 1.45f, 0.26f}),
+                                       0x1C2024, InstanceKind::Normal, Shape::Cylinder));
+
+    // Active 30mm strafe sweep: roaring nose muzzle flash + blistering tracer rain + ground dust/sparks!
+    if (ft >= -0.02f && ft <= dur + 0.06f) {
+        const float u = std::clamp(ft / dur, 0.0f, 1.0f);
+        const Vec3 muzzle = transformPoint(j, Vec3{0.0f, -0.34f, 6.95f});
+        const float fl = 0.75f + 0.25f * std::sin(t * 95.0f);
+        shadowless.push_back(makeInstance(translation(muzzle) * scaling({1.15f * fl, 1.15f * fl, 1.85f * fl}),
+                                          0xFFF0A6, InstanceKind::Emissive, Shape::Bevel));
+        shadowless.push_back(makeInstance(translation(muzzle) * scaling({1.85f * fl, 1.85f * fl, 1.15f * fl}),
+                                          0xFF9C2E, InstanceKind::Emissive, Shape::Bevel));
+
+        const float tick = std::floor(t * 45.0f);
+        const float sweepAlong = (-0.5f + u) * r.length;
+        float dustCol[3], flashCol[3];
+        linearFrom(0xB8A68E, dustCol);
+        linearFrom(0xFFAE38, flashCol);
+
+        // 10 supersonic 30mm tracer streaks & ground impact sparks along the sweeping impact zone
+        for (int k = 0; k < 10; ++k) {
+            const float fk = static_cast<float>(k);
+            const float jitterAlong = (hash01(fk + 1.3f, tick) - 0.5f) * 7.5f;
+            const float jitterAcross = (hash01(fk + 7.1f, tick) - 0.5f) * r.width * 0.92f;
+            const float targetAlong = std::clamp(sweepAlong + jitterAlong, -0.5f * r.length, 0.5f * r.length);
+            const Vec3 hit = Vec3{r.center.x, groundY + 0.08f, r.center.z} + dir * targetAlong + right * jitterAcross;
+
+            // Segmented tracer bolt racing from muzzle to ground impact
+            const float phase = std::fmod(hash01(fk, tick * 0.5f) + t * 9.5f, 1.0f);
+            const float p0 = std::max(0.0f, phase - 0.24f);
+            const float p1 = std::min(1.0f, phase + 0.06f);
+            const Vec3 a = muzzle + (hit - muzzle) * p0;
+            const Vec3 b = muzzle + (hit - muzzle) * p1;
+            addBeam(shadowless, a, b, 0.075f, (k % 2 == 0) ? 0xFFF4B8 : A10_AMBER);
+
+            // Ground spark burst & impact flash
+            shadowless.push_back(makeInstance(translation(hit + Vec3{0.0f, 0.18f, 0.0f}) *
+                                                  scaling({0.62f, 0.36f, 0.62f}),
+                                              (k % 3 == 0) ? 0xFFF2B0 : 0xFF7B1C, InstanceKind::Emissive, Shape::Bevel));
+            for (int sp = 0; sp < 2; ++sp) {
+                const float fsp = static_cast<float>(sp);
+                const Vec3 spEnd = hit + Vec3{(hash01(fk + fsp, tick + 3.0f) - 0.5f) * 2.2f,
+                                              0.6f + 1.8f * hash01(fk, tick + fsp * 5.0f),
+                                              (hash01(fk + 9.0f, tick + fsp) - 0.5f) * 2.2f};
+                addBeam(shadowless, hit, spEnd, 0.032f, 0xFFD966);
+            }
+            // Rising dirt/dust & flash plume
+            if (!frame.effects.thermal && k < 6) {
+                const float rDust = 1.15f + 1.25f * hash01(fk + 2.0f, tick);
+                frame.soft.push_back(makeSoftParticle(
+                    translation(hit + Vec3{0.0f, 0.85f + 0.9f * hash01(fk, tick), 0.0f}) *
+                        scaling({rDust * 1.8f, rDust * 1.4f, rDust * 1.8f}),
+                    k < 2 ? flashCol : dustCol, k < 2 ? 1.55f : 0.72f, k < 2 ? 0.85f : 0.12f, 0.3f, 0.80f,
+                    fk * 2.3f + t * 3.0f));
+            }
+        }
+    }
+}
+
 void buildNapalmTabletViewmodel(const GameState& s, const CameraData& camera, double gameTime,
                                 std::vector<Instance>& nearView) {
     const ViewState& a = s.view;
@@ -328,16 +473,18 @@ void buildNapalmTabletViewmodel(const GameState& s, const CameraData& camera, do
     // Recessed screen glass + faint tactical amber glow facing the player (-Z in camera space)
     nearView.push_back(makeInstance(tabWorld * translation({0.0f, 0.0f, -0.011f}) * scaling({0.286f, 0.194f, 0.004f}),
                                     0x101820, InstanceKind::Normal, Shape::Box));
+    const bool isA10 = s.player.ksAirstrike.a10Aiming;
+    const unsigned int accentCol = isA10 ? A10_CYAN : NAPALM_ORANGE;
     const float pulse = 0.78f + 0.22f * std::sin(static_cast<float>(gameTime) * 3.2f);
     nearView.push_back(makeInstance(tabWorld * translation({0.0f, 0.0f, -0.0135f}) * scaling({0.272f, 0.180f, 0.002f}),
-                                    scaleRgbRounded(0x304856, pulse), InstanceKind::Emissive, Shape::Box));
+                                    scaleRgbRounded(isA10 ? 0x224662u : 0x304856u, pulse), InstanceKind::Emissive, Shape::Box));
     nearView.push_back(makeInstance(tabWorld * translation({0.0f, 0.082f, -0.0145f}) * scaling({0.264f, 0.010f, 0.002f}),
-                                    scaleRgbRounded(NAPALM_ORANGE, 0.9f), InstanceKind::Emissive, Shape::Box));
+                                    scaleRgbRounded(accentCol, 0.9f), InstanceKind::Emissive, Shape::Box));
     // Short tactical radio antenna on top-right
     nearView.push_back(makeInstance(tabWorld * translation({0.135f, 0.155f, 0.0f}) * scaling({0.010f, 0.085f, 0.010f}),
                                     0x1C2024, InstanceKind::Normal, Shape::Cylinder));
     nearView.push_back(makeInstance(tabWorld * translation({0.135f, 0.198f, 0.0f}) * scaling({0.014f, 0.014f, 0.014f}),
-                                    scaleRgbRounded(NAPALM_ORANGE, pulse), InstanceKind::Emissive, Shape::Cylinder));
+                                    scaleRgbRounded(accentCol, pulse), InstanceKind::Emissive, Shape::Cylinder));
 
     const Vec3 handL = transformPoint(tabLocal, {-0.175f, -0.015f, -0.008f});
     const Vec3 handR = transformPoint(tabLocal, {0.175f, -0.015f, -0.008f});
@@ -538,6 +685,26 @@ void appendSceneKsAirstrike(const World& world, const GameState& s, const Camera
         const float warn = world.values() ? std::max(world.values()->killstreaks.napalm.warningTime, 0.2f) : 1.5f;
         if (time > -static_cast<double>(warn) - 0.2 && time < 2.0) drawNapalmJet(frame, shadowless, f, time, t, carpetY);
     }
+
+    // --- 4. A-10 "BRRRT" Strafing Runs: inbound blue-amber corridor, diving Warthog, 30mm tracer rain ---
+    for (const A10StrafeRun& r : w.a10Runs) {
+        const double time = a10Time(r, gameTime);
+        const float groundY = r.center.y;
+        if (time < 0.0) {
+            const float rem = static_cast<float>(-time);
+            const float pulse = 0.62f + 0.38f * std::sin(t * (rem < 0.5f ? 22.0f : 11.0f));
+            NapalmZone outlineProxy;
+            outlineProxy.center = r.center;
+            outlineProxy.dir = r.dir;
+            outlineProxy.length = r.length;
+            outlineProxy.width = r.width;
+            const std::vector<float> flatH(
+                static_cast<std::size_t>(napalmCellsAlong(outlineProxy) * napalmCellsAcross(outlineProxy)), groundY);
+            drawCarpetOutline(shadowless, outlineProxy, flatH, scaleRgbRounded(A10_CYAN, pulse),
+                              scaleRgbRounded(A10_AMBER, 0.95f), 0.11f);
+        }
+        drawA10Warthog(frame, shadowless, r, time, t, groundY);
+    }
 }
 
 void appendKsAirstrikeLights(const GameState& s, SceneFrame& frame, double frameTime) {
@@ -576,10 +743,19 @@ void appendKsAirstrikeLights(const GameState& s, SceneFrame& frame, double frame
                   0.3f * fadeOut * flicker, 15.0f);
         }
     }
+    for (const A10StrafeRun& r : w.a10Runs) {
+        if (r.warning > 0.0f || r.age > r.duration + 0.08f) continue;
+        frame.effects.forceLights = true;
+        const float u = std::clamp(r.age / std::max(r.duration, 0.1f), 0.0f, 1.0f);
+        const Vec3 dir{std::sin(r.dir), 0.0f, std::cos(r.dir)};
+        const Vec3 impact = r.center + dir * ((-0.5f + u) * r.length) + Vec3{0.0f, 1.6f, 0.0f};
+        const float flicker = 0.78f + 0.22f * std::sin(t * 62.0f);
+        light(impact, 6.2f * flicker, 4.4f * flicker, 1.6f * flicker, 22.0f);
+    }
 }
 
 // =====================================================================================================================
-// 1st Person: Napalm tactical map tablet
+// 1st Person: Napalm / A-10 tactical map tablet
 // =====================================================================================================================
 
 bool drawFirstPersonKsAirstrike(const World& world, const GameState& sView, const GameState& sWorld,
@@ -587,7 +763,7 @@ bool drawFirstPersonKsAirstrike(const World& world, const GameState& sView, cons
     (void)world;
     (void)sWorld;
     const PlayerState& ps = sView.player;
-    if (ps.dead || ps.downed || !ps.ksAirstrike.napalmAiming) return false;
+    if (ps.dead || ps.downed || !ps.ksAirstrike.tabletOpen()) return false;
     buildNapalmTabletViewmodel(sView, camera, targetTime, frame.nearView);
     return true;
 }
@@ -699,7 +875,11 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
 
     const Color white{242, 246, 250, 255};
     const Color muted{154, 170, 184, 235};
+    const bool isA10 = p.ksAirstrike.a10Aiming;
     const Color orange{255, 142, 38, 255};
+    const Color a10Cyan{78, 200, 255, 255};
+    const Color a10Amber{255, 198, 66, 255};
+    const Color accent = isA10 ? a10Cyan : orange;
     const Color emberRed{255, 72, 42, 255};
     const Color enemyRed{255, 48, 42, 255};
     const Color playerCyan{92, 234, 255, 255};
@@ -714,11 +894,11 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
                                         tab.height + 2.0f * outerPad},
                               0.035f, std::max(2.0f, 2.4f * m), Color{16, 20, 24, 248}, Color{54, 64, 72, 235});
     ctx.hud.drawRoundedRectAA(tab, 0.025f, std::max(1.5f, 1.8f * m), Color{22, 27, 32, 250},
-                              withAlpha(orange, 0.80f));
+                              withAlpha(accent, 0.80f));
     // Subtle corner brackets on hardware bezel
     const float brLen = std::round(18.0f * m);
     const float brT = std::max(2.0f, 2.4f * m);
-    const Color brCol = withAlpha(orange, 0.92f);
+    const Color brCol = withAlpha(accent, 0.92f);
     ctx.hud.drawLineAA({tab.x + 2.0f, tab.y + 2.0f}, {tab.x + brLen, tab.y + 2.0f}, brT, brCol);
     ctx.hud.drawLineAA({tab.x + 2.0f, tab.y + 2.0f}, {tab.x + 2.0f, tab.y + brLen}, brT, brCol);
     ctx.hud.drawLineAA({tab.x + tab.width - 2.0f, tab.y + 2.0f}, {tab.x + tab.width - brLen, tab.y + 2.0f}, brT, brCol);
@@ -819,7 +999,7 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
         }
     }
 
-    // 6. Active & inbound Napalm zones already on the map
+    // 6. Active & inbound Napalm zones + A-10 corridors already on the map
     for (const NapalmZone& z : w.napalm) {
         const bool incoming = z.warning > 0.0f;
         const float pulse = incoming ? (0.65f + 0.35f * std::sin(t * 10.0f)) : 0.85f;
@@ -828,10 +1008,20 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
                       withAlpha(incoming ? emberRed : orange, 0.72f * pulse),
                       withAlpha(Color{255, 212, 130, 255}, incoming ? 0.75f : 0.0f), m);
     }
+    for (const A10StrafeRun& ar : w.a10Runs) {
+        const bool incoming = ar.warning > 0.0f;
+        const float pulse = incoming ? (0.65f + 0.35f * std::sin(t * 12.0f)) : 0.92f;
+        drawMapCarpet(ctx.hud, layout, ar.center, ar.dir, ar.length, ar.width,
+                      withAlpha(incoming ? a10Cyan : a10Amber, 0.24f * pulse),
+                      withAlpha(incoming ? a10Cyan : a10Amber, 0.82f * pulse),
+                      withAlpha(a10Amber, 0.88f), m);
+    }
 
-    // 7. Resolve preview cursor position & carpet angle (live mouse, or deterministic fallback when hidden)
-    const float lenM = values ? std::max(values->killstreaks.napalm.length, 2.0f) : 28.0f;
-    const float widthM = values ? std::max(values->killstreaks.napalm.width, 1.0f) : 8.5f;
+    // 7. Resolve preview cursor position & corridor angle (live mouse, or deterministic fallback when hidden)
+    const float lenM = isA10 ? (values ? std::max(values->killstreaks.a10.length, 4.0f) : 36.0f)
+                             : (values ? std::max(values->killstreaks.napalm.length, 2.0f) : 28.0f);
+    const float widthM = isA10 ? (values ? std::max(values->killstreaks.a10.width, 2.0f) : 7.0f)
+                               : (values ? std::max(values->killstreaks.napalm.width, 1.0f) : 8.5f);
     const bool hasLiveMouse =
         ctx.extras.napalmTabletCursorValid && (ctx.extras.napalmCursorX > 1.0f || ctx.extras.napalmCursorY > 1.0f);
     bool cursorInsideMap = hasLiveMouse && layout.insideMap(ctx.extras.napalmCursorX, ctx.extras.napalmCursorY);
@@ -876,8 +1066,9 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
         }
         const float pulse = 0.78f + 0.22f * std::sin(t * 5.2f);
         drawMapCarpet(ctx.hud, layout, previewWorld, previewDir, lenM, widthM,
-                      withAlpha(orange, 0.26f * pulse), withAlpha(Color{255, 182, 72, 255}, 0.96f),
-                      withAlpha(Color{255, 226, 152, 255}, 0.92f), m);
+                      withAlpha(isA10 ? a10Cyan : orange, 0.26f * pulse),
+                      withAlpha(isA10 ? a10Cyan : Color{255, 182, 72, 255}, 0.96f),
+                      withAlpha(isA10 ? a10Amber : Color{255, 226, 152, 255}, 0.94f), m);
     }
 
     // 8. Co-op teammates (green dots)
@@ -962,11 +1153,19 @@ void drawNapalmTacticalTablet(const HudContext& ctx) {
     const float ih = std::round(22.0f * m);
     Icons& ic = icons();
     float hx = mr.x;
-    hx += ic.drawWithShadow("streak_napalm", hx, headerY + 0.5f * (headerH - ih), ih, orange) + 10.0f * m;
-    const std::string title = Tf("events.napalm_target_laser_carpet_m", "NAPALM STRIKE  ·  TACTICAL MAP ({0} × {1} m)",
-                                 {std::to_string(static_cast<int>(std::lround(lenM))),
-                                  std::to_string(static_cast<int>(std::lround(widthM)))});
-    ctx.hud.text(title, hx, headerY + 0.5f * (headerH - titleG), titleG, white);
+    if (isA10) {
+        hx += ic.drawWithShadow("streak_a10", hx, headerY + 0.5f * (headerH - ih), ih, a10Cyan) + 10.0f * m;
+        const std::string a10Name = T("events.a10_strafe", "A-10 Strafing Run");
+        const std::string title = a10Name + "  ·  " + std::to_string(static_cast<int>(std::lround(lenM))) +
+                                  " × " + std::to_string(static_cast<int>(std::lround(widthM))) + " m";
+        ctx.hud.text(title, hx, headerY + 0.5f * (headerH - titleG), titleG, white);
+    } else {
+        hx += ic.drawWithShadow("streak_napalm", hx, headerY + 0.5f * (headerH - ih), ih, orange) + 10.0f * m;
+        const std::string title = Tf("events.napalm_target_laser_carpet_m", "NAPALM STRIKE  ·  TACTICAL MAP ({0} × {1} m)",
+                                     {std::to_string(static_cast<int>(std::lround(lenM))),
+                                      std::to_string(static_cast<int>(std::lround(widthM)))});
+        ctx.hud.text(title, hx, headerY + 0.5f * (headerH - titleG), titleG, white);
+    }
 
     // Right side of header: heading in degrees (0° = North/-Z, 90° = East/+X) + targets in zone badge
     float deg = std::fmod(std::atan2(std::sin(previewDir), -std::cos(previewDir)) * (180.0f / PI) + 360.0f, 360.0f);
@@ -1108,10 +1307,32 @@ void drawHudKsAirstrike(const HudContext& ctx) {
             ctx.hud.drawLeftStatusBar("streak_napalm", label, rightTxt, inbound ? 1.0f : (ownRem / ownDur), orange, m,
                                       ctx.smallFont);
         }
+
+        // --- Own A-10 "BRRRT" Strafing Run: inbound / gun-run status bar ---
+        bool hasA10 = false;
+        bool a10Inbound = false;
+        float a10Ratio = 1.0f;
+        for (const A10StrafeRun& r : w.a10Runs) {
+            if (ctx.extras.coopActive && r.owner != ctx.extras.ownSlot) continue;
+            hasA10 = true;
+            if (r.warning > 0.0f) {
+                a10Inbound = true;
+                a10Ratio = 1.0f;
+            } else {
+                const float total = std::max(r.duration + A10_CLIMBOUT_DURATION, 0.5f);
+                a10Ratio = std::clamp(1.0f - r.age / total, 0.0f, 1.0f);
+            }
+        }
+        if (hasA10) {
+            const Color a10BarCol = a10Inbound ? Color{78, 200, 255, 255} : Color{255, 198, 66, 255};
+            const std::string label = T("events.a10_strafe", "A-10 Strafing Run");
+            const std::string rightTxt = a10Inbound ? "INBOUND" : "BRRRT!";
+            ctx.hud.drawLeftStatusBar("streak_a10", label, rightTxt, a10Ratio, a10BarCol, m, ctx.smallFont);
+        }
     }
 
-    // --- Napalm Tactical Map Tablet overlay ---
-    if (p.dead || p.downed || p.bledOut || !p.ksAirstrike.napalmAiming) return;
+    // --- Napalm / A-10 Tactical Map Tablet overlay ---
+    if (p.dead || p.downed || p.bledOut || !p.ksAirstrike.tabletOpen()) return;
     drawNapalmTacticalTablet(ctx);
 }
 
@@ -1124,6 +1345,11 @@ bool ksAirstrikeHudActive(KillstreakKind kind, const HudContext& ctx) {
     if (kind == KillstreakKind::Napalm) {
         for (const NapalmZone& f : w.napalm) {
             if (!ctx.extras.coopActive || f.owner == ctx.extras.ownSlot) return true;
+        }
+    }
+    if (kind == KillstreakKind::A10Strafe) {
+        for (const A10StrafeRun& r : w.a10Runs) {
+            if (!ctx.extras.coopActive || r.owner == ctx.extras.ownSlot) return true;
         }
     }
     return false;
@@ -1273,6 +1499,18 @@ bool playTrackEventKsAirstrike(const Event& e, const SoundEventContext& ctx) {
         } else {
             ctx.audio.play(SoundId::FireCrackle, &e.pos, 0.75f, ctx.pitch(0.08f), 0.0f, ctx.occluded(e.pos));
         }
+        return true;
+    case EventKind::A10Call:
+        ctx.audio.play(SoundId::RadioCrackle, nullptr, 0.62f, 1.04f, e.delay);
+        ctx.audio.play(SoundId::A10JetPass, &e.pos, 1.0f, ctx.pitch(0.03f), e.delay, false);
+        return true;
+    case EventKind::A10Impact:
+        ctx.audio.play(SoundId::A10Impacts, &e.pos, 0.96f, ctx.pitch(0.07f), e.delay, ctx.occluded(e.pos));
+        return true;
+    case EventKind::A10Brrrt:
+        ctx.audio.triggerDuck(0.75f, 0.65f, true, e.delay);
+        ctx.audio.play(SoundId::A10Brrrt, &e.pos, 1.0f, ctx.pitch(0.02f), e.delay, false);
+        ctx.audio.play(SoundId::A10Brrrt, nullptr, 0.42f, 0.98f, e.delay);
         return true;
     default:
         return false;

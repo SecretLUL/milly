@@ -112,7 +112,7 @@ void updateCoopNetwork(AppState& a, double runtime) {
         a.online.soloStarting = false;
         a.online.soloPauseSent = false;
         const bool isPvp = coop.isPvp1v1();
-        a.scene = isPvp ? Scene::Pvp1v1 : Scene::Waves;
+        a.scene = isPvp ? Scene::Pvp1v1 : (coop.isFortress() ? Scene::Fortress : Scene::Waves);
         a.sceneName = nameOf(*a.scene);
         const Progress* coopLock = coop.allUnlocked() ? nullptr : a.lock;
         const Loadout baseLoadout = effectiveLoadout(a.playerLoadout, *a.values, coopLock);

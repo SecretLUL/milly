@@ -510,3 +510,72 @@ TEST_CASE("Protocol v17 round-trip and MTU budget for downed kill-feed entries a
     CHECK((snapRead.pings[3].targetIndex & 0x0F) == LOOT_RENTAL_WEAPON);
     CHECK(((snapRead.pings[3].targetIndex >> 4) - 1) == static_cast<int>(WeaponClass::Rpg));
 }
+
+TEST_CASE("Operation Fortress Co-op Pings: closed Sector Gate and Build Pad pings + snapshot roundtrip") {
+    using namespace milly;
+    const auto values = testValues();
+    Loadout lo;
+    Game game(buildFortressMap(), values, 404, lo);
+    game.stopWaves();
+    game.setInvulnerable(true);
+
+    REQUIRE(game.map().sectors.size() == FORTRESS_SECTOR_COUNT);
+    REQUIRE(game.map().pads.size() == FORTRESS_PAD_COUNT);
+
+    // 1. Pinging a closed Sector Gate yields PingKind::FortressGate with sectorId and expires once unlocked.
+    const SectorDef& northSec = game.map().sectors[0];
+    const Vec3 gateStand = northSec.gatePromptPos;
+    float yaw = 0.0f, pitch = 0.0f;
+    lookAt(gateStand + Vec3{0.0f, 1.65f, 0.0f}, northSec.gateBlock.center, &yaw, &pitch);
+    game.teleportPlayer(gateStand, yaw);
+    game.step(Input{0, yaw, pitch});
+    game.step(Input{BTN_PING, yaw, pitch});
+
+    REQUIRE(game.state().pings.size() == 1);
+    CHECK(game.state().pings[0].kind == PingKind::FortressGate);
+    CHECK(game.state().pings[0].targetIndex == northSec.id);
+    CHECK(game.state().pings[0].detail == static_cast<std::uint8_t>(northSec.id));
+
+    // Unlocking all sectors expires the closed-gate ping cleanly on next tick.
+    game.sandboxFortressGrant(FortressSandboxAction::UnlockAllSectors);
+    game.step(Input{0, yaw, pitch});
+    CHECK(game.state().pings.empty());
+
+    // 2. Pinging an unlocked empty starter Build Pad yields PingKind::FortressPad.
+    const PadDef& starterPad = game.map().pads[0];
+    const Vec3 padStand = starterPad.pos + Vec3{0.0f, 0.0f, 5.5f};
+    lookAt(padStand + Vec3{0.0f, 1.65f, 0.0f}, starterPad.pos + Vec3{0.0f, 0.35f, 0.0f}, &yaw, &pitch);
+    game.teleportPlayer(padStand, yaw);
+    for (int t = 0; t < 40; ++t) game.step(Input{0, yaw, pitch}); // clear ping cooldown
+    game.step(Input{BTN_PING, yaw, pitch});
+
+    REQUIRE(game.state().pings.size() == 1);
+    CHECK(game.state().pings[0].kind == PingKind::FortressPad);
+    CHECK(game.state().pings[0].targetIndex == static_cast<int>(starterPad.padId));
+
+    // 3. Built/damaged pad updates ping detail cleanly and roundtrips in PacketSnapshot.
+    FortressPadState& padSt = game.mutableState().fortress.pads[starterPad.padId];
+    padSt.padId = starterPad.padId;
+    padSt.kind = StructureKind::TwinAutocannon;
+    padSt.tier = 2;
+    padSt.hp = 120.0f;
+    padSt.hpMax = 300.0f;
+    game.step(Input{0, yaw, pitch});
+    REQUIRE(game.state().pings.size() == 1);
+    CHECK(game.state().pings[0].detail == static_cast<std::uint8_t>(StructureKind::TwinAutocannon));
+
+    PacketSnapshot snap;
+    snap.serverTick = 555;
+    snap.weaponCount = 2;
+    snap.pings.push_back({PingKind::FortressGate, 0, northSec.gateBlock.center, 0, 0.5f, 10.0f, 0});
+    snap.pings.push_back({PingKind::FortressPad, 1, starterPad.pos, static_cast<int>(starterPad.padId), 0.2f, 10.0f,
+                          static_cast<std::uint8_t>(StructureKind::TwinAutocannon)});
+    const auto bytes = packSnapshot(snap);
+    PacketSnapshot readBack;
+    REQUIRE(unpackSnapshot(bytes.data(), bytes.size(), readBack));
+    REQUIRE(readBack.pings.size() == 2);
+    CHECK(readBack.pings[0].kind == PingKind::FortressGate);
+    CHECK(readBack.pings[0].targetIndex == 0);
+    CHECK(readBack.pings[1].kind == PingKind::FortressPad);
+    CHECK(readBack.pings[1].targetIndex == static_cast<int>(starterPad.padId));
+}

@@ -141,6 +141,13 @@ xp_crowned            = 200
 xp_duel_champion      = 150
 xp_clown_survivor     = 175
 xp_double_chaos       = 400
+# --- v4.0 Operation Fortress medals (6) ---
+xp_fortress_architect = 175
+xp_sector_breacher    = 200
+xp_heavy_ordnance     = 250
+xp_iron_bastion       = 300
+xp_brrrt_operator     = 200
+xp_pack_alpha         = 150
 
 [coop]
 revive_shield_duration       = 3.0
@@ -166,16 +173,16 @@ range        = 2.4
 plates_bonus     = 2
 
 [killstreaks]
-uav_kills               = 5
+uav_kills               = 7
 uav_duration               = 25.0
-mortar_kills           = 9
+mortar_kills           = 14
 mortar_salvos          = 5
 mortar_duration           = 1.6
 mortar_warning      = 0.50
 mortar_spread        = 4.5
 mortar_damage         = 500.0
 mortar_radius          = 7.5
-overdrive_kills         = 13
+overdrive_kills         = 18
 overdrive_duration         = 15.0
 overdrive_damage_factor   = 1.30
 overdrive_speed_factor     = 1.25
@@ -204,7 +211,7 @@ invulnerable  = 1.5
 self_revive_duration = 0.6
 
 [ks_jammer_pulse]
-kills              = 8
+kills              = 11
 warning_time         = 2.0
 stun_duration         = 1.5
 debuff_duration       = 15.0
@@ -213,7 +220,7 @@ speed_factor       = 0.70
 boss_factor        = 0.5
 
 [ks_napalm]
-kills                  = 11
+kills                  = 16
 length                 = 28.0
 width                 = 8.5
 duration                  = 12.0
@@ -223,7 +230,7 @@ target_range        = 120.0
 player_damage_factor = 0.0
 
 [ks_sentry]
-kills         = 10
+kills         = 18
 duration         = 45.0
 ammo        = 120
 damage       = 26.0
@@ -239,7 +246,7 @@ enemy_hit_far = 0.25
 enemy_range   = 35.0
 
 [ks_drones]
-kills          = 14
+kills          = 24
 count         = 5
 speed          = 14.0
 blast_radius  = 4.5
@@ -256,7 +263,7 @@ prio_boss      = 3.0
 prio_group    = 2.0
 
 [ks_juggernaut]
-kills           = 20
+kills           = 30
 ammo        = 450
 damage         = 30.0
 fire_rate       = 1400
@@ -290,3 +297,16 @@ search_radius  = 65.0
 enemy_hit_near = 0.42
 enemy_hit_far  = 0.16
 enemy_range    = 30.0
+
+[ks_a10]
+kills               = 15
+length              = 36.0
+width               = 7.0
+warning_time        = 1.2
+strafe_duration     = 0.65
+brrrt_delay         = 0.35
+damage_per_burst    = 210.0
+splash_radius       = 4.2
+shield_armor_factor = 1.5
+target_range        = 140.0
+player_damage_factor = 0.0

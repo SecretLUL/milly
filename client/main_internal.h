@@ -11,6 +11,7 @@
 #include "client/raw_mouse.h"
 #include "client/scene_frame.h"
 #include "client/settings.h"
+#include "client/shop_overlay.h"
 #include "client/weapons_checker.h"
 #include "core/build.h"
 #include "core/game_state.h"
@@ -25,6 +26,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -201,9 +203,15 @@ struct UiState {
     bool profileOpen = false;
     float profileYaw = 0.0f;
     bool sandboxMenuOpen = false;
+    bool shopOpen = false;
+    bool loadoutDropPickerOpen = false;
+    bool loadoutDropPickerDismissed = false;
+    bool prevLoadoutDropPending = false;
+    ShopOverlayState shopState;
     bool resultsOpen = false;
     bool coopConnectOpen = false;
     bool coopConnectIsPvp = false;
+    bool coopConnectIsFortress = false;
     bool roundManuallyEnded = false;
 
     std::string message;
@@ -333,6 +341,15 @@ struct EventBannerTimers {
     int streakNewRecordKills = 0;
     bool streakRecordChimePending = false;
     double streakLastTickTime = -1.0;
+    // v4.0 Operation Fortress HUD popups & banners
+    struct CashPopupEntry {
+        int amount = 0;
+        double time = -100.0;
+    };
+    std::vector<CashPopupEntry> cashPopups;
+    double lastFortressOnlineTime = -100.0;
+    double lastFortressSectorUnlockTime = -100.0;
+    int lastFortressSectorUnlockId = -1;
 };
 
 struct RoundStats {
@@ -492,6 +509,8 @@ struct AppState {
     float napalmOrderZ = 0.0f;
     float napalmOrderDir = 0.0f;
     bool napalmCancelPending = false;
+    // Operation Fortress queued discrete commands (Shop, ReadyBreak, LoadoutDrop, Pads, Sectors)
+    std::deque<QueuedFortressCmd> fortressCmdQueue;
 
     // Lifecycle & Focus
     bool firstFrame = true;
@@ -523,6 +542,7 @@ struct AppState {
     void saveProgressNow(const char* reason);
     void finishRound(const char* reason);
     void setSandbox(bool on);
+    bool isMenuOverlayOpen() const;
     bool isOverlayOpen() const;
     bool isNapalmTabletOpen() const;
     bool isPaused() const;
@@ -577,6 +597,7 @@ void runTickLoop(AppState& a, FrameContext& f, int due);
 void buildFrameScene(AppState& a, FrameContext& f);
 void appendFrameExtras(AppState& a, const FrameContext& f, const HudExtras& hudExtras);
 void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtras);
+void drawFortressShopOverlay(AppState& a, FrameContext& f);
 
 // main_audio.cpp
 void updateAudioFrame(AppState& a, double frameTime);

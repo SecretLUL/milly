@@ -15,11 +15,163 @@ namespace milly {
 using namespace game_helpers;
 using namespace enemy_internal;
 
+namespace {
+
+bool getActiveStructurePad(const Map& map, const FortressWorldState& fw, int padId,
+                           Vec3& outPos, const FortressPadState*& outPad, Vec3 fromPos) {
+    if (padId < 0 || padId >= FORTRESS_PAD_COUNT ||
+        static_cast<std::size_t>(padId) >= map.pads.size()) {
+        return false;
+    }
+    const FortressPadState& pad = fw.pads[static_cast<std::size_t>(padId)];
+    if (!pad.active() || pad.hp <= 0.0f) return false;
+    const PadDef& pd = map.pads[static_cast<std::size_t>(padId)];
+    outPos = fortressPadTargetPos(pd.pos, pd.sectorId, pd.padType, fromPos);
+    outPad = &pad;
+    return true;
+}
+
+Vec3 padAimCenter(Vec3 padPos, StructureKind kind) {
+    switch (structurePadType(kind)) {
+    case PadType::Choke:
+        return padPos + Vec3{0.0f, kind == StructureKind::FloorTrap ? 0.35f : 1.0f, 0.0f};
+    case PadType::Heavy:
+        return padPos + Vec3{0.0f, 1.85f, 0.0f};
+    case PadType::Defense:
+    default:
+        return padPos + Vec3{0.0f, 1.15f, 0.0f};
+    }
+}
+
+bool padLosClear(const Physics& phys, Vec3 from, Vec3 padPos, StructureKind kind) {
+    const Vec3 to = padAimCenter(padPos, kind);
+    const Vec3 d = to - from;
+    const float l = length(d);
+    if (l < 0.05f) return true;
+    const RayHit wall = phys.raycast(from, d * (1.0f / l), l);
+    const float margin = kind == StructureKind::SteelBarricade ? 1.75f : 0.55f;
+    return !(wall.hit && wall.distance < l - margin);
+}
+
+Vec3 padStandoff(const Navigation& nav, Vec3 enemyPos, Vec3 padPos, float standoff) {
+    Vec3 away = horizontal(enemyPos - padPos);
+    const float l = length(away);
+    if (l > 0.05f) away = away * (1.0f / l);
+    else away = Vec3{0.0f, 0.0f, 1.0f};
+    const Vec3 wish = padPos + away * standoff;
+    if (nav.ready()) {
+        if (const auto pt = nav.nearestPoint(wish, 1.5f)) {
+            if (horizontalDistance(*pt, padPos) >= 1.25f) return *pt;
+        }
+    }
+    return wish;
+}
+
+constexpr int SPEC_SECTOR_BASE_OFFSET = 64;
+
+struct SpecSiegeTarget {
+    bool isBase = false;
+    int id = -1; // padId (0..22) or sectorId (0..3)
+    Vec3 pos{};
+    StructureKind kind = StructureKind::None;
+};
+
+bool resolveSpecSiegeTarget(const Map& map, const FortressWorldState& fw, int targetId, SpecSiegeTarget& out,
+                            Vec3 fromPos) {
+    if (targetId >= SPEC_SECTOR_BASE_OFFSET && targetId < SPEC_SECTOR_BASE_OFFSET + FORTRESS_BASE_COUNT) {
+        if (fw.baseDestroyed) return false;
+        const int sid = targetId - SPEC_SECTOR_BASE_OFFSET;
+        if (sid == FORTRESS_MAIN_BASE_ID) {
+            if (!map.hasMainBase || fw.mainBaseHp <= 0.0f) return false;
+            out = {true, FORTRESS_MAIN_BASE_ID, map.mainBasePos, StructureKind::None};
+            return true;
+        }
+        if (sid < 0 || sid >= FORTRESS_SECTOR_COUNT || static_cast<std::size_t>(sid) >= map.sectors.size()) {
+            return false;
+        }
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << sid);
+        if ((fw.sectorUnlockedMask & bit) == 0u || (fw.sectorLostMask & bit) != 0u ||
+            fw.baseHp[static_cast<std::size_t>(sid)] <= 0.0f) {
+            return false;
+        }
+        out = {true, sid, map.sectors[static_cast<std::size_t>(sid)].basePos, StructureKind::None};
+        return true;
+    }
+    Vec3 padPos{};
+    const FortressPadState* pad = nullptr;
+    if (getActiveStructurePad(map, fw, targetId, padPos, pad, fromPos)) {
+        out = {false, targetId, padPos, pad->kind};
+        return true;
+    }
+    return false;
+}
+
+Vec3 siegeAimCenter(const SpecSiegeTarget& t) {
+    return t.isBase ? (t.pos + Vec3{0.0f, 1.25f, 0.0f}) : padAimCenter(t.pos, t.kind);
+}
+
+bool siegeLosClear(const Physics& phys, Vec3 from, const SpecSiegeTarget& t) {
+    const Vec3 to = siegeAimCenter(t);
+    const Vec3 d = to - from;
+    const float l = length(d);
+    if (l < 0.05f) return true;
+    const RayHit wall = phys.raycast(from, d * (1.0f / l), l);
+    const float margin = t.isBase ? 1.55f : (t.kind == StructureKind::SteelBarricade ? 1.75f : 0.55f);
+    return !(wall.hit && wall.distance < l - margin);
+}
+
+Vec3 baseStandoff(const Navigation& nav, Vec3 enemyPos, Vec3 basePos, float standoff) {
+    Vec3 away = horizontal(enemyPos - basePos);
+    const float l = length(away);
+    if (l > 0.05f) away = away * (1.0f / l);
+    else away = Vec3{0.0f, 0.0f, 1.0f};
+    const Vec3 wish = basePos + away * standoff;
+    if (nav.ready()) {
+        if (const auto pt = nav.nearestPoint(wish, 1.5f)) {
+            if (horizontalDistance(*pt, basePos) >= 1.65f) return *pt;
+        }
+    }
+    return wish;
+}
+
+} // namespace
+
 // --- Juggernaut: advances slowly toward the player and lays down LMG fire ---
 
 void Game::thinkJuggernaut(std::size_t index) {
     SoldierInternal& intern = soldiers_[index];
-    const float d = horizontalDistance(s_.soldiers[index].figure.pos, intern.lastPos);
+    const Vec3 pos = s_.soldiers[index].figure.pos;
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, pos)) {
+            Navigation& n = navForSoldier(index);
+            const float flatDist = horizontalDistance(pos, st.pos);
+            if (!st.isBase && st.kind == StructureKind::SteelBarricade) {
+                if (flatDist <= 2.25f) {
+                    if (intern.agent >= 0) n.stopAgent(intern.agent);
+                } else {
+                    setMoveTarget(index, padStandoff(n, pos, st.pos, 1.8f), false);
+                }
+                intern.aiTimer = 0.30f;
+                return;
+            }
+            const bool los = (st.isBase && flatDist <= 3.0f) ||
+                             (siegeLosClear(physics_, enemyEye(index), st) &&
+                              !smokeBetween(enemyEye(index), siegeAimCenter(st)));
+            const float maxHold = st.isBase ? std::min(values_->juggernaut.combatDistance + 2.0f, 12.0f)
+                                            : (values_->juggernaut.combatDistance + 4.0f);
+            if (st.isBase && flatDist <= 2.65f) {
+                if (intern.agent >= 0) n.stopAgent(intern.agent);
+            } else if (!los || flatDist > maxHold) {
+                setMoveTarget(index, st.isBase ? baseStandoff(n, pos, st.pos, 2.3f) : st.pos, false);
+            } else if (intern.agent >= 0) {
+                n.stopAgent(intern.agent);
+            }
+            intern.aiTimer = 0.45f;
+            return;
+        }
+    }
+    const float d = horizontalDistance(pos, intern.lastPos);
     if (!intern.sees || d > values_->juggernaut.combatDistance) setMoveTarget(index, intern.lastPos, false);
     else stopEnemy(index);
     intern.aiTimer = 0.6f;
@@ -50,6 +202,114 @@ void Game::fightJuggernaut(std::size_t index, float distance) {
         f.aim = approach(f.aim, 0.25f, 3.0f * DT);
         return;
     }
+
+    // Operation Fortress (M4/M5): Juggernaut stomps/shreds blocking barricades, Heavy/Defense turrets & Sector Bases.
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, f.pos)) {
+            const bool isBarricade = !st.isBase && st.kind == StructureKind::SteelBarricade;
+            const Vec3 aimPt = siegeAimCenter(st);
+            const float flatDist = horizontalDistance(f.pos, st.pos);
+            const float aimDist = length(aimPt - enemyEye(index));
+            const bool los = (isBarricade && flatDist <= 2.8f) ||
+                             (st.isBase && flatDist <= 3.0f) ||
+                             (siegeLosClear(physics_, enemyEye(index), st) &&
+                              !smokeBetween(enemyEye(index), aimPt));
+            intern.knifeCooldown = std::max(intern.knifeCooldown - DT, 0.0f);
+            const float stopDist = st.isBase ? 2.60f : (isBarricade ? 2.20f : 0.0f);
+            if (stopDist > 0.0f && flatDist <= stopDist && intern.agent >= 0 && navForSoldier(index).isMoving(intern.agent)) {
+                navForSoldier(index).stopAgent(intern.agent);
+            }
+            if (intern.pause > 0.0f) {
+                intern.aimTimer = 0.0f;
+                f.aim = approach(f.aim, 0.45f, 3.0f * DT);
+                if (los && !enemyBlinded(index)) turnEnemyToward(index, st.pos, j.turnSpeed);
+                return;
+            }
+            if (!los || enemyBlinded(index) || aimDist > j.range) {
+                intern.aimTimer = std::max(intern.aimTimer - 1.5f * DT, 0.0f);
+                f.aim = approach(f.aim, 0.50f, 3.0f * DT);
+                return;
+            }
+            if (!turnEnemyToward(index, st.pos, j.turnSpeed)) {
+                intern.aimTimer = std::max(intern.aimTimer - 1.2f * DT, 0.0f);
+                f.aim = approach(f.aim, 0.52f, 3.0f * DT);
+                return;
+            }
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                f.aim = approach(f.aim, 0.55f, 4.0f * DT);
+                return;
+            }
+            const float hcFactor = s_.waves.hardcore ? values_->hardcore.enemyDamageFactor : 1.0f;
+            auto applyDamage = [&](float amount) -> bool {
+                const float baseDmgScale =
+                    map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+                return st.isBase ? damageSectorBase(st.id, amount * baseDmgScale, false)
+                                 : damageFortressPad(st.id, amount, false);
+            };
+            auto onDestroyed = [&]() {
+                intern.targetKind = EnemyTargetKind::Player;
+                intern.targetPadId = -1;
+                intern.structureAggro = 0.0f;
+                intern.aiTimer = 0.0f;
+                if (!enemiesStandStill_) {
+                    const Vec3 goal = length(horizontal(intern.lastPos)) > 0.05f ? intern.lastPos : s_.player.pos;
+                    moveToContact(index, goal, false);
+                }
+            };
+            // Heavy Juggernaut stomp smashing blocking barricades or Sector Bases at close range.
+            const float stompReach = st.isBase ? 3.20f : 2.65f;
+            if ((isBarricade || st.isBase) && flatDist <= stompReach && intern.knifeCooldown <= 0.0f) {
+                intern.knifeCooldown = 1.6f;
+                emit(EventKind::EnemyStepHeavy, f.pos, 1.4f);
+                if (applyDamage(65.0f * hcFactor)) {
+                    onDestroyed();
+                    return;
+                }
+            }
+            if (intern.aimTimer < j.spinup) {
+                intern.aimTimer += DT;
+                const float spinFrac = j.spinup > 0.001f ? std::clamp(intern.aimTimer / j.spinup, 0.0f, 1.0f) : 1.0f;
+                f.aim = 0.60f + 0.30f * spinFrac;
+                if (intern.aimTimer < j.spinup) return;
+            }
+            f.aim = 1.0f;
+            intern.shotTimer -= DT;
+            while (intern.shotTimer <= 0.0f) {
+                const float offset = std::clamp(intern.shotTimer + DT, 0.0f, DT);
+                const FigurePose pose = computePose(f);
+                const Vec3 muzzle =
+                    transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+                const Vec3 dir = normalized(aimPt - muzzle);
+                emitImpact(EventKind::Impact, aimPt, dir * -1.0f, dir, 0.85f, offset);
+                s_.tracers.push_back({muzzle, aimPt, 0.0f, false});
+                emit(EventKind::EnemyLmg, muzzle, 1.0f, offset);
+                const bool destroyed = applyDamage(j.damage * 1.35f * hcFactor);
+                intern.shotTimer += 60.0f / std::max(j.fireRate, 10.0f);
+                if (destroyed) {
+                    onDestroyed();
+                    break;
+                }
+                if (--intern.belt <= 0) {
+                    intern.reload = j.reload;
+                    intern.inBurst = 0;
+                    intern.aimTimer = 0.0f;
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+                if (++intern.inBurst >= j.burstCount) {
+                    intern.inBurst = 0;
+                    intern.pause = j.cooldown * rng_.range(0.85f, 1.2f);
+                    intern.aimTimer = 0.0f;
+                    intern.shotTimer = 0.0f;
+                    break;
+                }
+            }
+            return;
+        }
+    }
+
     if (intern.pause > 0.0f) {
         intern.aimTimer = 0.0f;
         f.aim = approach(f.aim, 0.45f, 3.0f * DT);
@@ -311,27 +571,71 @@ void Game::fightInfiltrator(std::size_t index, float distance) {
     }
 }
 
-// --- Grenadier: keeps distance and lobs grenades in an arc, even behind cover ---
+// --- Grenadier: direct-fire heavy grenadier (requires clear line of sight; advances around walls) ---
 
 void Game::thinkGrenadier(std::size_t index) {
     SoldierInternal& intern = soldiers_[index];
     const GrenadierValues& gr = values_->grenadier;
-    const float d = horizontalDistance(s_.soldiers[index].figure.pos, intern.lastPos);
-    intern.aiTimer = rng_.range(0.8f, 1.3f);
+    const Vec3 pos = s_.soldiers[index].figure.pos;
+    intern.aiTimer = rng_.range(0.65f, 1.05f);
     intern.retreating = false;
-    if (d < gr.rangeMin + 2.0f) {
-        // Too close for the grenade launcher: gain distance.
+
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, pos)) {
+            Navigation& n = navForSoldier(index);
+            const float d = horizontalDistance(pos, st.pos);
+            const bool isBarricade = !st.isBase && st.kind == StructureKind::SteelBarricade;
+            const Vec3 eEye = enemyEye(index);
+            const bool los = (isBarricade && d <= 2.8f) ||
+                             (siegeLosClear(physics_, eEye, st) && !smokeBetween(eEye, siegeAimCenter(st)));
+            if (isBarricade && d <= 3.5f) {
+                if (d <= 2.25f) {
+                    if (intern.agent >= 0) n.stopAgent(intern.agent);
+                } else {
+                    setMoveTarget(index, padStandoff(n, pos, st.pos, 1.8f), true);
+                }
+                intern.aiTimer = 0.35f;
+                return;
+            }
+            const float minRange = isBarricade ? 1.4f : std::min(gr.rangeMin, 3.5f);
+            if (!los || d > gr.rangeMax - 3.0f || intern.noLineOfFire >= 2.0f) {
+                intern.noLineOfFire = 0.0f;
+                const Vec3 dest = isBarricade ? padStandoff(n, pos, st.pos, 1.8f)
+                                              : (st.isBase ? baseStandoff(n, pos, st.pos, 2.5f) : st.pos);
+                setMoveTarget(index, dest, true);
+                intern.aiTimer = 0.45f;
+                return;
+            }
+            if (!isBarricade && d < minRange) {
+                setMoveTarget(index,
+                              st.isBase ? baseStandoff(n, pos, st.pos, minRange + 2.0f)
+                                        : padStandoff(n, pos, st.pos, minRange + 2.0f),
+                              true);
+                intern.aiTimer = 0.45f;
+                return;
+            }
+            if (intern.agent >= 0) n.stopAgent(intern.agent);
+            intern.aiTimer = 0.55f;
+            return;
+        }
+    }
+
+    const float d = horizontalDistance(pos, intern.lastPos);
+    if (intern.sees && d < gr.rangeMin + 2.0f) {
+        // Too close for the grenade launcher while visible: gain distance.
         intern.retreating = backAway(index, 9.0f);
         if (!intern.retreating) stopEnemy(index);
         return;
     }
-    // Too far away, hasn't seen player for too long, or no clear arc: move closer.
-    if (d > gr.rangeMax - 4.0f || (!intern.sees && intern.withoutSight > gr.noSightMaxTime) || intern.noLineOfFire >= 3.0f) {
+    // No direct line of sight, too far away, or flat trajectory blocked by cover: actively advance along NavMesh.
+    if (!intern.sees || d > gr.rangeMax - 4.0f || intern.noLineOfFire >= 2.0f) {
         intern.noLineOfFire = 0.0f;
         setMoveTarget(index, intern.lastPos, true);
+        intern.aiTimer = rng_.range(0.45f, 0.70f);
         return;
     }
-    stopEnemy(index); // in range: stand and fire (fightGrenadier)
+    stopEnemy(index); // direct LOS and in range: stand and fire (fightGrenadier)
 }
 
 void Game::fightGrenadier(std::size_t index) {
@@ -342,11 +646,61 @@ void Game::fightGrenadier(std::size_t index) {
     f.crouch = approach(f.crouch, 0.0f, 4.0f * DT);
     intern.pause = std::max(intern.pause - DT, 0.0f);
     const float speed = length(horizontal(intern.vel));
-    // Also keeps firing for a while at the spot where the player was last seen (behind cover).
-    const bool knows = intern.sees || intern.withoutSight <= gr.noSightMaxTime;
+
+    // Operation Fortress (M4/M5): Grenadier fires direct-LOS grenades at active turret/barricade pads & Sector Bases.
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, f.pos)) {
+            const bool isBarricade = !st.isBase && st.kind == StructureKind::SteelBarricade;
+            const float d = horizontalDistance(f.pos, st.pos);
+            const Vec3 eEye = enemyEye(index);
+            const bool los = (isBarricade && d <= 2.8f) ||
+                             (siegeLosClear(physics_, eEye, st) && !smokeBetween(eEye, siegeAimCenter(st)));
+            if (isBarricade && d <= 2.20f && intern.agent >= 0 && navForSoldier(index).isMoving(intern.agent)) {
+                navForSoldier(index).stopAgent(intern.agent);
+            }
+            if (!los && intern.agent >= 0 && !navForSoldier(index).isMoving(intern.agent)) {
+                intern.aiTimer = std::min(intern.aiTimer, 0.10f);
+            }
+            const bool ready = los && !intern.retreating && speed <= 1.5f && !enemyBlinded(index);
+            f.aim = approach(f.aim, ready && intern.pause <= 0.0f ? 1.0f : 0.3f, 4.0f * DT);
+            if (!ready) {
+                intern.aimTimer = 0.0f;
+                return;
+            }
+            if (!turnEnemyToward(index, st.pos, values_->soldier.turnSpeed)) return;
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
+                return;
+            }
+            if (intern.pause > 0.0f) return;
+            const float minRange = isBarricade ? 1.4f : std::min(gr.rangeMin, 3.5f);
+            if (d < minRange || d > gr.rangeMax) {
+                intern.aimTimer = 0.0f;
+                return;
+            }
+            intern.aimTimer += DT;
+            if (intern.aimTimer < gr.aimTime) return;
+            intern.aimTimer = 0.0f;
+            if (!enemyFiresGrenade(index, st.pos)) {
+                intern.pause = 0.65f;
+                intern.noLineOfFire += 1.0f;
+                if (intern.noLineOfFire >= 2.0f) intern.aiTimer = std::min(intern.aiTimer, 0.10f);
+                return;
+            }
+            intern.noLineOfFire = 0.0f;
+            intern.pause = gr.pause * rng_.range(0.85f, 1.15f);
+            return;
+        }
+    }
+
+    // Direct-fire only: require live line of sight to the player (never lob blindly over walls/cover).
     const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
     const bool targetOnDowned = state.hasIsolated() && state.nearIsolatedDowned(intern.lastPos, DOWNED_COVER_MIN) >= 0;
-    const bool ready = knows && !targetOnDowned && !intern.retreating && speed <= 1.5f && !enemyBlinded(index) &&
+    if (!intern.sees && intern.agent >= 0 && !navForSoldier(index).isMoving(intern.agent)) {
+        intern.aiTimer = std::min(intern.aiTimer, 0.10f);
+    }
+    const bool ready = intern.sees && !targetOnDowned && !intern.retreating && speed <= 1.5f && !enemyBlinded(index) &&
                        !s_.player.dead && !s_.player.downed && !s_.player.bledOut;
     // Aiming is visible: raises the grenade launcher shortly before firing.
     f.aim = approach(f.aim, ready && intern.pause <= 0.0f ? 1.0f : 0.3f, 4.0f * DT);
@@ -370,8 +724,9 @@ void Game::fightGrenadier(std::size_t index) {
     if (intern.aimTimer < gr.aimTime) return;
     intern.aimTimer = 0.0f;
     if (!enemyFiresGrenade(index, targetPos)) {
-        intern.pause = 1.0f; // no clear arc: try again shortly, otherwise advance (thinkGrenadier)
+        intern.pause = 0.75f; // direct trajectory blocked: advance/reposition (thinkGrenadier)
         intern.noLineOfFire += 1.0f;
+        if (intern.noLineOfFire >= 2.0f) intern.aiTimer = std::min(intern.aiTimer, 0.10f);
         return;
     }
     intern.noLineOfFire = 0.0f;
@@ -389,29 +744,66 @@ bool Game::enemyFiresGrenade(std::size_t index, Vec3 targetPos) {
     const GrenadierValues& gr = values_->grenadier;
     const FigurePose pose = computePose(g.figure);
     const Vec3 start = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+    const Vec3 eEye = enemyEye(index);
     // Does not aim precisely; walking, sprinting, sliding, or jumping makes you harder to hit.
-    const float playerSpeed = length(horizontal(s_.player.moving));
-    const float walkBase = std::max(values_->player.walkSpeed, 0.1f);
-    float spreadFactor = 1.0f;
-    if (s_.player.sliding || !s_.player.onGround) spreadFactor = 2.0f;
-    else if (playerSpeed > 1.15f * walkBase) spreadFactor = 1.8f;
-    else if (playerSpeed > 0.5f * walkBase) spreadFactor = 1.35f;
-    const float spread = gr.spread * spreadFactor;
+    const bool targetingStructure = soldiers_[index].targetKind == EnemyTargetKind::Structure;
+    SpecSiegeTarget siegeTarget{};
+    bool closeBarricade = false;
+    // Direct line-of-sight requirement: never fire blindly over walls or solid cover.
+    if (targetingStructure) {
+        if (!resolveSpecSiegeTarget(map_, s_.fortress, soldiers_[index].targetPadId, siegeTarget, g.figure.pos)) return false;
+        closeBarricade = !siegeTarget.isBase && siegeTarget.kind == StructureKind::SteelBarricade &&
+                         horizontalDistance(g.figure.pos, siegeTarget.pos) <= 2.8f;
+        const Vec3 aimPt = siegeAimCenter(siegeTarget);
+        const bool directLos = closeBarricade ||
+                               ((siegeLosClear(physics_, eEye, siegeTarget) ||
+                                 siegeLosClear(physics_, start, siegeTarget)) &&
+                                !smokeBetween(eEye, aimPt));
+        if (!directLos) return false;
+    } else {
+        const Vec3 pChest = targetPos + Vec3{0.0f, 0.9f, 0.0f};
+        const Vec3 pHead = targetPos + Vec3{0.0f, 1.55f, 0.0f};
+        const bool directLos = lineOfSightClear(eEye, pChest) || lineOfSightClear(eEye, pHead) ||
+                               lineOfSightClear(start, pChest) || lineOfSightClear(start, pHead);
+        if (!directLos) return false;
+    }
+
+    float spread = gr.spread;
+    if (targetingStructure) {
+        spread = gr.spread * 0.45f;
+    } else {
+        const float playerSpeed = length(horizontal(s_.player.moving));
+        const float walkBase = std::max(values_->player.walkSpeed, 0.1f);
+        float spreadFactor = 1.0f;
+        if (s_.player.sliding || !s_.player.onGround) spreadFactor = 2.0f;
+        else if (playerSpeed > 1.15f * walkBase) spreadFactor = 1.8f;
+        else if (playerSpeed > 0.5f * walkBase) spreadFactor = 1.35f;
+        spread = gr.spread * spreadFactor;
+    }
     const Vec3 target = targetPos + Vec3{rng_.range(-spread, spread), 0.1f, rng_.range(-spread, spread)};
     const Vec3 flat = horizontal(target - start);
     const float dist = length(flat);
-    if (dist < 2.0f) return false;
+    if (dist < (targetingStructure ? 1.35f : 2.0f)) return false;
     const Vec3 fwd = flat * (1.0f / dist);
     const float height = target.y - start.y;
     const float v = gr.speed, grav = gr.gravity;
-    // With fixed speed, two arcs hit the target: a flat one (fast) and a high one (over cover).
+    // Direct flat trajectory only (no high-angle mortar lobbing over walls/cover).
     const float underRoot = v * v * v * v - grav * (grav * dist * dist + 2.0f * height * v * v);
     if (underRoot < 0.0f) return false; // too far away
     const float root = std::sqrt(underRoot);
     auto velFor = [&](float angle) { return fwd * (v * std::cos(angle)) + Vec3{0.0f, v * std::sin(angle), 0.0f}; };
-    // Is the arc clear? Sampled in twelve straight segments. An impact near the target is intentional,
-    // but only if there is clear line of sight from there to the target: otherwise cover blocks it.
-    const Vec3 targetChest = target + Vec3{0.0f, 0.8f, 0.0f};
+    // Verify the flat arc is unobstructed and that the landing point has clear sight to the actual target.
+    const Vec3 targetChest = targetPos + Vec3{0.0f, 0.85f, 0.0f};
+    auto impactReachesTarget = [&](Vec3 impact) {
+        if (targetingStructure) {
+            return closeBarricade || siegeLosClear(physics_, impact, siegeTarget);
+        }
+        const Vec3 toTarget = targetChest - impact;
+        const float farDist = length(toTarget);
+        if (farDist < 0.3f) return true;
+        const RayHit cover = physics_.raycast(impact, toTarget * (1.0f / farDist), farDist);
+        return !(cover.hit && cover.distance < farDist - 0.3f);
+    };
     auto arcClear = [&](float angle) {
         const Vec3 vel = velFor(angle);
         const float duration = dist / std::max(v * std::cos(angle), 0.1f);
@@ -425,24 +817,21 @@ bool Game::enemyFiresGrenade(std::size_t index, Vec3 targetPos) {
                 const Vec3 flight = seg * (1.0f / l);
                 const RayHit wall = physics_.raycast(p, flight, l);
                 if (wall.hit) {
-                    if (length(wall.pos - target) > 0.6f * gr.radius) return false;
                     const Vec3 impact = wall.pos - flight * 0.15f;
-                    const Vec3 toTarget = targetChest - impact;
-                    const float farDist = length(toTarget);
-                    if (farDist < 0.3f) return true;
-                    const RayHit cover = physics_.raycast(impact, toTarget * (1.0f / farDist), farDist);
-                    return !(cover.hit && cover.distance < farDist - 0.3f);
+                    if (targetingStructure) {
+                        const float hitTol = siegeTarget.isBase ? 2.15f : 1.85f;
+                        return length(wall.pos - targetPos) <= hitTol && impactReachesTarget(impact);
+                    }
+                    if (length(wall.pos - targetPos) > 0.6f * gr.radius) return false;
+                    return impactReachesTarget(impact);
                 }
             }
             p = q;
         }
-        return true;
+        return impactReachesTarget(target + Vec3{0.0f, 0.25f, 0.0f});
     };
-    float angle = std::atan((v * v - root) / (grav * dist));
-    if (!arcClear(angle)) {
-        angle = std::atan((v * v + root) / (grav * dist));
-        if (!arcClear(angle)) return false;
-    }
+    const float angle = std::atan((v * v - root) / (grav * dist));
+    if (!arcClear(angle)) return false;
     Grenade grenade;
     grenade.pos = start;
     grenade.vel = velFor(angle);
@@ -897,6 +1286,20 @@ void Game::fightSniper(std::size_t index, float distance) {
 void Game::thinkBomber(std::size_t index) {
     SoldierInternal& intern = soldiers_[index];
     intern.aiTimer = 0.25f;
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        const Vec3 pos = s_.soldiers[index].figure.pos;
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, pos)) {
+            const Vec3 dest = st.isBase
+                                  ? baseStandoff(navForSoldier(index), pos, st.pos, 2.1f)
+                                  : (st.kind == StructureKind::SteelBarricade
+                                         ? padStandoff(navForSoldier(index), pos, st.pos, 1.55f)
+                                         : st.pos);
+            setMoveTarget(index, dest, true);
+            intern.aiTimer = 0.20f;
+            return;
+        }
+    }
     setMoveTarget(index, intern.lastPos, true);
 }
 
@@ -948,6 +1351,42 @@ void Game::detonateBomber(std::size_t index) {
         const PlayerDamageScope dmgCtx(playerDamage_, {DownedCause::EnemyBomber, EnemyType::Bomber, -1, false, g.mini});
         explode(explPos, blastRadius, blastDamage, 1.0f, true);
     }
+    // Operation Fortress (M4/M5): Bomber deals massive 3x structure damage to pads and 2.5x damage to Sector Bases!
+    if (map_.waves && !pvpActive_ && !map_.pads.empty()) {
+        const std::size_t padCount = std::min<std::size_t>(map_.pads.size(), FORTRESS_PAD_COUNT);
+        const float structRadius = std::max(blastRadius, 3.8f);
+        for (std::size_t pid = 0; pid < padCount; ++pid) {
+            const FortressPadState& pad = s_.fortress.pads[pid];
+            if (!pad.active() || pad.hp <= 0.0f) continue;
+            const PadDef& pd = map_.pads[pid];
+            const Vec3 padCenter =
+                padAimCenter(fortressPadTargetPos(pd.pos, pd.sectorId, pd.padType, explPos), pad.kind);
+            const float d = length(padCenter - explPos);
+            if (d > structRadius) continue;
+            const float falloff =
+                d <= 2.6f ? 1.0f : std::clamp(1.0f - (d - 2.6f) / std::max(structRadius - 2.6f, 0.5f), 0.30f, 1.0f);
+            damageFortressPad(static_cast<int>(pid), blastDamage * falloff, /*isBomber=*/true);
+        }
+    }
+    if (map_.waves && !pvpActive_ && !s_.fortress.baseDestroyed) {
+        const float baseDmgScale =
+            map_.fortress ? std::clamp(values_->fortress.hordeEnemyBaseDmgScale, 0.1f, 2.0f) : 1.0f;
+        const float baseRadius = std::max(blastRadius, 4.2f);
+        auto hitBaseBomber = [&](int bid) {
+            if (!isFortressBaseActive(bid)) return;
+            const Vec3 baseCenter = fortressBasePos(bid) + Vec3{0.0f, 1.25f, 0.0f};
+            const float d = length(baseCenter - explPos);
+            if (d > baseRadius) return;
+            const float falloff =
+                d <= 3.0f ? 1.0f : std::clamp(1.0f - (d - 3.0f) / std::max(baseRadius - 3.0f, 0.5f), 0.35f, 1.0f);
+            damageSectorBase(bid, blastDamage * falloff * baseDmgScale, /*isBomber=*/true);
+        };
+        hitBaseBomber(FORTRESS_MAIN_BASE_ID);
+        const std::size_t secCount = std::min<std::size_t>(map_.sectors.size(), FORTRESS_SECTOR_COUNT);
+        for (std::size_t sid = 0; !s_.fortress.baseDestroyed && sid < secCount; ++sid) {
+            hitBaseBomber(static_cast<int>(sid));
+        }
+    }
     source_ = prev;
 }
 
@@ -969,9 +1408,19 @@ void Game::fightBomber(std::size_t index, float distance) {
     const bool targetInvalid = p.dead || p.downed || p.bledOut;
 
     // Fuse already lit: keep charging briefly, then boom!
-    // In co-op, cancel if no standing player is near the blast anymore (e.g. target just went down).
+    // In co-op, cancel if neither a standing player nor an active Fortress structure is near the blast anymore.
     if (intern.fuseTimer >= 0.0f) {
-        if (coopActive_) {
+        Vec3 fuseAimPos = p.pos;
+        bool nearStructure = false;
+        if (intern.targetKind == EnemyTargetKind::Structure) {
+            SpecSiegeTarget st{};
+            if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, f.pos)) {
+                fuseAimPos = st.pos;
+                nearStructure = horizontalDistance(f.pos, st.pos) <= std::max(b.detonateDistance + 2.8f, 4.8f) &&
+                                std::fabs(f.pos.y - st.pos.y) < 2.6f;
+            }
+        }
+        if (coopActive_ && !nearStructure) {
             const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
             if (state.hasStanding() && !state.standingNear(f.pos, b.detonateDistance + 2.5f, 2.5f)) {
                 intern.fuseTimer = -1.0f;
@@ -979,11 +1428,40 @@ void Game::fightBomber(std::size_t index, float distance) {
             }
         }
         intern.fuseTimer += DT;
-        turnEnemyToward(index, p.pos, values_->soldier.turnSpeed);
+        turnEnemyToward(index, fuseAimPos, values_->soldier.turnSpeed);
         if (intern.fuseTimer >= b.detonateTime) {
             detonateBomber(index);
         }
         return;
+    }
+
+    // Operation Fortress (M4/M5): Bomber rushes nearby Barricades, Turret pads & Sector Bases and detonates!
+    if (intern.targetKind == EnemyTargetKind::Structure) {
+        SpecSiegeTarget st{};
+        if (resolveSpecSiegeTarget(map_, s_.fortress, intern.targetPadId, st, f.pos)) {
+            const float targetDist = horizontalDistance(f.pos, st.pos);
+            const bool targetSameHeight = std::fabs(f.pos.y - st.pos.y) < 2.4f;
+            const float stopDist = st.isBase ? 2.25f : (st.kind == StructureKind::SteelBarricade ? 1.85f : 0.0f);
+            if (stopDist > 0.0f && targetDist <= stopDist && intern.agent >= 0 &&
+                navForSoldier(index).isMoving(intern.agent)) {
+                navForSoldier(index).stopAgent(intern.agent);
+            }
+            turnEnemyToward(index, st.pos, values_->soldier.turnSpeed);
+            if (targetDist <= b.screamDistance && intern.shoutTimer <= 0.0f && !enemyBlinded(index)) {
+                intern.shoutTimer = b.screamPause * rng_.range(0.82f, 1.25f);
+                emit(EventKind::EnemyScream, f.pos + Vec3{0.0f, 1.55f, 0.0f});
+                events_.back().value = static_cast<int>(rng_.nextInt(2));
+                events_.back().player = -1;
+            }
+            const float detDist = st.isBase ? 2.75f : 2.4f;
+            if (targetSameHeight && targetDist <= detDist && !enemyBlinded(index)) {
+                intern.fuseTimer = 0.0f;
+                emit(EventKind::EnemyScream, f.pos + Vec3{0.0f, 1.35f, 0.0f});
+                events_.back().value = 2; // rapid fuse beeping before detonation
+                events_.back().player = -1;
+            }
+            return;
+        }
     }
 
     if (targetInvalid) return;

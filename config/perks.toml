@@ -83,3 +83,82 @@ description    = "One extra armor plate in the vest (4 instead of 3)."
 slot           = 3
 min_player_level = 50
 vest_plates  = 1
+
+# --- v4.0 Operation Fortress Perks (10 new perks: 11 -> 21) ---
+
+[marathon]
+name             = "Marathon"
+description      = "Sprint 15% faster with a stronger slide boost."
+slot             = 1
+min_player_level = 6
+sprint_speed     = 0.15
+slide_speed      = 0.15
+
+[stalker]
+name             = "Stalker"
+description      = "Move 35% faster while aiming down sights."
+slot             = 1
+min_player_level = 14
+ads_move_speed   = 0.35
+
+[quickswap]
+name             = "Quickswap"
+description      = "Switch weapons 45% faster and throw grenades 35% faster."
+slot             = 1
+min_player_level = 20
+swap_time        = -0.45
+throw_time       = -0.35
+
+[field_engineer]
+name             = "Field Engineer"
+description      = "30% cheaper structure repairs and +20% maximum structure durability."
+slot             = 1
+min_player_level = 10
+repair_cost      = -0.30
+structure_hp     = 0.20
+
+[war_profiteer]
+name             = "War Profiteer"
+description      = "Earn 25% more cash ($) from kills, specialists, and HVT contracts."
+slot             = 2
+min_player_level = 5
+cash_bonus       = 0.25
+
+[hardline]
+name                 = "Hardline"
+description          = "Killstreaks require 2 fewer kills and instant shop killstreaks cost 15% less."
+slot                 = 2
+min_player_level     = 16
+killstreak_discount  = 2
+shop_streak_discount = -0.15
+
+[pack_master]
+name             = "Pack Master"
+description      = "Your permanent K9 Pack gains +35% HP, +25% bite damage, and +15% speed."
+slot             = 2
+min_player_level = 22
+k9_hp            = 0.35
+k9_damage        = 0.25
+k9_speed         = 0.15
+
+[demolition_expert]
+name             = "Demolition Expert"
+description      = "+30% explosive damage for grenades, C4, Claymores, RPG-7, and M32 GL."
+slot             = 2
+min_player_level = 26
+explosive_damage = 0.30
+
+[vampire]
+name               = "Vampire"
+description        = "Restore +15 HP per kill (+25 HP on headshot). Disabled in 1v1 PvP."
+slot               = 3
+min_player_level   = 15
+kill_heal          = 15
+headshot_kill_heal = 25
+
+[flak_jacket]
+name             = "Flak Jacket"
+description      = "Take 45% less damage from grenades, Bombers, barrels, and VEX rockets."
+slot             = 3
+min_player_level = 8
+explosive_resist = -0.45

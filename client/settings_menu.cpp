@@ -6,6 +6,8 @@
 // Belongs to class Menue (menu.h); kept in its own file so menu.cpp stays clear.
 #include "client/menu.h"
 
+#include "client/menu_kit.h"
+#include "client/menu_nav.h"
 #include "client/style.h"
 #include "client/keys.h"
 #include "client/text.h"
@@ -24,9 +26,6 @@ namespace milly {
 
 namespace {
 
-constexpr ImGuiWindowFlags VOLLFLAECHE = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                                         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
 
 constexpr int FPS_SLIDER_MIN = 30;
 constexpr int FPS_SLIDER_MAX = 500;
@@ -111,7 +110,7 @@ void abschnitt(const char* titel) {
     const Style& s = style();
     const float m = s.scale;
     ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-    ImGui::PushFont(s.bold, s.fontSize * 0.90f);
+    ImGui::PushFont(s.bold, menuTextSize(TextRole::Small));
     ImGui::TextColored(s.accent, "%s", titel);
     ImGui::PopFont();
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -184,7 +183,7 @@ void zeichneFadenkreuzVorschau(const Settings& e, float breite, float hoehe) {
     d->AddLine(ImVec2(mitteX, a.y), ImVec2(mitteX, b.y), IM_COL32(0, 0, 0, 90), 1.0f);
 
     // Kleine Beschriftungen unten in den Ecken.
-    const float gKlein = s.fontSize * 0.72f;
+    const float gKlein = menuTextSize(TextRole::Caption);
     d->AddText(s.regular, gKlein, ImVec2(a.x + 8.0f * m, b.y - gKlein - 6.0f * m), IM_COL32(30, 38, 48, 210),
                T("settings.bright_sky", "Bright sky"));
     const char* rechtsText = T("settings.dark_hall", "Dark hall");
@@ -270,7 +269,7 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
     // Middle: Uniform aiming (Monitor Distance coefficient) + per-zoom sensitivity multipliers.
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
     abschnitt(T("settings.zoom_sensitivity", "ZOOM SENSITIVITY"));
-    ImGui::PushFont(s.regular, s.fontSize * 0.82f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Small));
     ImGui::TextColored(s.muted, "%s",
                        T("settings.uniform_aiming_hint",
                          "Uniform aiming scales mouse speed across all sights and scopes (0% = center, 133% = CS2 / BF, 178% = Valorant)."));
@@ -312,7 +311,7 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
     }
 
     ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-    ImGui::PushFont(s.regular, s.fontSize * 0.82f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Small));
     ImGui::TextColored(s.muted, "%s",
                        T("settings.separate_factor_per_zoom_level", "Separate factor per zoom level (applies on top of “While aiming”, 1.00 = default)."));
     ImGui::PopFont();
@@ -399,7 +398,7 @@ void zeichneReiterSteuerung(Settings& e, const SettingsData& daten, MenuResult& 
     }
 
     auto zeichneGruppe = [&](const char* gruppeId, const char* titel, float breite) {
-        ImGui::PushFont(s.bold, s.fontSize * 0.84f);
+        ImGui::PushFont(s.bold, menuTextSize(TextRole::Small));
         ImGui::TextColored(s.muted, "%s", titel);
         ImGui::PopFont();
         const float knopfB = std::round(168.0f * m);
@@ -492,7 +491,7 @@ void zeichneReiterBild(Settings& e, const SettingsData& daten, MenuResult& ergeb
         }
         ImGui::EndCombo();
     }
-    ImGui::PushFont(s.regular, s.fontSize * 0.80f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Caption));
     ImGui::TextColored(s.muted, "%s", T("settings.after_changing_it_the_game", "After changing it, the game asks for confirmation for 15 s."));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
@@ -568,7 +567,7 @@ void zeichneReiterTon(Settings& e, const SettingsData& daten, MenuResult& ergebn
     auto tonRegler = [&](const char* titel, const char* untertitel, float& wert) {
         ImGui::PushID(titel);
         ImGui::TextUnformatted(titel);
-        ImGui::PushFont(s.regular, s.fontSize * 0.78f);
+        ImGui::PushFont(s.regular, menuTextSize(TextRole::Caption));
         ImGui::TextColored(s.muted, "%s", untertitel);
         ImGui::PopFont();
         ImGui::SetNextItemWidth(spalteB);
@@ -628,7 +627,7 @@ void zeichneReiterTon(Settings& e, const SettingsData& daten, MenuResult& ergebn
     ImGui::SameLine(0.0f, luecke);
     if (styleButton(T("settings.search_again", "Search again"), ImVec2(neuKnopfB, ImGui::GetFrameHeight()))) ergebnis.refreshAudioDevices = true;
     if (!daten.activeAudioDevice.empty()) {
-        ImGui::PushFont(s.regular, s.fontSize * 0.80f);
+        ImGui::PushFont(s.regular, menuTextSize(TextRole::Caption));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
         ImGui::TextColored(s.muted, "%s", Tf("settings.active", "Active: {0}", {daten.activeAudioDevice}).c_str());
         ImGui::PopTextWrapPos();
@@ -719,7 +718,7 @@ void zeichneReiterAnzeige(Settings& e, MenuResult& ergebnis) {
     abschnitt(T("settings.combat_display", "COMBAT DISPLAY"));
     ergebnis.changed |= ImGui::Checkbox(T("settings.hitmarkers", "Hitmarkers"), &e.hitmarkerEnabled);
     ergebnis.changed |= ImGui::Checkbox(T("settings.damage_numbers_in_wave_mode", "Damage numbers in Wave Mode"), &e.damageNumbers);
-    ImGui::PushFont(s.regular, s.fontSize * 0.78f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Caption));
     ImGui::TextColored(s.muted, "%s", T("settings.damage_numbers_always_stay_on", "    Damage numbers always stay on at the Shooting Range."));
     ImGui::PopFont();
     ergebnis.changed |= ImGui::Checkbox(T("settings.kill_feed_top_right", "Kill feed top right"), &e.killFeedEnabled);
@@ -770,7 +769,7 @@ void zeichneReiterAnzeige(Settings& e, MenuResult& ergebnis) {
     abschnitt(T("settings.performance_overlay", "PERFORMANCE OVERLAY"));
     const char* leistungNamen[] = {perfOverlayName(0), perfOverlayName(1), perfOverlayName(2)};
     ergebnis.changed |= ImGui::Combo(T("settings.in_the_corner", "In the corner"), &e.perfOverlay, leistungNamen, 3);
-    ImGui::PushFont(s.regular, s.fontSize * 0.78f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Caption));
     ImGui::TextColored(s.muted, "%s", T("settings.the_large_debug_display_stays", "The large debug display stays on F3."));
     ImGui::PopFont();
     ImGui::PopItemWidth();
@@ -837,7 +836,7 @@ void zeichneReiterKonto(Settings& e, const SettingsData& daten, MenuResult& erge
         } else if (!daten.nameSuccess.empty()) {
             ImGui::TextColored(s.good, "%s", Tw(daten.nameSuccess).c_str());
         } else {
-            ImGui::PushFont(s.regular, s.fontSize * 0.84f);
+            ImGui::PushFont(s.regular, menuTextSize(TextRole::Small));
             ImGui::TextColored(s.muted, "%s", T("account.k_3_20_characters_letters_digits", "3–20 characters (letters, digits, _ or -), password at least 8 characters."));
             ImGui::PopFont();
         }
@@ -853,7 +852,7 @@ void zeichneReiterKonto(Settings& e, const SettingsData& daten, MenuResult& erge
         ImGui::TextColored(s.muted, "%s", T("settings.offline_save_data_active_not", "Offline save data active (not signed in to an online account)."));
         ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
         ImGui::PushTextWrapPos(bereichB);
-        ImGui::PushFont(s.regular, s.fontSize * 0.88f);
+        ImGui::PushFont(s.regular, menuTextSize(TextRole::Small));
         ImGui::TextColored(s.muted, "%s",
                            T("settings.in_offline_mode_you_can", "In offline mode you can't set your own player name. For a custom name, online progression and online co-op, sign in to an online account in the Main Menu."));
         ImGui::PopFont();
@@ -865,7 +864,7 @@ void zeichneReiterKonto(Settings& e, const SettingsData& daten, MenuResult& erge
     ergebnis.changed |= ImGui::Checkbox(
         T("settings.send_anonymous_crash_freeze_reports", "Send anonymous crash & freeze reports"), &e.diagnosticsReports);
     ImGui::PushTextWrapPos(bereichB);
-    ImGui::PushFont(s.regular, s.fontSize * 0.84f);
+    ImGui::PushFont(s.regular, menuTextSize(TextRole::Small));
     ImGui::TextColored(
         s.muted, "%s",
         T("settings.when_crashes_or_freezes_occur", "When crashes or freezes occur, only technical data is sent (call chain, graphics card, game phase) – no account name, username or IP."));
@@ -927,7 +926,7 @@ void zeichneBildBestaetigungModal(Settings& e, const SettingsData& daten, const 
     ImGui::SameLine();
     if (styleButton(T("settings.revert", "REVERT"), ImVec2(kb, std::round(44.0f * m)))) antwort = -1;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) antwort = -1;
-    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) antwort = 1;
+    if (menuEnterPressed()) antwort = 1;
 
     const ImVec2 ba = ImGui::GetWindowPos();
     const ImVec2 bb(ba.x + breiteFenster, ImGui::GetItemRectMax().y + std::round(22.0f * m));
@@ -989,8 +988,7 @@ void Menu::openTestResetPrompt() {
 MenuResult Menu::drawSettings(Settings& e, const SettingsData& daten) {
     MenuResult ergebnis;
     if (!ready_) return ergebnis;
-    const Style& s = style();
-    const float m = s.scale;
+    const float m = style().scale;
 
     // Count down the 15-second display confirmation timer (regardless of active tab).
     if (displayConfirmOpen_) {
@@ -1005,92 +1003,24 @@ MenuResult Menu::drawSettings(Settings& e, const SettingsData& daten) {
         }
     }
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 bild = vp->Size;
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(bild);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("##einstellungen_voll", nullptr, VOLLFLAECHE);
-    ImGui::PopStyleVar(2);
-
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (ImGui::IsWindowAppearing()) ImGui::GetStateStorage()->SetFloat(ImGui::GetID("einblenden"), 0.0f);
-    const float einblenden = styleSmooth(ImGui::GetID("einblenden"), 1.0f, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, einblenden);
-
-    // Hintergrund leicht abdunkeln, damit die Tafel ruhig lesbar bleibt.
-    d->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + bild.x, vp->Pos.y + bild.y),
-                     IM_COL32(4, 6, 9, static_cast<int>(185.0f * einblenden)));
-
     const bool modalOffen = conflictTarget_ >= 0 || settingsResetPrompt_ || displayConfirmOpen_;
 
-    // Haupttafel zentriert, passt sauber bei 1280x720 bis 2560x1440.
-    const float tafelB = std::round(std::min(1040.0f * m, bild.x * 0.92f));
-    const float tafelH = std::round(std::min(800.0f * m, bild.y * 0.88f));
-    const ImVec2 ta(std::round(0.5f * (bild.x - tafelB)), std::round(0.5f * (bild.y - tafelH)));
-    const ImVec2 tb(ta.x + tafelB, ta.y + tafelH);
-    stylePanel(d, ta, tb, 0.95f);
+    const MenuScreen screen = beginMenuScreen("##einstellungen_voll");
+    const MenuPanel panel = menuPanel(screen, 1040.0f, 800.0f, T("settings.settings", "SETTINGS"),
+                                      daten.inCoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
+                                                   : T("settings.changes_apply_immediately_esc_closes", "Changes apply immediately  ·  Esc closes"),
+                                      daten.inCoop);
 
-    const float rand = std::round(28.0f * m);
-    const float innenB = tafelB - 2.0f * rand;
-
-    // --- Kopfzeile: Titel + Hinweis rechts ---
-    const float titelG = std::round(40.0f * m);
-    d->AddText(s.bold, titelG, ImVec2(ta.x + rand, ta.y + std::round(20.0f * m)), styleColor(s.text),
-               T("settings.settings", "SETTINGS"));
-    const float strichY = ta.y + std::round(20.0f * m) + titelG * 1.04f;
-    d->AddRectFilled(ImVec2(ta.x + rand, strichY), ImVec2(ta.x + rand + 86.0f * m, strichY + std::round(4.0f * m)),
-                     styleColor(s.accent));
-    const char* hinweis = daten.inCoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
-                                       : T("settings.changes_apply_immediately_esc_closes", "Changes apply immediately  ·  Esc closes");
-    const ImVec4 hinweisFarbe = daten.inCoop ? s.bad : s.muted;
-    const ImVec2 hm = s.regular->CalcTextSizeA(s.fontSize * 0.88f, 10000.0f, 0.0f, hinweis);
-    d->AddText(daten.inCoop ? s.bold : s.regular, s.fontSize * 0.88f,
-               ImVec2(tb.x - rand - hm.x, ta.y + std::round(32.0f * m)), styleColor(hinweisFarbe), hinweis);
-
-    // --- Five tab buttons (Controls, Video, Audio, HUD, Account) ---
-    const float reiterY = strichY + std::round(18.0f * m);
-    const float reiterH = std::round(42.0f * m);
-    const float reiterLuecke = std::round(8.0f * m);
     constexpr int REITER_ANZAHL = 5;
-    const float reiterB = std::floor((innenB - static_cast<float>(REITER_ANZAHL - 1) * reiterLuecke) / static_cast<float>(REITER_ANZAHL));
+    const char* reiterNamen[REITER_ANZAHL];
+    for (int r = 0; r < REITER_ANZAHL; ++r) reiterNamen[r] = einstellungenReiterName(r);
     ImGui::BeginDisabled(modalOffen);
-    for (int r = 0; r < REITER_ANZAHL; ++r) {
-        const ImVec2 ra(ta.x + rand + static_cast<float>(r) * (reiterB + reiterLuecke), reiterY);
-        const ImVec2 rb(ra.x + reiterB, ra.y + reiterH);
-        ImGui::SetCursorScreenPos(ra);
-        ImGui::PushID(r);
-        const bool klick = ImGui::InvisibleButton("##reiter", ImVec2(reiterB, reiterH));
-        const bool aktiv = settingsTab_ == r;
-        const bool ueber = ImGui::IsItemHovered();
-        const float t = styleSmooth(ImGui::GetItemID(), aktiv ? 1.0f : (ueber ? 0.45f : 0.0f));
-        ImVec4 bg = aktiv ? ImVec4(s.surface.x + (s.accent.x - s.surface.x) * 0.18f,
-                                   s.surface.y + (s.accent.y - s.surface.y) * 0.18f,
-                                   s.surface.z + (s.accent.z - s.surface.z) * 0.18f, 0.96f)
-                          : ImVec4(s.surface.x, s.surface.y, s.surface.z, 0.65f + 0.25f * t);
-        d->AddRectFilled(ra, rb, styleColor(bg));
-        if (t > 0.01f) {
-            d->AddRectFilled(ImVec2(ra.x, rb.y - std::round(3.0f * m)), rb, styleColor(s.accent, aktiv ? 1.0f : 0.55f * t));
-        }
-        const char* reiterText = einstellungenReiterName(r);
-        const ImVec2 tm = s.bold->CalcTextSizeA(s.fontSize * 0.96f, 10000.0f, 0.0f, reiterText);
-        d->AddText(s.bold, s.fontSize * 0.96f,
-                   ImVec2(std::round(ra.x + 0.5f * (reiterB - tm.x)), std::round(ra.y + 0.5f * (reiterH - tm.y))),
-                   styleColor(aktiv ? s.accentLight : (ueber ? s.text : s.muted)), reiterText);
-        if (klick) {
-            settingsTab_ = r;
-            waitingKey_ = -1;
-        }
-        ImGui::PopID();
-    }
+    if (menuTabs(screen.draw, ImVec2(panel.left, panel.top), panel.innerWidth(), reiterNamen, REITER_ANZAHL, settingsTab_)) waitingKey_ = -1;
 
     // --- Scrollbarer Inhaltsbereich ---
-    const float fussH = std::round(64.0f * m);
-    const float inhaltY = reiterY + reiterH + std::round(14.0f * m);
-    const float inhaltH = std::max(120.0f, (tb.y - fussH) - inhaltY - std::round(10.0f * m));
-    ImGui::SetCursorScreenPos(ImVec2(ta.x + rand, inhaltY));
-    ImGui::BeginChild("##einst_inhalt", ImVec2(innenB, inhaltH), false);
+    const float inhaltY = panel.top + std::round((MENU_TAB_HEIGHT + 14.0f) * m);
+    ImGui::SetCursorScreenPos(ImVec2(panel.left, inhaltY));
+    ImGui::BeginChild("##einst_inhalt", ImVec2(panel.innerWidth(), std::max(120.0f, panel.bottom - inhaltY)), ImGuiChildFlags_NavFlattened);
 
     if (settingsTab_ == 0) {
         TastenBindungZustand tasten{waitingKey_, waitingKeySkip_, conflictTarget_, conflictOther_, conflictCode_};
@@ -1110,24 +1040,17 @@ MenuResult Menu::drawSettings(Settings& e, const SettingsData& daten) {
 
     ImGui::EndChild();
 
-    // --- Footer: divider, "Reset to defaults" (not in Account tab), "Back" ---
-    const float fussY = tb.y - fussH;
-    d->AddLine(ImVec2(ta.x + rand, fussY), ImVec2(tb.x - rand, fussY), styleColor(s.line, 0.8f), std::max(1.0f, m));
-    const float knopfY = fussY + std::round(12.0f * m);
-    const float knopfH = std::round(40.0f * m);
+    // --- Footer: "Back" on the left, "Reset to defaults" on the right (not in Account tab) ---
+    if (menuBackButton(ImVec2(panel.left, panel.footerY))) ergebnis.close = true;
     if (settingsTab_ < 4) {
-        ImGui::SetCursorScreenPos(ImVec2(ta.x + rand, knopfY));
+        const float resetB = std::round(240.0f * m);
+        ImGui::SetCursorScreenPos(ImVec2(panel.right - resetB, panel.footerY));
         const std::string resetText = Tf("settings.to_default", "{0} to default", {einstellungenReiterKlartext(settingsTab_)});
-        if (styleButton(resetText.c_str(), ImVec2(std::round(240.0f * m), knopfH))) settingsResetPrompt_ = true;
+        if (styleButton(resetText.c_str(), ImVec2(resetB, panel.footerH))) settingsResetPrompt_ = true;
     }
 
-    const float zurueckB = std::round(180.0f * m);
-    ImGui::SetCursorScreenPos(ImVec2(tb.x - rand - zurueckB, knopfY));
-    if (styleButton(T("common.back", "BACK"), ImVec2(zurueckB, knopfH), true)) ergebnis.close = true;
-
     ImGui::EndDisabled();
-    ImGui::PopStyleVar();
-    ImGui::End();
+    endMenuScreen();
 
     // --- Modal prompt 1: Key conflict ("R is already Reload - swap?") ---
     if (conflictTarget_ >= 0 && conflictOther_ >= 0) {
@@ -1169,7 +1092,7 @@ MenuResult Menu::drawSettings(Settings& e, const SettingsData& daten) {
     }
     // --- Modal prompt 3: 15-second confirmation for resolution / window mode ---
     else if (displayConfirmOpen_) {
-        zeichneBildBestaetigungModal(e, daten, vp, ergebnis, displayConfirmOpen_, displayConfirmRem_,
+        zeichneBildBestaetigungModal(e, daten, ImGui::GetMainViewport(), ergebnis, displayConfirmOpen_, displayConfirmRem_,
                                      displayOldMode_, displayOldWidth_, displayOldHeight_);
     }
 

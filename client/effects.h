@@ -270,6 +270,7 @@ private:
     void countXp(const World& world, double endTime);
     void updateFireFieldsAndRockets(const World& world, double startTime);
     void checkMagazineDrop(const World& world, const Settings& settings, float aspectRatio, double endTime);
+    void checkCylinderEjection(const World& world, const Settings& settings, float aspectRatio, double endTime);
     void checkImpactSounds(double startTime, double endTime);
     void checkWhizzAndFalls(const World& world);
     void cleanup(const Settings& settings, double startTime, double endTime);
@@ -291,6 +292,7 @@ private:
     int lastReloadClass_ = -1;
     bool reloadIsAkimbo_ = false;
     std::uint8_t reloadAkimboMask_ = 0;
+    bool cylinderEjected_ = false; // revolver: cases of the current reload already dropped
     std::vector<Plume> fire_;
     std::vector<Plume> smoke_;
     std::vector<Plume> scorches_;

@@ -767,14 +767,14 @@ bool Game::handleVexCannonClientPrediction(const Input& e) {
 }
 
 void Game::sandboxStartDuel(DuelKind forcedKind, DuelReward forcedReward) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = true;
     duelScheduledForWave_ = false;
     startDuel(forcedKind, forcedReward);
 }
 
 void Game::sandboxGrantDuelReward(DuelReward reward, int slot) {
-    if (!map_.waves) return;
+    if (!map_.waves || map_.fortress) return;
     s_.overdrive.active = true;
     const int target = (slot >= 0 && slot < MAX_COOP_PLAYERS)
                            ? slot

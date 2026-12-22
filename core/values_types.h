@@ -111,9 +111,10 @@ enum class KillstreakKind : std::uint8_t {
     HunterDrones = 5,   // 3 kamikaze drones ([ks_drohnen])
     Napalm = 6,         // Laser-targeted fire carpet ([ks_napalm])
     JuggernautSuit = 7, // Suit with minigun + bonus armor ([ks_juggernaut])
-    K9Unit = 8,         // 3 friendly tactical K9 dogs for 30 s ([ks_k9])
+    K9Unit = 8,         // 3 friendly tactical K9 dogs for 30 s ([ks_k9], moved to Fortress Shop)
+    A10Strafe = 9,      // A-10 "BRRRT" low-altitude 30mm strafing run ([ks_a10], 15 kills)
 };
-inline constexpr int KILLSTREAK_COUNT = 9;
+inline constexpr int KILLSTREAK_COUNT = 10;
 inline constexpr int KILLSTREAK_SLOTS = 3;
 inline constexpr std::array<KillstreakKind, KILLSTREAK_SLOTS> DEFAULT_KILLSTREAKS = {
     KillstreakKind::Uav,
@@ -127,12 +128,14 @@ struct KillstreakInfo {
     const char* shortKey = ""; // localization key for short name
     const char* descKey = "";  // localization key for 1-line description
     const char* icon = "";     // SVG icon name (e.g. "streak_uav")
-    int defaultKills = 5;      // default kills without config (5 / 9 / 13)
+    int defaultKills = 7;      // default kills without config (7 / 14 / 18)
     const char* nameDefault = "";
     const char* shortDefault = "";
     const char* descDefault = "";
     unsigned int color = 0xFFFFFF; // 0xRRGGBB
 };
+// True if this killstreak can be equipped in a loadout slot (K9Unit moved out of killstreak picker for M1 Shop).
+bool isSelectableKillstreak(KillstreakKind kind);
 const char* killstreakId(KillstreakKind kind);
 std::optional<KillstreakKind> killstreakFromId(const std::string& id);
 KillstreakInfo killstreakInfo(KillstreakKind kind);

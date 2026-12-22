@@ -497,7 +497,7 @@ TEST_CASE("Phase 1 Bosses: determinism and co-op snapshot sync under 1350 B MTU"
     CHECK(simulate() == simulate());
 
     // 2. Co-op snapshot roundtrip & MTU check (< 1350 B) with all 4 mini-bosses, 3 sentries, 9 teammates + 20 enemies!
-    CHECK(NET_PROTOCOL_VERSION == 26); // v26: 5 new weapons (WEAPON_COUNT = 25)
+    CHECK(NET_PROTOCOL_VERSION == 27); // v27: Operation Fortress (v4.0)
     PacketSnapshot snap;
     snap.serverTick = 555;
     snap.player.stunRemaining = 0.48f;

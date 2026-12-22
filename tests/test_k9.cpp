@@ -107,8 +107,11 @@ TEST_CASE("Enemy K9: config values, metadata, and compact low quadruped hitboxes
 }
 
 TEST_CASE("Enemy K9: spawns from Wave 3+ (not Wave 1-2), barks, lunges, and bites for ~40 HP") {
-    const auto values = loadTestValues();
+    auto vCopy = std::make_shared<Values>(*loadTestValues());
+    vCopy->waves.maxActive = 20;
+    const std::shared_ptr<const Values> values = vCopy;
     Game game(openWaveMapK9(), values, 42);
+    game.setInvulnerable(true);
 
     // Wave 1 & Wave 2: no Enemy K9s should appear.
     for (int w = 1; w <= 2; ++w) {
@@ -171,7 +174,7 @@ TEST_CASE("K9 Unit killstreak: config, 12 kills, level 28 unlock, spawns 3 frien
     REQUIRE(values != nullptr);
 
     CHECK(static_cast<int>(KillstreakKind::K9Unit) == 8);
-    CHECK(KILLSTREAK_COUNT == 9);
+    CHECK(KILLSTREAK_COUNT == 10);
     CHECK(std::string(killstreakId(KillstreakKind::K9Unit)) == "k9");
     CHECK(killstreakFromId("k9") == KillstreakKind::K9Unit);
     CHECK(killstreakKills(values->killstreaks, KillstreakKind::K9Unit) == 12);
@@ -181,27 +184,26 @@ TEST_CASE("K9 Unit killstreak: config, 12 kills, level 28 unlock, spawns 3 frien
     CHECK(values->killstreaks.k9.biteDamage >= 120.0f);
     CHECK(values->progress.killstreakUnlockLevel[static_cast<std::size_t>(KillstreakKind::K9Unit)] == 28);
 
-    // Loadout serialization roundtrip with K9Unit equipped.
+    // Legacy loadout text with K9Unit parses for migration, and sanitize() replaces K9Unit with a selectable killstreak.
     Loadout lo;
     lo.killstreaks = {KillstreakKind::Uav, KillstreakKind::K9Unit, KillstreakKind::Overdrive};
     const std::string serialized = toText(lo);
     CHECK(serialized.find("k9") != std::string::npos);
     CHECK(loadoutFromText(serialized).killstreaks == lo.killstreaks);
+    CHECK_FALSE(isSelectableKillstreak(KillstreakKind::K9Unit));
 
-    // Activation spawns 3 friendly K9 dogs, emits deploy whistle+bark, grants 0 XP.
+    // Activation of kept friendly K9 simulation spawns 3 friendly K9 dogs, emits deploy whistle+bark, grants 0 XP.
     Game game(openWaveMapK9(), values, 99);
     game.setLoadout(lo);
+    CHECK(game.loadout().killstreaks == DEFAULT_KILLSTREAKS); // K9Unit safely migrated on setLoadout
     game.stopWaves();
     game.removeAllEnemies();
-    game.grantAllKillstreaks();
 
     const int xpBefore = game.state().hud.xpTotal;
     bool sawDeployBark = false;
     {
         game.step(Input{});
-        Input in{};
-        in.buttons = BTN_STREAK_2; // slot 1 = K9Unit
-        game.step(in);
+        REQUIRE(game.testActivateK9Pack());
         for (const Event& ev : game.events()) {
             if (ev.kind == EventKind::K9Bark && ev.value == 1) sawDeployBark = true;
         }
@@ -240,14 +242,11 @@ TEST_CASE("K9 Unit killstreak: hunts & bites enemies, obeys Milly killstreak rul
     REQUIRE(e0 >= 0);
     REQUIRE(e1 >= 0);
 
-    game.grantAllKillstreaks();
     const int streakBefore = game.state().player.killstreak;
     const int killsBefore = game.state().hud.kills;
     {
         game.step(Input{});
-        Input in{};
-        in.buttons = BTN_STREAK_1; // slot 0 = K9Unit
-        game.step(in);
+        REQUIRE(game.testActivateK9Pack());
     }
     REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
 
@@ -275,12 +274,9 @@ TEST_CASE("K9 Unit killstreak: hunts & bites enemies, obeys Milly killstreak rul
     const int juggIdx = bossFight.spawnEnemy(EnemyType::Juggernaut, bp + Vec3{0.0f, 0.0f, 9.0f}, PI);
     REQUIRE(juggIdx >= 0);
     const float juggStartHp = bossFight.state().soldiers[static_cast<std::size_t>(juggIdx)].health;
-    bossFight.grantAllKillstreaks();
     {
         bossFight.step(Input{});
-        Input in{};
-        in.buttons = BTN_STREAK_1;
-        bossFight.step(in);
+        REQUIRE(bossFight.testActivateK9Pack());
     }
     REQUIRE(bossFight.state().fieldKs.k9.dogs.size() == 3);
 
@@ -312,11 +308,8 @@ TEST_CASE("K9 Dogs: determinism and Co-op network packet roundtrip (Enemy K9 + F
         const Vec3 p = g.state().player.pos;
         g.spawnEnemy(EnemyType::K9, p + Vec3{-3.0f, 0.0f, 10.0f}, PI);
         g.spawnEnemy(EnemyType::K9, p + Vec3{+3.0f, 0.0f, 10.0f}, PI);
-        g.grantAllKillstreaks();
         g.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        g.step(act);
+        REQUIRE(g.testActivateK9Pack());
         runTicks(g, 0, seconds(3.0f));
         return g.checksum();
     };
@@ -458,11 +451,8 @@ TEST_CASE("K9 Unit killstreak: descends and climbs office building stairs withou
         REQUIRE(eYard >= 0);
         REQUIRE(eGroundOffice >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
 
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
         for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
@@ -493,11 +483,8 @@ TEST_CASE("K9 Unit killstreak: descends and climbs office building stairs withou
         const int eYard = game.spawnEnemy(EnemyType::Soldier, {-22.0f, 0.0f, -16.0f}, PI);
         REQUIRE(eYard >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
 
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
         for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
@@ -528,11 +515,8 @@ TEST_CASE("K9 Unit killstreak: descends and climbs office building stairs withou
         const int eUpstairs = game.spawnEnemy(EnemyType::Soldier, {-37.0f, 3.5f, -17.0f}, PI);
         REQUIRE(eUpstairs >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
 
         float maxDogY = 0.0f;
@@ -578,11 +562,8 @@ TEST_CASE("K9 Unit killstreak: jumps down from warehouse roof, trusses, and elev
         REQUIRE(eYard >= 0);
         REQUIRE(eHall >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
 
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
         for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
@@ -625,11 +606,8 @@ TEST_CASE("K9 Unit killstreak: jumps down from warehouse roof, trusses, and elev
         const int eHall = game.spawnEnemy(EnemyType::Soldier, {-8.0f, 0.0f, -20.0f}, PI);
         REQUIRE(eHall >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
 
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
         for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {
@@ -666,11 +644,8 @@ TEST_CASE("K9 Unit killstreak: jumps down from warehouse roof, trusses, and elev
         const int eGround = game.spawnEnemy(EnemyType::Soldier, {46.7f, 0.0f, -11.5f}, PI);
         REQUIRE(eGround >= 0);
 
-        game.grantAllKillstreaks();
         game.step(Input{});
-        Input act{};
-        act.buttons = BTN_STREAK_1;
-        game.step(act);
+        REQUIRE(game.testActivateK9Pack());
 
         REQUIRE(game.state().fieldKs.k9.dogs.size() == 3);
         for (const FriendlyK9& dog : game.state().fieldKs.k9.dogs) {

@@ -574,6 +574,7 @@ bool challengeCounts(const ChallengeState& c, const ProgressEvent& e) {
     case ChallengeKind::Bomber: return e.enemy == EnemyType::Bomber;
     case ChallengeKind::Shieldbearer: return e.enemy == EnemyType::Shieldbearer;
     case ChallengeKind::K9: return e.enemy == EnemyType::K9;
+    case ChallengeKind::FortressKills: return e.source == KillSource::Fortress;
     case ChallengeKind::Wave:
     case ChallengeKind::Streak:
     case ChallengeKind::Moving:
@@ -619,6 +620,7 @@ std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& value
         } else {
             ++p.stats.kills;
             if (e.headshot) ++p.stats.headshots;
+            if (e.source == KillSource::Fortress && p.stats.fortressKills < 1000000000) ++p.stats.fortressKills;
         }
         grantPlayerXp(p, values, e.xp, notices);
         if (e.source == KillSource::Weapon && e.weapon >= 0 && e.weapon < WEAPON_COUNT) {
@@ -914,6 +916,7 @@ std::string challengeText(const ChallengeState& c, const Values& values) {
     case ChallengeKind::Evacuation: return num + (n == 1 ? " Evacuation" : " Evacuations");
     case ChallengeKind::OverdriveWave: return "Reach Overdrive Wave " + num;
     case ChallengeKind::K9: return "Eliminate " + num + (n == 1 ? " K9 Dog" : " K9 Dogs");
+    case ChallengeKind::FortressKills: return num + (n == 1 ? " Fortress Turret Kill" : " Fortress Turret Kills");
     }
     return num;
 }
@@ -1036,6 +1039,7 @@ std::string toText(const Progress& p) {
     if (p.stats.bestOverdriveWave > 0) stats.insert("best_overdrive_wave", p.stats.bestOverdriveWave);
     if (p.stats.duelWins > 0) stats.insert("duel_wins", p.stats.duelWins);
     if (p.stats.mysteryCrates > 0) stats.insert("mystery_crates", p.stats.mysteryCrates);
+    if (p.stats.fortressKills > 0) stats.insert("fortress_kills", p.stats.fortressKills);
     toml::table bossWins;
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         const char* id = bossId(g);
@@ -1138,6 +1142,7 @@ bool progressFromText(const std::string& text, Progress* dst, std::string* error
     p.stats.bestOverdriveWave = clampInt(t["stats"]["best_overdrive_wave"]);
     p.stats.duelWins = clampInt(t["stats"]["duel_wins"]);
     p.stats.mysteryCrates = clampInt(t["stats"]["mystery_crates"]);
+    p.stats.fortressKills = clampInt(t["stats"]["fortress_kills"]);
     for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
         if (const char* id = bossId(g)) {
             p.stats.bossWins[static_cast<std::size_t>(g)] = clampInt(t["stats"]["boss_kills"][id]);
