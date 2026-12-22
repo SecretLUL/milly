@@ -965,6 +965,12 @@ SandboxResult Menu::drawSandbox(const SandboxData& data) {
         if (styleButton((repairLbl + "##sk_ft_repair").c_str(), ImVec2(innerW, buttonH))) {
             res.fortressRepairAllPads = true;
         }
+        const std::string baseLbl = data.fortressBaseInvulnerable
+                                        ? T("sandbox.fortress_base_invulnerable_on", "Invulnerable Base: ON")
+                                        : T("sandbox.fortress_base_invulnerable_off", "Invulnerable Base: OFF");
+        if (styleButton((baseLbl + "##sk_ft_base_inv").c_str(), ImVec2(innerW, buttonH), data.fortressBaseInvulnerable)) {
+            res.fortressToggleBaseInvulnerable = true;
+        }
         ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
         ImGui::PushFont(fNormal, menuTextSize(TextRole::Caption));
         ImGui::TextColored(s.muted, "%s",

@@ -95,6 +95,9 @@ struct TestServer {
     std::atomic<bool> keepRunning{true};
     std::atomic<bool> silent{false}; // answers nothing (like an older server)
     std::atomic<int> chunksSent{0};
+    // One-shot: cancels this download at the first request past a file's first chunk, then goes silent.
+    // The rest of that file is never delivered, so the download cannot finish before noticing the cancel.
+    std::atomic<UpdateProgress*> cancelMidFile{nullptr};
     std::thread worker;
 
     void start(std::uint16_t port) {
@@ -105,6 +108,14 @@ struct TestServer {
             while (keepRunning.load()) {
                 net.pollWait(inbox, 5);
                 for (const NetServer::Message& n : inbox) {
+                    PacketUpdateChunkRequest req;
+                    if (cancelMidFile.load() && n.kind == NetServer::Message::Kind::Packet &&
+                        n.packetKind == PacketKind::UpdateChunkRequest &&
+                        unpackUpdateChunkRequest(n.data.data(), n.data.size(), req) && req.index != UPDATE_INDEX_MANIFEST &&
+                        req.offset > 0) {
+                        silent.store(true);
+                        cancelMidFile.exchange(nullptr)->cancel.store(true);
+                    }
                     if (silent.load()) continue;
                     if (n.kind == NetServer::Message::Kind::Packet && n.packetKind == PacketKind::UpdateChunkRequest) ++chunksSent;
                     handleUpdateRequest(net, n, &source);
@@ -530,14 +541,13 @@ TEST_CASE("Updater: cancelled download changes nothing, next attempt resumes") {
     REQUIRE_MESSAGE(server.source.load(source.string(), &err), err);
     server.start(port);
 
-    // Cancel as soon as the first bytes arrive.
+    // Cancel in the middle of big.dat (the only file with multiple chunks).
     UpdateProgress f;
-    std::thread stopper([&]() {
-        while (f.phase.load() != UpdateProgress::Done && f.downloaded.load() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        f.cancel.store(true);
-    });
+    server.cancelMidFile.store(&f);
     const UpdateReport b = downloadUpdate(jobFor(game, port, secret), f);
-    stopper.join();
+    CHECK(server.cancelMidFile.load() == nullptr); // the cancel really came from mid-file
+    server.cancelMidFile.store(nullptr);
+    server.silent.store(false);
     CHECK(b.result == UpdateReport::Result::Cancelled);
     CHECK(!hasPendingUpdate(game.string()));
     CHECK(!applyPendingUpdate(game.string(), publicKeyFromSecret(secret), &err));

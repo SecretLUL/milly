@@ -364,6 +364,7 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
             ++sd.fortressSectorsUnlocked;
         }
     }
+    sd.fortressBaseInvulnerable = game.isBaseInvulnerable();
     sd.fortressDamagedPads = 0;
     for (const FortressPadState& pad : gs.fortress.pads) {
         if (pad.active() && pad.hpMax > 0.1f && pad.hp < pad.hpMax - 0.5f) {
@@ -595,6 +596,14 @@ void drawSandboxMenu(AppState& a, const FrameContext& f) {
         worldUpdated = true;
         a.ui.message = T("sandbox.msg_fortress_sectors", "Sandbox: All 4 outer sectors & gates opened");
         a.ui.messageColor = Color{255, 208, 72, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
+    }
+    if (sr.fortressToggleBaseInvulnerable) {
+        const bool next = !game.isBaseInvulnerable();
+        game.setBaseInvulnerable(next);
+        a.ui.message = next ? T("sandbox.msg_fortress_base_invulnerable_on", "Sandbox: Invulnerable Base ON")
+                            : T("sandbox.msg_fortress_base_invulnerable_off", "Sandbox: Invulnerable Base OFF");
+        a.ui.messageColor = next ? Color{110, 215, 255, 255} : Color{255, 222, 110, 255};
         a.ui.messageUntil = f.runtime + 2.5;
     }
     if (sr.fortressRepairAllPads) {

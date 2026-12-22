@@ -77,6 +77,7 @@ struct HudExtras {
     bool sandbox = false;
     bool wavesPaused = false;
     bool invulnerable = false;
+    bool baseInvulnerable = false; // Operation Fortress sandbox
     // Co-op slot & spectator weapon (scope/optic in 1st-person spectator mode)
     std::int8_t ownSlot = 0;
     std::string roomCode;

@@ -810,3 +810,46 @@ TEST_CASE("Fortress M5 siege: Bomber rushes Outpost (non-fatal loss) and Main Ba
     CHECK(g.state().fortress.destroyedBaseSector == FORTRESS_MAIN_BASE_ID);
     CHECK(g.state().waves.phase == WavePhase::End);
 }
+
+TEST_CASE("Fortress sandbox: Invulnerable Base protects Main Base and Outposts, but not walls, and can be turned off") {
+    const auto values = loadTestValues();
+    REQUIRE(values != nullptr);
+    Game g(buildFortressMap(), values, 415, Loadout{});
+    g.setInvulnerable(true);
+    g.setWavesPaused(true);
+    g.sandboxFortressGrant(FortressSandboxAction::UnlockAllSectors);
+    CHECK_FALSE(g.isBaseInvulnerable()); // off by default
+    g.setBaseInvulnerable(true);
+
+    for (int id = 0; id < FORTRESS_SECTOR_COUNT; ++id) {
+        CHECK_FALSE(g.damageSectorBase(id, 1.0e6f, true));
+        CHECK(g.state().fortress.baseHp[static_cast<std::size_t>(id)] == g.state().fortress.baseHpMax[static_cast<std::size_t>(id)]);
+    }
+    CHECK_FALSE(g.damageSectorBase(FORTRESS_MAIN_BASE_ID, 1.0e6f, true));
+    CHECK(g.state().fortress.mainBaseHp == g.state().fortress.mainBaseHpMax);
+    CHECK_FALSE(g.state().fortress.mainBaseDamagedWave);
+    CHECK_FALSE(g.state().fortress.baseDestroyed);
+    CHECK(g.state().fortress.sectorLostMask == 0);
+
+    // A real Bomber detonating at an Outpost leaves it intact as well.
+    g.teleportPlayer({42.0f, 0.0f, 36.0f}, 0.0f);
+    const int bomber = g.spawnEnemy(EnemyType::Bomber, {-6.0f, 0.0f, -46.0f}, PI);
+    REQUIRE(bomber >= 0);
+    for (int t = 0; t < 300 && g.state().soldiers[static_cast<std::size_t>(bomber)].alive; ++t) stepIdle(g, 1);
+    CHECK_FALSE(g.state().soldiers[static_cast<std::size_t>(bomber)].alive);
+    CHECK(g.state().fortress.baseHp[0] == g.state().fortress.baseHpMax[0]);
+
+    // The Main Base wall still takes the hit.
+    constexpr int WALL = 2;
+    g.awardFortressCash(0, 5000, false);
+    g.teleportPlayer(g.map().pads[WALL].pos + Vec3{0.0f, 0.0f, 4.2f}, PI);
+    g.step(makeFortressCmd(FortressCmd::PadBuild, WALL, static_cast<std::uint8_t>(StructureKind::SteelBarricade)));
+    REQUIRE(g.state().fortress.pads[WALL].active());
+    const float wallHp = g.state().fortress.pads[WALL].hp;
+    g.damageSectorBase(FORTRESS_MAIN_BASE_ID, 100.0f, false);
+    CHECK(g.state().fortress.pads[WALL].hp < wallHp);
+
+    g.setBaseInvulnerable(false);
+    g.damageSectorBase(0, 100.0f, false);
+    CHECK(g.state().fortress.baseHp[0] < g.state().fortress.baseHpMax[0]);
+}

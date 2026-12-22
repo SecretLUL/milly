@@ -238,6 +238,7 @@ struct SandboxData {
     int fortressCash = 0;
     int fortressSectorsUnlocked = 0;
     int fortressDamagedPads = 0;
+    bool fortressBaseInvulnerable = false;
 };
 
 struct SandboxResult {
@@ -274,6 +275,7 @@ struct SandboxResult {
     bool fortressAddCash = false;
     bool fortressUnlockAllSectors = false;
     bool fortressRepairAllPads = false;
+    bool fortressToggleBaseInvulnerable = false;
 };
 
 // Which sounds the menu triggers this frame (main program plays them).

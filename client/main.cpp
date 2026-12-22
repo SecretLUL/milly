@@ -1396,6 +1396,7 @@ void buildHudExtras(AppState& a, FrameContext& f, bool controlsActive, HudExtras
     hudExtras.sandbox = a.sandbox && isWaveScene(*a.scene) && !a.ui.sandboxMenuOpen && !a.ui.pauseOpen;
     hudExtras.wavesPaused = a.isGame && a.world->game() && a.world->game()->wavesPaused();
     hudExtras.invulnerable = a.isGame && a.world->game() && a.world->game()->isInvulnerable();
+    hudExtras.baseInvulnerable = a.isGame && a.world->game() && a.world->game()->isBaseInvulnerable();
     hudExtras.rangeBack =
         (*a.scene == Scene::Range) && (a.wb.rangeTest.origin != RangeOrigin::None);
     if (a.world->game()) {

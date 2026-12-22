@@ -871,7 +871,13 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::VexCannonShot:
         case EventKind::K9Bark:
         case EventKind::K9Bite:
-        case EventKind::K9Whine: {
+        case EventKind::K9Whine:
+        case EventKind::FortressCash:
+        case EventKind::FortressShop:
+        case EventKind::FortressSector:
+        case EventKind::FortressOnline:
+        case EventKind::FortressPad:
+        case EventKind::FortressTurretFire: {
             const SoundEventContext ctx{
                 audio,
                 world,

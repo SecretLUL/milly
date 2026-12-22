@@ -3273,7 +3273,7 @@ void drawSandboxHint(const HudFrame& f) {
         f.hud.text(lShop, x, midY - 0.5f * g, g, Color{72, 238, 144, 240});
     }
     sy += h + 6.0f * f.m;
-    if (f.extras.wavesPaused || f.extras.invulnerable) {
+    if (f.extras.wavesPaused || f.extras.invulnerable || f.extras.baseInvulnerable) {
         float px = sx;
         float rowH = 0.0f;
         auto pill = [&](const std::string& label, Color color) {
@@ -3288,6 +3288,7 @@ void drawSandboxHint(const HudFrame& f) {
         };
         if (f.extras.wavesPaused) pill(Tw("WAVES STOPPED"), f.yellow);
         if (f.extras.invulnerable) pill(Tw("INVULNERABLE"), ARMOR_COL);
+        if (f.extras.baseInvulnerable) pill(T("sandbox.base_invulnerable_pill", "BASE INVULNERABLE"), ARMOR_COL);
         sy += rowH + 6.0f * f.m;
     }
     f.hud.occupyTopLeftUntil(sy + 4.0f * f.m);

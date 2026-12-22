@@ -145,6 +145,9 @@ public:
     // Player takes no damage (load tests, sandbox, and tests).
     void setInvulnerable(bool on) { invulnerable_ = on; }
     bool isInvulnerable() const { return invulnerable_; }
+    // Operation Fortress sandbox: Main Base and Outposts take no damage; walls and turrets still do.
+    void setBaseInvulnerable(bool on) { baseInvulnerable_ = on; }
+    bool isBaseInvulnerable() const { return baseInvulnerable_; }
     // For tests and verification screenshots: set player armor (clamped to max).
     void setArmor(float value) { s_.player.armor = std::clamp(value, 0.0f, s_.player.armorMax); }
     // Set which tactical grenade (GRENADE_FLASH or GRENADE_SMOKE) the player carries.
@@ -1274,6 +1277,7 @@ private:
     // Active player (loaded/saved from slots_[i].internal during co-op context switch)
     PlayerInternal p_;
     bool invulnerable_ = false;
+    bool baseInvulnerable_ = false;
     bool enemiesStandStill_ = false;
     bool damageNumbersOn_ = false;
     std::vector<int> barrelBodies_;

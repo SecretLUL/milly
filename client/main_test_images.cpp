@@ -376,14 +376,16 @@ void setupMenuTest(AppState& a) {
         menu.openProfile(tab, slot);
     }
     if (o.testImage == "sandbox" || o.testImage == "sandbox_waves" || o.testImage == "sandbox_enemies" ||
-        o.testImage == "sandbox_player" || o.testImage == "sandbox_overdrive") {
+        o.testImage == "sandbox_player" || o.testImage == "sandbox_overdrive" || o.testImage == "sandbox_fortress") {
         a.ui.sandboxMenuOpen = true;
         const int tab = o.testImage == "sandbox_enemies" ? 1
-                        : (o.testImage == "sandbox_player" ? 2 : (o.testImage == "sandbox_overdrive" ? 3 : 0));
+                        : (o.testImage == "sandbox_player" ? 2
+                           : (o.testImage == "sandbox_overdrive" || o.testImage == "sandbox_fortress" ? 3 : 0));
         menu.setSandboxTab(tab);
         if (a.world->game()) {
             a.world->game()->jumpToWave(3);
             a.world->game()->setWavesPaused(true);
+            a.world->game()->setBaseInvulnerable(o.testImage == "sandbox_fortress");
             a.world->game()->removeAllEnemies();
             a.world->game()->spawnEnemyInSandbox(EnemyType::Soldier);
             a.world->game()->spawnEnemyInSandbox(EnemyType::Juggernaut);

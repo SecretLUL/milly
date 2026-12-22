@@ -553,6 +553,7 @@ bool Game::damageSectorBase(int baseId, float damage, bool isBomber) {
                 return false;
             }
         }
+        if (baseInvulnerable_) return false; // after the wall check: walls keep taking damage
         const Vec3 basePos = map_.mainBasePos;
         s_.fortress.mainBaseHp = std::max(0.0f, s_.fortress.mainBaseHp - effDmg);
         s_.fortress.mainBaseDamagedWave = true;
@@ -601,7 +602,7 @@ bool Game::damageSectorBase(int baseId, float damage, bool isBomber) {
     const std::size_t idx = static_cast<std::size_t>(baseId);
     const std::uint8_t bit = static_cast<std::uint8_t>(1u << baseId);
     if ((s_.fortress.sectorUnlockedMask & bit) == 0u || (s_.fortress.sectorLostMask & bit) != 0u) return false;
-    if (s_.fortress.baseHp[idx] <= 0.0f) return false;
+    if (s_.fortress.baseHp[idx] <= 0.0f || baseInvulnerable_) return false;
 
     const SectorDef* secDef = nullptr;
     for (const SectorDef& sec : map_.sectors) {

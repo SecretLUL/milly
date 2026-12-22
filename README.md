@@ -18,7 +18,7 @@
 
 ## Highlights
 
-- **18 procedural 3D weapons:** assault rifles, SMGs, shotguns, DMR, sniper rifle, LMG, pistols, and special weapons (M32 grenade launcher, RPG-7, crossbow, M2 flamethrower, M134-A2 minigun) – every model built from code.
+- **26 procedural 3D weapons:** assault rifles, SMGs, shotguns, DMR, sniper rifle, LMG, pistols, and special weapons (M32 grenade launcher, RPG-7, crossbow, M2 flamethrower, M134-A2 minigun) – every model built from code.
 - **Tactical Workbench & 41 skins:** 12 attachment slots with a noticeable weight system (scopes, including thermal imaging through smoke, suppressors, bipods, underbarrel launchers/shotguns, lasers, flashlights, and many more), 41 camouflage patterns, and 5 trophy charms.
 - **8 regular enemies, 4 wave bosses & final boss VEX:** climbing units (286 NavMesh climb links), the Juggernaut, the Pyromaniac, the Phantom, the Technician along with its turrets, and the 5.5 m tall **Commander VEX** with 3 phases and destructible modules.
 - **5 field upgrades & 8 killstreaks:** ammo/plate crate, medic station, special magazine, emergency adrenaline, plus UAV, jamming pulse, auto-turret, hunter drones, mortar, napalm, combat overdrive, and Juggernaut suit.
