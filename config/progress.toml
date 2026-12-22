@@ -56,6 +56,7 @@ drones    = 34
 napalm            = 44
 juggernaut  = 55
 k9                = 28
+m1911 = 6
 
 [weapon_level]
 xp = [
@@ -195,6 +196,28 @@ level_17 = ["hair_trigger", "silencer_heavy"]
 level_18 = ["camo_urban", "conv_g17_race"]
 level_19 = ["grip_ergonomic", "akimbo"]
 level_20 = ["carbine_kit"]
+
+[unlocks.m1911]
+level_1  = ["grip_tape"]
+level_2  = ["mag_extended"]
+level_3  = ["laser"]
+level_4  = ["red_dot"]
+level_5  = ["hollow_point", "grip_quick_ads"]
+level_6  = ["compensator", "camo_olive", "grip_control"]
+level_7  = ["flashlight", "mag_fast"]
+level_8  = ["barrel_long", "tactical_laser"]
+level_9  = ["silencer", "counterweight"]
+level_10 = ["match_trigger"]
+level_11 = ["armor_piercing", "mag_compact"]
+level_12 = ["shoulder_stock", "camo_sand"]
+level_13 = ["subsonic", "quickscope_optic", "overpressure"]
+level_14 = ["barrel_heavy", "precision_trigger"]
+level_15 = ["mag_drum", "barrel_carbon"]
+level_16 = ["incendiary", "match_ammo"]
+level_17 = ["hair_trigger", "silencer_heavy"]
+level_18 = ["camo_urban"]
+level_19 = ["grip_ergonomic"]
+level_20 = ["akimbo"]
 
 [unlocks.sniper_rifle]
 level_1  = ["grip_tape"]

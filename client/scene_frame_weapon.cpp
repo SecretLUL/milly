@@ -77,7 +77,7 @@ float dampedBump(float t, float t0, float dur) {
 }
 
 bool isPrimaryReloadWeapon(WeaponClass wc) {
-    switch (wc) {
+    switch (weaponArchetype(wc)) {
     case WeaponClass::AssaultRifle:
     case WeaponClass::ScarH:
     case WeaponClass::AssaultRifleSilenced:
@@ -160,7 +160,7 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
     const float tbDrop = empty ? std::min(MAG_DROP_LONG_GUN / (1.0f - a), 0.48f) : MAG_DROP_LONG_GUN;
 
     // --- 7. Shotgun (Remington 870): smooth tactical tilt + rhythmic thumb-insertion + crisp pump rack ---
-    if (wc == WeaponClass::Shotgun && shells) {
+    if (actsLike(wc, WeaponClass::Shotgun) && shells) {
         const bool last = w.ammo + 1 >= w.magazine + (openBolt ? 0 : 1) || w.reserve == 1;
         const bool firstShell = w.reloadTime < 0.34f;
         const float entry = ramp(w.reloadTime, 0.0f, 0.24f);
@@ -225,7 +225,7 @@ void primaryReloadMotion(const WeaponState& w, WeaponClass wc, bool shells, bool
     const float stanceOut = 1.0f - ramp(t, stanceOutStart, 1.0f);
     const float stance = stanceIn * stanceOut;
 
-    switch (wc) {
+    switch (weaponArchetype(wc)) {
     // --- 1. M4A1: mag release, smooth drop/pull, crisp mag insertion bump, bolt-catch slap on empty ---
     case WeaponClass::AssaultRifle: {
         const float tbIns0 = 0.53f, tbIns1 = 0.76f;
@@ -1152,11 +1152,11 @@ ReloadPose reloadMotion(const WeaponState& w, WeaponClass weaponClass, bool shel
                         float roundTime = 0.0f) {
     ReloadPose n;
     if (!w.reloading) return n;
-    if (weaponClass == WeaponClass::Revolver && !w.underbarrelActive) {
+    if (actsLike(weaponClass, WeaponClass::Revolver) && !w.underbarrelActive) {
         revolverReloadMotion(w, shells, openBolt, roundTime, n);
         return n;
     }
-    if (weaponClass == WeaponClass::Rpg && !w.underbarrelActive) {
+    if (actsLike(weaponClass, WeaponClass::Rpg) && !w.underbarrelActive) {
         rpgReloadMotion(w, n);
         return n;
     }
@@ -1378,7 +1378,7 @@ struct AkimboMetrics {
 
 AkimboMetrics akimboMetrics(WeaponClass wc) {
     AkimboMetrics m;
-    switch (wc) {
+    switch (weaponArchetype(wc)) {
     case WeaponClass::Pistol:
         m.hipRight = {0.175f, -0.106f, 0.54f};
         m.baseYawRight = -0.055f;
@@ -1510,7 +1510,7 @@ ReloadPose akimboReloadMotion(const WeaponState& w, WeaponClass wc, bool leftHan
         return n;
     }
 
-    if (wc == WeaponClass::Revolver) {
+    if (actsLike(wc, WeaponClass::Revolver)) {
         // Akimbo Colt Pythons: both cylinders swing out cleanly, flick eject, dip for speedloaders, snap shut!
         const float stance = ramp(t, 0.0f, 0.14f) * (1.0f - ramp(t, 0.84f, 1.0f));
         const float swingOut = ramp(t, 0.06f, 0.18f);
@@ -1549,10 +1549,10 @@ ReloadPose akimboReloadMotion(const WeaponState& w, WeaponClass wc, bool leftHan
 
     n.magOut = magOut;
     n.magDrop = magOut ? 1.0f : (tb < tbDrop ? ramp(tb, 0.08f, tbDrop) : (1.0f - ramp(tb, tbIns0, tbIns1)));
-    if (wc == WeaponClass::P90) {
+    if (actsLike(wc, WeaponClass::P90)) {
         n.magLift = n.magDrop;
         n.magTilt = 0.22f * n.magDrop;
-    } else if (wc == WeaponClass::Smg) {
+    } else if (actsLike(wc, WeaponClass::Smg)) {
         n.magTilt = -0.14f * n.magDrop;
     }
 
@@ -1776,9 +1776,9 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
 
     const WeaponClass weaponClass = weaponValues ? weaponValues->weaponClass : WeaponClass::AssaultRifle;
     const bool pistol = isPistol(weaponClass);
-    const bool sniper = weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k ||
-                        weaponClass == WeaponClass::BarrettM82;
-    const bool rpg = weaponClass == WeaponClass::Rpg;
+    const bool sniper = actsLike(weaponClass, WeaponClass::Sniper) || actsLike(weaponClass, WeaponClass::Kar98k) ||
+                        actsLike(weaponClass, WeaponClass::BarrettM82);
+    const bool rpg = actsLike(weaponClass, WeaponClass::Rpg);
     const bool shells = weaponValues && weaponValues->singleReload;
     const bool openBolt = weaponValues && weaponValues->openBolt;
     const OverdriveTempWeapon tempWep = s.player.overdrive.tempWeapon;
@@ -1892,7 +1892,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
             pose.breakOpen = reload.breakOpen;
             pose.ejector = reload.ejector;
             pose.drumRounds = reload.drumRounds;
-            if (weaponClass != WeaponClass::Revolver) {
+            if (!actsLike(weaponClass, WeaponClass::Revolver)) {
                 pose.bolt = std::sqrt(std::clamp(flash, 0.0f, 1.0f));
                 if (reload.slide >= 0.0f) pose.bolt = reload.slide;
                 else if (handAmmo == 0 && !w.reloading) pose.bolt = 1.0f;
@@ -2018,10 +2018,10 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     pose.rocketBag = reload.rocketBag;
     pose.bagRockets = reload.bagRockets;
     const bool boltAction = sniper && weaponValues && weaponValues->pumpAction;
-    if (weaponClass != WeaponClass::Shotgun && weaponClass != WeaponClass::Browning725 &&
-        weaponClass != WeaponClass::GrenadeLauncher &&
-        weaponClass != WeaponClass::Revolver && weaponClass != WeaponClass::Crossbow &&
-        weaponClass != WeaponClass::Rpg && weaponClass != WeaponClass::Flamethrower && !boltAction && !w.underbarrelActive) {
+    if (!actsLike(weaponClass, WeaponClass::Shotgun) && !actsLike(weaponClass, WeaponClass::Browning725) &&
+        !actsLike(weaponClass, WeaponClass::GrenadeLauncher) &&
+        !actsLike(weaponClass, WeaponClass::Revolver) && !actsLike(weaponClass, WeaponClass::Crossbow) &&
+        !actsLike(weaponClass, WeaponClass::Rpg) && !actsLike(weaponClass, WeaponClass::Flamethrower) && !boltAction && !w.underbarrelActive) {
         pose.bolt = std::sqrt(std::clamp(w.muzzleFlash, 0.0f, 1.0f));
         if (reload.slide >= 0.0f) pose.bolt = reload.slide;
         else if (w.ammo == 0 && !w.reloading) pose.bolt = 1.0f;
@@ -2172,7 +2172,7 @@ bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, con
     }
 
     const float fire = w.muzzleFlash * std::clamp(w.muzzleFlashStrength, 0.0f, 1.5f);
-    if (fire > 0.01f && weaponClass == WeaponClass::Flamethrower) {
+    if (fire > 0.01f && actsLike(weaponClass, WeaponClass::Flamethrower)) {
         const float f = std::clamp(fire * (1.0f - 0.35f * aim), 0.15f, 1.0f);
         const float flicker = 0.85f + 0.25f * hashFloat(static_cast<std::uint32_t>(w.shotNumber) * 19u + 3u);
         const Vec3 muzzle = model.muzzle + Vec3{0.0f, 0.0f, 0.02f};
@@ -2655,30 +2655,30 @@ bool pointOnWeapon(const World& world, const GameState& s, const Settings& setti
         const ReloadPose reload = reloadMotion(s.weapon, weaponClass, shells, pistol, world.weapon()->openBolt,
                                                world.weapon()->reloadTime);
         hand = weaponHandTransform(s, pistol, reload, model.sightHeight,
-                                   weaponClass == WeaponClass::Sniper || weaponClass == WeaponClass::Kar98k ||
-                                       weaponClass == WeaponClass::BarrettM82);
+                                   actsLike(weaponClass, WeaponClass::Sniper) || actsLike(weaponClass, WeaponClass::Kar98k) ||
+                                       actsLike(weaponClass, WeaponClass::BarrettM82));
     }
     Vec3 inModel = kind == WeaponPointKind::Muzzle ? model.muzzle : model.ejectionPort;
     // Both akimbo cylinders swing out to the left, everything else is ejected outward.
-    if (akimbo && leftHand && kind == WeaponPointKind::Ejection && weaponClass != WeaponClass::Revolver) {
+    if (akimbo && leftHand && kind == WeaponPointKind::Ejection && !actsLike(weaponClass, WeaponClass::Revolver)) {
         inModel.x = -inModel.x;
     }
     if (mag) {
         inModel = pistol                                      ? Vec3{0.0f, -0.235f, -0.051f}
-                  : weaponClass == WeaponClass::Smg                ? Vec3{0.0f, -0.315f, 0.120f}
-                  : weaponClass == WeaponClass::Sniper             ? Vec3{0.0f, -0.293f, 0.095f}
-                  : weaponClass == WeaponClass::Lmg                ? Vec3{0.0f, -0.320f, 0.050f}
-                  : weaponClass == WeaponClass::Dmr                ? Vec3{0.0f, -0.300f, 0.060f}
-                  : weaponClass == WeaponClass::AssaultRifleSilenced ? Vec3{0.0f, -0.305f, 0.055f}
-                  : weaponClass == WeaponClass::Aa12               ? Vec3{0.0f, -0.315f, 0.075f}
-                  : weaponClass == WeaponClass::P90                ? Vec3{0.0f, -0.060f, 0.060f}
-                  : weaponClass == WeaponClass::Vector             ? Vec3{0.0f, -0.315f, 0.115f}
-                  : weaponClass == WeaponClass::ScarH              ? Vec3{0.0f, -0.310f, 0.070f}
-                  : weaponClass == WeaponClass::Mk14Ebr            ? Vec3{0.0f, -0.305f, 0.068f}
-                  : weaponClass == WeaponClass::FnFal              ? Vec3{0.0f, -0.310f, 0.072f}
-                  : weaponClass == WeaponClass::BarrettM82         ? Vec3{0.0f, -0.310f, 0.110f}
-                  : weaponClass == WeaponClass::PkpPecheneg        ? Vec3{0.0f, -0.325f, 0.055f}
-                  : weaponClass == WeaponClass::Mg4                ? Vec3{0.0f, -0.320f, 0.055f}
+                  : actsLike(weaponClass, WeaponClass::Smg)                ? Vec3{0.0f, -0.315f, 0.120f}
+                  : actsLike(weaponClass, WeaponClass::Sniper)             ? Vec3{0.0f, -0.293f, 0.095f}
+                  : actsLike(weaponClass, WeaponClass::Lmg)                ? Vec3{0.0f, -0.320f, 0.050f}
+                  : actsLike(weaponClass, WeaponClass::Dmr)                ? Vec3{0.0f, -0.300f, 0.060f}
+                  : actsLike(weaponClass, WeaponClass::AssaultRifleSilenced) ? Vec3{0.0f, -0.305f, 0.055f}
+                  : actsLike(weaponClass, WeaponClass::Aa12)               ? Vec3{0.0f, -0.315f, 0.075f}
+                  : actsLike(weaponClass, WeaponClass::P90)                ? Vec3{0.0f, -0.060f, 0.060f}
+                  : actsLike(weaponClass, WeaponClass::Vector)             ? Vec3{0.0f, -0.315f, 0.115f}
+                  : actsLike(weaponClass, WeaponClass::ScarH)              ? Vec3{0.0f, -0.310f, 0.070f}
+                  : actsLike(weaponClass, WeaponClass::Mk14Ebr)            ? Vec3{0.0f, -0.305f, 0.068f}
+                  : actsLike(weaponClass, WeaponClass::FnFal)              ? Vec3{0.0f, -0.310f, 0.072f}
+                  : actsLike(weaponClass, WeaponClass::BarrettM82)         ? Vec3{0.0f, -0.310f, 0.110f}
+                  : actsLike(weaponClass, WeaponClass::PkpPecheneg)        ? Vec3{0.0f, -0.325f, 0.055f}
+                  : actsLike(weaponClass, WeaponClass::Mg4)                ? Vec3{0.0f, -0.320f, 0.055f}
                                                               : Vec3{0.0f, -0.308f, 0.065f};
     }
     const Vec3 local = transformPoint(hand.transform(), inModel);

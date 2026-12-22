@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: load values, checksum, backward compatibility & unknow
     CHECK(values->commanderVex.buffWaves == 5);
     CHECK(values->bossWave.fromWave == 10);
     CHECK(values->bossWave.everyWaves == 10);
-    CHECK(NET_PROTOCOL_VERSION == 27); // v27: Operation Fortress (v4.0)
+    CHECK(NET_PROTOCOL_VERSION == 28); // v27: Operation Fortress (v4.0)
 
     const std::string sp = readConfigFile("player.toml");
     const std::string wa = readConfigFile("weapons.toml");

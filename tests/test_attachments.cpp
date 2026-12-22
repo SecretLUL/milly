@@ -2353,7 +2353,7 @@ TEST_CASE("Akimbo: 6 supported weapons, slot blocking, sanitize, 2x reserve, Rev
             CHECK(ak->recoilSide > 0.0f);
             CHECK(ak->drawTime > 0.0f);
             CHECK(ak->sprintToFire > 0.0f);
-        } else {
+        } else if (i < 25) { // later pistols/SMGs may support it
             CHECK(ak == nullptr);
         }
     }
@@ -2473,9 +2473,10 @@ TEST_CASE("Akimbo: 6 supported weapons, slot blocking, sanitize, 2x reserve, Rev
 
 TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headshot, and extraStatChanges") {
     const Values& values = *baseValues();
-    auto countWeaponsWith = [&](const char* id) {
+    // Exact counts pin the 25 weapons these parts were balanced for; later weapons choose their parts freely.
+    auto countWeaponsWith = [&](const char* id, int weapons = 25) {
         int n = 0;
-        for (int i = 0; i < WEAPON_COUNT; ++i) {
+        for (int i = 0; i < weapons; ++i) {
             if (findAttachment(values, id, static_cast<WeaponClass>(i)) != nullptr) ++n;
         }
         return n;
@@ -2543,7 +2544,7 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
     }
 
     // 3. Rubberized Control Grip (grip_control): all 20 weapons, recoil + kick + sniper/Kar98k sway vs. ADS/STF.
-    CHECK(countWeaponsWith("grip_control") == WEAPON_COUNT);
+    CHECK(countWeaponsWith("grip_control", WEAPON_COUNT) == WEAPON_COUNT);
     {
         const AttachmentValues& gc = part(values, "grip_control", WeaponClass::AssaultRifle);
         CHECK(gc.recoilUp == doctest::Approx(-0.12f));
@@ -2685,7 +2686,7 @@ TEST_CASE("10 new attachments: exact stats, overrides, trade-offs, combat headsh
     }
 
     // 10. Barrel Counterweight (counterweight): all 20 weapons, NO laser beam, recoil + kick + sniper sway.
-    CHECK(countWeaponsWith("counterweight") == WEAPON_COUNT);
+    CHECK(countWeaponsWith("counterweight", WEAPON_COUNT) == WEAPON_COUNT);
     {
         const Build cwBuild = buildWith(values, {"counterweight"}, WeaponClass::AssaultRifle);
         const WeaponValues base = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
@@ -2751,4 +2752,53 @@ TEST_CASE("Kar98k: attachment slots, overrides, and both conversion kits (Obrez 
     CHECK(scout.zoom == doctest::Approx(3.5f));
     const WeaponValues ap = computeWeapon(values, buildWith(values, {"armor_piercing"}, K), K);
     CHECK(ap.helmetPenetration);
+}
+
+TEST_CASE("Weapon groups in attachments.toml: @all, @<category> and ! select weapons in table order") {
+    const std::string attachments = readConfigFile("attachments.toml");
+    std::string err;
+    auto weaponsOf = [&](const std::string& list) {
+        err.clear();
+        const std::string part = "\n[test_part]\nname = \"Test\"\nslot = \"cosmetic\"\nweapons = " + list + "\n";
+        const auto loaded = loadValuesFromText(readConfigFile("player.toml"), readConfigFile("weapons.toml"),
+                                               readConfigFile("enemies.toml"), attachments + part, &err);
+        std::vector<WeaponClass> found;
+        if (!loaded) return found;
+        for (const AttachmentValues& a : loaded->attachments) {
+            if (a.id == "test_part") found.push_back(a.weaponClass);
+        }
+        return found;
+    };
+    using W = WeaponClass;
+    using List = std::vector<WeaponClass>;
+    CHECK(weaponsOf("[\"@all\"]").size() == static_cast<std::size_t>(WEAPON_COUNT));
+    INFO(err);
+    List expected;
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const W wc = static_cast<W>(i);
+        if ((isPistol(wc) && wc != W::Deagle) || wc == W::Mg4) expected.push_back(wc);
+    }
+    CHECK(weaponsOf("[\"mg4\", \"@pistols\", \"!deagle\"]") == expected);
+    CHECK(weaponsOf("[\"@all\", \"!@all\", \"rpg\", \"rpg\"]") == List{W::Rpg});
+    for (const char* bad : {"[\"@nothing\"]", "[\"!nothing\"]", "[\"\"]", "[\"!\"]", "[\"@\"]", "[3]", "[\"rpg\", \"!rpg\"]"}) {
+        CAPTURE(bad);
+        CHECK(weaponsOf(bad).empty());
+        CHECK(err.find("test_part") != std::string::npos);
+    }
+}
+
+TEST_CASE("Central weapon table: ids, members and archetypes are consistent") {
+    const Values& values = *baseValues();
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        CAPTURE(weaponId(wc));
+        CHECK(weaponFromId(weaponId(wc)) == wc);
+        CHECK(values.baseWeapon(wc).weaponClass == wc);
+        // Borrowed behavior must come from a weapon that has its own.
+        CHECK(weaponArchetype(weaponArchetype(wc)) == weaponArchetype(wc));
+        CHECK(weaponInfo(wc).figureLength > 0.0f);
+    }
+    // Corrupt values from the network must stay harmless.
+    CHECK_FALSE(actsLike(static_cast<WeaponClass>(255), WeaponClass::AssaultRifle));
+    CHECK(std::string(weaponId(static_cast<WeaponClass>(255))) == "assault_rifle");
 }

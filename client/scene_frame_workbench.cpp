@@ -129,76 +129,76 @@ StageProfile activeStageProfile(const WorkbenchView& view) {
 void workbenchDimensions(WeaponClass wClass, Vec3* pivotOut, float* sizeOut) {
     Vec3 pivot{0.0f, -0.03f, 0.13f}; // roughly the center of the weapon
     float size = 1.04f;
-    if (wClass == WeaponClass::Smg) {
+    if (actsLike(wClass, WeaponClass::Smg)) {
         pivot = {0.0f, -0.03f, 0.06f};
         size = 1.18f;
-    } else if (wClass == WeaponClass::Shotgun) {
+    } else if (actsLike(wClass, WeaponClass::Shotgun)) {
         pivot = {0.0f, -0.02f, 0.10f};
         size = 0.88f;
-    } else if (wClass == WeaponClass::Pistol) {
+    } else if (actsLike(wClass, WeaponClass::Pistol)) {
         pivot = {0.0f, -0.04f, 0.06f};
         size = 2.25f;
-    } else if (wClass == WeaponClass::Sniper) {
+    } else if (actsLike(wClass, WeaponClass::Sniper)) {
         pivot = {0.0f, -0.02f, 0.26f}; // long rifle incl. suppressor cleanly framed
         size = 0.76f;
-    } else if (wClass == WeaponClass::Lmg) {
+    } else if (actsLike(wClass, WeaponClass::Lmg)) {
         pivot = {0.0f, -0.03f, 0.14f};
         size = 0.88f;
-    } else if (wClass == WeaponClass::GrenadeLauncher) {
+    } else if (actsLike(wClass, WeaponClass::GrenadeLauncher)) {
         pivot = {0.0f, 0.00f, 0.04f};
         size = 1.04f;
-    } else if (wClass == WeaponClass::Dmr) {
+    } else if (actsLike(wClass, WeaponClass::Dmr)) {
         pivot = {0.0f, -0.02f, 0.15f};
         size = 0.90f;
-    } else if (wClass == WeaponClass::AssaultRifleSilenced) {
+    } else if (actsLike(wClass, WeaponClass::AssaultRifleSilenced)) {
         pivot = {0.0f, -0.02f, 0.12f};
         size = 0.96f;
-    } else if (wClass == WeaponClass::Deagle) {
+    } else if (actsLike(wClass, WeaponClass::Deagle)) {
         pivot = {0.0f, -0.04f, 0.08f};
         size = 1.98f;
-    } else if (wClass == WeaponClass::Revolver) {
+    } else if (actsLike(wClass, WeaponClass::Revolver)) {
         pivot = {0.0f, -0.03f, 0.08f};
         size = 2.02f;
-    } else if (wClass == WeaponClass::Aa12) {
+    } else if (actsLike(wClass, WeaponClass::Aa12)) {
         pivot = {0.0f, -0.02f, 0.12f};
         size = 0.90f;
-    } else if (wClass == WeaponClass::P90) {
+    } else if (actsLike(wClass, WeaponClass::P90)) {
         pivot = {0.0f, -0.02f, 0.04f};
         size = 1.24f;
-    } else if (wClass == WeaponClass::Vector) {
+    } else if (actsLike(wClass, WeaponClass::Vector)) {
         pivot = {0.0f, -0.04f, 0.05f};
         size = 1.16f;
-    } else if (wClass == WeaponClass::Crossbow) {
+    } else if (actsLike(wClass, WeaponClass::Crossbow)) {
         pivot = {0.0f, -0.02f, 0.11f};
         size = 0.90f;
-    } else if (wClass == WeaponClass::Rpg) {
+    } else if (actsLike(wClass, WeaponClass::Rpg)) {
         pivot = {0.0f, 0.01f, 0.08f};
         size = 0.80f;
-    } else if (wClass == WeaponClass::Flamethrower) {
+    } else if (actsLike(wClass, WeaponClass::Flamethrower)) {
         pivot = {0.0f, -0.02f, 0.08f};
         size = 0.94f;
-    } else if (wClass == WeaponClass::ScarH) {
+    } else if (actsLike(wClass, WeaponClass::ScarH)) {
         pivot = {0.0f, -0.01f, 0.08f};
         size = 0.96f;
-    } else if (wClass == WeaponClass::Browning725) {
+    } else if (actsLike(wClass, WeaponClass::Browning725)) {
         pivot = {0.0f, -0.01f, 0.08f};
         size = 0.86f;
-    } else if (wClass == WeaponClass::Kar98k) {
+    } else if (actsLike(wClass, WeaponClass::Kar98k)) {
         pivot = {0.0f, -0.02f, 0.12f};
         size = 0.84f;
-    } else if (wClass == WeaponClass::Mk14Ebr) {
+    } else if (actsLike(wClass, WeaponClass::Mk14Ebr)) {
         pivot = {0.0f, -0.02f, 0.12f};
         size = 0.88f;
-    } else if (wClass == WeaponClass::FnFal) {
+    } else if (actsLike(wClass, WeaponClass::FnFal)) {
         pivot = {0.0f, -0.02f, 0.14f};
         size = 0.86f;
-    } else if (wClass == WeaponClass::BarrettM82) {
+    } else if (actsLike(wClass, WeaponClass::BarrettM82)) {
         pivot = {0.0f, -0.02f, 0.26f};
         size = 0.72f;
-    } else if (wClass == WeaponClass::PkpPecheneg) {
+    } else if (actsLike(wClass, WeaponClass::PkpPecheneg)) {
         pivot = {0.0f, -0.03f, 0.16f};
         size = 0.82f;
-    } else if (wClass == WeaponClass::Mg4) {
+    } else if (actsLike(wClass, WeaponClass::Mg4)) {
         pivot = {0.0f, -0.03f, 0.14f};
         size = 0.88f;
     }
@@ -436,9 +436,9 @@ void addWorkshopCeilingLamp(SceneFrame& frame, const StageProfile& profile) {
 }
 
 bool slotRecommendedTop(Slot slot, WeaponClass wClass, Vec3 localAnchor) {
-    if (wClass == WeaponClass::P90 && slot == Slot::Magazine) return true;
-    if (wClass == WeaponClass::Crossbow && slot == Slot::Ammo) return true;
-    if ((wClass == WeaponClass::Pistol || wClass == WeaponClass::Deagle || wClass == WeaponClass::Revolver) &&
+    if (actsLike(wClass, WeaponClass::P90) && slot == Slot::Magazine) return true;
+    if (actsLike(wClass, WeaponClass::Crossbow) && slot == Slot::Ammo) return true;
+    if ((actsLike(wClass, WeaponClass::Pistol) || actsLike(wClass, WeaponClass::Deagle) || actsLike(wClass, WeaponClass::Revolver)) &&
         slot == Slot::SideRail) {
         return false;
     }
@@ -465,7 +465,7 @@ bool slotRecommendedTop(Slot slot, WeaponClass wClass, Vec3 localAnchor) {
 
 Vec3 localSlotAnchorExact(Slot slot, const Build& build, WeaponClass wClass, const WeaponModel& model) {
     Vec3 a = slotAnchor(slot, wClass);
-    if (slot == Slot::Muzzle && wClass != WeaponClass::Rpg && wClass != WeaponClass::Crossbow) {
+    if (slot == Slot::Muzzle && !actsLike(wClass, WeaponClass::Rpg) && !actsLike(wClass, WeaponClass::Crossbow)) {
         const bool hasMuzzle = !build.in(Slot::Muzzle).empty();
         a = {model.muzzle.x, model.muzzle.y, model.muzzle.z - (hasMuzzle ? 0.028f : 0.006f)};
     } else if (slot == Slot::SideRail && model.hasSideRail) {

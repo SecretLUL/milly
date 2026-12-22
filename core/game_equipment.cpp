@@ -1789,7 +1789,7 @@ void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor,
         source_.kind == KillSource::Barrel
             ? EXPLOSION_BARREL
             : (source_.kind == KillSource::Weapon
-                   ? (source_.weapon == static_cast<int>(WeaponClass::Rpg) ? EXPLOSION_ROCKET : EXPLOSION_LAUNCHER)
+                   ? (actsLike(static_cast<WeaponClass>(source_.weapon), WeaponClass::Rpg) ? EXPLOSION_ROCKET : EXPLOSION_LAUNCHER)
                    : EXPLOSION_GRENADE);
     sound(pos, values_->perception.hearRangeExplosion, false);
 

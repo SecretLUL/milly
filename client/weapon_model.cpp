@@ -5,31 +5,10 @@ namespace milly {
 
 Vec3 slotAnchor(Slot slot, WeaponClass weaponClass) {
     switch (weaponClass) {
-    case WeaponClass::AssaultRifle: return slotAnchorAssaultRifle(slot);
-    case WeaponClass::Smg: return slotAnchorSmg(slot);
-    case WeaponClass::Shotgun: return slotAnchorShotgun(slot);
-    case WeaponClass::Pistol: return slotAnchorPistol(slot);
-    case WeaponClass::Sniper: return slotAnchorSniper(slot);
-    case WeaponClass::Lmg: return slotAnchorLmg(slot);
-    case WeaponClass::GrenadeLauncher: return slotAnchorGrenadeLauncher(slot);
-    case WeaponClass::Dmr: return slotAnchorDmr(slot);
-    case WeaponClass::AssaultRifleSilenced: return slotAnchorAssaultRifleSilenced(slot);
-    case WeaponClass::Deagle: return slotAnchorDeagle(slot);
-    case WeaponClass::Revolver: return slotAnchorRevolver(slot);
-    case WeaponClass::Aa12: return slotAnchorAa12(slot);
-    case WeaponClass::P90: return slotAnchorP90(slot);
-    case WeaponClass::Vector: return slotAnchorVector(slot);
-    case WeaponClass::Crossbow: return slotAnchorCrossbow(slot);
-    case WeaponClass::Rpg: return slotAnchorRpg(slot);
-    case WeaponClass::Flamethrower: return slotAnchorFlamethrower(slot);
-    case WeaponClass::ScarH: return slotAnchorScarH(slot);
-    case WeaponClass::Browning725: return slotAnchorBrowning725(slot);
-    case WeaponClass::Kar98k: return slotAnchorKar98k(slot);
-    case WeaponClass::Mk14Ebr: return slotAnchorMk14Ebr(slot);
-    case WeaponClass::FnFal: return slotAnchorFnFal(slot);
-    case WeaponClass::BarrettM82: return slotAnchorBarrettM82(slot);
-    case WeaponClass::PkpPecheneg: return slotAnchorPkpPecheneg(slot);
-    case WeaponClass::Mg4: return slotAnchorMg4(slot);
+#define MILLY_WEAPON(name, ...)                                                                                        \
+    case WeaponClass::name: return slotAnchor##name(slot);
+#include "core/weapons.def"
+#undef MILLY_WEAPON
     }
     return slotAnchorAssaultRifle(slot);
 }
@@ -50,31 +29,10 @@ void buildWeaponModel(const std::vector<const AttachmentValues*>& parts, const W
         if (a) equipped.slot[static_cast<int>(a->slot)] = a;
     }
     switch (weaponClass) {
-    case WeaponClass::AssaultRifle: buildAssaultRifle(equipped, pose, model); break;
-    case WeaponClass::Smg: buildSmg(equipped, pose, model); break;
-    case WeaponClass::Shotgun: buildShotgun(equipped, pose, model); break;
-    case WeaponClass::Pistol: buildPistol(equipped, pose, model); break;
-    case WeaponClass::Sniper: buildSniper(equipped, pose, model); break;
-    case WeaponClass::Lmg: buildLmg(equipped, pose, model); break;
-    case WeaponClass::GrenadeLauncher: buildGrenadeLauncher(equipped, pose, model); break;
-    case WeaponClass::Dmr: buildDmr(equipped, pose, model); break;
-    case WeaponClass::AssaultRifleSilenced: buildAssaultRifleSilenced(equipped, pose, model); break;
-    case WeaponClass::Deagle: buildDeagle(equipped, pose, model); break;
-    case WeaponClass::Revolver: buildRevolver(equipped, pose, model); break;
-    case WeaponClass::Aa12: buildAa12(equipped, pose, model); break;
-    case WeaponClass::P90: buildP90(equipped, pose, model); break;
-    case WeaponClass::Vector: buildVector(equipped, pose, model); break;
-    case WeaponClass::Crossbow: buildCrossbow(equipped, pose, model); break;
-    case WeaponClass::Rpg: buildRpg(parts, pose, model); break;
-    case WeaponClass::Flamethrower: buildFlamethrower(equipped, pose, model); break;
-    case WeaponClass::ScarH: buildScarH(equipped, pose, model); break;
-    case WeaponClass::Browning725: buildBrowning725(equipped, pose, model); break;
-    case WeaponClass::Kar98k: buildKar98k(equipped, pose, model); break;
-    case WeaponClass::Mk14Ebr: buildMk14Ebr(equipped, pose, model); break;
-    case WeaponClass::FnFal: buildFnFal(equipped, pose, model); break;
-    case WeaponClass::BarrettM82: buildBarrettM82(equipped, pose, model); break;
-    case WeaponClass::PkpPecheneg: buildPkpPecheneg(equipped, pose, model); break;
-    case WeaponClass::Mg4: buildMg4(equipped, pose, model); break;
+#define MILLY_WEAPON(name, ...)                                                                                        \
+    case WeaponClass::name: build##name(equipped, pose, model); break;
+#include "core/weapons.def"
+#undef MILLY_WEAPON
     }
 }
 

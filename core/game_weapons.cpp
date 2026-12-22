@@ -812,7 +812,7 @@ void Game::handleWeapon(const Input& e) {
                 ws.ammo = std::max(ws.ammo, w.magazine);
             }
             flushEndlessRushRefill();
-            if ((w.weaponClass == WeaponClass::Sniper || w.weaponClass == WeaponClass::Kar98k) && ws.ammo == 0) {
+            if ((actsLike(w.weaponClass, WeaponClass::Sniper) || actsLike(w.weaponClass, WeaponClass::Kar98k)) && ws.ammo == 0) {
                 p_.pumpTimer = -1.0f;
                 ws.pumpRatio = 0.0f;
                 p_.shotTimer = 0.0f;
@@ -840,7 +840,7 @@ void Game::handleWeapon(const Input& e) {
         p_.fireIdleRight += DT;
         if (canAct && ws.ammo == 0 && !ws.reloading && pumpDone) {
             const float autoReloadDelay =
-                (w.weaponClass == WeaponClass::Sniper || w.weaponClass == WeaponClass::Kar98k) ? 0.30f : 0.25f;
+                (actsLike(w.weaponClass, WeaponClass::Sniper) || actsLike(w.weaponClass, WeaponClass::Kar98k)) ? 0.30f : 0.25f;
             if (fireNew && shotsNow == 0) {
                 emit(EventKind::DryFire, eye());
                 if (hasReserve) startReload();
@@ -1234,7 +1234,7 @@ void Game::fire(float offset, bool leftHand) {
         return lookDirection(yaw + offX, std::clamp(pitch + offY, -MAX_PITCH, MAX_PITCH));
     };
 
-    if (w.weaponClass == WeaponClass::Flamethrower) {
+    if (actsLike(w.weaponClass, WeaponClass::Flamethrower)) {
         fireFlamethrower(start, dir, offset);
         for (int m = 0; m < extraShots; ++m) {
             fireFlamethrower(start, multishotDir(m, extraShots), offset);
@@ -1382,7 +1382,7 @@ void Game::fire(float offset, bool leftHand) {
         }
     }
     sound(s.pos, values_->perception.hearRangeShot * w.loudness, true);
-    if (pvpActive_ && !w.suppressor && w.weaponClass != WeaponClass::Crossbow) {
+    if (pvpActive_ && !w.suppressor && !actsLike(w.weaponClass, WeaponClass::Crossbow)) {
         notifyPvpUnsuppressedShot(activePlayer_, s.pos);
     }
     ++s_.waves.shots;

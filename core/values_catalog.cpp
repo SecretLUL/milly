@@ -116,50 +116,13 @@ void readPlayerLevel(const toml::table& file, const std::string& f, ProgressValu
     p.playerXp = readCurve(file["player_level"].as_table(), f + ", [player_level]: ", "xp", errors);
     s.mark("xp"); // list validated by readCurve
     p.weaponUnlockLevel.fill(1);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Smg)] = s.integer("smg", 1, 1000);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Shotgun)] = s.integer("shotgun", 1, 1000);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Sniper)] =
-        static_cast<int>(s.optNumber("sniper_rifle", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Lmg)] =
-        static_cast<int>(s.optNumber("lmg", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::GrenadeLauncher)] =
-        static_cast<int>(s.optNumber("grenade_launcher", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Dmr)] =
-        static_cast<int>(s.optNumber("dmr", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::AssaultRifleSilenced)] =
-        static_cast<int>(s.optNumber("assault_rifle_silenced", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Deagle)] =
-        static_cast<int>(s.optNumber("deagle", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Revolver)] =
-        static_cast<int>(s.optNumber("revolver", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Aa12)] =
-        static_cast<int>(s.optNumber("aa12", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::P90)] =
-        static_cast<int>(s.optNumber("p90", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Vector)] =
-        static_cast<int>(s.optNumber("vector", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Crossbow)] =
-        static_cast<int>(s.optNumber("crossbow", 1, 1000, 1.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Rpg)] =
-        static_cast<int>(s.optNumber("rpg", 1, 1000, 15.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Flamethrower)] =
-        static_cast<int>(s.optNumber("flamethrower", 1, 1000, 16.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::ScarH)] =
-        static_cast<int>(s.optNumber("scar_h", 1, 1000, 12.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Browning725)] =
-        static_cast<int>(s.optNumber("browning_725", 1, 1000, 16.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Kar98k)] =
-        static_cast<int>(s.optNumber("kar98k", 1, 1000, 9.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Mk14Ebr)] =
-        static_cast<int>(s.optNumber("mk14_ebr", 1, 1000, 22.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::FnFal)] =
-        static_cast<int>(s.optNumber("fn_fal", 1, 1000, 14.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::BarrettM82)] =
-        static_cast<int>(s.optNumber("barrett_m82", 1, 1000, 35.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::PkpPecheneg)] =
-        static_cast<int>(s.optNumber("pkp_pecheneg", 1, 1000, 30.0f) + 0.5f);
-    p.weaponUnlockLevel[static_cast<int>(WeaponClass::Mg4)] =
-        static_cast<int>(s.optNumber("mg4", 1, 1000, 18.0f) + 0.5f);
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponInfo& info = WEAPON_INFOS[static_cast<std::size_t>(i)];
+        int& level = p.weaponUnlockLevel[static_cast<std::size_t>(i)];
+        if (info.defaultUnlockLevel < 0) level = s.integer(info.id, 1, 1000);
+        else if (info.defaultUnlockLevel > 0)
+            level = static_cast<int>(s.optNumber(info.id, 1, 1000, static_cast<float>(info.defaultUnlockLevel)) + 0.5f);
+    }
     p.smokeUnlockLevel = s.integer("smoke_grenade", 1, 1000);
     p.lethalUnlockLevel = {1,
                            static_cast<int>(s.optNumber("molotov", 1, 1000, 4.0f) + 0.5f),
@@ -580,67 +543,7 @@ const char* slotTitle(Slot slot) {
     return SLOTS[static_cast<int>(slot)].title;
 }
 
-const char* weaponId(WeaponClass weaponClass) {
-    switch (weaponClass) {
-    case WeaponClass::AssaultRifle: return "assault_rifle";
-    case WeaponClass::Smg: return "smg";
-    case WeaponClass::Shotgun: return "shotgun";
-    case WeaponClass::Pistol: return "pistol";
-    case WeaponClass::Sniper: return "sniper_rifle";
-    case WeaponClass::Lmg: return "lmg";
-    case WeaponClass::GrenadeLauncher: return "grenade_launcher";
-    case WeaponClass::Dmr: return "dmr";
-    case WeaponClass::AssaultRifleSilenced: return "assault_rifle_silenced";
-    case WeaponClass::Deagle: return "deagle";
-    case WeaponClass::Revolver: return "revolver";
-    case WeaponClass::Aa12: return "aa12";
-    case WeaponClass::P90: return "p90";
-    case WeaponClass::Vector: return "vector";
-    case WeaponClass::Crossbow: return "crossbow";
-    case WeaponClass::Rpg: return "rpg";
-    case WeaponClass::Flamethrower: return "flamethrower";
-    case WeaponClass::ScarH: return "scar_h";
-    case WeaponClass::Browning725: return "browning_725";
-    case WeaponClass::Kar98k: return "kar98k";
-    case WeaponClass::Mk14Ebr: return "mk14_ebr";
-    case WeaponClass::FnFal: return "fn_fal";
-    case WeaponClass::BarrettM82: return "barrett_m82";
-    case WeaponClass::PkpPecheneg: return "pkp_pecheneg";
-    case WeaponClass::Mg4: return "mg4";
-    }
-    return "assault_rifle";
-}
-
-WeaponCategory weaponCategory(WeaponClass weaponClass) {
-    switch (weaponClass) {
-    case WeaponClass::AssaultRifle: return WeaponCategory::AssaultRifles;
-    case WeaponClass::Smg: return WeaponCategory::Smgs;
-    case WeaponClass::Shotgun: return WeaponCategory::Shotguns;
-    case WeaponClass::Sniper: return WeaponCategory::SniperRifles;
-    case WeaponClass::Lmg: return WeaponCategory::Lmgs;
-    case WeaponClass::Pistol: return WeaponCategory::Pistols;
-    case WeaponClass::GrenadeLauncher: return WeaponCategory::SpecialWeapons;
-    case WeaponClass::Dmr: return WeaponCategory::Dmr;
-    case WeaponClass::AssaultRifleSilenced: return WeaponCategory::AssaultRifles;
-    case WeaponClass::Deagle: return WeaponCategory::Pistols;
-    case WeaponClass::Revolver: return WeaponCategory::Pistols;
-    case WeaponClass::Aa12: return WeaponCategory::Shotguns;
-    case WeaponClass::P90: return WeaponCategory::Smgs;
-    case WeaponClass::Vector: return WeaponCategory::Smgs;
-    case WeaponClass::Crossbow: return WeaponCategory::SpecialWeapons;
-    case WeaponClass::Rpg: return WeaponCategory::SpecialWeapons;
-    case WeaponClass::Flamethrower: return WeaponCategory::SpecialWeapons;
-    case WeaponClass::ScarH: return WeaponCategory::AssaultRifles;
-    case WeaponClass::Browning725: return WeaponCategory::Shotguns;
-    case WeaponClass::Kar98k: return WeaponCategory::SniperRifles;
-    case WeaponClass::Mk14Ebr: return WeaponCategory::Dmr;
-    case WeaponClass::FnFal: return WeaponCategory::Dmr;
-    case WeaponClass::BarrettM82: return WeaponCategory::SniperRifles;
-    case WeaponClass::PkpPecheneg: return WeaponCategory::Lmgs;
-    case WeaponClass::Mg4: return WeaponCategory::Lmgs;
-    }
-    return WeaponCategory::AssaultRifles;
-}
+const char* weaponId(WeaponClass weaponClass) { return weaponInfo(weaponClass).id; }
 
 const char* categoryId(WeaponCategory category) {
     switch (category) {
@@ -693,31 +596,10 @@ std::optional<WeaponClass> weaponFromId(const std::string& id) {
 
 const WeaponValues& Values::baseWeapon(WeaponClass weaponClass) const {
     switch (weaponClass) {
-    case WeaponClass::AssaultRifle: return assaultRifle;
-    case WeaponClass::Smg: return smg;
-    case WeaponClass::Shotgun: return shotgun;
-    case WeaponClass::Pistol: return pistol;
-    case WeaponClass::Sniper: return sniper;
-    case WeaponClass::Lmg: return lmg;
-    case WeaponClass::GrenadeLauncher: return grenadeLauncherWeapon;
-    case WeaponClass::Dmr: return dmr;
-    case WeaponClass::AssaultRifleSilenced: return assaultRifleSilenced;
-    case WeaponClass::Deagle: return deagle;
-    case WeaponClass::Revolver: return revolver;
-    case WeaponClass::Aa12: return aa12;
-    case WeaponClass::P90: return p90;
-    case WeaponClass::Vector: return vector;
-    case WeaponClass::Crossbow: return crossbow;
-    case WeaponClass::Rpg: return rpg;
-    case WeaponClass::Flamethrower: return flamethrower;
-    case WeaponClass::ScarH: return scarH;
-    case WeaponClass::Browning725: return browning725;
-    case WeaponClass::Kar98k: return kar98k;
-    case WeaponClass::Mk14Ebr: return mk14Ebr;
-    case WeaponClass::FnFal: return fnFal;
-    case WeaponClass::BarrettM82: return barrettM82;
-    case WeaponClass::PkpPecheneg: return pkpPecheneg;
-    case WeaponClass::Mg4: return mg4;
+#define MILLY_WEAPON(name, id, category, member, ...)                                                                  \
+    case WeaponClass::name: return member;
+#include "core/weapons.def"
+#undef MILLY_WEAPON
     }
     return assaultRifle;
 }

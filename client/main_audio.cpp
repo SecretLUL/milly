@@ -91,7 +91,7 @@ void stopStreakSounds(Audio& audio) {
 
 // Own weapon shot sound, with or without suppressor.
 SoundId shotSound(std::uint8_t weapon, bool suppressed) {
-    switch (static_cast<WeaponClass>(weapon)) {
+    switch (weaponArchetype(static_cast<WeaponClass>(weapon))) {
     case WeaponClass::Smg: return suppressed ? SoundId::ShotSmgSuppressed : SoundId::ShotSmg;
     case WeaponClass::Shotgun: return suppressed ? SoundId::ShotShotgunSuppressed : SoundId::ShotShotgun;
     case WeaponClass::Pistol: return suppressed ? SoundId::ShotPistolSuppressed : SoundId::ShotPistol;
@@ -323,7 +323,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
                 break;
             }
             const float pan = akimboPan(e.value);
-            const bool salvoBoom = e.weapon == static_cast<std::uint8_t>(WeaponClass::Browning725) && world.weapon() &&
+            const bool salvoBoom = actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Browning725) && world.weapon() &&
                                    world.weapon()->doubleSalvo;
             const float gainMult = salvoBoom ? 1.14f : 1.0f;
             const float pitchMult = salvoBoom ? 0.89f : 1.0f;
@@ -356,7 +356,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             const bool single = world.weapon() && world.weapon()->weaponClass == wc && world.weapon()->singleReload &&
                                 (e.value & EVENT_RELOAD_AKIMBO) == 0;
             if (isPistol(wc) && !single) audio.play(SoundId::ReloadPistol);
-            else if (wc != WeaponClass::Shotgun && !single) audio.play(SoundId::Reload);
+            else if (!actsLike(wc, WeaponClass::Shotgun) && !single) audio.play(SoundId::Reload);
             break;
         }
         case EventKind::ReloadEnd: break;
@@ -660,13 +660,13 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             break;
         case EventKind::PlayerFlashed: audio.play(SoundId::EarRing, nullptr, e.strength); break;
         case EventKind::Pump:
-            if (static_cast<WeaponClass>(e.weapon) == WeaponClass::Sniper ||
-                static_cast<WeaponClass>(e.weapon) == WeaponClass::Kar98k) {
-                const bool kar = static_cast<WeaponClass>(e.weapon) == WeaponClass::Kar98k;
+            if (actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Sniper) ||
+                actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k)) {
+                const bool kar = actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k);
                 const float fireInterval =
                     (world.weapon() &&
-                     (world.weapon()->weaponClass == WeaponClass::Sniper ||
-                      world.weapon()->weaponClass == WeaponClass::Kar98k) &&
+                     (actsLike(world.weapon()->weaponClass, WeaponClass::Sniper) ||
+                      actsLike(world.weapon()->weaponClass, WeaponClass::Kar98k)) &&
                      world.weapon()->fireRate > 1.0f)
                         ? (60.0f / world.weapon()->fireRate)
                         : (kar ? 0.88f : 1.0f);
@@ -681,7 +681,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             break;
         case EventKind::ShellInsert: {
             const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
-            const float pitch = wc == WeaponClass::GrenadeLauncher ? 0.78f : (wc == WeaponClass::Revolver ? 1.14f : 1.0f);
+            const float pitch = actsLike(wc, WeaponClass::GrenadeLauncher) ? 0.78f : (actsLike(wc, WeaponClass::Revolver) ? 1.14f : 1.0f);
             audio.play(SoundId::ShellInsert, nullptr, 1.0f, jitter.pitch(0.06f) * pitch);
             break;
         }
@@ -689,11 +689,11 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
             const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
             const float pitch = isPistol(wc)
                                     ? 1.18f
-                                    : (wc == WeaponClass::BarrettM82
+                                    : (actsLike(wc, WeaponClass::BarrettM82)
                                            ? 0.78f
-                                           : ((wc == WeaponClass::Lmg || wc == WeaponClass::PkpPecheneg)
+                                           : ((actsLike(wc, WeaponClass::Lmg) || actsLike(wc, WeaponClass::PkpPecheneg))
                                                   ? 0.88f
-                                                  : (wc == WeaponClass::Mg4 ? 0.94f : 1.0f)));
+                                                  : (actsLike(wc, WeaponClass::Mg4) ? 0.94f : 1.0f)));
             if (e.value == 0) audio.play(SoundId::RackBack, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
             else audio.play(SoundId::RackForward, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
             break;
@@ -784,7 +784,7 @@ void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter&
         case EventKind::Ping:
         case EventKind::PyroFlame:
             // Player M2 Flamethrower already plays SoundId::ShotFlamethrower via EventKind::Shot (no double sound).
-            if (e.value == static_cast<int>(WeaponClass::Flamethrower)) break;
+            if (actsLike(static_cast<WeaponClass>(e.value), WeaponClass::Flamethrower)) break;
             [[fallthrough]];
         case EventKind::PyroTankExplosion:
         case EventKind::EnemyDmr:

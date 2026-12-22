@@ -318,9 +318,9 @@ void Effects::spawnMagazine(const World& world, int weaponClass, const Settings&
     DroppedMag m;
     m.start = time;
     m.type = isPistol(k)                                                           ? 2
-             : (k == WeaponClass::Smg || k == WeaponClass::P90 || k == WeaponClass::Vector) ? 1
-             : (k == WeaponClass::Sniper || k == WeaponClass::BarrettM82)          ? 3
-             : (k == WeaponClass::Lmg || k == WeaponClass::PkpPecheneg || k == WeaponClass::Mg4) ? 4
+             : (actsLike(k, WeaponClass::Smg) || actsLike(k, WeaponClass::P90) || actsLike(k, WeaponClass::Vector)) ? 1
+             : (actsLike(k, WeaponClass::Sniper) || actsLike(k, WeaponClass::BarrettM82))          ? 3
+             : (actsLike(k, WeaponClass::Lmg) || actsLike(k, WeaponClass::PkpPecheneg) || actsLike(k, WeaponClass::Mg4)) ? 4
                                                                                    : 0;
     m.p0 = ep.pos;
     // Falls downward, slightly outward per hand, inheriting player velocity.
@@ -540,12 +540,12 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
 
     Casing h;
     h.start = time;
-    h.type = (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) ? 2
-             : (k == WeaponClass::Sniper || k == WeaponClass::Kar98k || k == WeaponClass::BarrettM82) ? 3
-             : (k == WeaponClass::AssaultRifle || k == WeaponClass::Lmg || k == WeaponClass::Dmr ||
-                k == WeaponClass::AssaultRifleSilenced || k == WeaponClass::Deagle || k == WeaponClass::ScarH ||
-                k == WeaponClass::Mk14Ebr || k == WeaponClass::FnFal || k == WeaponClass::PkpPecheneg ||
-                k == WeaponClass::Mg4)
+    h.type = (actsLike(k, WeaponClass::Shotgun) || actsLike(k, WeaponClass::Aa12) || actsLike(k, WeaponClass::Browning725)) ? 2
+             : (actsLike(k, WeaponClass::Sniper) || actsLike(k, WeaponClass::Kar98k) || actsLike(k, WeaponClass::BarrettM82)) ? 3
+             : (actsLike(k, WeaponClass::AssaultRifle) || actsLike(k, WeaponClass::Lmg) || actsLike(k, WeaponClass::Dmr) ||
+                actsLike(k, WeaponClass::AssaultRifleSilenced) || actsLike(k, WeaponClass::Deagle) || actsLike(k, WeaponClass::ScarH) ||
+                actsLike(k, WeaponClass::Mk14Ebr) || actsLike(k, WeaponClass::FnFal) || actsLike(k, WeaponClass::PkpPecheneg) ||
+                actsLike(k, WeaponClass::Mg4))
                  ? 0
                  : 1;
     // Ejection direction: mostly outward (right for right hand, left for left hand), only slightly up
@@ -553,19 +553,19 @@ void Effects::spawnCasing(const World& world, int weaponClass, const Settings& s
     float right = randRange(2.6f, 3.4f), up = randRange(0.45f, 0.85f), forward = randRange(-0.35f, 0.05f);
     if (isPistol(k)) {
         right = randRange(2.0f, 2.8f), up = randRange(0.8f, 1.3f), forward = randRange(-0.3f, 0.0f);
-    } else if (k == WeaponClass::Smg || k == WeaponClass::P90 || k == WeaponClass::Vector) {
+    } else if (actsLike(k, WeaponClass::Smg) || actsLike(k, WeaponClass::P90) || actsLike(k, WeaponClass::Vector)) {
         right = randRange(2.4f, 3.2f), up = randRange(0.4f, 0.8f), forward = randRange(-0.15f, 0.2f);
-    } else if (k == WeaponClass::Shotgun || k == WeaponClass::Aa12 || k == WeaponClass::Browning725) {
+    } else if (actsLike(k, WeaponClass::Shotgun) || actsLike(k, WeaponClass::Aa12) || actsLike(k, WeaponClass::Browning725)) {
         right = randRange(1.6f, 2.2f), up = randRange(0.5f, 0.9f), forward = randRange(-0.2f, 0.1f);
-    } else if (k == WeaponClass::Sniper || k == WeaponClass::Kar98k || k == WeaponClass::BarrettM82) {
+    } else if (actsLike(k, WeaponClass::Sniper) || actsLike(k, WeaponClass::Kar98k) || actsLike(k, WeaponClass::BarrettM82)) {
         right = randRange(1.5f, 2.1f), up = randRange(0.7f, 1.1f), forward = randRange(-0.30f, -0.05f); // heavy sniper casing
     }
-    if (k == WeaponClass::Revolver) {
+    if (actsLike(k, WeaponClass::Revolver)) {
         // Pushed out of the open cylinder all at once: the cases just tumble down toward the shooter.
         right = randRange(-0.45f, 0.15f), up = randRange(-0.35f, 0.25f), forward = randRange(-0.55f, -0.20f);
         ep.pos = ep.pos + ep.right * randRange(-0.014f, 0.014f) + ep.up * randRange(-0.014f, 0.014f);
     }
-    const float sideSign = leftHand && k != WeaponClass::Revolver ? -1.0f : 1.0f;
+    const float sideSign = leftHand && !actsLike(k, WeaponClass::Revolver) ? -1.0f : 1.0f;
     const Vec3 v0 = ep.right * (right * sideSign) + ep.up * up + ep.forward * forward + world.state().game.player.vel;
     const Vec3 p0 = ep.pos;
     h.yaw = std::atan2(ep.forward.x, ep.forward.z) + randRange(-0.3f, 0.3f);

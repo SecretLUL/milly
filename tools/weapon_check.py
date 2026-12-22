@@ -44,10 +44,16 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
+
+from weapon_table import load_table  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT = os.path.join(ROOT, "output", "weapon_check")
 
-SECONDARY_WEAPONS = {"pistol", "deagle", "revolver", "grenade_launcher", "crossbow", "rpg", "flamethrower"}
+SECONDARY_WEAPONS = {w.id for w in load_table() if w.group in ("pistols", "special_weapons")}
 # Special / killstreak weapons (standalone 3D models without workbench loadout slots, e.g. Juggernaut Minigun).
 # Studio views (including the calibrated 3/4 Studio Hands view) run for all weapons; range in-game shots are skipped.
 SPECIAL_WEAPONS = {"minigun"}

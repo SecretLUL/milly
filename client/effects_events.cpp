@@ -77,7 +77,7 @@ void Effects::process(const World& world, const Settings& settings, float aspect
             if (!remotePlayer) {
                 reloadIsAkimbo_ = (e.value & EVENT_RELOAD_AKIMBO) != 0;
                 reloadAkimboMask_ = static_cast<std::uint8_t>(e.value & (EVENT_RELOAD_RIGHT | EVENT_RELOAD_LEFT));
-                if (e.weapon == static_cast<std::uint8_t>(WeaponClass::Browning725) && hasGameRules(world.scene()) &&
+                if (actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Browning725) && hasGameRules(world.scene()) &&
                     !world.state().game.weapon.underbarrelActive) {
                     // Break-action ejector kicks 1 (tactical) or 2 (empty / double salvo) spent red 12ga hulls out
                     // right as the barrels snap open (~0.34 s into reload).
@@ -101,8 +101,8 @@ void Effects::process(const World& world, const Settings& settings, float aspect
         case EventKind::Pump:
             // Chambering from empty (value 1) pumps without ejecting a casing.
             if (!remotePlayer && e.value != 1) {
-                const bool isKar = e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k);
-                const bool isSniper = e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper);
+                const bool isKar = actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k);
+                const bool isSniper = actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Sniper);
                 const int k = isKar      ? static_cast<int>(WeaponClass::Kar98k)
                               : isSniper ? static_cast<int>(WeaponClass::Sniper)
                                          : static_cast<int>(WeaponClass::Shotgun);
@@ -1047,8 +1047,8 @@ void Effects::processKickEvent(const World& world, const Event& e, double time, 
         if ((e.value & EVENT_KILL_SILENT) != 0) break;
         const bool isSniper =
             !remotePlayer && world.weapon() &&
-            (world.weapon()->weaponClass == WeaponClass::Sniper || world.weapon()->weaponClass == WeaponClass::Kar98k ||
-             world.weapon()->weaponClass == WeaponClass::BarrettM82);
+            (actsLike(world.weapon()->weaponClass, WeaponClass::Sniper) || actsLike(world.weapon()->weaponClass, WeaponClass::Kar98k) ||
+             actsLike(world.weapon()->weaponClass, WeaponClass::BarrettM82));
         if ((e.value & EVENT_KILL_HEADSHOT) != 0) {
             CameraKick r;
             r.start = time;
@@ -1152,9 +1152,9 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
         }
         if (shotgun) break;
         // Sniper / Kar98k / Barrett M82A1: spawn long, bright supersonic tracer (0.18 s) from the fresh core tracer of this tick.
-        if ((e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::BarrettM82)) &&
+        if ((actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Sniper) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::BarrettM82)) &&
             hasGameRules(world.scene())) {
             for (const Tracer& l : world.state().game.tracers) {
                 if (!l.fromPlayer || l.age > static_cast<float>(TICK_DURATION) * 1.5f) continue;
@@ -1168,11 +1168,11 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
         }
         // Barrel heats up (barrel smoke after sustained fire, tracked independently per Akimbo hand).
         const float heatAdd =
-            (e.weapon == static_cast<std::uint8_t>(WeaponClass::Shotgun) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Browning725) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k) ||
-             e.weapon == static_cast<std::uint8_t>(WeaponClass::BarrettM82))
+            (actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Shotgun) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Browning725) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Sniper) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k) ||
+             actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::BarrettM82))
                 ? 2.0f
                 : 1.0f;
         if (leftHand) {
@@ -1184,15 +1184,15 @@ void Effects::processShotEvent(const World& world, const Event& e, const Setting
         }
         // Shotguns eject on pump, bolt-action rifles on chambering (with semi-auto kit, on shot).
         // Grenade launcher, revolver, crossbow, RPG, and flamethrower do not eject casings.
-        if (e.weapon != static_cast<std::uint8_t>(WeaponClass::Shotgun) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::Browning725) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::GrenadeLauncher) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::Revolver) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::Crossbow) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::Rpg) &&
-            e.weapon != static_cast<std::uint8_t>(WeaponClass::Flamethrower) &&
-            !((e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) ||
-               e.weapon == static_cast<std::uint8_t>(WeaponClass::Kar98k)) &&
+        if (!actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Shotgun) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Browning725) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::GrenadeLauncher) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Revolver) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Crossbow) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Rpg) &&
+            !actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Flamethrower) &&
+            !((actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Sniper) ||
+               actsLike(static_cast<WeaponClass>(e.weapon), WeaponClass::Kar98k)) &&
               world.weapon() && world.weapon()->pumpAction)) {
             spawnCasing(world, e.weapon, settings, aspectRatio, time, leftHand);
         }
@@ -1336,11 +1336,11 @@ void Effects::checkMagazineDrop(const World& world, const Settings& settings, fl
     const WeaponState& w = gs.weapon;
     const WeaponValues* weapon = world.weapon();
     const bool magWeapon = weapon && hasGameRules(world.scene()) && w.reloading && !w.underbarrelActive &&
-                           !weapon->singleReload && weapon->weaponClass != WeaponClass::Browning725 &&
-                           weapon->weaponClass != WeaponClass::Kar98k &&
-                           weapon->weaponClass != WeaponClass::GrenadeLauncher &&
-                           weapon->weaponClass != WeaponClass::Revolver && weapon->weaponClass != WeaponClass::Crossbow &&
-                           weapon->weaponClass != WeaponClass::Rpg && weapon->weaponClass != WeaponClass::Flamethrower;
+                           !weapon->singleReload && !actsLike(weapon->weaponClass, WeaponClass::Browning725) &&
+                           !actsLike(weapon->weaponClass, WeaponClass::Kar98k) &&
+                           !actsLike(weapon->weaponClass, WeaponClass::GrenadeLauncher) &&
+                           !actsLike(weapon->weaponClass, WeaponClass::Revolver) && !actsLike(weapon->weaponClass, WeaponClass::Crossbow) &&
+                           !actsLike(weapon->weaponClass, WeaponClass::Rpg) && !actsLike(weapon->weaponClass, WeaponClass::Flamethrower);
     if (magWeapon) {
         const float threshold = isPistol(weapon->weaponClass) ? MAG_DROP_PISTOL : MAG_DROP_LONG_GUN;
         if (lastReloadClass_ == w.weaponClass && lastReloadRatio_ >= 0.0f && lastReloadRatio_ < threshold &&
@@ -1372,7 +1372,7 @@ void Effects::checkCylinderEjection(const World& world, const Settings& settings
     // matching the visual in revolverReloadMotion / akimboReloadMotion).
     const WeaponState& w = world.state().game.weapon;
     const WeaponValues* weapon = world.weapon();
-    if (!weapon || weapon->weaponClass != WeaponClass::Revolver || !w.reloading || w.underbarrelActive) {
+    if (!weapon || !actsLike(weapon->weaponClass, WeaponClass::Revolver) || !w.reloading || w.underbarrelActive) {
         cylinderEjected_ = false;
         return;
     }

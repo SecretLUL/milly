@@ -129,7 +129,7 @@ void setArmIK(Mat4& upperArm, Mat4& forearm, Vec3 shoulder, Vec3 handTarget, Vec
 }
 
 bool isMagFedWeapon(WeaponClass wc) {
-    switch (wc) {
+    switch (weaponArchetype(wc)) {
     case WeaponClass::Shotgun:
     case WeaponClass::Browning725:
     case WeaponClass::Kar98k:
@@ -154,30 +154,30 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
     const float r = std::clamp(m.reloadRatio, 0.0f, 1.0f);
     const WeaponClass wc = static_cast<WeaponClass>(std::clamp(m.activeWeaponKind, 0, WEAPON_COUNT - 1));
 
-    if (wc == WeaponClass::Shotgun) {
+    if (actsLike(wc, WeaponClass::Shotgun)) {
         pose.shell = r;
         return;
     }
-    if (wc == WeaponClass::Browning725) {
+    if (actsLike(wc, WeaponClass::Browning725)) {
         pose.breakOpen = trapezoid(r, 0.10f, 0.24f, 0.72f, 0.86f);
         pose.shell = (r >= 0.32f && r <= 0.72f) ? std::clamp((r - 0.32f) / 0.40f, 0.0f, 1.0f) : -1.0f;
         return;
     }
-    if (wc == WeaponClass::Kar98k) {
+    if (actsLike(wc, WeaponClass::Kar98k)) {
         pose.boltLift = trapezoid(r, 0.08f, 0.18f, 0.80f, 0.90f);
         pose.chargingHandle = trapezoid(r, 0.16f, 0.28f, 0.70f, 0.82f);
         pose.shell = (r >= 0.32f && r <= 0.68f) ? std::clamp((r - 0.32f) / 0.36f, 0.0f, 1.0f) : -1.0f;
         return;
     }
-    if (wc == WeaponClass::Revolver) {
+    if (actsLike(wc, WeaponClass::Revolver)) {
         pose.breakOpen = 1.0f; // stays open: the ratio restarts with every single round
         return;
     }
-    if (wc == WeaponClass::GrenadeLauncher) {
+    if (actsLike(wc, WeaponClass::GrenadeLauncher)) {
         pose.shell = r;
         return;
     }
-    if (wc == WeaponClass::Rpg) {
+    if (actsLike(wc, WeaponClass::Rpg)) {
         if (r < 0.24f) {
             pose.magRemoved = true;
             pose.magDrop = 1.0f;
@@ -193,7 +193,7 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
         }
         return;
     }
-    if (wc == WeaponClass::P90) {
+    if (actsLike(wc, WeaponClass::P90)) {
         constexpr float tDrop = 0.36f, tIns0 = 0.52f, tIns1 = 0.74f, tSlap = 0.82f;
         const bool magOut = r >= tDrop && r < tIns0;
         pose.magRemoved = magOut;
@@ -218,7 +218,7 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
         pose.bolt = pose.chargingHandle;
         return;
     }
-    if (wc == WeaponClass::Lmg || wc == WeaponClass::PkpPecheneg || wc == WeaponClass::Mg4) {
+    if (actsLike(wc, WeaponClass::Lmg) || actsLike(wc, WeaponClass::PkpPecheneg) || actsLike(wc, WeaponClass::Mg4)) {
         constexpr float tDrop = 0.38f, tIns0 = 0.52f, tIns1 = 0.68f;
         const bool magOut = r >= tDrop && r < tIns0;
         pose.magRemoved = magOut;
@@ -240,16 +240,16 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
         pose.bolt = pose.chargingHandle;
         return;
     }
-    if (wc == WeaponClass::Crossbow) {
+    if (actsLike(wc, WeaponClass::Crossbow)) {
         pose.magRemoved = r >= 0.34f && r < 0.52f;
         pose.magDrop = bell(r, 0.10f, 0.44f, 0.82f);
         return;
     }
-    if (wc == WeaponClass::Flamethrower) {
+    if (actsLike(wc, WeaponClass::Flamethrower)) {
         pose.magDrop = trapezoid(r, 0.14f, 0.32f, 0.62f, 0.82f);
         return;
     }
-    if (wc == WeaponClass::Pistol || wc == WeaponClass::Deagle) {
+    if (actsLike(wc, WeaponClass::Pistol) || actsLike(wc, WeaponClass::Deagle)) {
         constexpr float tDrop = 0.32f, tIns0 = 0.48f, tIns1 = 0.72f;
         pose.magRemoved = r >= tDrop && r < tIns0;
         pose.magDrop = pose.magRemoved ? 1.0f : (r < tDrop ? ramp(r, 0.10f, tDrop) : (1.0f - ramp(r, tIns0, tIns1)));
@@ -262,15 +262,15 @@ void fillTeammateReloadWeaponPose(const TeammateState& m, WeaponPose& pose) {
     const bool magOut = r >= tDrop && r < tIns0;
     pose.magRemoved = magOut;
     pose.magDrop = magOut ? 1.0f : (r < tDrop ? ramp(r, 0.14f, tDrop) : (1.0f - ramp(r, tIns0, tIns1)));
-    const float rockAngle = (wc == WeaponClass::AssaultRifleSilenced || wc == WeaponClass::Dmr) ? -0.36f
-                            : (wc == WeaponClass::ScarH || wc == WeaponClass::Aa12)            ? -0.18f
+    const float rockAngle = (actsLike(wc, WeaponClass::AssaultRifleSilenced) || actsLike(wc, WeaponClass::Dmr)) ? -0.36f
+                            : (actsLike(wc, WeaponClass::ScarH) || actsLike(wc, WeaponClass::Aa12))            ? -0.18f
                                                                                                : -0.09f;
     pose.magTilt = magOut ? rockAngle
                           : (r < tDrop ? rockAngle * ramp(r, 0.12f, 0.26f)
                                        : rockAngle * (1.0f - ramp(r, tIns0, tIns1)));
     pose.chargingHandle = bell(r, 0.78f, 0.85f, 0.93f);
     pose.bolt = pose.chargingHandle;
-    if (wc == WeaponClass::Sniper) {
+    if (actsLike(wc, WeaponClass::Sniper)) {
         pose.boltLift = trapezoid(r, 0.76f, 0.81f, 0.89f, 0.94f);
     }
 }
@@ -309,11 +309,11 @@ void applyTeammateReloadPose(FigurePose& pose, const TeammateState& m, std::vect
     // Weapon-specific reload tilt, elevation, and tactile seat/rack bumps in weapon-local space
     // (+X = left, +Y = up, +Z = forward).
     const bool pistol = isPistol(wc);
-    const bool shotgun = wc == WeaponClass::Shotgun;
-    const bool cylinder = wc == WeaponClass::Revolver || wc == WeaponClass::GrenadeLauncher;
-    const bool rpg = wc == WeaponClass::Rpg;
-    const bool p90 = wc == WeaponClass::P90;
-    const bool lmg = wc == WeaponClass::Lmg;
+    const bool shotgun = actsLike(wc, WeaponClass::Shotgun);
+    const bool cylinder = actsLike(wc, WeaponClass::Revolver) || actsLike(wc, WeaponClass::GrenadeLauncher);
+    const bool rpg = actsLike(wc, WeaponClass::Rpg);
+    const bool p90 = actsLike(wc, WeaponClass::P90);
+    const bool lmg = actsLike(wc, WeaponClass::Lmg);
 
     Vec3 deltaPos{0.055f, 0.055f, -0.025f};
     float deltaYaw = 0.46f;    // muzzle swings left across chest

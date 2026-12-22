@@ -6,6 +6,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -215,52 +216,23 @@ const char* skinCategoryName(SkinCategory k);
 // Player weapon classes. Only these classes exist in code; display names live in weapons.toml.
 // New weapons are always appended at the end so numeric indices in saves and recordings stay stable.
 enum class WeaponClass : std::uint8_t {
-    AssaultRifle,
-    Smg,
-    Shotgun,
-    Pistol,
-    Sniper,
-    Lmg,
-    GrenadeLauncher,
-    Dmr,
-    AssaultRifleSilenced,
-    Deagle,
-    Revolver,
-    Aa12,
-    P90,
-    Vector,
-    Crossbow,
-    Rpg,
-    Flamethrower,
-    ScarH,
-    Browning725,
-    Kar98k,
-    Mk14Ebr,
-    FnFal,
-    BarrettM82,
-    PkpPecheneg,
-    Mg4
+#define MILLY_WEAPON(name, ...) name,
+#include "core/weapons.def"
+#undef MILLY_WEAPON
 };
-inline constexpr int WEAPON_COUNT = 25;
+#define MILLY_WEAPON(...) +1
+inline constexpr int WEAPON_COUNT = 0
+#include "core/weapons.def"
+    ;
+#undef MILLY_WEAPON
 inline constexpr int MAX_WEAPON_SLOTS = 3; // Primary + Secondary (+ Special weapon with Gunsmith perk)
 
 // Class identifier in config/save files, e.g. "smg".
 const char* weaponId(WeaponClass weaponClass);
 std::optional<WeaponClass> weaponFromId(const std::string& id);
-// Weapon class roles: primary (slot 1), pistols (slot 2), special weapons (slot 2 or slot 3 with Gunsmith).
-inline bool isPistol(WeaponClass weaponClass) {
-    return weaponClass == WeaponClass::Pistol || weaponClass == WeaponClass::Deagle || weaponClass == WeaponClass::Revolver;
-}
-inline bool isSpecialWeapon(WeaponClass weaponClass) {
-    return weaponClass == WeaponClass::GrenadeLauncher || weaponClass == WeaponClass::Crossbow ||
-           weaponClass == WeaponClass::Rpg || weaponClass == WeaponClass::Flamethrower;
-}
-inline bool isSecondaryWeapon(WeaponClass weaponClass) { return isPistol(weaponClass) || isSpecialWeapon(weaponClass); }
-inline bool isPrimaryWeapon(WeaponClass weaponClass) { return !isSecondaryWeapon(weaponClass); }
-
 // --- Weapon Categories ------------------------------------------------------
 // Menus show categories first, then the weapons in the chosen category.
-// Mapping from weapon class to category is defined in one place (weaponCategory in core/values.cpp).
+// Mapping from weapon class to category is defined in one place (core/weapons.def).
 enum class WeaponCategory : std::uint8_t {
     AssaultRifles,
     Smgs,
@@ -272,7 +244,58 @@ enum class WeaponCategory : std::uint8_t {
     SpecialWeapons
 };
 inline constexpr int CATEGORY_COUNT = 8;
-WeaponCategory weaponCategory(WeaponClass weaponClass);
+
+// Static facts about a weapon (core/weapons.def); balancing values live in config/weapons.toml.
+struct WeaponInfo {
+    const char* id;
+    WeaponCategory category;
+    int defaultUnlockLevel;
+    WeaponClass actsLike;
+    float figureLength;
+    bool inLootPool, inMirrorPool;
+};
+inline constexpr std::array<WeaponInfo, WEAPON_COUNT> WEAPON_INFOS = {{
+#define MILLY_WEAPON(name, id, category, member, unlock, like, length, loot, mirror)                                   \
+    {id, WeaponCategory::category, unlock, WeaponClass::like, length, loot, mirror},
+#include "core/weapons.def"
+#undef MILLY_WEAPON
+}};
+// Out-of-range values (corrupt data) fall back to the first weapon.
+constexpr const WeaponInfo& weaponInfo(WeaponClass weaponClass) {
+    const auto i = static_cast<std::size_t>(weaponClass);
+    return WEAPON_INFOS[i < WEAPON_INFOS.size() ? i : 0];
+}
+constexpr WeaponCategory weaponCategory(WeaponClass weaponClass) { return weaponInfo(weaponClass).category; }
+// The weapon whose hand-written behavior and presentation this one uses (usually itself).
+constexpr WeaponClass weaponArchetype(WeaponClass weaponClass) {
+    return static_cast<int>(weaponClass) < WEAPON_COUNT ? weaponInfo(weaponClass).actsLike : weaponClass;
+}
+constexpr bool actsLike(WeaponClass weaponClass, WeaponClass archetype) {
+    return weaponArchetype(weaponClass) == archetype;
+}
+// All weapons selected by a predicate on WeaponInfo, in table order.
+template <typename Predicate>
+constexpr auto weaponPool(Predicate) {
+    constexpr std::size_t count = [] {
+        std::size_t n = 0;
+        for (const WeaponInfo& info : WEAPON_INFOS) n += Predicate{}(info) ? 1u : 0u;
+        return n;
+    }();
+    std::array<WeaponClass, count> pool{};
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < WEAPON_INFOS.size(); ++i) {
+        if (Predicate{}(WEAPON_INFOS[i])) pool[n++] = static_cast<WeaponClass>(i);
+    }
+    return pool;
+}
+// Weapon class roles: primary (slot 1), pistols (slot 2), special weapons (slot 2 or slot 3 with Gunsmith).
+inline bool isPistol(WeaponClass weaponClass) { return weaponCategory(weaponClass) == WeaponCategory::Pistols; }
+inline bool isSpecialWeapon(WeaponClass weaponClass) {
+    return weaponCategory(weaponClass) == WeaponCategory::SpecialWeapons;
+}
+inline bool isSecondaryWeapon(WeaponClass weaponClass) { return isPistol(weaponClass) || isSpecialWeapon(weaponClass); }
+inline bool isPrimaryWeapon(WeaponClass weaponClass) { return !isSecondaryWeapon(weaponClass); }
+
 const char* categoryId(WeaponCategory category);
 const char* categoryName(WeaponCategory category);
 // Short text tag for workbench & weapon switcher (AR, SMG, SHOTGUN, DMR, SNIPER, LMG, PISTOL, SPECIAL).

@@ -206,6 +206,55 @@ reserve_magazines = 4
 automatic = false
 fire_modes = ["semi"]
 
+[m1911]
+name = "M1911A1"
+
+damage            = 42
+head_factor        = 2.8
+body_factor     = 1.0
+limb_factor     = 0.8
+range_full    = 17.0
+range_min     = 40.0
+damage_min_factor = 0.55
+
+fire_rate    = 360
+magazine      = 7
+reload_time = 1.45
+reload_empty = 0.3
+
+ads_time             = 0.13
+sprint_to_fire     = 0.10
+move_speed_factor    = 1.06
+ads_fov       = 0.85
+ads_sensitivity = 0.85
+
+hip_spread   = 1.6
+ads_spread     = 0.08
+move_spread = 1.0
+air_spread     = 2.2
+
+recoil_up        = 3.3
+recoil_side       = 1.35
+recoil_ads_factor = 0.8
+recoil_recovery    = 6.2
+recoil_speed       = 34.0
+camera_kick            = 2.2
+recoil_pattern = [
+  [ 0.0, 1.0], [ 0.4, 0.9], [-0.4, 0.9], [ 0.3, 0.8], [-0.3, 0.8],
+  [ 0.5, 0.7], [-0.5, 0.7], [ 0.2, 0.7],
+]
+
+weight_kg  = 1.1
+loudness = 1.0
+penetration = 0.0
+penetration_damage_factor = 0.5
+
+draw_time           = 0.37
+reserve_magazines = 6
+
+automatic = false
+fire_modes = ["semi"]
+
 [sniper_rifle]
 name = "L115A3"
 

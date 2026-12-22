@@ -687,7 +687,7 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.bipodRatio = 1.0f;
         checkPose("bipod=1", h, {bipod});
     }
-    if (weaponClass == WeaponClass::Browning725) {
+    if (actsLike(weaponClass, WeaponClass::Browning725)) {
         WeaponPose h = rest;
         h.breakOpen = 1.0f;
         checkPose("breakOpen=1", h, {});
@@ -695,7 +695,7 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         if (!underbarrels.empty()) checkPose("breakOpen=1+" + underbarrels[0]->id, h, {underbarrels[0]});
         if (!muzzles.empty()) checkPose("breakOpen=1+" + muzzles[0]->id, h, {muzzles[0]});
     }
-    if (weaponClass == WeaponClass::Rpg) {
+    if (actsLike(weaponClass, WeaponClass::Rpg)) {
         WeaponPose h = rest;
         h.rocketBag = 1.0f;
         h.bagRockets = 2;
@@ -706,7 +706,7 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.handAux = RPG_HAND_ALIGN;
         checkPose("rocketAligned", h, {});
     }
-    if (weaponClass == WeaponClass::Revolver) {
+    if (actsLike(weaponClass, WeaponClass::Revolver)) {
         WeaponPose h = rest;
         h.breakOpen = 1.0f;
         checkPose("cylinderOpen=1", h, {});
@@ -718,7 +718,7 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.drumTurn = 0.5f;
         checkPose("cylinderOpen=1,rounds=3", h, {});
     }
-    if (weaponClass == WeaponClass::Kar98k) {
+    if (actsLike(weaponClass, WeaponClass::Kar98k)) {
         WeaponPose h = rest;
         h.boltLift = 1.0f;
         h.chargingHandle = 1.0f;
@@ -727,7 +727,7 @@ WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, 
         h.shell = 0.5f;
         checkPose("stripperClip=0.5", h, {});
     }
-    if (weaponClass == WeaponClass::PkpPecheneg || weaponClass == WeaponClass::Mg4) {
+    if (actsLike(weaponClass, WeaponClass::PkpPecheneg) || actsLike(weaponClass, WeaponClass::Mg4)) {
         WeaponPose h = rest;
         h.topCover = 1.0f;
         checkPose("topCover=1", h, {});

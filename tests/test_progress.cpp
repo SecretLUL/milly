@@ -631,9 +631,8 @@ TEST_CASE("Camos: Woodland, Tiger, Digital, then Gold, and Diamond for Gold on a
     CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_gold"));
     recordProgressEvent(prog, v, kill(m, true));
     CHECK(isPartUnlocked(v, prog, SMG, "camo_gold"));
-    // Diamond: only when all weapons have Gold (all 20 weapons).
+    // Diamond: only when all weapons have Gold.
     CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_diamond"));
-    REQUIRE(WEAPON_COUNT == 25);
     const WeaponClass GL = WeaponClass::GrenadeLauncher;
     const std::string ofTotal = "/" + std::to_string(WEAPON_COUNT) + ")";
     CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(1" + ofTotal) != std::string::npos);

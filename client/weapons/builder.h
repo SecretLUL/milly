@@ -375,76 +375,10 @@ void drawPlayerForearm(WeaponBuilder& b, Vec3 center, const Mat4& rot, float len
 void drawLongGunHands(WeaponBuilder& b, Vec3 rightHand, Vec3 leftHand);
 
 // Individual weapon models & slot anchors (1 file per weapon under client/weapons/).
-void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorAssaultRifle(Slot slot);
-
-void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorSmg(Slot slot);
-
-void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorShotgun(Slot slot);
-
-void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorPistol(Slot slot);
-
-void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorSniper(Slot slot);
-
-void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorLmg(Slot slot);
-
-void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorGrenadeLauncher(Slot slot);
-
-void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorDmr(Slot slot);
-
-void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorAssaultRifleSilenced(Slot slot);
-
-void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorDeagle(Slot slot);
-
-void buildRevolver(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorRevolver(Slot slot);
-
-void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorAa12(Slot slot);
-
-void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorP90(Slot slot);
-
-void buildVector(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorVector(Slot slot);
-
-void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorCrossbow(Slot slot);
-
-void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorFlamethrower(Slot slot);
-
-void buildScarH(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorScarH(Slot slot);
-
-void buildBrowning725(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorBrowning725(Slot slot);
-
-void buildKar98k(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorKar98k(Slot slot);
-
-void buildMk14Ebr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorMk14Ebr(Slot slot);
-
-void buildFnFal(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorFnFal(Slot slot);
-
-void buildBarrettM82(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorBarrettM82(Slot slot);
-
-void buildPkpPecheneg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorPkpPecheneg(Slot slot);
-
-void buildMg4(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
-Vec3 slotAnchorMg4(Slot slot);
+#define MILLY_WEAPON(name, ...)                                                                                        \
+    void build##name(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);                              \
+    Vec3 slotAnchor##name(Slot slot);
+#include "core/weapons.def"
+#undef MILLY_WEAPON
 
 } // namespace milly

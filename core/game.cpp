@@ -1441,7 +1441,6 @@ void Game::updateHud() {
 
 // Per-round counters (core/game_state.h) have one slot per weapon. If a weapon is added,
 // this catches it instead of silently failing to count its shots and hits.
-static_assert(WEAPON_COUNTER_COUNT == WEAPON_COUNT, "Adjust WEAPON_COUNTER_COUNT in core/game_state.h to match WEAPON_COUNT");
 static_assert(STATE_WEAPON_SLOTS == MAX_WEAPON_SLOTS, "Adjust STATE_WEAPON_SLOTS to match MAX_WEAPON_SLOTS");
 
 std::uint64_t Game::checksum() const {

@@ -349,7 +349,7 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
     const float rollSign = v.cameraRoll < 0.0f ? -1.0f : 1.0f;
     c.roll = 0.0035f * v.cameraRoll + 0.0014f * kickClamped * rollSign;
     // Sniper / Kar98k bolt-action: tactile asymmetric 2-stage camera motion when cycling (lift -> pull back -> lock).
-    if (weapon && (weapon->weaponClass == WeaponClass::Sniper || weapon->weaponClass == WeaponClass::Kar98k) &&
+    if (weapon && (actsLike(weapon->weaponClass, WeaponClass::Sniper) || actsLike(weapon->weaponClass, WeaponClass::Kar98k)) &&
         s.weapon.pumpRatio > 0.0f && !p.knifeEquipped && !p.mortarAiming && !ownMinigun) {
         const float pr = std::clamp(s.weapon.pumpRatio, 0.0f, 1.0f);
         const float ads = smoothstep(p.adsRatio);
@@ -388,7 +388,7 @@ CameraData gameCameraInternal(const World& world, const GameState& s, const Sett
                     const bool specMinigun =
                         sp.ksJuggernaut.suitActive || sp.overdrive.tempWeapon == OverdriveTempWeapon::ForbiddenMinigun;
                     const WeaponClass zCl = static_cast<WeaponClass>(std::clamp(sw.weaponClass, 0, WEAPON_COUNT - 1));
-                    if ((zCl == WeaponClass::Sniper || zCl == WeaponClass::Kar98k) && sw.pumpRatio > 0.0f &&
+                    if ((actsLike(zCl, WeaponClass::Sniper) || actsLike(zCl, WeaponClass::Kar98k)) && sw.pumpRatio > 0.0f &&
                         !sp.knifeEquipped && !sp.mortarAiming && !specMinigun) {
                         const float pr = std::clamp(sw.pumpRatio, 0.0f, 1.0f);
                         const float ads = smoothstep(sp.adsRatio);

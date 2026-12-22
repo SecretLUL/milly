@@ -528,13 +528,33 @@ void readOneWeapon(const toml::table& file, const std::string& f, WeaponClass we
     }
 }
 
+// Applies one entry of a "weapons" list, in order: "mg4", a group ("@all" or a category such as "@lmgs"),
+// or a removal ("!mg4", "!@pistols"). Returns false for unknown names.
+bool applyWeaponSelector(std::string token, std::vector<WeaponClass>& weapons) {
+    const bool remove = !token.empty() && token.front() == '!';
+    if (remove) token.erase(0, 1);
+    const bool group = !token.empty() && token.front() == '@';
+    if (group) token.erase(0, 1);
+    bool known = false;
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass wc = static_cast<WeaponClass>(i);
+        const bool match = group ? (token == "all" || token == categoryId(weaponCategory(wc))) : token == weaponId(wc);
+        if (!match) continue;
+        known = true;
+        const auto it = std::find(weapons.begin(), weapons.end(), wc);
+        if (remove && it != weapons.end()) weapons.erase(it);
+        else if (!remove && it == weapons.end()) weapons.push_back(wc);
+    }
+    return known;
+}
+
 void readWeapons(const toml::table& file, Values& values, std::vector<std::string>& errors) {
     const std::string f = FILES[1];
     checkSections(file, f,
-                  {"assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr",
-                   "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg",
-                   "flamethrower", "scar_h", "browning_725", "kar98k",
-                   "mk14_ebr", "fn_fal", "barrett_m82", "pkp_pecheneg", "mg4",
+                  {
+#define MILLY_WEAPON(name, id, ...) id,
+#include "core/weapons.def"
+#undef MILLY_WEAPON
                    "weight", "fire_modes", "underbarrel_grenade_launcher", "underbarrel_shotgun", "hand_grenade",
                    "frag_grenade", "flashbang", "smoke_grenade", "molotov", "c4", "claymore", "stim",
                    "emp_grenade", "cryo_grenade", "throwing_knife"},
@@ -965,14 +985,16 @@ void readAttachments(const toml::table& file, std::vector<AttachmentValues>& lis
             continue;
         }
         for (const toml::node& n : *weaponList) {
-            const std::optional<std::string> id = n.value<std::string>();
-            const std::optional<WeaponClass> wc = id ? weaponFromId(*id) : std::nullopt;
-            if (!wc) {
-                errors.push_back(loc + "Unknown weapon in \"weapons\".");
-                continue;
+            const std::string token = n.value<std::string>().value_or("");
+            if (!applyWeaponSelector(token, weapons)) {
+                errors.push_back(loc + "Unknown entry \"" + token + "\" in \"weapons\".");
             }
-            if (std::find(weapons.begin(), weapons.end(), *wc) == weapons.end()) weapons.push_back(*wc);
         }
+        if (weapons.empty()) {
+            errors.push_back(loc + "The list \"weapons\" selects no weapon.");
+            continue;
+        }
+        std::sort(weapons.begin(), weapons.end()); // table order, however the list was written
         for (const auto& [key, val] : mainTab) {
             if (!val.is_table()) continue;
             const std::optional<WeaponClass> wc = weaponFromId(std::string(key.str()));

@@ -730,7 +730,6 @@ TEST_CASE("Weapon slots: pistol and grenade launcher never go in slot 1, Gunsmit
 
 TEST_CASE("Six new weapons: categories, slots, base stats and conversions") {
     const Values& values = *baseValues();
-    REQUIRE(WEAPON_COUNT == 25);
 
     const WeaponClass DEAGLE = WeaponClass::Deagle;
     const WeaponClass REV = WeaponClass::Revolver;

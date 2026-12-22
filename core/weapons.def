@@ -1,0 +1,34 @@
+// Central weapon table: the single place that registers a playable weapon. New rows come from tools/weapon_new.py.
+// Always append at the end: the row order is the network, save and random-number order.
+//
+// MILLY_WEAPON(enum name, config id, category, Values member, unlock level, acts like, figure length in m, loot, mirror)
+//   unlock level   default if config/progress.toml has no entry; 0 = always unlocked, -1 = entry is mandatory
+//   acts like      weapon whose reload motion, sounds, casings, poses and framing are used; itself once it has its own
+//   figure length  size in the hands of third-person figures
+//   loot, mirror   part of the legendary loot pool / the PvP mirror-weapon pool
+MILLY_WEAPON(AssaultRifle, "assault_rifle", AssaultRifles, assaultRifle, 0, AssaultRifle, 0.86f, true, true)
+MILLY_WEAPON(Smg, "smg", Smgs, smg, -1, Smg, 0.66f, true, true)
+MILLY_WEAPON(Shotgun, "shotgun", Shotguns, shotgun, -1, Shotgun, 0.96f, true, true)
+MILLY_WEAPON(Pistol, "pistol", Pistols, pistol, 0, Pistol, 0.28f, false, false)
+MILLY_WEAPON(Sniper, "sniper_rifle", SniperRifles, sniper, 1, Sniper, 1.16f, true, true)
+MILLY_WEAPON(Lmg, "lmg", Lmgs, lmg, 1, Lmg, 1.04f, true, true)
+MILLY_WEAPON(GrenadeLauncher, "grenade_launcher", SpecialWeapons, grenadeLauncherWeapon, 1, GrenadeLauncher, 0.72f, true, false)
+MILLY_WEAPON(Dmr, "dmr", Dmr, dmr, 1, Dmr, 1.02f, true, true)
+MILLY_WEAPON(AssaultRifleSilenced, "assault_rifle_silenced", AssaultRifles, assaultRifleSilenced, 1, AssaultRifleSilenced, 0.88f, true, true)
+MILLY_WEAPON(Deagle, "deagle", Pistols, deagle, 1, Deagle, 0.33f, true, false)
+MILLY_WEAPON(Revolver, "revolver", Pistols, revolver, 1, Revolver, 0.31f, false, false)
+MILLY_WEAPON(Aa12, "aa12", Shotguns, aa12, 1, Aa12, 0.98f, true, true)
+MILLY_WEAPON(P90, "p90", Smgs, p90, 1, P90, 0.56f, true, true)
+MILLY_WEAPON(Vector, "vector", Smgs, vector, 1, Vector, 0.62f, true, true)
+MILLY_WEAPON(Crossbow, "crossbow", SpecialWeapons, crossbow, 1, Crossbow, 0.84f, true, true)
+MILLY_WEAPON(Rpg, "rpg", SpecialWeapons, rpg, 15, Rpg, 1.05f, true, false)
+MILLY_WEAPON(Flamethrower, "flamethrower", SpecialWeapons, flamethrower, 16, Flamethrower, 0.82f, false, false)
+MILLY_WEAPON(ScarH, "scar_h", AssaultRifles, scarH, 12, ScarH, 0.85f, true, true)
+MILLY_WEAPON(Browning725, "browning_725", Shotguns, browning725, 16, Browning725, 1.06f, true, true)
+MILLY_WEAPON(Kar98k, "kar98k", SniperRifles, kar98k, 9, Kar98k, 1.11f, true, true)
+MILLY_WEAPON(Mk14Ebr, "mk14_ebr", Dmr, mk14Ebr, 22, Mk14Ebr, 1.04f, true, true)
+MILLY_WEAPON(FnFal, "fn_fal", Dmr, fnFal, 14, FnFal, 1.06f, true, true)
+MILLY_WEAPON(BarrettM82, "barrett_m82", SniperRifles, barrettM82, 35, BarrettM82, 1.32f, true, true)
+MILLY_WEAPON(PkpPecheneg, "pkp_pecheneg", Lmgs, pkpPecheneg, 30, PkpPecheneg, 1.14f, true, true)
+MILLY_WEAPON(Mg4, "mg4", Lmgs, mg4, 18, Mg4, 1.03f, true, true)
+MILLY_WEAPON(M1911, "m1911", Pistols, m1911, 6, Pistol, 0.22f, false, false)

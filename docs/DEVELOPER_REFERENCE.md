@@ -46,6 +46,7 @@
 
 # Weapon build pipeline (geometry checker, 6-view studio sheet, 1-cm grid, SVG icon)
 .\build\release\bin\milly.exe --check-weapons all
+python tools\weapon_new.py m249 --name "M249" --like mg4 --length-cm 103 --unlock-level 27  # register a new weapon
 python tools\weapon_reference.py kar98k --name "Karabiner 98k" --length-cm 111 --source "URL"
 python tools\weapon_check.py assault_rifle
 python tools\weapon_check.py assault_rifle --build "optic=holo,cosmetic=camo_streak_energy" --reference image.png

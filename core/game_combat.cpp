@@ -426,7 +426,7 @@ void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 
         ++hud.kills;
         if (!soldier.dummy) {
             if (hitKind == HitKind::Explosion || source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel ||
-                (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::GrenadeLauncher))) {
+                (source_.kind == KillSource::Weapon && actsLike(static_cast<WeaponClass>(source_.weapon), WeaponClass::GrenadeLauncher))) {
                 ++hud.explosionKills;
             }
             if (isSpecialistEnemy(soldier.type)) {
@@ -1034,8 +1034,8 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
             awardMedal(Medal::OneShot);
         }
         if (bullet && !shotUnderbarrel_ &&
-            (weapon_.weaponClass == WeaponClass::Sniper || weapon_.weaponClass == WeaponClass::Kar98k ||
-             weapon_.weaponClass == WeaponClass::BarrettM82) &&
+            (actsLike(weapon_.weaponClass, WeaponClass::Sniper) || actsLike(weapon_.weaponClass, WeaponClass::Kar98k) ||
+             actsLike(weapon_.weaponClass, WeaponClass::BarrettM82)) &&
             s.adsRatio >= 0.85f && p_.adsTime <= mw.quickscopeMaxTime) {
             awardMedal(Medal::Quickscope);
         }
@@ -1067,7 +1067,7 @@ void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
             awardMedal(Medal::Blinded);
         }
         if (hitKind == HitKind::Burn ||
-            (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::Flamethrower))) {
+            (source_.kind == KillSource::Weapon && actsLike(static_cast<WeaponClass>(source_.weapon), WeaponClass::Flamethrower))) {
             p_.fireKillStreak = (p_.sinceFireKill <= mw.pyroWindow) ? p_.fireKillStreak + 1 : 1;
             p_.sinceFireKill = 0.0f;
             if (p_.fireKillStreak >= 2) {

@@ -255,12 +255,9 @@ Vec3 slotAnchorRpg(Slot slot) {
     return {0.0f, 0.020f, 0.080f};
 }
 
-void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPose& pose, WeaponModel& model) {
+void buildRpg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
     model = WeaponModel{};
-    const AttachmentValues* slots[SLOT_COUNT] = {};
-    for (const AttachmentValues* a : parts) {
-        if (a) slots[static_cast<int>(a->slot)] = a;
-    }
+    const auto& slots = t.slot;
     auto modelOf = [&](Slot s) -> const std::string& {
         static const std::string EMPTY;
         const AttachmentValues* a = slots[static_cast<int>(s)];

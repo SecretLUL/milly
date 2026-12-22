@@ -21,7 +21,7 @@ void Effects::processBossEvent(const World& world, const Event& e, double time, 
     switch (e.kind) {
     case EventKind::PyroFlame: {
         // Flamethrower jet (Pyro boss & player M2 flamethrower): streaming soft fire clouds + sparks + light.
-        const bool isPlayerFlame = e.value == static_cast<int>(WeaponClass::Flamethrower);
+        const bool isPlayerFlame = actsLike(static_cast<WeaponClass>(e.value), WeaponClass::Flamethrower);
         const Vec3 dir = length(e.direction) > 1.0e-3f ? normalized(e.direction) : Vec3{0.0f, 0.0f, 1.0f};
         const float range = std::clamp(e.strength, 3.0f, 16.0f);
         FlashLight fl;

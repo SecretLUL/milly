@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "weapon_id": "m1911",
+  "name": "Colt M1911A1 Government Model .45 ACP pistol, World War II US military issue",
+  "features": "Parkerized gray-green steel slide and frame, rounded slide top, vertical rear slide serrations only, flat dust cover without any rail, exposed spur hammer at rest (not cocked), grip safety with beavertail tang, arched ribbed mainspring housing, thumb safety, slide stop, brown checkered plastic grip panels with two screws each, short curved trigger, round trigger guard, barrel bushing and recoil spring plug at the muzzle, small fixed blade front sight and notch rear sight, lanyard loop at the heel, flush 7-round magazine",
+  "dimensions_cm": {
+    "length": 21.6,
+    "height": 14.0,
+    "width": null
+  },
+  "dimension_source": "https://en.wikipedia.org/wiki/M1911_pistol (length 216 mm); https://www.guns.com/used-guns/p/rock-island-armory-m1911-a1?i=608402 (height approx. 5.5 in, M1911A1 clone)",
+  "status": "ok",
+  "image_model": "gemini-nano-banana-3",
+  "generated_at": "2026-12-22T19:48:41+00:00",
+  "image_attempts": 5,
+  "views": {
+    "side": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "height": 13.458310626702998
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Colt M1911A1 Government Model .45 ACP pistol, World War II US military issue.\nExact 90-degree side elevation of the weapon's LEFT side, as in a technical catalog. The muzzle points to the left edge of the image and the butt to the right edge. The barrel is perfectly horizontal.\nTrue proportions: overall length 21.6 cm, overall height 14 cm.\nThe silhouette is 1.54 times as long as it is high.\nCharacteristic features: Parkerized gray-green steel slide and frame, rounded slide top, vertical rear slide serrations only, flat dust cover without any rail, exposed spur hammer at rest (not cocked), grip safety with beavertail tang, arched ribbed mainspring housing, thumb safety, slide stop, brown checkered plastic grip panels with two screws each, short curved trigger, round trigger guard, barrel bushing and recoil spring plug at the muzzle, small fixed blade front sight and notch rear sight, lanyard loop at the heel, flush 7-round magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.",
+      "attempts": 1,
+      "file": "side.png"
+    },
+    "top": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "width": 4.081814139617608
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Colt M1911A1 Government Model .45 ACP pistol, World War II US military issue.\nExact top-down plan view of the same weapon, camera directly above looking straight down. The muzzle points to the left edge of the image and the butt to the right edge. The barrel is perfectly horizontal. Only top surfaces are visible, so the silhouette is long and very narrow.\nTrue proportions: overall length 21.6 cm, overall height 14 cm.\nCharacteristic features: Parkerized gray-green steel slide and frame, rounded slide top, vertical rear slide serrations only, flat dust cover without any rail, exposed spur hammer at rest (not cocked), grip safety with beavertail tang, arched ribbed mainspring housing, thumb safety, slide stop, brown checkered plastic grip panels with two screws each, short curved trigger, round trigger guard, barrel bushing and recoil spring plug at the muzzle, small fixed blade front sight and notch rear sight, lanyard loop at the heel, flush 7-round magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.\nA previous attempt was rejected. Correct these points: The camera angle is wrong. The camera is slightly tilted toward the left side of the pistol instead of showing a strictly flat, symmetrical top-down plan view.",
+      "attempts": 2,
+      "file": "top.png"
+    },
+    "front": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {
+        "width": 3.5720823798627004
+      },
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Colt M1911A1 Government Model .45 ACP pistol, World War II US military issue.\nExact front elevation of the same weapon, camera on the barrel axis looking straight into the muzzle. The weapon stands upright with sights at the top and grip and magazine at the bottom. The barrel is fully foreshortened, so only the narrow frontal cross-section is visible, centered in the image. The camera is level: the undersides of barrel, handguard and stock are not visible, and rear parts are hidden behind front parts.\nTrue proportions: overall length 21.6 cm, overall height 14 cm.\nCharacteristic features: Parkerized gray-green steel slide and frame, rounded slide top, vertical rear slide serrations only, flat dust cover without any rail, exposed spur hammer at rest (not cocked), grip safety with beavertail tang, arched ribbed mainspring housing, thumb safety, slide stop, brown checkered plastic grip panels with two screws each, short curved trigger, round trigger guard, barrel bushing and recoil spring plug at the muzzle, small fixed blade front sight and notch rear sight, lanyard loop at the heel, flush 7-round magazine.\nOrthographic projection with a very long lens and no perspective convergence.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.",
+      "attempts": 1,
+      "file": "front.png"
+    },
+    "angle": {
+      "passed": true,
+      "problems": [],
+      "measured_cm": {},
+      "prompt": "Reference image for a 3D artist modeling a video game prop: Colt M1911A1 Government Model .45 ACP pistol, World War II US military issue.\nThree-quarter view of the same weapon from its front left, camera slightly above. The muzzle points toward the left edge and slightly toward the camera.\nTrue proportions: overall length 21.6 cm, overall height 14 cm.\nCharacteristic features: Parkerized gray-green steel slide and frame, rounded slide top, vertical rear slide serrations only, flat dust cover without any rail, exposed spur hammer at rest (not cocked), grip safety with beavertail tang, arched ribbed mainspring housing, thumb safety, slide stop, brown checkered plastic grip panels with two screws each, short curved trigger, round trigger guard, barrel bushing and recoil spring plug at the muzzle, small fixed blade front sight and notch rear sight, lanyard loop at the heel, flush 7-round magazine.\nLong lens with minimal perspective distortion.\nFactory-standard configuration with iron sights, complete and assembled, nothing attached.\nThe entire weapon is inside the frame with a clear margin on every side.\nNeutral, even studio light, crisp edges, realistic materials.\nA single isolated object on a transparent background: no shadow, stand, hands, text, labels or dimension lines.\nThe attached images show this exact weapon. Keep every part, proportion, color and material identical.",
+      "attempts": 1,
+      "file": "angle.png"
+    }
+  }
+}

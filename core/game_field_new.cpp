@@ -49,7 +49,7 @@ struct FieldNewLogic {
         const PlayerState& s = gm.s_.player;
         if (s.knifeEquipped || s.ksJuggernaut.suitActive) return false;
         const WeaponValues& w = gm.weapon_;
-        if (w.isProjectile || w.weaponClass == WeaponClass::Flamethrower || w.weaponClass == WeaponClass::Rpg) return false;
+        if (w.isProjectile || actsLike(w.weaponClass, WeaponClass::Flamethrower) || actsLike(w.weaponClass, WeaponClass::Rpg)) return false;
         return w.magazine > 0;
     }
 

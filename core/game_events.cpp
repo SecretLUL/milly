@@ -429,30 +429,7 @@ void Game::spawnRareLoot(Vec3 pos, bool guaranteed) {
         item.kind = (lootRng.nextInt(2) == 0) ? LOOT_BUFF_SPEED : LOOT_BUFF_DAMAGE;
         break;
     case LootRarity::Legendary: {
-        static constexpr WeaponClass LOAN_POOL[] = {
-            WeaponClass::AssaultRifle,
-            WeaponClass::Smg,
-            WeaponClass::Shotgun,
-            WeaponClass::Sniper,
-            WeaponClass::Lmg,
-            WeaponClass::GrenadeLauncher,
-            WeaponClass::Dmr,
-            WeaponClass::AssaultRifleSilenced,
-            WeaponClass::Deagle,
-            WeaponClass::Aa12,
-            WeaponClass::P90,
-            WeaponClass::Vector,
-            WeaponClass::Crossbow,
-            WeaponClass::Rpg,
-            WeaponClass::ScarH,
-            WeaponClass::Browning725,
-            WeaponClass::Kar98k,
-            WeaponClass::Mk14Ebr,
-            WeaponClass::FnFal,
-            WeaponClass::BarrettM82,
-            WeaponClass::PkpPecheneg,
-            WeaponClass::Mg4,
-        };
+        static constexpr auto LOAN_POOL = weaponPool([](const WeaponInfo& w) { return w.inLootPool; });
         const WeaponClass wk = LOAN_POOL[lootRng.nextInt(static_cast<std::uint32_t>(std::size(LOAN_POOL)))];
         item.kind = LOOT_RENTAL_WEAPON;
         item.weapon = static_cast<int>(wk);

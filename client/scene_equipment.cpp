@@ -210,7 +210,7 @@ void appendSceneEquipment(const World& world, const GameState& s, const CameraDa
     const Mat4 camBasis = cameraTransform(camera);
     const Vec3 camRight{camBasis.m[0], camBasis.m[1], camBasis.m[2]};
     const Vec3 camUp{camBasis.m[4], camBasis.m[5], camBasis.m[6]};
-    const std::string rpgAmmo = (world.build() && s.weapon.weaponClass == static_cast<int>(WeaponClass::Rpg))
+    const std::string rpgAmmo = (world.build() && actsLike(static_cast<WeaponClass>(s.weapon.weaponClass), WeaponClass::Rpg))
                                     ? world.build()->in(Slot::Ammo)
                                     : std::string{};
     for (const Grenade& g : s.grenades) {
@@ -221,7 +221,7 @@ void appendSceneEquipment(const World& world, const GameState& s, const CameraDa
             const Vec3 dir = length(g.vel) > 0.1f ? normalized(g.vel) : Vec3{0.0f, 0.0f, 1.0f};
             // On own hipfire launch, smoothly blend from the RPG muzzle onto the exact flight path.
             Vec3 showPos = g.pos;
-            if (!g.fromEnemy && s.weapon.weaponClass == static_cast<int>(WeaponClass::Rpg) && dist < 5.5f) {
+            if (!g.fromEnemy && actsLike(static_cast<WeaponClass>(s.weapon.weaponClass), WeaponClass::Rpg) && dist < 5.5f) {
                 const float u = std::clamp(1.0f - (dist - 0.70f) / 4.80f, 0.0f, 1.0f);
                 const float smooth = u * u * (3.0f - 2.0f * u);
                 const float hip = 1.0f - std::clamp(s.player.adsRatio, 0.0f, 1.0f);

@@ -18,33 +18,10 @@ using namespace game_helpers;
 
 namespace {
 
-constexpr std::array<WeaponClass, 19> PVP_MIRROR_PRIMARIES = {
-    WeaponClass::AssaultRifle,
-    WeaponClass::Smg,
-    WeaponClass::Shotgun,
-    WeaponClass::Sniper,
-    WeaponClass::Lmg,
-    WeaponClass::Dmr,
-    WeaponClass::AssaultRifleSilenced,
-    WeaponClass::Aa12,
-    WeaponClass::P90,
-    WeaponClass::Vector,
-    WeaponClass::Crossbow,
-    WeaponClass::ScarH,
-    WeaponClass::Browning725,
-    WeaponClass::Kar98k,
-    WeaponClass::Mk14Ebr,
-    WeaponClass::FnFal,
-    WeaponClass::BarrettM82,
-    WeaponClass::PkpPecheneg,
-    WeaponClass::Mg4,
-};
+constexpr auto PVP_MIRROR_PRIMARIES = weaponPool([](const WeaponInfo& w) { return w.inMirrorPool; });
 
-constexpr std::array<WeaponClass, 3> PVP_MIRROR_SECONDARIES = {
-    WeaponClass::Pistol,
-    WeaponClass::Deagle,
-    WeaponClass::Revolver,
-};
+constexpr auto PVP_MIRROR_SECONDARIES =
+    weaponPool([](const WeaponInfo& w) { return w.category == WeaponCategory::Pistols; });
 
 constexpr std::array<LethalKind, 4> PVP_MIRROR_LETHALS = {
     LethalKind::Frag,
@@ -83,7 +60,7 @@ bool inKillhouseZone(Vec3 pos) {
 } // namespace
 
 bool Game::isPvpBannedWeapon(WeaponClass wc) {
-    return wc == WeaponClass::Rpg || wc == WeaponClass::GrenadeLauncher || wc == WeaponClass::Flamethrower;
+    return actsLike(wc, WeaponClass::Rpg) || actsLike(wc, WeaponClass::GrenadeLauncher) || actsLike(wc, WeaponClass::Flamethrower);
 }
 
 bool Game::isPvpAllowedAttachment(const AttachmentValues& a) {
@@ -584,19 +561,19 @@ float Game::computePvpBulletDamage(const BulletValues& k, int part, float dist, 
     const float akimboFactor = (k.ammoApplies && weapon_.akimbo) ? std::max(pv.akimboDamageFactor, 0.0f) : 1.0f;
 
     const WeaponClass wc = weapon_.weaponClass;
-    if (wc == WeaponClass::Sniper && k.ammoApplies) {
+    if (actsLike(wc, WeaponClass::Sniper) && k.ammoApplies) {
         const float base = head ? (pv.sniperBodyDamage * pv.headFactorCap)
                                 : (body ? pv.sniperBodyDamage : pv.sniperLimbDamage);
         return base * falloff * wallFactor * pv.globalFactor * akimboFactor;
     }
-    if (wc == WeaponClass::Crossbow && k.ammoApplies) {
+    if (actsLike(wc, WeaponClass::Crossbow) && k.ammoApplies) {
         const float base = head ? (pv.crossbowBodyDamage * pv.headFactorCap)
                                 : (body ? pv.crossbowBodyDamage : pv.crossbowLimbDamage);
         return base * wallFactor * pv.globalFactor * akimboFactor;
     }
 
     const bool isShotgun =
-        (wc == WeaponClass::Shotgun || wc == WeaponClass::Aa12 || wc == WeaponClass::Browning725 || !k.ammoApplies);
+        (actsLike(wc, WeaponClass::Shotgun) || actsLike(wc, WeaponClass::Aa12) || actsLike(wc, WeaponClass::Browning725) || !k.ammoApplies);
     const float pelletFactor = isShotgun ? pv.shotgunPelletFactor : 1.0f;
     const float headMult = std::min(k.headFactor, pv.headFactorCap);
     const float zone = head ? headMult : (body ? k.bodyFactor : pv.limbFactor);

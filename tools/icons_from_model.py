@@ -26,37 +26,17 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
+
+from weapon_table import load_table  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK_DIR = os.path.join(ROOT, "output", "icons_from_model")
 DEFAULT_ICON_DIR = os.path.join(ROOT, "assets", "icons")
 
-REGULAR_WEAPONS = [
-    "assault_rifle",
-    "smg",
-    "shotgun",
-    "pistol",
-    "sniper_rifle",
-    "lmg",
-    "grenade_launcher",
-    "dmr",
-    "assault_rifle_silenced",
-    "deagle",
-    "revolver",
-    "aa12",
-    "p90",
-    "vector",
-    "crossbow",
-    "rpg",
-    "flamethrower",
-    "scar_h",
-    "browning_725",
-    "kar98k",
-    "mk14_ebr",
-    "fn_fal",
-    "barrett_m82",
-    "pkp_pecheneg",
-    "mg4",
-]
+REGULAR_WEAPONS = [w.id for w in load_table()]
 SPECIAL_WEAPONS = ["minigun"]
 ALL_WEAPONS = REGULAR_WEAPONS + SPECIAL_WEAPONS
 

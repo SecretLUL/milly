@@ -11,6 +11,24 @@ It builds directly on the **weapon build pipeline** (`client/weapons/`, `client/
 
 ---
 
+## Before Step (a): Register a New Weapon
+
+Skip this for a visual rework. For a new weapon, let the generator do the registration:
+
+```bash
+python tools/weapon_new.py <weapon_id> --name "<display name>" --like <closest existing weapon> --length-cm 103 --unlock-level 27
+```
+
+It adds the row in `core/weapons.def` and the sections in `config/weapons.toml`, `config/attachments.toml` and `config/progress.toml`, and copies the model of `--like` as a starting point. The weapon builds and is playable immediately. Parts made only for the copied weapon (e.g. its conversion kits) are left out.
+
+- **`core/weapons.def` is the only list of weapons.** Enum, ids, categories, unlock defaults, loot and PvP pools, model dispatch, CMake sources and the Python tools all derive from it. Only append rows, never reorder them.
+- **`acts like` column:** a new weapon borrows reload motion, sounds, casings, poses and workbench framing from this weapon. To give it its own, set the column to its own enum name and add its cases next to those of the old one (search for `WeaponClass::<OldName>` in `client/` and `core/`). Without own cases it falls back to generic defaults.
+- **Code rule:** compare with `actsLike(weaponClass, WeaponClass::X)` or `weaponCategory(...)` for behavior and presentation. Use `== WeaponClass::X` only when exactly that weapon is meant (saved loadouts, loaned weapons).
+- **`weapons` lists in `config/attachments.toml`** accept ids, `"@all"`, categories such as `"@lmgs"`, and removals such as `"!rpg"`, applied from left to right.
+- **Network format:** a new weapon needs a `NET_PROTOCOL_VERSION` bump in `core/net.h`; coordinate it with Ammar.
+
+---
+
 ## The 4 Mandatory Steps
 
 ### Step (a): Generate References & Record 3D Orientation Table
@@ -45,7 +63,7 @@ Before writing the first line of C++:
 ---
 
 ### Step (b): Build Blockout & Pass the 3-Axis Blockout Gate
-1. Create (or open) `client/weapons/<name>.cpp` (English filename, e.g. `assault_rifle.cpp` for weapon ID `assault_rifle`) and build **only the main assemblies** first (receiver, stock, barrel, handguard, grips, carry handles, magazine) using clean primitives.
+1. Open `client/weapons/<weapon_id>.cpp`, remove the copied geometry of a newly generated weapon, and build **only the main assemblies** first (receiver, stock, barrel, handguard, grips, carry handles, magazine) using clean primitives.
 2. **Use LEGO docking instead of blind coordinates** (see `client/weapons/builder.h`):
    - Every `WeaponBuilder` method returns a `PartBox` (`min`/`max`, `left()`, `right()`, `bottom()`, `top()`, `back()`, `front()`, `width()`, `height()`, `length()`, `center()`, `size()`).
    - Dock subsequent parts directly relative to prior parts (`DOCK_OVERLAP = 1 mm` prevents unintended air gaps):

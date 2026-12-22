@@ -824,7 +824,7 @@ TEST_CASE("ENet MTU budget: Protocol v18 PacketOverdriveWorld worst case + 10p O
 }
 
 TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo overhead & worst-case < 1350 B") {
-    CHECK(NET_PROTOCOL_VERSION == 27);
+    CHECK(NET_PROTOCOL_VERSION == 28);
 
     // 1. Non-Akimbo baseline: verify exact 0-byte overhead and clean default Akimbo fields.
     PacketSnapshot nonAkimbo = makeBaseCoopSnapshot();
@@ -971,7 +971,7 @@ TEST_CASE("ENet MTU budget: Protocol v24 Akimbo roundtrip, 0-byte non-Akimbo ove
 }
 
 TEST_CASE("ENet MTU budget: Protocol v27 FortressPlayerState, 23-pad BaseWorld, and 10p + 56 enemies EnemyBatch < 1350 B") {
-    CHECK(NET_PROTOCOL_VERSION == 27);
+    CHECK(NET_PROTOCOL_VERSION == 28);
     CHECK(SNAPSHOT_INLINE_ENEMY_CAP == 20);
 
     // 1. Default FortressPlayerState adds 0 extra bytes; active state adds <= 5 B and round-trips cleanly.

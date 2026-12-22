@@ -1301,11 +1301,6 @@ void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, Ene
 
 namespace {
 
-constexpr float FIGURE_WEAPON_LENGTH[] = {0.86f, 0.66f, 0.96f, 0.28f, 1.16f, 1.04f, 0.72f, 1.02f, 0.88f,
-                                          0.33f, 0.31f, 0.98f, 0.56f, 0.62f, 0.84f, 1.05f, 0.82f, 0.85f, 1.06f, 1.11f,
-                                          1.04f, 1.06f, 1.32f, 1.14f, 1.03f};
-static_assert(std::size(FIGURE_WEAPON_LENGTH) == WEAPON_COUNT, "Every weapon needs its length in a figure's hand");
-
 const Mat4& fitFigureWeapon(WeaponClass wClass) {
     static Mat4 fit[WEAPON_COUNT];
     static bool done[WEAPON_COUNT] = {};
@@ -1324,7 +1319,7 @@ const Mat4& fitFigureWeapon(WeaponClass wClass) {
                 hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
             }
         }
-        const float s = FIGURE_WEAPON_LENGTH[i] / std::max(hi.z - lo.z, 0.01f);
+        const float s = WEAPON_INFOS[static_cast<std::size_t>(i)].figureLength / std::max(hi.z - lo.z, 0.01f);
         fit[i] = scaling({s, s, s}) * translation((lo + hi) * -0.5f);
     }
     return fit[i];
@@ -1421,7 +1416,7 @@ const FigureWeapon& forbiddenQuadRpgFigure() {
 
 Vec3 figureGripLocal(WeaponClass wClass) {
     Vec3 bareGrip{0.0f, -0.055f, -0.030f};
-    switch (wClass) {
+    switch (weaponArchetype(wClass)) {
     case WeaponClass::Pistol: bareGrip = {0.0f, -0.050f, -0.025f}; break;
     case WeaponClass::Deagle: bareGrip = {0.0f, -0.060f, -0.022f}; break;
     case WeaponClass::Revolver: bareGrip = {0.0f, -0.056f, -0.030f}; break;

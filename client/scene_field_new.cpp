@@ -361,7 +361,7 @@ void drawHudFieldNew(const HudContext& ctx) {
                                 withAlpha(ADR_PINK, pulse), Color{255, 222, 236, 255});
             }
         } else if (fieldKind == FieldUpgradeKind::SpecialMagazine && !ctx.weapon.isProjectile &&
-                   ctx.weapon.weaponClass != WeaponClass::Flamethrower && ctx.weapon.weaponClass != WeaponClass::Rpg &&
+                   !actsLike(ctx.weapon.weaponClass, WeaponClass::Flamethrower) && !actsLike(ctx.weapon.weaponClass, WeaponClass::Rpg) &&
                    !p.knifeEquipped) {
             // compatible: no hint
         } else if (fieldKind == FieldUpgradeKind::SpecialMagazine) {

@@ -70,7 +70,8 @@ namespace milly {
 //      - PacketKind::BaseWorld (19) for 4 sectors, breakReadyMask & 23 build pads (ris2 bit 15; <= 271 B worst case).
 //      - PacketKind::EnemyBatch (22) + pos16 enemy positions (6 B) + SNAPSHOT_INLINE_ENEMY_CAP = 20 so 10-player co-op
 //        with 56 simultaneous enemies + VEX stays strictly under 1,350 B MTU.
-inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 27;
+// v28 (22.12.2026): M1911A1 (WEAPON_COUNT = 26).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 28;
 inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
 inline constexpr int NET_CHANNEL_RELIABLE = 0;
 inline constexpr int NET_CHANNEL_FAST = 1;

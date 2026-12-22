@@ -150,8 +150,8 @@ void Game::recordDuelKill(int killerSlot, HitKind hitKind, bool head) {
         qualifies = (hitKind == HitKind::Explosion || source_.kind == KillSource::Grenade ||
                      source_.kind == KillSource::Barrel ||
                      (source_.kind == KillSource::Weapon &&
-                      (source_.weapon == static_cast<int>(WeaponClass::GrenadeLauncher) ||
-                       source_.weapon == static_cast<int>(WeaponClass::Rpg))));
+                      (actsLike(static_cast<WeaponClass>(source_.weapon), WeaponClass::GrenadeLauncher) ||
+                       actsLike(static_cast<WeaponClass>(source_.weapon), WeaponClass::Rpg))));
         break;
     case DuelKind::ParkourKiller: {
         const PlayerState& ps = coopActive_ ? ((safeSlot == activePlayer_) ? s_.player
